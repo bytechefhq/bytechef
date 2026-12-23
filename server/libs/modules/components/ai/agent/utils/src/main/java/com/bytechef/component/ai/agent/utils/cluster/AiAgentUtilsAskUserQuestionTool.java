@@ -303,6 +303,10 @@ public class AiAgentUtilsAskUserQuestionTool {
                 return NO_CHAT_RESULT;
             }
 
+            if (actionContextAware != null && ToolSuspension.mustDefer(actionContextAware)) {
+                return ToolSuspension.deferredToolResult();
+            }
+
             ToolInvocation toolInvocation = new ToolInvocation(toolContext);
 
             TOOL_INVOCATION_HOLDER.set(toolInvocation);

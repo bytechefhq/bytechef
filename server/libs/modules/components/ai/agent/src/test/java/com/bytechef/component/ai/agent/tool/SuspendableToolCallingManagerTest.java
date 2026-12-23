@@ -964,6 +964,73 @@ class SuspendableToolCallingManagerTest {
         }
     }
 
+    @Test
+    void testADeferredCallStopsTheAgentAndIsKeptToBeIssuedAgain() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+
+        when(context.isSuspendDeferred()).thenReturn(true);
+
+        ToolCallingManager toolDelegate = mockSequentialDelegate(executedToolNames, suspendReference, "none");
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+
+        when(delegate.executeToolCalls(any(), any())).thenAnswer(invocation -> {
+            ToolExecutionResult result = toolDelegate.executeToolCalls(
+                invocation.getArgument(0), invocation.getArgument(1));
+
+            List<Message> conversation = new ArrayList<>(result.conversationHistory());
+
+            ToolResponseMessage.ToolResponse toolResponse = ((ToolResponseMessage) conversation.removeLast())
+                .getResponses()
+                .getFirst();
+
+            conversation.add(
+                ToolResponseMessage.builder()
+                    .responses(
+                        List.of(
+                            "requestApproval".equals(toolResponse.name())
+                                ? new ToolResponseMessage.ToolResponse(
+                                    toolResponse.id(), toolResponse.name(), ToolSuspension.deferredToolResult())
+                                : toolResponse))
+                    .build());
+
+            return ToolExecutionResult.builder()
+                .conversationHistory(conversation)
+                .returnDirect(false)
+                .build();
+        });
+
+        ToolExecutionResult result = new SuspendableToolCallingManager(delegate, context).executeToolCalls(
+            prompt,
+            toolCallResponse(
+                toolCall("call_1", "lookUp"), toolCall("call_2", "requestApproval"), toolCall("call_3", "sendMail")));
+
+        assertTrue(result.returnDirect());
+        assertEquals(List.of("lookUp", "requestApproval"), executedToolNames);
+
+        ArgumentCaptor<ActionContext.Suspend> captor = ArgumentCaptor.forClass(ActionContext.Suspend.class);
+
+        verify(context).suspend(captor.capture());
+
+        Map<String, ?> continueParameters = captor.getValue()
+            .continueParameters();
+
+        ConversationState conversationState = (ConversationState) continueParameters.get(
+            SuspendableToolCallingManager.DEFERRED_CONVERSATION_CONTINUE_PARAMETER_KEY);
+
+        assertNotNull(conversationState);
+
+        DeferredToolCallReplay deferredToolCallReplay = DeferredToolCallReplay.of(conversationState.toMessages());
+
+        assertEquals(
+            List.of("requestApproval", "sendMail"),
+            deferredToolCallReplay.toolCalls()
+                .stream()
+                .map(AssistantMessage.ToolCall::name)
+                .toList());
+    }
+
     private static AgentToolSuspension captureAgentToolSuspension(ActionContextAware context) {
         ArgumentCaptor<ActionContext.Suspend> captor = ArgumentCaptor.forClass(ActionContext.Suspend.class);
 

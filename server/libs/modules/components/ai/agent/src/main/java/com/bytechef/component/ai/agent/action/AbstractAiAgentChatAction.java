@@ -42,6 +42,7 @@ import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
+import com.bytechef.component.ai.agent.tool.ResumedTurn;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
@@ -280,12 +281,15 @@ public abstract class AbstractAiAgentChatAction {
 
     /**
      * Creates the client of one agent that runs inside a container of agents. The container keeps the conversation, so
-     * chat memory is not attached, and the tools cannot pause the run.
+     * chat memory is not attached.
+     *
+     * @param suspendable whether the tools may pause the run
+     * @param resumedTurn what the agent goes on with, {@code null} when it starts
      */
     protected ChatClient createMemberChatClient(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         ClusterElementMap clusterElementMap, @Nullable ToolExecutionListener toolExecutionListener,
-        ActionContext context) {
+        ActionContext context, boolean suspendable, @Nullable ResumedTurn resumedTurn) {
 
         ChatModel providerChatModel = resolveChatModel(
             inputParameters, connectionParameters, clusterElementMap, context);
@@ -300,7 +304,11 @@ public abstract class AbstractAiAgentChatAction {
             instructions.add(systemPrompt);
         }
 
-        ChatClient.Builder chatClientBuilder = ChatClient.builder(chatModel)
+        DeferredToolCallReplay deferredToolCallReplay = resumedTurn == null
+            ? null : resumedTurn.deferredToolCallReplay();
+
+        ChatClient.Builder chatClientBuilder = ChatClient.builder(
+            deferredToolCallReplay == null ? chatModel : deferredToolCallReplay.replayingChatModel(chatModel))
             .defaultTemplateRenderer(new NoOpTemplateRenderer())
             .defaultAdvisors(
                 getAdvisors(
@@ -309,7 +317,7 @@ public abstract class AbstractAiAgentChatAction {
             .defaultToolCallbacks(
                 getToolCallbacks(
                     clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), connectionParameters,
-                    toolExecutionListener, null, providerChatModel, null, false, context))
+                    toolExecutionListener, null, providerChatModel, null, suspendable, context))
             .defaultToolContext(new AiAgentToolContext(context).toMap());
 
         if (isResponseFormatRequired(inputParameters)) {
@@ -322,7 +330,10 @@ public abstract class AbstractAiAgentChatAction {
                 new JsonSchemaValidationAdvisor(converter.getJsonSchema()), new CodeFenceStrippingAdvisor());
         }
 
-        if (!instructions.isEmpty()) {
+        if (resumedTurn != null) {
+            // the stored conversation starts with the instructions
+            chatClientBuilder.defaultAdvisors(new ResumedConversationAdvisor(resumedTurn.conversation()));
+        } else if (!instructions.isEmpty()) {
             chatClientBuilder.defaultSystem(String.join("\n\n", instructions));
         }
 
@@ -332,11 +343,13 @@ public abstract class AbstractAiAgentChatAction {
     /**
      * Creates the request of a container of agents. Its chat memory and guardrails wrap the whole run, which the given
      * chat model stands for.
+     *
+     * @param resumed whether the run goes on after a pause, so the memory holds the messages already
      */
     protected ChatClient.ChatClientRequestSpec createContainerRequestSpec(
         ChatModel containerChatModel, Parameters inputParameters,
         Map<String, ComponentConnection> connectionParameters, ClusterElementMap clusterElementMap,
-        List<Message> messages, ActionContext context) {
+        List<Message> messages, boolean resumed, ActionContext context) {
 
         Optional<ClusterElement> chatMemoryClusterElement = clusterElementMap.fetchClusterElement(CHAT_MEMORY);
 
@@ -345,7 +358,8 @@ public abstract class AbstractAiAgentChatAction {
             .orElse(null);
 
         Optional<ChatMemoryFunction.Result> chatMemoryResult = chatMemoryClusterElement
-            .map(clusterElement -> buildChatMemoryResult(connectionParameters, clusterElement, context));
+            .map(clusterElement -> buildChatMemoryResult(connectionParameters, clusterElement, context))
+            .map(result -> resumed ? toResumedContainerResult(result) : result);
 
         ChatClient chatClient = ChatClient.builder(containerChatModel)
             .build();
@@ -354,9 +368,17 @@ public abstract class AbstractAiAgentChatAction {
             .advisors(
                 getAdvisors(
                     clusterElementMap, connectionParameters, containerChatModel, context, chatMemoryResult,
-                    conversationId))
+                    conversationId, resumed))
             .advisors(getConversationAdvisor(conversationId))
             .messages(messages);
+    }
+
+    /**
+     * A container has no tool messages, so a memory that keeps them only gets the final answer, like any other memory.
+     */
+    private static ChatMemoryFunction.Result toResumedContainerResult(ChatMemoryFunction.Result chatMemoryResult) {
+        return new ChatMemoryFunction.Result(
+            chatMemoryResult.advisor(), chatMemoryResult.conversationHistoryReader(), List.of(), false);
     }
 
     private static ChatModel attributeModelFailures(
@@ -545,7 +567,7 @@ public abstract class AbstractAiAgentChatAction {
                 AgentThinking agentThinking = thinkingReference.getAndSet(null);
 
                 if (context instanceof ActionContextAware actionContextAware &&
-                    isSuspendedOrDeferredToolResult(result, actionContextAware.getSuspend())) {
+                    isSuspendedOrDeferredToolResult(result, actionContextAware)) {
 
                     ToolCallLoggingToolCallback.logCall(context, toolDefinition.name(), inputs, null);
 
@@ -565,9 +587,12 @@ public abstract class AbstractAiAgentChatAction {
         };
     }
 
-    private static boolean isSuspendedOrDeferredToolResult(String result, ActionContext.@Nullable Suspend suspend) {
+    private static boolean isSuspendedOrDeferredToolResult(String result, ActionContextAware actionContextAware) {
+        ActionContext.Suspend suspend = actionContextAware.getSuspend();
+
         return ToolSuspension.isSuspendedToolResult(result, suspend) ||
-            (ToolSuspension.isDeferredToolResult(result) && ToolSuspension.isSubflowBatch(suspend));
+            (ToolSuspension.isDeferredToolResult(result) &&
+                (actionContextAware.isSuspendDeferred() || ToolSuspension.isSubflowBatch(suspend)));
     }
 
     private static Map<String, Object> parseToolInputs(
@@ -672,6 +697,28 @@ public abstract class AbstractAiAgentChatAction {
         Parameters continueParameters, Parameters data, @Nullable ToolExecutionListener toolExecutionListener,
         ActionContext context) throws Exception {
 
+        ResumedTurn resumedTurn = resolveResumedTurn(
+            inputParameters, connectionParameters, extensions, continueParameters, data,
+            toolExecutionListener, context);
+
+        if (resumedTurn == null) {
+            return null;
+        }
+
+        return getChatClientRequestSpec(
+            inputParameters, connectionParameters, extensions, toolExecutionListener, context,
+            resumedTurn.conversation(), true, resumedTurn.deferredToolCallReplay());
+    }
+
+    /**
+     * Turns the answer the paused agent was waiting for into the conversation it goes on with. An approved tool runs
+     * here, and the result is {@code null} when it paused the run again.
+     */
+    protected @Nullable ResumedTurn resolveResumedTurn(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
+        Map<String, ?> extensions, Parameters continueParameters, Parameters data,
+        @Nullable ToolExecutionListener toolExecutionListener, ActionContext context) throws Exception {
+
         AgentToolSuspension agentToolSuspension;
 
         try {
@@ -738,16 +785,10 @@ public abstract class AbstractAiAgentChatAction {
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
 
         if (Boolean.FALSE.equals(resumeData.get(APPROVED))) {
-            return getChatClientRequestSpec(
-                inputParameters, connectionParameters, extensions, toolExecutionListener, context,
-                resumedConversation, true, null);
+            return new ResumedTurn(resumedConversation, null);
         }
 
-        DeferredToolCallReplay deferredToolCallReplay = DeferredToolCallReplay.of(resumedConversation);
-
-        return getChatClientRequestSpec(
-            inputParameters, connectionParameters, extensions, toolExecutionListener, context,
-            deferredToolCallReplay.conversation(), true, deferredToolCallReplay);
+        return ResumedTurn.withDeferredToolCalls(resumedConversation);
     }
 
     /**
@@ -882,7 +923,7 @@ public abstract class AbstractAiAgentChatAction {
     @SuppressWarnings("unchecked")
     String resolveGatedToolResumeData(
         Parameters inputParameters, Parameters continueParameters, GatedToolSuspension gatedToolSuspension,
-        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Map<String, ?> extensions,
         ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef)
         throws Exception {
 

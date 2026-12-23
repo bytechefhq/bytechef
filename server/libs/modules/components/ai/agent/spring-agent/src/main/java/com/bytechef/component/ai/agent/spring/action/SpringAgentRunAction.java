@@ -33,9 +33,15 @@ import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.spring.graph.AgentGraphChatModel;
 import com.bytechef.component.ai.agent.spring.graph.AgentGraphFactory;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunJournal;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunState;
+import com.bytechef.component.ai.agent.spring.graph.MemberAgent;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgentFactory;
 import com.bytechef.component.ai.agent.spring.graph.MemberExpressionResolver;
 import com.bytechef.component.ai.agent.spring.graph.MemberOutputs;
+import com.bytechef.component.ai.agent.tool.ConversationState;
+import com.bytechef.component.ai.agent.tool.ResumedTurn;
+import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
@@ -44,24 +50,29 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.model.tool.ToolCallingManager;
 
@@ -118,7 +129,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                         .minValue(1)
                         .defaultValue(DEFAULT_MAX_AGENT_RUNS)
                         .advancedOption(true))
-                .output());
+                .output()
+                .resumePerform((MultipleConnectionsResumePerformFunction) this::resumePerform));
     }
 
     private @Nullable Object perform(
@@ -126,40 +138,77 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         ActionContext context) throws Exception {
 
         return AgentStopSignal.callAgentTurn(
-            () -> doPerform(inputParameters, connectionParameters, extensions, context));
+            () -> run(inputParameters, connectionParameters, extensions, null, context));
     }
 
-    private @Nullable Object doPerform(
+    private @Nullable Object resumePerform(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
-        ActionContext context) throws Exception {
+        Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
+
+        AgentRunState agentRunState = AgentRunState.STORAGE.fetch(continueParameters, context);
+
+        if (agentRunState == null) {
+            throw new IllegalStateException(
+                "The resumed Spring Agent has no stored state, so it cannot go on. Run the workflow again.");
+        }
+
+        return AgentStopSignal.callAgentTurn(
+            () -> run(
+                inputParameters, connectionParameters, extensions, new Resume(agentRunState, continueParameters, data),
+                context));
+    }
+
+    private @Nullable Object run(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        @Nullable Resume resume, ActionContext context) throws Exception {
 
         List<ToolExecutionEvent> toolExecutionEvents = Collections.synchronizedList(new ArrayList<>());
         Map<String, ?> extensionMap = extensions.toMap();
 
+        AgentRunJournal agentRunJournal = resume == null
+            ? new AgentRunJournal() : new AgentRunJournal(resume.agentRunState());
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensionMap);
         MemberExpressionResolver memberExpressionResolver = new MemberExpressionResolver(
             evaluator, MemberExpressions.getMemberNames(extensionMap));
         MemberOutputs memberOutputs = new MemberOutputs();
+        ActionContextAware taskContext = (ActionContextAware) context;
 
-        MemberAgentFactory memberAgentFactory = new ChatClientMemberAgentFactory(
+        ChatClientMemberAgentFactory memberAgentFactory = new ChatClientMemberAgentFactory(
             clusterElementMap, connectionParameters, createToolExecutionListener(toolExecutionEvents, context),
-            context);
+            agentRunJournal, resume, taskContext);
 
         try (AutoCloseable _ = startTypingIndicators(connectionParameters, extensions, context)) {
-            AgentGraphChatModel agentGraphChatModel = new AgentGraphChatModel(() -> {
-                AgentGraphFactory agentGraphFactory = new AgentGraphFactory(
-                    memberAgentFactory, memberExpressionResolver, memberOutputs,
-                    inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
+            AgentGraphChatModel agentGraphChatModel = new AgentGraphChatModel(
+                agentRunJournal,
+                () -> {
+                    memberOutputs.clear();
 
-                return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));
-            });
+                    AgentGraphFactory agentGraphFactory = new AgentGraphFactory(
+                        memberAgentFactory, memberExpressionResolver, memberOutputs, agentRunJournal,
+                        inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
+
+                    return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));
+                },
+                () -> memberAgentFactory.getPausedRun() != null);
+
+            List<Message> messages = resume == null
+                ? List.of(new UserMessage(inputParameters.getRequiredString(USER_PROMPT)))
+                : resume.getConversation();
 
             ChatClient.ChatClientRequestSpec chatClientRequestSpec = createContainerRequestSpec(
-                agentGraphChatModel, inputParameters, connectionParameters, clusterElementMap,
-                List.of(new UserMessage(inputParameters.getRequiredString(USER_PROMPT))), context);
+                agentGraphChatModel, inputParameters, connectionParameters, clusterElementMap, messages,
+                resume != null, context);
 
             ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
                 chatClientRequestSpec.call(), inputParameters, false, context);
+
+            PausedRun pausedRun = memberAgentFactory.getPausedRun();
+
+            if (pausedRun != null) {
+                suspend(pausedRun, agentRunJournal, taskContext);
+
+                return null;
+            }
 
             Object response = chatActionResult.response();
 
@@ -173,12 +222,19 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         }
     }
 
-    private static void checkNotSuspended(ClusterElement member, ActionContext context) {
-        if (context instanceof ActionContextAware actionContextAware && actionContextAware.getSuspend() != null) {
-            throw new IllegalStateException(
-                "A tool of agent '%s' asked to pause the run, which a Spring Agent does not support yet".formatted(
-                    member.getWorkflowNodeName()));
-        }
+    /**
+     * Pauses the task for the answer the agent waits for, and keeps what the other agents have finished.
+     */
+    private static void suspend(
+        PausedRun pausedRun, AgentRunJournal agentRunJournal, ActionContextAware taskContext) {
+
+        ActionContext.Suspend suspend = pausedRun.suspend();
+
+        Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
+
+        AgentRunState.STORAGE.put(continueParameters, agentRunJournal.toState(pausedRun.runId()), taskContext);
+
+        taskContext.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
     }
 
     private static void checkTools(ClusterElement member, ClusterElementMap clusterElementMap) {
@@ -189,11 +245,19 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 (APPROVAL.equals(tool.getComponentName()) && REQUEST_APPROVAL.equals(toolName))) {
 
                 throw new IllegalStateException(
-                    ("'%s' cannot be attached to agent '%s': a Spring Agent cannot pause for an approval yet. Use an " +
-                        "AI Agent for a tool that needs an approval.").formatted(
+                    ("'%s' cannot be attached to agent '%s': the agent is in a parallel group that uses the first " +
+                        "result, so it cannot wait for an approval. Let the group wait for all results.").formatted(
                             tool.getWorkflowNodeName(), member.getWorkflowNodeName()));
             }
         }
+    }
+
+    private static ToolSuspensionException createNotSuspendableException(ClusterElement member) {
+        String message =
+            ("Agent '%s' is in a parallel group that uses the first result, so its tools cannot pause the " +
+                "run.").formatted(member.getWorkflowNodeName());
+
+        return new ToolSuspensionException(message, new IllegalStateException(message));
     }
 
     private class RunActionDefinitionWrapper extends AbstractActionDefinitionWrapper {
@@ -208,44 +272,133 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         }
     }
 
+    /**
+     * What a paused run goes on with.
+     */
+    private record Resume(AgentRunState agentRunState, Parameters continueParameters, Parameters data) {
+
+        private List<Message> getConversation() {
+            return agentRunState.conversation()
+                .toMessages();
+        }
+    }
+
+    /**
+     * The run of the agent that paused the task.
+     */
+    private record PausedRun(String runId, ActionContext.Suspend suspend) {
+    }
+
     private class ChatClientMemberAgentFactory implements MemberAgentFactory {
 
+        private final AgentRunJournal agentRunJournal;
         private final Map<String, ComponentConnection> connectionParameters;
         private final ClusterElementMap containerClusterElementMap;
-        private final ActionContext context;
+        private final AtomicReference<@Nullable PausedRun> pausedRunReference = new AtomicReference<>();
+        private final AtomicReference<@Nullable Resume> resumeReference;
+        private final ActionContextAware taskContext;
         private final ToolExecutionListener toolExecutionListener;
 
         private ChatClientMemberAgentFactory(
             ClusterElementMap containerClusterElementMap, Map<String, ComponentConnection> connectionParameters,
-            ToolExecutionListener toolExecutionListener, ActionContext context) {
+            ToolExecutionListener toolExecutionListener, AgentRunJournal agentRunJournal, @Nullable Resume resume,
+            ActionContextAware taskContext) {
 
+            this.agentRunJournal = agentRunJournal;
             this.connectionParameters = connectionParameters;
             this.containerClusterElementMap = containerClusterElementMap;
-            this.context = context;
+            this.resumeReference = new AtomicReference<>(resume);
+            this.taskContext = taskContext;
             this.toolExecutionListener = toolExecutionListener;
         }
 
         @Override
-        public Agent<String, String> createAgent(
-            ClusterElement member, Parameters parameters, ClusterElementMap clusterElementMap) {
+        public MemberAgent createAgent(
+            ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId,
+            boolean suspendable) {
 
-            checkTools(member, clusterElementMap);
+            ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
-            ChatClient chatClient = createMemberChatClient(
-                parameters, connectionParameters, withDefaultModel(member, clusterElementMap), toolExecutionListener,
-                context);
+            if (!suspendable) {
+                checkTools(member, clusterElementMap);
+            }
 
-            return ChatClientAgent.builder(chatClient)
-                .name(member.getWorkflowNodeName())
-                .build();
+            ActionContextAware memberContext = taskContext.createMemberContext(() -> {
+                if (!suspendable) {
+                    throw createNotSuspendableException(member);
+                }
+
+                return agentRunJournal.reserveSuspend(runId);
+            });
+
+            ResumedTurn resumedTurn = resolveResumedTurn(parameters, extensions, runId, memberContext);
+
+            Agent<String, String> agent = null;
+
+            // an approved tool can pause the run again before the agent goes on
+            if (memberContext.getSuspend() == null) {
+                ChatClient chatClient = createMemberChatClient(
+                    parameters, connectionParameters, withDefaultModel(member, clusterElementMap),
+                    toolExecutionListener, memberContext, suspendable, resumedTurn);
+
+                agent = ChatClientAgent.builder(chatClient)
+                    .name(member.getWorkflowNodeName())
+                    .build();
+            }
+
+            ChatClientMemberAgent memberAgent = new ChatClientMemberAgent(
+                agent, member, memberContext, parameters, resumedTurn, runId, suspendable, this);
+
+            memberAgent.isPaused();
+
+            return memberAgent;
         }
 
-        @Override
-        public Object toValue(ClusterElement member, Parameters parameters, String reply) {
-            checkNotSuspended(member, context);
+        private @Nullable PausedRun getPausedRun() {
+            return pausedRunReference.get();
+        }
 
-            return Objects.requireNonNull(
-                ModelUtils.toChatResponse(reply, parameters, isResponseFormatRequired(parameters), context));
+        /**
+         * Notes that the agent has to go on later: after the answer it asked for, or after the agent that paused first.
+         */
+        private void pause(String runId, ActionContext.Suspend suspend) {
+            Map<String, ?> continueParameters = suspend.continueParameters();
+
+            if (continueParameters.get(
+                SuspendableToolCallingManager.DEFERRED_CONVERSATION_CONTINUE_PARAMETER_KEY) instanceof ConversationState conversationState) {
+
+                agentRunJournal.deferRun(runId, conversationState);
+            } else {
+                pausedRunReference.set(new PausedRun(runId, suspend));
+            }
+        }
+
+        private @Nullable ResumedTurn resolveResumedTurn(
+            Parameters parameters, Map<String, ?> extensions, String runId, ActionContextAware memberContext) {
+
+            Resume resume = resumeReference.get();
+
+            if (resume != null) {
+                AgentRunState agentRunState = resume.agentRunState();
+
+                // the answer is used once, because an approved tool must not run again
+                if (runId.equals(agentRunState.pausedRun()) && resumeReference.compareAndSet(resume, null)) {
+                    try {
+                        return SpringAgentRunAction.this.resolveResumedTurn(
+                            parameters, connectionParameters, extensions, resume.continueParameters(), resume.data(),
+                            toolExecutionListener, memberContext);
+                    } catch (RuntimeException exception) {
+                        throw exception;
+                    } catch (Exception exception) {
+                        throw new IllegalStateException(exception.getMessage(), exception);
+                    }
+                }
+            }
+
+            ConversationState deferredConversation = agentRunJournal.fetchDeferredConversation(runId);
+
+            return deferredConversation == null
+                ? null : ResumedTurn.withDeferredToolCalls(deferredConversation.toMessages());
         }
 
         /**
@@ -264,6 +417,45 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                         member.getWorkflowNodeName())));
 
             return clusterElementMap.with(MODEL, model);
+        }
+    }
+
+    private record ChatClientMemberAgent(
+        @Nullable Agent<String, String> agent, ClusterElement member, ActionContextAware memberContext,
+        Parameters parameters, @Nullable ResumedTurn resumedTurn, String runId, boolean suspendable,
+        ChatClientMemberAgentFactory memberAgentFactory) implements MemberAgent {
+
+        @Override
+        public @Nullable Agent<String, String> getAgent() {
+            return agent;
+        }
+
+        @Override
+        public List<Message> getResumedToolRounds() {
+            return resumedTurn == null ? List.of() : resumedTurn.getToolRounds();
+        }
+
+        @Override
+        public boolean isPaused() {
+            ActionContext.Suspend suspend = memberContext.getSuspend();
+
+            if (suspend == null) {
+                return false;
+            }
+
+            if (!suspendable) {
+                throw createNotSuspendableException(member);
+            }
+
+            memberAgentFactory.pause(runId, suspend);
+
+            return true;
+        }
+
+        @Override
+        public Object toValue(String reply) {
+            return Objects.requireNonNull(
+                ModelUtils.toChatResponse(reply, parameters, isResponseFormatRequired(parameters), memberContext));
         }
     }
 }

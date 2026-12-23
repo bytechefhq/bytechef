@@ -23,6 +23,7 @@ import com.bytechef.platform.constant.PlatformType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,6 +73,36 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
      */
     @Nullable
     Suspend getSuspend();
+
+    /**
+     * Called by a tool right before it pauses the run, and before it asks anybody anything. A run can wait for one
+     * thing at a time, so when agents of the same task run at the same time, the first one that calls this may pause
+     * the run.
+     *
+     * @return {@code true} when another agent of the task is pausing the run already, so the tool must not suspend and
+     *         has to return the deferred tool result instead
+     */
+    default boolean mustDeferSuspend() {
+        return false;
+    }
+
+    /**
+     * Whether {@link #mustDeferSuspend()} has told a tool of this context to defer its call. It tells a deferred tool
+     * result from a tool that returns the same text.
+     */
+    default boolean isSuspendDeferred() {
+        return false;
+    }
+
+    /**
+     * Creates the context of one agent of a task that runs several agents. It belongs to the same task, but what its
+     * tools suspend is kept in the new context, and the task pauses only when its own context is suspended.
+     *
+     * @param suspendReservation tells whether the agent may pause the run now
+     */
+    default ActionContextAware createMemberContext(BooleanSupplier suspendReservation) {
+        throw new UnsupportedOperationException("This context cannot be shared by several agents");
+    }
 
     /**
      * Retrieves the job resume ID string that was generated during suspend processing.

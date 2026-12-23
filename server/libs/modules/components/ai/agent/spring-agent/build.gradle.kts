@@ -11,5 +11,7 @@ dependencies {
 
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
     testImplementation(project(":server:libs:modules:components:ai:agent:guardrails"))
+    testImplementation(project(":server:libs:modules:components:ai:agent:utils"))
+    testImplementation(project(":server:libs:modules:components:ai:llm"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
 }

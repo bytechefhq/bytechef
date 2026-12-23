@@ -71,7 +71,7 @@ public class RequestApprovalApprovalTool {
                     return EDITOR_ENVIRONMENT_RESULT;
                 }
 
-                if (ToolSuspension.isSubflowBatch(actionContextAware.getSuspend())) {
+                if (ToolSuspension.mustDefer(actionContextAware)) {
                     return ToolSuspension.deferredToolResult();
                 }
 

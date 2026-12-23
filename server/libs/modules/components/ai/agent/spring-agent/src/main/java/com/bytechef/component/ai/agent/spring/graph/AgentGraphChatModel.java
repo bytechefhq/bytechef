@@ -16,8 +16,11 @@
 
 package com.bytechef.component.ai.agent.spring.graph;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.agent.AgentRunResult;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.RunException;
@@ -28,6 +31,8 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -38,16 +43,28 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
 /**
  * Lets the chat memory and the guardrails of the container wrap a whole run of agents, by running the agents where a
  * chat client expects a model. The last user message is the input of the run, and the messages before it are the
- * conversation that the agents start from.
+ * conversation that the agents start from. A run that an agent paused has no reply.
  *
  * @author Ivica Cardic
  */
 public class AgentGraphChatModel implements ChatModel {
 
+    private final AgentRunJournal agentRunJournal;
     private final Supplier<Graph<String, String>> graphSupplier;
+    private final BooleanSupplier pausedSupplier;
 
-    public AgentGraphChatModel(Supplier<Graph<String, String>> graphSupplier) {
+    /**
+     * @param graphSupplier  creates the graph for one walk through it
+     * @param pausedSupplier whether an agent has paused the task
+     */
+    @SuppressFBWarnings("EI2")
+    public AgentGraphChatModel(
+        AgentRunJournal agentRunJournal, Supplier<Graph<String, String>> graphSupplier,
+        BooleanSupplier pausedSupplier) {
+
+        this.agentRunJournal = agentRunJournal;
         this.graphSupplier = graphSupplier;
+        this.pausedSupplier = pausedSupplier;
     }
 
     @Override
@@ -58,34 +75,74 @@ public class AgentGraphChatModel implements ChatModel {
 
         String input = messages.get(inputIndex)
             .getText();
-        List<Message> conversationHistory = List.copyOf(messages.subList(0, inputIndex));
+        List<Message> conversationHistory = messages.subList(0, inputIndex);
 
+        agentRunJournal.start(messages);
+
+        Usage usage = new DefaultUsage(0, 0);
+
+        while (true) {
+            RootContextHook rootContextHook = new RootContextHook(conversationHistory);
+
+            AgentRunResult<String> agentRunResult = walk(input == null ? "" : input, rootContextHook);
+
+            usage = add(usage, rootContextHook.getUsage());
+
+            if (agentRunResult != null) {
+                return createChatResponse(
+                    List.of(new Generation(new AssistantMessage(agentRunResult.output()))), usage);
+            }
+
+            if (pausedSupplier.getAsBoolean()) {
+                return createChatResponse(List.of(), usage);
+            }
+
+            // an agent waited for another one that did not pause the task in the end, so it can go on
+        }
+    }
+
+    private static Usage add(Usage usage, Usage walkUsage) {
+        return new DefaultUsage(
+            usage.getPromptTokens() + walkUsage.getPromptTokens(),
+            usage.getCompletionTokens() + walkUsage.getCompletionTokens());
+    }
+
+    private static ChatResponse createChatResponse(List<Generation> generations, Usage usage) {
+        return ChatResponse.builder()
+            .generations(generations)
+            .metadata(
+                ChatResponseMetadata.builder()
+                    .usage(usage)
+                    .build())
+            .build();
+    }
+
+    /**
+     * Returns {@code null} when the walk ended because an agent paused.
+     */
+    private @Nullable AgentRunResult<String> walk(String input, RootContextHook rootContextHook) {
         GraphAgent<String, String> agent = GraphAgent.builder(graphSupplier.get())
             .name("springAgent")
             // agent runs are limited by the container's own setting, which does not count groups
             .attribute(GraphWalker.MAX_ITERATIONS, context -> Integer.MAX_VALUE)
-            .hook(new ConversationHistoryHook(conversationHistory))
+            .hook(rootContextHook)
             .build();
 
-        AgentRunResult<String> agentRunResult;
-
         try {
-            agentRunResult = agent.result(input == null ? "" : input);
+            return agent.result(input);
+        } catch (MemberPausedException memberPausedException) {
+            return null;
         } catch (RunException runException) {
+            if (runException.getCause() instanceof MemberPausedException) {
+                return null;
+            }
+
             if (runException.getCause() instanceof RuntimeException cause) {
                 throw cause;
             }
 
             throw runException;
         }
-
-        return ChatResponse.builder()
-            .generations(List.of(new Generation(new AssistantMessage(agentRunResult.output()))))
-            .metadata(
-                ChatResponseMetadata.builder()
-                    .usage(agentRunResult.usage())
-                    .build())
-            .build();
     }
 
     @Override
@@ -104,14 +161,33 @@ public class AgentGraphChatModel implements ChatModel {
         throw new IllegalStateException("The Spring Agent has no prompt");
     }
 
-    private record ConversationHistoryHook(List<Message> conversationHistory) implements RunHook {
+    /**
+     * Hands the conversation to the run, and knows the usage of the run also when it does not finish.
+     */
+    private static final class RootContextHook implements RunHook {
+
+        private final List<Message> conversationHistory;
+        private volatile @Nullable ExecutionContext executionContext;
+
+        private RootContextHook(List<Message> conversationHistory) {
+            this.conversationHistory = List.copyOf(conversationHistory);
+        }
 
         @Override
+        @SuppressFBWarnings("EI2")
         public void onRunStart(ExecutionContext context) {
+            executionContext = context;
+
             if (!conversationHistory.isEmpty()) {
                 context.getConversation()
                     .reset(conversationHistory);
             }
+        }
+
+        private Usage getUsage() {
+            ExecutionContext currentExecutionContext = executionContext;
+
+            return currentExecutionContext == null ? new DefaultUsage(0, 0) : currentExecutionContext.getUsage();
         }
     }
 }

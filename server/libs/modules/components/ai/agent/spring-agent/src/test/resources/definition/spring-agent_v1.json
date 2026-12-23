@@ -62,7 +62,7 @@
       "required": false,
       "type": "INTEGER"
     } ],
-    "resumePerform": null,
+    "resumePerform": { },
     "title": "Run",
     "workflowNodeDescription": null
   } ],

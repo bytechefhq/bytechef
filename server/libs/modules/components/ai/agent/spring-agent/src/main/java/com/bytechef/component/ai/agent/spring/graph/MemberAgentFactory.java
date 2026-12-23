@@ -18,8 +18,7 @@ package com.bytechef.component.ai.agent.spring.graph;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.configuration.domain.ClusterElement;
-import com.bytechef.platform.configuration.domain.ClusterElementMap;
-import org.springframework.ai.agent.Agent;
+import java.util.Map;
 
 /**
  * @author Ivica Cardic
@@ -27,13 +26,11 @@ import org.springframework.ai.agent.Agent;
 public interface MemberAgentFactory {
 
     /**
-     * Creates the agent of a member. All expressions in the parameters and in the elements are already evaluated.
+     * Creates the agent of a member. All expressions in the parameters and in the extensions are already evaluated.
+     *
+     * @param runId       names this run of the member
+     * @param suspendable whether the agent may pause the run
      */
-    Agent<String, String> createAgent(
-        ClusterElement member, Parameters parameters, ClusterElementMap clusterElementMap);
-
-    /**
-     * Reads the fields of an agent's reply, or returns the reply when the agent answers with text.
-     */
-    Object toValue(ClusterElement member, Parameters parameters, String reply);
+    MemberAgent createAgent(
+        ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId, boolean suspendable);
 }

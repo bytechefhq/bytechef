@@ -274,6 +274,16 @@ Tasks inbox section). Load-bearing pieces:
     `GatedToolSuspension` and `GateDecision` (`platform-ai-api`).
 - **Deferred gated calls.** A gated call that `DeferredToolCallReplay` re-issues on resume raises its own approval in
   turn.
+- **Spring Agent.** `springAgent/v1/run` runs several agents as one task, and a task waits for one answer at a time.
+  - Each agent run has its own context (`ActionContextAware.createMemberContext`) and a name such as `writer#2`. A tool
+    that suspends must call `ToolSuspension.mustDefer` before it asks anybody anything. The first agent that calls it
+    may pause the task. The others get the deferred tool result, stop, and issue the call again after the resume, so
+    the approvals of a parallel group are asked one after the other.
+  - `AgentRunJournal` holds the finished replies and routes. On resume the graph is walked again from its start, and
+    what the journal holds is not run again. `AgentRunState` travels through `PausedAgentStorage` like the
+    conversation of the AI Agent.
+  - An agent in a parallel group that uses the first result cannot pause: a gate or `requestApproval` there fails the
+    run before the agent starts.
 - **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
   Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
   `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.

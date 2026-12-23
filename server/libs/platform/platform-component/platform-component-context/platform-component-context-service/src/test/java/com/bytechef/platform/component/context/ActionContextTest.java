@@ -43,6 +43,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -175,6 +176,28 @@ class ActionContextTest {
             "approval", 1, "requestApproval", null);
 
         assertTrue(((ActionContextAware) clusterElementActionContext).isPausableTestRun());
+    }
+
+    @Test
+    void testAMemberContextKeepsItsOwnSuspend() {
+        ActionContextImpl actionContext = createActionContext();
+
+        ActionContextAware memberContext = actionContext.createMemberContext(() -> true);
+        ActionContextAware otherMemberContext = actionContext.createMemberContext(() -> false);
+
+        assertEquals(actionContext.getJobId(), memberContext.getJobId());
+        assertFalse(memberContext.mustDeferSuspend());
+
+        memberContext.suspend(new ActionContext.Suspend(Map.of("key", "value"), null));
+
+        assertNotNull(memberContext.getSuspend());
+        assertNull(actionContext.getSuspend());
+        assertNull(otherMemberContext.getSuspend());
+        assertFalse(memberContext.isSuspendDeferred());
+        assertFalse(otherMemberContext.isSuspendDeferred());
+        assertTrue(otherMemberContext.mustDeferSuspend());
+        assertTrue(otherMemberContext.isSuspendDeferred());
+        assertFalse(actionContext.mustDeferSuspend());
     }
 
     private static ContextFactory createContextFactory() {
