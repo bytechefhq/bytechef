@@ -16,6 +16,11 @@
 
 package com.bytechef.component.wait;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
 import org.junit.jupiter.api.Test;
 
@@ -24,8 +29,21 @@ import org.junit.jupiter.api.Test;
  */
 public class WaitComponentHandlerTest {
 
+    private final WaitComponentHandler waitComponentHandler = new WaitComponentHandler(
+        mock(ClusterElementDefinitionService.class));
+
     @Test
     public void testGetComponentDefinition() {
-        JsonFileAssert.assertEquals("definition/wait_v1.json", new WaitComponentHandler().getDefinition());
+        JsonFileAssert.assertEquals("definition/wait_v1.json", waitComponentHandler.getDefinition());
+    }
+
+    @Test
+    public void testOnlyAskAndWaitHasChannels() {
+        ComponentDefinition componentDefinition = new ComponentDefinition(waitComponentHandler.getDefinition());
+
+        assertThat(componentDefinition.isClusterRoot("askAndWait")).isTrue();
+        assertThat(componentDefinition.isClusterRoot("afterTimeInterval")).isFalse();
+        assertThat(componentDefinition.isClusterRoot("atSpecifiedTime")).isFalse();
+        assertThat(componentDefinition.isClusterRoot("onWebhookCall")).isFalse();
     }
 }
