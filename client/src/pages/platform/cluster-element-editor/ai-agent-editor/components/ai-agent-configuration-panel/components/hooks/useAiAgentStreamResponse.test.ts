@@ -54,7 +54,7 @@ const definitionClusterElements = {
     ],
 };
 
-const buildDefinition = (operationName: string, componentName = 'aiAgent') =>
+const buildDefinition = (operationName: string) =>
     JSON.stringify({
         tasks: [
             {
@@ -65,26 +65,25 @@ const buildDefinition = (operationName: string, componentName = 'aiAgent') =>
                     systemPrompt: 'Be helpful',
                     userPrompt: 'Hello',
                 },
-                type: `${componentName}/v1/${operationName}`,
+                type: `aiAgent/v1/${operationName}`,
             },
         ],
     });
 
-const mockStores = (operationName: string, componentName = 'aiAgent') => {
+const mockStores = (operationName: string) => {
     useWorkflowEditorStoreMock.mockImplementation((selector: (state: unknown) => unknown) =>
         selector({
             rootClusterElementNodeData: {
                 ...rootClusterElementNodeData,
-                componentName,
                 operationName,
-                type: `${componentName}/v1/${operationName}`,
+                type: `aiAgent/v1/${operationName}`,
             },
             setRootClusterElementNodeData: setRootClusterElementNodeDataMock,
         })
     );
 
     useWorkflowDataStoreMock.mockImplementation((selector: (state: unknown) => unknown) =>
-        selector({workflow: {definition: buildDefinition(operationName, componentName), id: 'workflow-1'}})
+        selector({workflow: {definition: buildDefinition(operationName), id: 'workflow-1'}})
     );
 };
 
@@ -134,20 +133,6 @@ describe('useAiAgentStreamResponse', () => {
         });
         expect(nodeData.clusterElements).toEqual(definitionClusterElements);
         expect(setRootClusterElementNodeDataMock).toHaveBeenCalledWith(nodeData);
-    });
-
-    it('switches a Spring Agent between run and streamRun', () => {
-        mockStores('streamRun', 'springAgent');
-
-        const {result} = renderHook(() => useAiAgentStreamResponse());
-
-        expect(result.current.isStreaming).toBe(true);
-
-        result.current.updateStreaming(false);
-
-        const [{nodeData}] = saveWorkflowDefinitionMock.mock.calls[0];
-
-        expect(nodeData.type).toBe('springAgent/v1/run');
     });
 
     it('keeps the cluster elements the definition holds, not the stale seeded snapshot', () => {

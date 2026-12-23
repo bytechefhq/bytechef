@@ -283,22 +283,6 @@ describe('ClusterFrameShell', () => {
         expect(screen.queryByLabelText('Manage AI Skills')).not.toBeInTheDocument();
     });
 
-    it('opens the simple editor of a Spring Agent', async () => {
-        render(
-            <TooltipProvider>
-                <ClusterFrameShell data={{...AI_AGENT_ROOT_DATA, componentName: 'springAgent'}} nodeId="springAgent_1">
-                    <div />
-                </ClusterFrameShell>
-            </TooltipProvider>
-        );
-
-        await userEvent.click(screen.getByLabelText('Open simple editor'));
-
-        expect(useClusterElementsCanvasDialogStore.getState().showAiAgentEditor).toBe(true);
-        expect(useWorkflowEditorStore.getState().clusterElementsCanvasOpen).toBe(true);
-        expect(useWorkflowEditorStore.getState().rootClusterElementNodeData?.componentName).toBe('springAgent');
-    });
-
     it('starts a fresh conversation when the playground moves to another agent', async () => {
         const user = userEvent.setup();
 

@@ -7,7 +7,6 @@ interface ClusterElementsCanvasDialogStateI {
     dataStreamSimpleEditorPreferred: boolean;
     showAiAgentEditor: boolean;
     showDataStreamEditor: boolean;
-    springAgentSimpleEditorPreferred: boolean;
     testingPanelOpen: boolean;
 }
 
@@ -18,7 +17,6 @@ interface ClusterElementsCanvasDialogActionsI {
     setDataStreamSimpleEditorPreferred: (preferred: boolean) => void;
     setShowAiAgentEditor: (show: boolean) => void;
     setShowDataStreamEditor: (show: boolean) => void;
-    setSpringAgentSimpleEditorPreferred: (preferred: boolean) => void;
     setTestingPanelOpen: (open: boolean) => void;
 }
 
@@ -30,7 +28,6 @@ const initialState: ClusterElementsCanvasDialogStateI = {
     dataStreamSimpleEditorPreferred: true,
     showAiAgentEditor: false,
     showDataStreamEditor: false,
-    springAgentSimpleEditorPreferred: false,
     testingPanelOpen: false,
 };
 
@@ -45,7 +42,6 @@ export const useClusterElementsCanvasDialogStore = create<ClusterElementsCanvasD
                         ...initialState,
                         aiAgentSimpleEditorPreferred: get().aiAgentSimpleEditorPreferred,
                         dataStreamSimpleEditorPreferred: get().dataStreamSimpleEditorPreferred,
-                        springAgentSimpleEditorPreferred: get().springAgentSimpleEditorPreferred,
                     })),
 
                 setAiAgentSimpleEditorPreferred: (preferred) =>
@@ -73,11 +69,6 @@ export const useClusterElementsCanvasDialogStore = create<ClusterElementsCanvasD
                         showDataStreamEditor: show,
                     })),
 
-                setSpringAgentSimpleEditorPreferred: (preferred) =>
-                    set(() => ({
-                        springAgentSimpleEditorPreferred: preferred,
-                    })),
-
                 setTestingPanelOpen: (open) =>
                     set(() => ({
                         testingPanelOpen: open,
@@ -88,7 +79,6 @@ export const useClusterElementsCanvasDialogStore = create<ClusterElementsCanvasD
                 partialize: (state) => ({
                     aiAgentSimpleEditorPreferred: state.aiAgentSimpleEditorPreferred,
                     dataStreamSimpleEditorPreferred: state.dataStreamSimpleEditorPreferred,
-                    springAgentSimpleEditorPreferred: state.springAgentSimpleEditorPreferred,
                 }),
             }
         )

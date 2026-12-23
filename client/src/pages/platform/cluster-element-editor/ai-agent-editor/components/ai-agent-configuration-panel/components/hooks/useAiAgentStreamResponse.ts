@@ -8,11 +8,6 @@ import {useCallback, useMemo} from 'react';
 export const CHAT_OPERATION_NAME = 'chat';
 export const STREAM_CHAT_OPERATION_NAME = 'streamChat';
 
-const STREAMING_OPERATION_NAMES: Record<string, string> = {
-    [CHAT_OPERATION_NAME]: STREAM_CHAT_OPERATION_NAME,
-    run: 'streamRun',
-};
-
 interface UseAiAgentStreamResponseI {
     isStreaming: boolean;
     isStreamingSupported: boolean;
@@ -49,20 +44,11 @@ export default function useAiAgentStreamResponse(): UseAiAgentStreamResponseI {
         rootClusterElementNodeData?.type?.split('/')[2] ||
         '';
 
-    const [completeOperationName, streamingOperationName] =
-        Object.entries(STREAMING_OPERATION_NAMES).find((operationNames) => operationNames.includes(operationName)) ??
-        [];
-
     const updateStreaming = useCallback(
         (streaming: boolean) => {
-            const targetOperationName = streaming ? streamingOperationName : completeOperationName;
+            const targetOperationName = streaming ? STREAM_CHAT_OPERATION_NAME : CHAT_OPERATION_NAME;
 
-            if (
-                !rootClusterElementNodeData?.componentName ||
-                !targetOperationName ||
-                !updateWorkflowMutation ||
-                !rootTask
-            ) {
+            if (!rootClusterElementNodeData?.componentName || !updateWorkflowMutation || !rootTask) {
                 return;
             }
 
@@ -88,19 +74,12 @@ export default function useAiAgentStreamResponse(): UseAiAgentStreamResponseI {
                 updateWorkflowMutation,
             });
         },
-        [
-            completeOperationName,
-            rootClusterElementNodeData,
-            rootTask,
-            setRootClusterElementNodeData,
-            streamingOperationName,
-            updateWorkflowMutation,
-        ]
+        [rootClusterElementNodeData, rootTask, setRootClusterElementNodeData, updateWorkflowMutation]
     );
 
     return {
-        isStreaming: operationName === streamingOperationName,
-        isStreamingSupported: !!streamingOperationName,
+        isStreaming: operationName === STREAM_CHAT_OPERATION_NAME,
+        isStreamingSupported: operationName === CHAT_OPERATION_NAME || operationName === STREAM_CHAT_OPERATION_NAME,
         updateStreaming,
     };
 }

@@ -1,6 +1,5 @@
 import AiAgentHeader from '@/pages/platform/cluster-element-editor/ai-agent-editor/components/AiAgentHeader';
 import {AiAgentConfigurationPanel} from '@/pages/platform/cluster-element-editor/ai-agent-editor/components/ai-agent-configuration-panel/AiAgentConfigurationPanel';
-import {SpringAgentConfigurationPanel} from '@/pages/platform/cluster-element-editor/ai-agent-editor/components/spring-agent-configuration-panel/SpringAgentConfigurationPanel';
 import useAiAgentEditor from '@/pages/platform/cluster-element-editor/ai-agent-editor/hooks/useAiAgentEditor';
 import AiAgentEvals from '@/pages/platform/cluster-element-editor/ai-agent-evals/AiAgentEvals';
 import useAiAgentEvals from '@/pages/platform/cluster-element-editor/ai-agent-evals/hooks/useAiAgentEvals';
@@ -43,12 +42,10 @@ export default function AiAgentEditor({
 
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
 
-    const {handleNodeDetailsPanelClose, isSpringAgent, showNodeDetailsPanel, updateWorkflowMutation} = useAiAgentEditor(
-        {
-            previousComponentDefinitions,
-            workflowNodeOutputs,
-        }
-    );
+    const {handleNodeDetailsPanelClose, showNodeDetailsPanel, updateWorkflowMutation} = useAiAgentEditor({
+        previousComponentDefinitions,
+        workflowNodeOutputs,
+    });
     const {handleClose: handleEvalsClose} = useAiAgentEvals();
 
     if (evalsPanelOpen) {
@@ -76,13 +73,12 @@ export default function AiAgentEditor({
                 onCopilotClick={onCopilotClick}
                 onEvalsClick={ff_4553 ? () => setEvalsPanelOpen(true) : undefined}
                 onToggleEditor={onToggleEditor}
-                showSkills={!isSpringAgent}
-                title={isSpringAgent ? 'Spring Agent Editor' : undefined}
+                showSkills
             />
 
             <div className="grid min-h-0 flex-1 grid-cols-2 gap-6 overflow-hidden px-4 py-4">
                 <div className="min-h-0 overflow-y-auto">
-                    {isSpringAgent ? <SpringAgentConfigurationPanel /> : <AiAgentConfigurationPanel />}
+                    <AiAgentConfigurationPanel />
                 </div>
 
                 <div className="relative mb-4 min-h-0">

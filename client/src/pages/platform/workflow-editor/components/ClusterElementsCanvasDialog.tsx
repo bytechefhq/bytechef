@@ -31,14 +31,6 @@ const AiAgentTestingPanel = lazy(
 );
 const DataPillPanel = lazy(() => import('./datapills/DataPillPanel'));
 
-function getToggleEditorLabel(isAiAgentClusterRoot: boolean, isSpringAgentClusterRoot: boolean): string {
-    if (isSpringAgentClusterRoot) {
-        return 'Switch to Spring Agent editor';
-    }
-
-    return isAiAgentClusterRoot ? 'Switch to AI Agent editor' : 'Switch to DataStream editor';
-}
-
 interface ClusterElementsCanvasDialogProps {
     onOpenChange: (open: boolean) => void;
     open: boolean;
@@ -87,7 +79,6 @@ const ClusterElementsCanvasDialog = ({
         isAiAgentClusterRoot,
         isDataStreamClusterRoot,
         isDataStreamSimpleModeAvailable,
-        isSpringAgentClusterRoot,
         isTestableAgentClusterRoot,
     } = useClusterElementsCanvasDialog({
         onOpenChange,
@@ -208,11 +199,11 @@ const ClusterElementsCanvasDialog = ({
                                 showSkills={isAiAgentClusterRoot}
                                 showTestButton={isTestableAgentClusterRoot}
                                 showToggleEditor={
-                                    isAiAgentClusterRoot ||
-                                    isSpringAgentClusterRoot ||
-                                    (isDataStreamClusterRoot && isDataStreamSimpleModeAvailable)
+                                    isAiAgentClusterRoot || (isDataStreamClusterRoot && isDataStreamSimpleModeAvailable)
                                 }
-                                toggleEditorLabel={getToggleEditorLabel(isAiAgentClusterRoot, isSpringAgentClusterRoot)}
+                                toggleEditorLabel={
+                                    isAiAgentClusterRoot ? 'Switch to AI Agent editor' : 'Switch to DataStream editor'
+                                }
                             />
                         </div>
 
