@@ -251,6 +251,27 @@ class SearchAiAgentToolsToolCallbackTest {
         assertThat(search("gmail")).containsExactly("googleMail.getEmail");
     }
 
+    @Test
+    void testCallReturnsOnlyTheLatestVersionOfAComponent() {
+        ClusterElementDefinition latestToolDefinition = toolDefinition(
+            "googleSheets", "getRows", "Get Rows", "Get all rows from a Google Sheet.");
+
+        when(latestToolDefinition.getComponentVersion()).thenReturn(2);
+
+        mockToolDefinitions(
+            toolDefinition("googleSheets", "getRows", "Get Rows", "Get all rows from a Google Sheet."),
+            latestToolDefinition,
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{\"query\": \"google sheets\"}"));
+
+        assertThat(result.size()).isEqualTo(1);
+        assertThat(result.at("/0/componentVersion")
+            .asInt()).isEqualTo(2);
+
+        assertThat(search("")).containsExactly("googleSheets.getRows", "slack.sendChannelMessage");
+    }
+
     private void mockToolDefinitions(ClusterElementDefinition... toolDefinitions) {
         when(clusterElementDefinitionService.getRootClusterElementDefinitions("aiAgent", 1, "tools"))
             .thenReturn(List.of(toolDefinitions));
