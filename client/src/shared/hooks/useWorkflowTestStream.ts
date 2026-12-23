@@ -173,6 +173,36 @@ function handleClusterElementCall(data: unknown): string | undefined {
     return payload.name;
 }
 
+function handleDiscardedClusterElementCall(data: unknown): string | undefined {
+    const payload = parseTaskLifecyclePayload(data);
+
+    if (!payload?.name) {
+        return undefined;
+    }
+
+    const {
+        removeWorkflowTestClusterElementCallRecord,
+        removeWorkflowTestNodeState,
+        setWorkflowTestNodeState,
+        workflowTestNodeStates,
+    } = useWorkflowEditorStore.getState();
+
+    if (payload.status) {
+        setWorkflowTestNodeState(
+            payload.name,
+            toClusterElementNodeState(payload, workflowTestNodeStates[payload.name])
+        );
+    } else {
+        removeWorkflowTestNodeState(payload.name);
+    }
+
+    if (payload.callId && payload.taskExecutionId) {
+        removeWorkflowTestClusterElementCallRecord(payload.taskExecutionId, payload.callId);
+    }
+
+    return payload.name;
+}
+
 function applyProgressNodeStates(workflowTestExecution: WorkflowTestExecution, progressOwnedNodeNames: Set<string>) {
     const {setWorkflowTestNodeState, workflowTestNodeStates} = useWorkflowEditorStore.getState();
 
@@ -344,6 +374,7 @@ export function useWorkflowTestStream({
             cluster_element_blocked: (data) => releaseProgressOwnership(handleClusterElementCall(data)),
             cluster_element_completed: (data) => releaseProgressOwnership(handleClusterElementCall(data)),
             cluster_element_denied: (data) => releaseProgressOwnership(handleClusterElementCall(data)),
+            cluster_element_discarded: (data) => releaseProgressOwnership(handleDiscardedClusterElementCall(data)),
             cluster_element_failed: (data) => releaseProgressOwnership(handleClusterElementCall(data)),
             cluster_element_redacted: (data) => releaseProgressOwnership(handleClusterElementCall(data)),
             cluster_element_started: (data) => releaseProgressOwnership(handleClusterElementCall(data)),

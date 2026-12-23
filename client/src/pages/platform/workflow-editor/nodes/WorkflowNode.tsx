@@ -38,6 +38,7 @@ import useWorkflowDataStore from '../stores/useWorkflowDataStore';
 import useWorkflowEditorStore, {type WorkflowTestNodeStateI} from '../stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '../stores/useWorkflowNodeDetailsPanelStore';
 import {mapHandlePosition} from '../utils/directionUtils';
+import getAgentGroupNodeState from '../utils/getAgentGroupNodeState';
 import {getDisabledNodeReferences} from '../utils/getDisabledNodeReferences';
 import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
@@ -248,7 +249,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                                 'h-auto min-h-18 rounded-md border-2 border-stroke-neutral-tertiary bg-surface-neutral-primary p-4 text-primary hover:border-stroke-brand-secondary-hover hover:bg-surface-neutral-primary focus-visible:ring-stroke-brand-focus active:bg-surface-neutral-primary [&_svg]:size-9',
                                 !isMainRootClusterElement && !isNestedClusterRoot && 'w-18',
                                 isMainRootClusterElement && 'nodrag',
-                                isNestedClusterRoot && 'overflow-hidden rounded-2xl px-6',
+                                isNestedClusterRoot && 'rounded-2xl px-6',
                                 isNestedClusterRoot && nodeWidth === AGENT_GROUP_WIDTH && 'px-4',
                                 isClusterElement && !isMainRootClusterElement && !isNestedClusterRoot && 'rounded-full',
                                 isClusterElement &&
@@ -683,6 +684,15 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const nodeActionAvailability = getNodeActionAvailability(data, workflow, copiedWorkflowId, copiedNode);
 
+    const testNodeState = useMemo(
+        () =>
+            workflowTestNodeStates[data.workflowNodeName] ??
+            (data.clusterElementType && !Array.isArray(data.clusterElements)
+                ? getAgentGroupNodeState(data.clusterElements, workflowTestNodeStates)
+                : undefined),
+        [data.clusterElementType, data.clusterElements, data.workflowNodeName, workflowTestNodeStates]
+    );
+
     const nodeLabel = useMemo(
         () =>
             getNodeLabel({
@@ -1029,7 +1039,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
         setRenameValue,
         setSwitchPopoverOpen,
         switchPopoverOpen,
-        testNodeState: workflowTestNodeStates[data.workflowNodeName],
+        testNodeState,
         workflowNodeDetailsPanelOpen,
     } satisfies WorkflowNodeContentProps;
 
