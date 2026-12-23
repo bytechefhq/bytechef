@@ -390,6 +390,7 @@ type ByteChefAppBuilderState {
     sourceUnread: Boolean!
     sourceUndoable: Boolean!
     workflowsDeployed: Boolean
+    planPublishOpen: Boolean!
     planDeploymentOpen: Boolean!
 }
 
@@ -418,6 +419,7 @@ type ByteChefAppPlanReview {
     triggeredWorkflowNames: Map!
     changes: [String!]!
     builtWorkflowKeys: [String!]!
+    planPublishOpen: Boolean!
     planDeploymentOpen: Boolean!
 }
 

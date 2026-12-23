@@ -105,7 +105,7 @@ class ByteChefAppBuilderGraphQlController {
                 .toList(),
             state.workflows(), state.missingNeeds(), state.draftAccepted(), state.needsAccepted(),
             state.acceptedSourceSha256(), state.sourceUnread(), state.sourceUndoable(), state.workflowsDeployed(),
-            state.planDeploymentOpen());
+            state.planPublishOpen(), state.planDeploymentOpen());
     }
 
     private static ByteChefAppNeededTableResponse toResponse(NeededTable table) {
@@ -133,7 +133,7 @@ class ByteChefAppBuilderGraphQlController {
         String planSha256, List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
         List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted, boolean needsAccepted,
         @Nullable String acceptedSourceSha256, boolean sourceUnread, boolean sourceUndoable,
-        @Nullable Boolean workflowsDeployed, boolean planDeploymentOpen) {
+        @Nullable Boolean workflowsDeployed, boolean planPublishOpen, boolean planDeploymentOpen) {
     }
 
     @SuppressFBWarnings("EI")

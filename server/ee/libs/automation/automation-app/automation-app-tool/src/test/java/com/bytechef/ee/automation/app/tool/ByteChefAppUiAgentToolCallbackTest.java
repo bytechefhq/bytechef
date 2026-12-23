@@ -813,7 +813,7 @@ class ByteChefAppUiAgentToolCallbackTest {
             List.of(),
             List.of(),
             acceptedSourceSha256 != null, true,
-            acceptedSourceSha256, false, false, null, false);
+            acceptedSourceSha256, false, false, null, false, false);
     }
 
     private ToolCallback newToolCallback() {

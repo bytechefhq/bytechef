@@ -104,7 +104,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 workspaceId: $workspaceId, appId: $appId, plan: $plan, expectedPlanSha256: $expectedPlanSha256
             ) {
                 problems projectName tableNames workflowNames triggeredWorkflowNames changes builtWorkflowKeys
-                planDeploymentOpen
+                planPublishOpen planDeploymentOpen
             }
         }""";
 
@@ -128,7 +128,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 }
                 workflows { key name inputSchema outputSchema }
                 missingNeeds draftAccepted needsAccepted acceptedSourceSha256 sourceUnread sourceUndoable
-                workflowsDeployed planDeploymentOpen
+                workflowsDeployed planPublishOpen planDeploymentOpen
             }
         }""";
 
@@ -194,7 +194,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfANewApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
-            Map.of("requests", List.of("Audit")), List.of(), List.of(), false);
+            Map.of("requests", List.of("Audit")), List.of(), List.of(), false, false);
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewNewPlan(anyLong(), any());
@@ -218,7 +218,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
-            List.of("notify"), true);
+            List.of("notify"), true, false);
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewChangedPlan(anyLong(), anyLong(), any(), any());
@@ -233,7 +233,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         assertThat(data).containsEntry("projectName", "Equipment")
             .containsEntry("changes", List.of("The app loses its description"))
             .containsEntry("builtWorkflowKeys", List.of("notify"))
-            .containsEntry("planDeploymentOpen", true);
+            .containsEntry("planPublishOpen", true)
+            .containsEntry("planDeploymentOpen", false);
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN, "plan-hash");
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
@@ -327,7 +328,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                         "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
                         "owner", List.of("title"), List.of("status"))),
                 List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, false,
-                "abc", true, true, false, true)).when(getTarget(byteChefAppBuilderFacade))
+                "abc", true, true, false, true, false)).when(getTarget(byteChefAppBuilderFacade))
                     .getState(APP);
 
         Map<String, Object> data = execute(STATE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppBuilderState")
@@ -355,7 +356,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("sourceUnread", true)
             .containsEntry("sourceUndoable", true)
             .containsEntry("workflowsDeployed", false)
-            .containsEntry("planDeploymentOpen", true);
+            .containsEntry("planPublishOpen", true)
+            .containsEntry("planDeploymentOpen", false);
         assertThat(data.get("plan"))
             .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
             .containsEntry("name", "Requests")
