@@ -201,6 +201,23 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('stays on the login page so the requested page is kept', () => {
+            window.location.pathname = '/login';
+
+            try {
+                renderHook(() => useFetchInterceptor());
+
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({status: 401, url: 'http://localhost/api/mfa/verify'})
+                );
+
+                expect(hoisted.clearAuthentication).toHaveBeenCalled();
+                expect(hoisted.navigate).not.toHaveBeenCalled();
+            } finally {
+                window.location.pathname = '/';
+            }
+        });
+
         it('clears auth and returns to login when the pending two-factor sign-in is gone', () => {
             renderHook(() => useFetchInterceptor());
 
