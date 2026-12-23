@@ -409,6 +409,9 @@ build an app from a chat are:
   uses the result as a second person in Production. No model key is needed. The tools and the preview are the real ones.
 - **`byteChefAppBuilderLive.spec.ts`** sends one sentence to a real model, asks for one change and for publishing, and
   then checks the app, not the way the model got there. It is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`.
+  `PLAYWRIGHT_LIVE_REHEARSAL` runs the same spec without a model: `utils/recordedAssistant.ts` answers with the tool
+  calls a real model once sent (`fixtures/apps/equipmentRequestsCalls.json`). `recorded` includes its wrong publish calls,
+  `corrected` leaves them out. The server needs tool search, see **AI Hub Tool Search**. Run it before a paid run.
 
 `pages/byteChefAppBuilderPage.ts` scripts one tool call per message. The messages of one chat must differ. Click a button
 inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the page around a new frame for a moment.
@@ -419,6 +422,7 @@ inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the p
 | `PLAYWRIGHT_DB_NAME`                            | `bytechef`               | The database of the server, for that test only; the other specs default to `postgres` |
 | `PLAYWRIGHT_MAILPIT_URL`                        | `http://localhost:8025`  | Mailpit, for the specs that invite a user                                             |
 | `PLAYWRIGHT_SECOND_USER_EMAIL`, `..._PASSWORD`  | `user@localhost.com`     | The second person who uses the app                                                    |
+| `PLAYWRIGHT_LIVE_REHEARSAL`                     | -                        | `recorded` or `corrected`: runs the live spec with recorded calls, without a model    |
 | `PLAYWRIGHT_OLLAMA_MODEL`                       | -                        | Runs the live spec with this Ollama model instead of the default model of the server  |
 | `PLAYWRIGHT_OLLAMA_URL`                         | `http://127.0.0.1:11434` | The Ollama server of that model                                                       |
 
@@ -436,6 +440,10 @@ cd client
 
 # Deterministic
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 npx playwright test tests/apps/byteChefAppBuilder.spec.ts
+
+# Rehearsal of the live spec, without a model
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE_REHEARSAL=recorded \
+  npx playwright test tests/apps/byteChefAppBuilderLive.spec.ts --project=chromium --workers=1 --retries=0
 
 # Live, once, without retries
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 PLAYWRIGHT_OLLAMA_MODEL=qwen3:8b \

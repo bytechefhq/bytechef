@@ -864,8 +864,15 @@ review and the publish `PROJECT_PUBLISH`.
   form, and no approval is stored. The check and the schemas of the card (`toolApprovalArguments.ts`) must agree; both
   are tested with `toolApprovalArguments.json`, so change all three together. Only an id the tool cannot read as a number
   (too large, or `7.0` in a plan) is refused by the server alone.
-  A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted and read source
-  with accepted needs, leaves out apps that were never accepted, and deploys nothing.
+  `publishProjectWithApps` needs both lists, also when they are empty, and they must be the keys of the current
+  `AppPublishReviewFacade.review` (`ByteChefAppTools.findPublishProblem`); otherwise the answer names
+  `getProjectPublishReview`, which answers them ready to use as `publishArguments`. The card compares them again, for
+  changes made while it is open.
+- **Arguments of catalog tools.** AI Hub offers a tool that `toolSearchTool` found only in the next request to the model.
+  After another tool call its schema is gone, and `RunCatalogToolCallingManager` runs a catalog tool also when its schema
+  was never sent. So the prompt or the answer that names a catalog tool must name its arguments too.
+- **Exempting.** A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted
+  and read source with accepted needs, leaves out apps that were never accepted, and deploys nothing.
 
 ## Publishing apps with their project
 
