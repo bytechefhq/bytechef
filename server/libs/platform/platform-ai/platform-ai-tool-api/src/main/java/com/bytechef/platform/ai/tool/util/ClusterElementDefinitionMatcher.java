@@ -44,7 +44,7 @@ public final class ClusterElementDefinitionMatcher {
     private static final Pattern NAME_PART_BOUNDARY = Pattern.compile(
         "(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})|(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})|" +
             "(?<=\\p{Ll})(?=sql$)");
-    private static final Set<String> STOP_WORDS = Set.of(
+    static final Set<String> STOP_WORDS = Set.of(
         "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "it", "my", "of", "on", "or", "that",
         "the", "this", "to", "with");
     private static final Map<String, String> SYNONYMS = Map.ofEntries(

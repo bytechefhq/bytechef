@@ -58,6 +58,25 @@ class ToolUtilsTest {
     };
 
     @Test
+    void testMatchesQueryIgnoresFillerWords() {
+        assertThat(
+            ToolUtils.matchesQuery("addReaction", "Adds a reaction to a message.", "slack", null, "add row to sheet"))
+                .isTrue();
+        assertThat(ToolUtils.matchesQuery("deleteFile", "Deletes a file.", "storage", null, "post to a channel"))
+            .isFalse();
+        assertThat(ToolUtils.matchesQuery("replyToMessage", "Replies.", "slack", null, "to")).isTrue();
+    }
+
+    @Test
+    void testCompareTasksIgnoresFillerWords() {
+        assertThat(
+            ToolUtils.compareTasks(
+                "sendMessage", "Sends it.", "slack", "atomicIncrement", "Adds to a value in a storage.", "dataStorage",
+                "post to a slack"))
+                    .isNegative();
+    }
+
+    @Test
     void testToToolExecutionExceptionRethrowsAnAbstractExceptionUnchanged() {
         ConfigurationException configurationException = new ConfigurationException("Invalid definition", ERROR_TYPE);
 
