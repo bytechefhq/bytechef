@@ -99,6 +99,13 @@ interface PreviewErrorsI {
     status: string;
 }
 
+interface AppChangeConsentI {
+    appId: number;
+    changeAllowed: boolean;
+    name: string;
+    nextStep: string;
+}
+
 interface BuiltAppI {
     appId: number;
     appName: string;
@@ -216,6 +223,15 @@ async function buildSimpleApp(
     await expect(builderPage.app(appName).getByRole('heading', {name: title})).toBeVisible({timeout: 30000});
 
     return {appId, appName, projectId, sourceFileId, sourceSha256};
+}
+
+async function allowChangesInThisChat(builderPage: ByteChefAppBuilderPage, appId: number, request: string) {
+    await builderPage.requestApproval(
+        `I mean app ${appId}. ${request}`,
+        toolCall('requestByteChefAppChange', {appId, request})
+    );
+
+    return builderPage.allowAndRead<AppChangeConsentI>('requestByteChefAppChange');
 }
 
 async function requestPublishing(
@@ -859,6 +875,8 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
 
             await otherBuilderPage.goto();
 
+            await allowChangesInThisChat(otherBuilderPage, appId, `Replace the title with ${title}`);
+
             const {saved, sourceSha256: savedSha256} = await otherBuilderPage.buildScreen(
                 'Change the greeting',
                 appId,
@@ -910,6 +928,101 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
             );
 
             expect(lastProjectVersion, 'the draft is still the first version').toBe(1);
+        });
+    });
+
+    test('a chat that has not worked on an app asks once before it changes the app', async ({
+        adminApi,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appId, appName, projectId, sourceSha256} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        await builderPage.goto();
+
+        await builderPage.send(
+            `Open the app ${appName}`,
+            toolCall('openByteChefAppTab', {appId: String(appId), name: appName})
+        );
+
+        await expect(builderPage.app(appName).getByRole('heading', {name: 'First greeting'})).toBeVisible({
+            timeout: 30000,
+        });
+
+        const buildRequest = 'Change the greeting';
+
+        await test.step('building on the open app is refused', async () => {
+            await builderPage.send(buildRequest, toolCall('buildByteChefAppUi', {appId, request: buildRequest}));
+
+            expect(builderPage.model.lastMessage()).toContain(`This chat has not worked on app ${appId} yet.`);
+        });
+
+        await test.step('Deny leaves it refused', async () => {
+            await builderPage.requestApproval(
+                'Ask me first',
+                toolCall('requestByteChefAppChange', {appId, request: buildRequest})
+            );
+
+            await builderPage.denyButton.click();
+
+            expect(await builderPage.waitForDecision('requestByteChefAppChange')).toContain('rejected');
+
+            await builderPage.send(
+                'Do it without asking',
+                toolCall('buildByteChefAppUi', {appId, request: buildRequest})
+            );
+
+            expect(builderPage.model.lastMessage()).toContain(`This chat has not worked on app ${appId} yet.`);
+        });
+
+        await test.step('the card names the app and its project, and Allow allows the change', async () => {
+            await builderPage.requestApproval(
+                'I do mean this app',
+                toolCall('requestByteChefAppChange', {appId, request: buildRequest})
+            );
+
+            await expect(builderPage.allowButton).toBeEnabled({timeout: 30000});
+            await expect(builderPage.approvalCard).toContainText(`${appName} (app ${appId})`);
+            await expect(builderPage.approvalCard).toContainText(`(project ${projectId})`);
+            await expect(builderPage.approvalCard).toContainText(buildRequest);
+
+            const consent = await builderPage.allowAndRead<AppChangeConsentI>('requestByteChefAppChange');
+
+            expect(consent).toEqual({
+                appId,
+                changeAllowed: true,
+                name: appName,
+                nextStep: 'Call the refused tool again',
+            });
+        });
+
+        await test.step('two changes in a row need no other card', async () => {
+            const secondBuild = await builderPage.buildScreen(
+                'Go on with it now',
+                appId,
+                simpleSource('Second greeting'),
+                sourceSha256
+            );
+
+            expect(secondBuild.saved).toBe(true);
+
+            const thirdBuild = await builderPage.buildScreen(
+                'Change it once more',
+                appId,
+                simpleSource('Third greeting'),
+                secondBuild.sourceSha256
+            );
+
+            expect(thirdBuild.saved).toBe(true);
+
+            await expect(builderPage.allowButton).toHaveCount(0);
+            await expect(builderPage.app(appName).getByRole('heading', {name: 'Third greeting'})).toBeVisible({
+                timeout: 30000,
+            });
         });
     });
 

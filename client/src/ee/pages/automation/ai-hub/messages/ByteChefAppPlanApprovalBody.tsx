@@ -16,7 +16,13 @@ import ToolApprovalBlockedReason, {
     type ToolApprovalBlockI,
 } from './ToolApprovalBlockedReason';
 import ToolApprovalUnreadableArguments from './ToolApprovalUnreadableArguments';
-import {type PlanFieldI, comparePlans, describePlan, isPlannedWorkflow} from './byteChefAppPlanDescription';
+import {
+    DEPLOYMENT_OPEN_SENTENCE,
+    comparePlans,
+    describePlan,
+    isPlannedWorkflow,
+    toContextField,
+} from './byteChefAppPlanDescription';
 import {
     type ByteChefAppPlanArgumentsI,
     type ByteChefAppPlanType,
@@ -33,20 +39,13 @@ type PlanReviewType = ByteChefAppPlanReviewQuery['byteChefAppPlanReview'];
 const DEPLOYS_SENTENCE =
     'Allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
 
-const DEPLOYMENT_OPEN_SENTENCE =
-    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+const CHANGE_ALLOWED_SENTENCE = "Allowing this also lets the assistant change the app's screen in this chat.";
 
 const CHANGED_AFTER_CARD: ToolApprovalBlockI = {
     reason: 'The app was changed after this card was made. Ask the assistant to change the plan again.',
 };
 
 const CHECKING_PLAN: ToolApprovalBlockI = {pending: true, reason: 'Checking the plan.'};
-
-const toContextField = (label: string, text: string): PlanFieldI => ({
-    compared: false,
-    items: [{id: text, text}],
-    label,
-});
 
 const describeProject = (
     {appId, plan}: ByteChefAppPlanArgumentsI,
@@ -125,6 +124,8 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
             />
 
             <p className="text-sm">Everyone who can open the app can use these operations with any input.</p>
+
+            {appId && <p className="text-sm">{CHANGE_ALLOWED_SENTENCE}</p>}
 
             {buildsWorkflow && !appId && plan.projectId == null && <p className="text-sm">{DEPLOYS_SENTENCE}</p>}
 
