@@ -2,7 +2,7 @@ import {type APIRequestContext, type Page, expect, mergeTests} from '@playwright
 
 import {loginTest} from '../../fixtures';
 import {byteChefAppTest, openViewer} from '../../fixtures/byteChefApp';
-import {ByteChefAppBuilderPage} from '../../pages/byteChefAppBuilderPage';
+import {ByteChefAppBuilderPage, clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {
     type AiHubChatRefI,
     deleteAiHubChatThroughApi,
@@ -31,6 +31,8 @@ const LIVE_TEST_TIMEOUT = 3600000;
 const LIVE_TURN_TIMEOUT = 900000;
 
 const MAX_ANSWERS = 8;
+
+const OUTDATED_CARD = 'The project changed after this card was made.';
 
 const OLLAMA_MODEL = process.env.PLAYWRIGHT_OLLAMA_MODEL;
 
@@ -132,22 +134,39 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
         const builderPage = new ByteChefAppBuilderPage(page, {} as ScriptedHubModelI);
 
-        const {aiHubPage, allowButton} = builderPage;
+        const {aiHubPage, allowButton, approvalCard, denyButton} = builderPage;
 
         let answerCount = 0;
+
+        const decide = async () => {
+            const allowable = await builderPage.openUnreadSources().then(
+                () => true,
+                () => false
+            );
+
+            const cardText = await approvalCard.innerText();
+
+            if (!allowable) {
+                expect(cardText, 'only an outdated card may stay closed').toContain(OUTDATED_CARD);
+            }
+
+            const decisionButton = allowable ? allowButton : denyButton;
+
+            await decisionButton.click();
+
+            await expect(allowButton).toBeHidden({timeout: 60000});
+
+            await aiHubPage.stopGeneratingButton.waitFor({timeout: 10000}).catch(() => undefined);
+
+            await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
+        };
 
         const talkUntil = async (message: string, isReached: () => Promise<boolean>) => {
             await aiHubPage.sendAndWaitForTurnEnd(message, LIVE_TURN_TIMEOUT);
 
             for (let round = 0; round < MAX_ANSWERS; round++) {
                 if (await allowButton.isVisible()) {
-                    await expect(allowButton).toBeEnabled({timeout: 60000});
-
-                    await allowButton.click();
-
-                    await expect(allowButton).toBeHidden({timeout: 60000});
-
-                    await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
+                    await decide();
 
                     continue;
                 }
@@ -204,6 +223,16 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
             const {tables} = await getAppNeeds(adminApi, appId);
 
+            const requestTable = tables.find(({operations}) => operations.includes('CREATE'))!;
+
+            expect(requestTable, 'the app stores the requests in a table').toBeDefined();
+
+            const {key, serverSetValues, writableColumns} = requestTable;
+
+            const statusValue = serverSetValues.find(({type}) => type === 'CONSTANT')!;
+
+            expect(statusValue, 'the server sets the first status').toBeDefined();
+
             const instanceId = await getAppPreviewInstanceId(adminApi, appId);
 
             await test.step('a request is submitted and waits for a decision', async () => {
@@ -215,35 +244,41 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
                 const item = `Monitor ${getRandomString().slice(0, 8)}`;
 
-                await expect(app.getByRole('heading', {name: 'Equipment desk'})).toBeVisible({timeout: 30000});
+                await expect(app.getByRole('heading', {name: 'Equipment desk'}).first()).toBeVisible({timeout: 30000});
 
-                await app.getByLabel('Item').fill(item);
-                await app.getByLabel('Reason').fill('For my desk');
+                await app
+                    .getByRole('textbox', {name: /^Item\b/})
+                    .first()
+                    .fill(item);
+                await app
+                    .getByRole('textbox', {name: /^Reason\b/})
+                    .first()
+                    .fill('For my desk');
 
-                await app.getByRole('button', {name: 'Submit request'}).click();
+                await clickWhenPointerArrives(app.getByRole('button', {name: 'Submit request'}).first());
 
-                await expect(app.getByText(item).first()).toBeVisible({timeout: 30000});
-                await expect(app.getByRole('cell', {exact: true, name: 'Waiting'}).first()).toBeVisible();
+                const request = app
+                    .locator(':is(article, div, li, tr):not(:has(select))')
+                    .filter({hasText: item})
+                    .filter({hasText: String(statusValue.value)});
+
+                await expect(request.last()).toBeVisible({timeout: 30000});
 
                 await viewerPage.close();
             });
 
             await test.step('a request that brings its own status is refused', async () => {
-                expect(tables, 'the app needs one table').toHaveLength(1);
-
-                const [{key, writableColumns}] = tables;
-
                 const values = Object.fromEntries(writableColumns.map((columnName) => [columnName, 'Forged']));
 
                 const response = await sendInternalApi(
                     adminApi,
                     'POST',
                     `/api/automation/internal/bytechef-app-instances/${instanceId}/calls`,
-                    {key, method: 'insert', values: {...values, status: 'Approved'}}
+                    {key, method: 'insert', values: {...values, [statusValue.column]: 'Approved'}}
                 );
 
                 expect(response.status(), await response.text()).toBe(400);
-                expect(await response.text()).toContain("The app may not write the column 'status'");
+                expect(await response.text()).toContain(`The app may not write the column '${statusValue.column}'`);
             });
         } finally {
             const newApp = liveApp ?? (await findCreatedApp(adminApi, chats, page));
