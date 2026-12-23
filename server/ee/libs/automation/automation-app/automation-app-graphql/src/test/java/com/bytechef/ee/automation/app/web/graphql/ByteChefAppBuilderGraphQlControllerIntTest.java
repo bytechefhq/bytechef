@@ -126,7 +126,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                     key tableName columns { name type } operations ownerColumn writableColumns serverSetColumns
                 }
                 workflows { key name inputSchema outputSchema }
-                missingNeeds draftAccepted acceptedSourceSha256 sourceUnread workflowsDeployed
+                missingNeeds draftAccepted acceptedSourceSha256 sourceUnread sourceUndoable workflowsDeployed
             }
         }""";
 
@@ -322,7 +322,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                         "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
                         "owner", List.of("title"), List.of("status"))),
                 List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, "abc", true,
-                false)).when(getTarget(byteChefAppBuilderFacade))
+                true, false)).when(getTarget(byteChefAppBuilderFacade))
                     .getState(APP);
 
         Map<String, Object> data = execute(STATE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppBuilderState")
@@ -347,6 +347,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("draftAccepted", true)
             .containsEntry("acceptedSourceSha256", "abc")
             .containsEntry("sourceUnread", true)
+            .containsEntry("sourceUndoable", true)
             .containsEntry("workflowsDeployed", false);
         assertThat(data.get("plan"))
             .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))

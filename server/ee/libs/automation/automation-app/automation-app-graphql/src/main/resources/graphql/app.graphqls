@@ -387,6 +387,7 @@ type ByteChefAppBuilderState {
     draftAccepted: Boolean!
     acceptedSourceSha256: String
     sourceUnread: Boolean!
+    sourceUndoable: Boolean!
     workflowsDeployed: Boolean
 }
 

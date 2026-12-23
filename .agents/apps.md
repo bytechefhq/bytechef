@@ -800,6 +800,8 @@ review and the publish `PROJECT_PUBLISH`.
   the first two come from the server, the last from the model, with notes the server adds.
 - **Undo.** `ByteChefAppSourceFacade.undo` puts the source accepted before the current one back, as a new version of the
   draft file. It fails with `SOURCE_FILE_NOT_FOUND` when there is none or its file version is no longer stored.
+  `sourceUndoable` in the state is true when the draft is accepted and an earlier accepted source is recorded; it does not
+  check whether the file version is still stored.
 - **Unread mark.** Saving marks the source unread (`App.sourceUnread`) unless that exact text was read before or is the
   latest published one. Accepting the draft does not clear the mark. A publish that names the unread key does, for a
   caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread

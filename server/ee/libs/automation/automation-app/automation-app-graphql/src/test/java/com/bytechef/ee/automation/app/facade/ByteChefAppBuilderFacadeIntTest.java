@@ -279,6 +279,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(state.draftAccepted()).isFalse();
         assertThat(state.acceptedSourceSha256()).isNull();
         assertThat(state.sourceUnread()).isFalse();
+        assertThat(state.sourceUndoable()).isFalse();
         assertThat(state.workflowsDeployed()).isNull();
         assertThat(byteChefAppBuilderFacade.getState(state.appId())).isEqualTo(state);
 
@@ -2157,6 +2158,48 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testSourceIsUndoableAsLongAsAnEarlierOneWasAccepted() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newRequestsTable()));
+
+        long appId = state.appId();
+
+        String firstSha256 = byteChefAppSourceFacade.saveSource(appId, SOURCE, null);
+
+        assertSourceNotUndoable(appId, AppErrorType.SOURCE_FILE_NOT_FOUND);
+
+        saveSource(appId, OTHER_SOURCE);
+
+        assertThat(isSourceUndoable(appId)).isTrue();
+        assertThat(byteChefAppSourceFacade.undo(appId, getAcceptedSourceHash(appId))).isEqualTo(firstSha256);
+
+        assertSourceNotUndoable(appId, AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testUnacceptedDraftIsNotUndoable() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+        editDraft(appId, SOURCE + "edited");
+
+        assertSourceNotUndoable(appId, AppErrorType.SOURCE_NOT_ACCEPTED);
+    }
+
+    @Test
+    void testDeletedSourceFileIsNotUndoable() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        App app = appService.getApp(appId);
+
+        assetFileFacade.delete(app.getSourceAssetFileId());
+
+        assertSourceNotUndoable(appId, AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
     void testUpdatePlanKeepsOldPlanOnFailure() {
         ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
             workspaceId, newPlan(newRequestsTable()));
@@ -2320,6 +2363,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertErrorType(throwingCallable, AppErrorType.APP_PLAN_CHANGED);
         assertThatThrownBy(throwingCallable)
             .hasMessageContainingAll("The app was changed since its plan was read", "getByteChefApp");
+    }
+
+    private void assertSourceNotUndoable(long appId, AppErrorType appErrorType) {
+        assertThat(isSourceUndoable(appId)).isFalse();
+        assertErrorType(
+            () -> byteChefAppSourceFacade.undo(appId, getAcceptedSourceHash(appId)), appErrorType);
     }
 
     private void assertUnavailableWorkflowBlocksNoChange(Consumer<StudioApp> change, String missingNeed) {
@@ -2745,6 +2794,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         projectWorkflowFacade.updateWorkflow(workflowId, definition, workflow.getVersion());
+    }
+
+    private boolean isSourceUndoable(long appId) {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        return state.sourceUndoable();
     }
 
     private boolean isWorkflowEnabled(long projectDeploymentId) {
