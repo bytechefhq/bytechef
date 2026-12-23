@@ -436,6 +436,7 @@ on the server's host.
 | Commands Shell | `commands.sh` | `/bin/sh` |
 | Commands Python | `script.py` | `python3` |
 | Commands Node | `script.js` | `node` |
+| Other Commands languages | by language | see [Script languages](#script-languages) |
 
 The interpreter is looked up on the server's `PATH`, so it has to be installed on every server that runs tasks.
 
@@ -1368,13 +1369,17 @@ A later step reads `${countLines.vars.rows}` and `${countLines.stdout}`.
 ## The Commands component
 
 The [Commands](/reference/components/commands_v1) component runs a list of lines with an interpreter, on an external
-runner. Its three actions differ only in the interpreter:
+runner. Its actions differ only in the interpreter:
 
 | Action | Type | Lines are | Default interpreter | Default image |
 | --- | --- | --- | --- | --- |
 | Shell | `commands/v1/shell` | shell commands | `/bin/sh` | `ubuntu:24.04` |
 | Python | `commands/v1/python` | Python statements | `python3` | `python:3.12-slim` |
 | Node | `commands/v1/node` | JavaScript statements | `node` | `node:22-alpine` |
+| Other languages | `commands/v1/<name>` | a complete source file | by language, see [Script languages](#script-languages) | by language |
+
+The other languages are the 17 of the [Script languages](#script-languages) table, under the same names, commands and
+images: `commands/v1/ruby` or `commands/v1/go`, for example.
 
 | Property | What it does |
 | --- | --- |
