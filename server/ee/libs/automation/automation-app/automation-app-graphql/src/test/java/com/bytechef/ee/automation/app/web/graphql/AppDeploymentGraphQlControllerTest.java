@@ -141,7 +141,8 @@ class AppDeploymentGraphQlControllerTest {
     @Test
     void testDeploymentResponseCarriesNoMetadata() {
         assertThat(Arrays.stream(AppDeploymentResponse.class.getRecordComponents())
-            .map(RecordComponent::getName)).doesNotContain("metadata");
+            .map(RecordComponent::getName)).isNotEmpty()
+                .doesNotContain("metadata");
     }
 
     @Test
