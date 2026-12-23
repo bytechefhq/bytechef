@@ -1149,9 +1149,25 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertOutcome(
             byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
-            Outcome.DEPLOYMENT_NEEDS_APPROVAL, "published version", "app 'Neighbour'");
+            Outcome.PUBLISH_NEEDS_APPROVAL, "published version", "app 'Neighbour'");
         assertThat(getCount("project_deployment")).isZero();
         assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
+
+        projectFacade.publishProjectWithDraftWorkflows(state.projectId(), null, false);
+
+        Long projectDeploymentId = projectDeploymentFacade
+            .deployProject(state.projectId(), null, List.of(workflowUuid), List.of(), Map.of())
+            .projectDeploymentId();
+
+        assertThat(projectDeploymentId).isNotNull();
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of())
+                .outcome()).isEqualTo(Outcome.DEPLOYED);
+        assertThat(getPreview(state.appId()).getWorkflowProjectDeploymentId()).isEqualTo(projectDeploymentId);
+        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(2);
     }
 
     @Test

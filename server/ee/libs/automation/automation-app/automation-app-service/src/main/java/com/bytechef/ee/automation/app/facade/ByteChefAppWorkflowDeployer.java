@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.contributor.ProjectContentChangeChecker;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -65,6 +66,7 @@ class ByteChefAppWorkflowDeployer {
     private final AppService appService;
     private final AppVersionService appVersionService;
     private final ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider;
+    private final ObjectProvider<ProjectContentChangeChecker> projectContentChangeCheckerProvider;
     private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -78,6 +80,7 @@ class ByteChefAppWorkflowDeployer {
     ByteChefAppWorkflowDeployer(
         AppService appService, AppVersionService appVersionService,
         ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider,
+        ObjectProvider<ProjectContentChangeChecker> projectContentChangeCheckerProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -88,6 +91,7 @@ class ByteChefAppWorkflowDeployer {
         this.appService = appService;
         this.appVersionService = appVersionService;
         this.componentConnectionFacadeProvider = componentConnectionFacadeProvider;
+        this.projectContentChangeCheckerProvider = projectContentChangeCheckerProvider;
         this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -127,6 +131,7 @@ class ByteChefAppWorkflowDeployer {
         if (isPublishNeeded(project, draftDefinitions)) {
             if (project.getLastPublishedProjectVersion() != null) {
                 reasons.add("the project was already published");
+                reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
             }
 
             if (!reasons.isEmpty()) {
@@ -144,21 +149,8 @@ class ByteChefAppWorkflowDeployer {
             reasons.add("the project already has a Development deployment");
         }
 
-        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
-
-        List<ProjectWorkflow> publishedProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-            project.getId(), publishedProjectVersion.getVersion());
-
-        Set<String> otherPublishedContents = getOtherPublishedContents(
-            project, publishedProjectVersion, publishedProjectWorkflows, plannedWorkflowUuids);
-
-        otherPublishedContents.removeAll(otherContents);
-
-        if (!otherPublishedContents.isEmpty()) {
-            reasons.add("the published version of the project holds " + String.join(", ", otherPublishedContents));
-        }
-
-        reasons.addAll(getOpenChoices(publishedProjectWorkflows));
+        reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
+        reasons.addAll(getOpenChoices(getPublishedProjectWorkflows(project)));
 
         if (!reasons.isEmpty()) {
             return newDeploymentNeedsApproval(reasons, projectDeployments);
@@ -321,22 +313,35 @@ class ByteChefAppWorkflowDeployer {
         return otherContents;
     }
 
-    private Set<String> getOtherPublishedContents(
-        Project project, ProjectVersion projectVersion, List<ProjectWorkflow> projectWorkflows,
-        Set<String> plannedWorkflowUuids) {
+    private List<String> getPublishedContentReasons(
+        Project project, Set<String> plannedWorkflowUuids, Set<String> otherContents) {
 
-        Set<String> otherPublishedContents = getUnplannedWorkflowLabels(projectWorkflows, plannedWorkflowUuids);
+        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
 
-        List<Long> appIds = appVersionService.getProjectAppVersions(project.getId(), projectVersion.getVersion())
+        Set<String> publishedContents = getUnplannedWorkflowLabels(
+            getPublishedProjectWorkflows(project), plannedWorkflowUuids);
+
+        List<Long> appIds = appVersionService
+            .getProjectAppVersions(project.getId(), publishedProjectVersion.getVersion())
             .stream()
             .map(AppVersion::getAppId)
             .toList();
 
         for (App publishedApp : appService.getAppsByIds(appIds)) {
-            otherPublishedContents.add(getLabel(publishedApp));
+            publishedContents.add(getLabel(publishedApp));
         }
 
-        return otherPublishedContents;
+        publishedContents.removeAll(otherContents);
+
+        return publishedContents.isEmpty()
+            ? List.of()
+            : List.of("the published version of the project holds " + String.join(", ", publishedContents));
+    }
+
+    private List<ProjectWorkflow> getPublishedProjectWorkflows(Project project) {
+        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
+
+        return projectWorkflowService.getProjectWorkflows(project.getId(), publishedProjectVersion.getVersion());
     }
 
     private Set<String> getUnplannedWorkflowLabels(
@@ -407,7 +412,13 @@ class ByteChefAppWorkflowDeployer {
             return true;
         }
 
-        return !draftDefinitions.equals(getDefinitions(project, publishedProjectVersion.getVersion()));
+        if (!draftDefinitions.equals(getDefinitions(project, publishedProjectVersion.getVersion()))) {
+            return true;
+        }
+
+        return projectContentChangeCheckerProvider.stream()
+            .anyMatch(projectContentChangeChecker -> projectContentChangeChecker.hasUnpublishedChanges(
+                project.getId(), project.getLastProjectVersion(), publishedProjectVersion.getVersion()));
     }
 
     private static WorkflowDeployment newDeploymentNeedsApproval(

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.contributor.ProjectContentChangeChecker;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -89,7 +90,8 @@ class ByteChefAppWorkflowDeployerTest {
 
         ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer = new ByteChefAppWorkflowDeployer(
             mock(AppService.class), mock(AppVersionService.class), newProvider(mock(ComponentConnectionFacade.class)),
-            newProvider(projectDeploymentFacade), mock(ProjectDeploymentService.class),
+            newProvider(mock(ProjectContentChangeChecker.class)), newProvider(projectDeploymentFacade),
+            mock(ProjectDeploymentService.class),
             mock(ProjectDeploymentWorkflowService.class), newProvider(projectFacade),
             mock(ProjectOwnershipService.class), projectService, projectWorkflowService, workflowService);
 
