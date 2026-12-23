@@ -92,8 +92,6 @@ test.describe('A standalone app of a project', () => {
 
             await expect(commitSection.getByText(`Draft: main @ ${GIT_COMMIT_SHA}`)).toBeVisible();
 
-            await page.getByRole('checkbox', {name: 'I have reviewed the changed draft'}).check();
-
             await page.getByRole('button', {exact: true, name: 'Accept'}).click();
 
             await expect(commitSection.getByText(`Accepted: main @ ${GIT_COMMIT_SHA}`)).toBeVisible();

@@ -4,10 +4,10 @@ import {loginTest} from '../../fixtures';
 import {byteChefAppTest, openViewer} from '../../fixtures/byteChefApp';
 import {ByteChefAppBuilderPage} from '../../pages/byteChefAppBuilderPage';
 import {
-    type RecordedToolEventI,
+    type AiHubChatRefI,
     deleteAiHubChatThroughApi,
-    listWorkspaceProjects,
     prepareAiHub,
+    readChatArtifacts,
     readChatToolEvents,
     trackCreatedAiHubChats,
 } from '../../utils/aiHubUtils';
@@ -18,7 +18,6 @@ import {
     getAppDraft,
     getAppNeeds,
     getAppPreviewInstanceId,
-    getProjectApps,
 } from '../../utils/appUtils';
 import {hideReactQueryDevtools, lastUsedModelStorageKey} from '../../utils/copilotUtils';
 import getRandomString from '../../utils/getRandomString';
@@ -80,25 +79,24 @@ async function prepareOllamaModel(page: Page, workspaceId: string, modelName: st
     return pointOllamaAt(page, OLLAMA_URL, DEVELOPMENT_ENVIRONMENT_ID);
 }
 
-const getAppIdsOfToolCalls = (toolEvents: RecordedToolEventI[]) =>
-    toolEvents
-        .filter((toolEvent) => toolEvent.kind === 'call')
-        .map((toolEvent) => String(JSON.parse(toolEvent.arguments || '{}').appId));
-
-async function findNewApp(
+async function findCreatedApp(
     adminApi: APIRequestContext,
-    page: Page,
-    workspaceId: string,
-    previousProjectIds: number[],
-    appIdsOfChat: string[]
+    chats: Omit<AiHubChatRefI, 'threadId'>[],
+    page: Page
 ): Promise<LiveAppI | undefined> {
-    const projects = await listWorkspaceProjects(page, Number(workspaceId));
+    for (const chat of chats) {
+        const createdApp = (await readChatArtifacts(page, chat)).find(
+            ({action, type}) => action === 'CREATED' && type === 'APP'
+        );
 
-    for (const {id} of projects.filter((project) => !previousProjectIds.includes(project.id))) {
-        const app = (await getProjectApps(adminApi, id)).find((projectApp) => appIdsOfChat.includes(projectApp.id));
+        if (createdApp) {
+            const {app} = await graphql<{app: {projectId: string}}>(
+                adminApi,
+                'query app($id: ID!) { app(id: $id) { projectId } }',
+                {id: createdApp.artifactId}
+            );
 
-        if (app) {
-            return {appId: app.id, projectId: id};
+            return {appId: createdApp.artifactId, projectId: Number(app.projectId)};
         }
     }
 
@@ -131,8 +129,6 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
         const restoreProvider = OLLAMA_MODEL
             ? await prepareOllamaModel(page, workspaceId, OLLAMA_MODEL)
             : async () => hideReactQueryDevtools(page);
-
-        const previousProjectIds = (await listWorkspaceProjects(page, Number(workspaceId))).map(({id}) => id);
 
         const builderPage = new ByteChefAppBuilderPage(page, {} as ScriptedHubModelI);
 
@@ -173,14 +169,8 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
         let liveApp: LiveAppI | undefined;
 
-        const findAppOfChat = async () => {
-            const toolEvents = await Promise.all(chats.map((chat) => readChatToolEvents(page, chat)));
-
-            return findNewApp(adminApi, page, workspaceId, previousProjectIds, getAppIdsOfToolCalls(toolEvents.flat()));
-        };
-
         const readSourceSha256 = async () => {
-            liveApp = liveApp ?? (await findAppOfChat());
+            liveApp = liveApp ?? (await findCreatedApp(adminApi, chats, page));
 
             return liveApp ? (await getAppDraft(adminApi, liveApp.appId)).sourceSha256 : undefined;
         };
@@ -256,7 +246,7 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
                 expect(await response.text()).toContain("The app may not write the column 'status'");
             });
         } finally {
-            const newApp = liveApp ?? (await findAppOfChat());
+            const newApp = liveApp ?? (await findCreatedApp(adminApi, chats, page));
 
             for (const chat of chats) {
                 await testInfo.attach(`tool events of chat ${chat.id}`, {

@@ -413,13 +413,13 @@ build an app from a chat are:
 `pages/byteChefAppBuilderPage.ts` scripts one tool call per message. The messages of one chat must differ. Click a button
 inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the page around a new frame for a moment.
 
-| Variable                                        | Default                  | Purpose                                                                                |
-| ----------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------- |
-| `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, ... | the dev infra Postgres   | The first builder test exempts a tool with `psql`, and skips itself without a database |
-| `PLAYWRIGHT_MAILPIT_URL`                        | `http://localhost:8025`  | Mailpit, for the specs that invite a user                                              |
-| `PLAYWRIGHT_SECOND_USER_EMAIL`, `..._PASSWORD`  | `user@localhost.com`     | The second person who uses the app                                                     |
-| `PLAYWRIGHT_OLLAMA_MODEL`                       | -                        | Runs the live spec with this Ollama model instead of the default model of the server   |
-| `PLAYWRIGHT_OLLAMA_URL`                         | `http://127.0.0.1:11434` | The Ollama server of that model                                                        |
+| Variable                                        | Default                  | Purpose                                                                              |
+| ----------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------ |
+| `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, ... | the dev infra Postgres   | One builder test exempts a tool with `psql`, and skips itself without a database     |
+| `PLAYWRIGHT_MAILPIT_URL`                        | `http://localhost:8025`  | Mailpit, for the specs that invite a user                                            |
+| `PLAYWRIGHT_SECOND_USER_EMAIL`, `..._PASSWORD`  | `user@localhost.com`     | The second person who uses the app                                                   |
+| `PLAYWRIGHT_OLLAMA_MODEL`                       | -                        | Runs the live spec with this Ollama model instead of the default model of the server |
+| `PLAYWRIGHT_OLLAMA_URL`                         | `http://127.0.0.1:11434` | The Ollama server of that model                                                      |
 
 ```bash
 cd client

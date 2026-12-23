@@ -731,6 +731,22 @@ export async function readChatToolEvents(
     );
 }
 
+export interface ChatArtifactI {
+    action: string;
+    artifactId: string;
+    type: string;
+}
+
+export async function readChatArtifacts(page: Page, chat: Omit<AiHubChatRefI, 'threadId'>): Promise<ChatArtifactI[]> {
+    const data = await postGraphQl<{aiHubChatArtifactsByAiHubChat: ChatArtifactI[]}>(
+        page,
+        'query aiHubChatArtifactsByAiHubChat($workspaceId: ID!, $id: ID!) { aiHubChatArtifactsByAiHubChat(workspaceId: $workspaceId, id: $id) { action artifactId type } }',
+        {id: String(chat.id), workspaceId: String(chat.workspaceId)}
+    );
+
+    return data.aiHubChatArtifactsByAiHubChat;
+}
+
 export const calledToolNames = (toolEvents: RecordedToolEventI[]) =>
     toolEvents.filter((toolEvent) => toolEvent.kind === 'call').map((toolEvent) => toolEvent.name ?? '');
 
