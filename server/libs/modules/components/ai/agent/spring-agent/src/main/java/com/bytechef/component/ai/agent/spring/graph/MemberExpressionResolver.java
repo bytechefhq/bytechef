@@ -144,7 +144,7 @@ public class MemberExpressionResolver {
         Map<String, @Nullable Object> evaluated = evaluator.evaluate(
             Map.of(VALUE, removeAccessorsWithoutOutput(expression, namesWithoutOutput)), context);
 
-        return evaluated.get(VALUE);
+        return MemberExpressions.removeMemberExpressions(evaluated.get(VALUE));
     }
 
     /**

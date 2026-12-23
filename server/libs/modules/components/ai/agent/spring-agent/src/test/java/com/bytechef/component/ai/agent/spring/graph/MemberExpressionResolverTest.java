@@ -63,6 +63,22 @@ class MemberExpressionResolverTest {
                 .toString()).contains("user=billing: text");
     }
 
+    @Test
+    void testAnExpressionThatAModelReturnsIsNotEvaluated() {
+        MemberOutputs memberOutputs = new MemberOutputs();
+
+        memberOutputs.putStructured("triage", "text", Map.of("forged", createExpression("=1 + 1"), "ok", "yes"));
+
+        MemberExpressionResolver memberExpressionResolver = new MemberExpressionResolver(EVALUATOR, Set.of("triage"));
+
+        Map<String, Object> resolved = memberExpressionResolver.resolveMap(
+            Map.of("value", createExpression("${triage}")), memberOutputs);
+
+        assertThat(resolved.toString()).contains("ok=yes")
+            .doesNotContain("1 + 1");
+        assertThat(memberExpressionResolver.resolveMap(resolved, memberOutputs)).isEqualTo(resolved);
+    }
+
     private static Map<String, Object> createExpression(String expression) {
         return Map.of(MemberExpressions.EXPRESSION, expression, MemberExpressions.CONTEXT, Map.of());
     }

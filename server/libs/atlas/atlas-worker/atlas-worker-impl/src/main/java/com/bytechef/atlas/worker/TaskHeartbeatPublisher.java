@@ -16,6 +16,7 @@
 
 package com.bytechef.atlas.worker;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.event.TaskHeartbeatApplicationEvent;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.tenant.TenantContext;
@@ -54,8 +55,11 @@ public class TaskHeartbeatPublisher {
 
     /**
      * Also sent when no task runs: the coordinator trusts a missing heartbeat only while it receives others.
+     * <p>
+     * It has a fixed rate, because the scheduler runs all methods with a fixed delay on one thread, where a slow one
+     * would hold the heartbeats back.
      */
-    @Scheduled(fixedDelayString = "PT30S")
+    @Scheduled(fixedRateString = "PT30S")
     public void publishHeartbeats() {
         Map<String, TaskHeartbeatApplicationEvent> taskHeartbeatApplicationEventMap = createHeartbeatEvents();
 
@@ -124,8 +128,15 @@ public class TaskHeartbeatPublisher {
      */
     private record RunningTaskExecution(TaskExecution taskExecution, @Nullable Instant initialEndDate) {
 
+        /**
+         * The post and finalize tasks run after the end date is set, and the worker sends the result after them.
+         */
         private boolean isEnded() {
-            return !Objects.equals(taskExecution.getEndDate(), initialEndDate);
+            List<WorkflowTask> postTasks = taskExecution.getPost();
+            List<WorkflowTask> finalizeTasks = taskExecution.getFinalize();
+
+            return postTasks.isEmpty() && finalizeTasks.isEmpty()
+                && !Objects.equals(taskExecution.getEndDate(), initialEndDate);
         }
     }
 

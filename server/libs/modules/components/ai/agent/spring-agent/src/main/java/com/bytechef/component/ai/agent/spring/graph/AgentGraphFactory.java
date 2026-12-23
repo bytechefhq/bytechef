@@ -64,6 +64,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentRunResult;
 import org.springframework.ai.agent.ExecutionContext;
@@ -87,8 +89,11 @@ import org.springframework.core.ParameterizedTypeReference;
  */
 public class AgentGraphFactory {
 
+    private static final Logger log = LoggerFactory.getLogger(AgentGraphFactory.class);
+
     private static final String AGENT_RUN = "agent:";
     private static final String CLEANED = "__BYTECHEF_CLEANED__";
+    private static final String FAILED_REPLY = "__BYTECHEF_FAILED_%s__".formatted(UUID.randomUUID());
     private static final String FORMULA_PREFIX = "=";
     private static final String GROUP_RUN = "group:";
     private static final String GUARDRAIL_RUN = "guardrail:";
@@ -332,23 +337,31 @@ public class AgentGraphFactory {
             selectionPolicy = selectionPolicy.withTimeout(Duration.ofSeconds(timeoutSeconds));
         }
 
+        AtomicReference<@Nullable RuntimeException> failureReference = new AtomicReference<>();
+
         List<Node<String, String>> nodes = members.stream()
             .map(parallelMember -> createNode(parallelMember, membersPosition))
-            .map(this::createPauseAwareNode)
+            .map(parallelMember -> createPauseAwareNode(
+                parallelMember, membersPosition.suspendable() ? failureReference : null))
             .toList();
 
         Node<String, String> parallelNode = AgentNodes.parallel(
             name, nodes, selectionPolicy, ExecutionContextPropagation.FORKED,
-            replies -> joinReplies(name, members, replies), ParameterizedTypeReference.forType(String.class));
+            replies -> joinReplies(name, members, replies, failureReference.get()),
+            ParameterizedTypeReference.forType(String.class));
 
         return selection == Selection.ALL ? parallelNode : createSkippableNode(member, parallelNode);
     }
 
     /**
-     * Lets the other members of a parallel group finish when this one pauses or stops the run. The group does the same
-     * after them.
+     * Lets the other members of a parallel group finish when this one pauses or stops the run, or fails in a group that
+     * can wait for an approval. The group does the same after them. When another member has asked for an approval, the
+     * run pauses and the failed member runs again after the answer: a failed run would leave a request behind that
+     * nobody waits for.
      */
-    private Node<String, String> createPauseAwareNode(Node<String, String> node) {
+    private Node<String, String> createPauseAwareNode(
+        Node<String, String> node, @Nullable AtomicReference<@Nullable RuntimeException> failureReference) {
+
         return createNode(node.getName(), (input, context) -> {
             try {
                 return node.execute(input, context);
@@ -358,6 +371,14 @@ public class AgentGraphFactory {
                 memberStoppedExceptionReference.compareAndSet(null, memberStoppedException);
 
                 return STOPPED_REPLY;
+            } catch (RuntimeException exception) {
+                if (failureReference == null) {
+                    throw exception;
+                }
+
+                failureReference.compareAndSet(null, exception);
+
+                return FAILED_REPLY;
             }
         });
     }
@@ -572,16 +593,27 @@ public class AgentGraphFactory {
         return agentRunJournal.getRoute(nextRunId(ROUTE_RUN, name), routeSupplier);
     }
 
-    private String joinReplies(String groupName, List<ClusterElement> members, List<@Nullable String> replies) {
+    private String joinReplies(
+        String groupName, List<ClusterElement> members, List<@Nullable String> replies,
+        @Nullable RuntimeException failure) {
+
         if (replies.contains(PAUSED_REPLY)) {
+            if (failure != null) {
+                log.warn("An agent of '{}' failed while another one waits for an approval", groupName, failure);
+            }
+
             throw new MemberPausedException(groupName);
+        }
+
+        if (failure != null) {
+            throw failure;
         }
 
         if (replies.contains(STOPPED_REPLY)) {
             throw Objects.requireNonNull(memberStoppedExceptionReference.get());
         }
 
-        List<String> skippedMemberNames = new ArrayList<>();
+        Set<String> skippedMemberNames = new HashSet<>();
         List<String> texts = new ArrayList<>();
         Map<String, Object> values = new LinkedHashMap<>();
         String lastReply = "";
@@ -593,7 +625,7 @@ public class AgentGraphFactory {
             String name = member.getWorkflowNodeName();
 
             if (reply == null) {
-                skippedMemberNames.add(name);
+                checkNames(List.of(member), skippedMemberNames);
 
                 continue;
             }

@@ -26,6 +26,11 @@ public class MetadataConstants {
      */
     public static final String EARLIER_JOB_IDS = "__earlierJobIds";
 
+    /**
+     * Marks the error of a task whose worker is taken for dead.
+     */
+    public static final String LOST_TASK = "__lostTask";
+
     public static final String RESUME_DATA = "__resumeData";
 
     /**

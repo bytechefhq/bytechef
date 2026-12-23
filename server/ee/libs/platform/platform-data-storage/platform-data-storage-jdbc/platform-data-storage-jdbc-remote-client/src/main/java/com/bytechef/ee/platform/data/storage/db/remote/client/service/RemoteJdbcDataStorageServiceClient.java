@@ -138,7 +138,22 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
     }
 
     @Override
-    public void put(
+    public void
+        put(
+            String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
+            PlatformType type,
+            Object value) {
+        loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(DATA_STORAGE_SERVICE
+                    + "/save/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+                .build(componentName, scope, scopeId, key, environmentId, type),
+            Collections.singletonMap("value", value));
+    }
+
+    @Override
+    public <T> Optional<VersionedValue<T>> fetchVersioned(
         String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
         PlatformType type, Object value) {
 
@@ -173,25 +188,21 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
         return putIfVersionDataStorageValueResponse.getWritten();
     }
 
-    private JdbcDataStorageRemoteServiceBlockingStub getStub() {
-        return JdbcDataStorageRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(EXECUTION_APP));
-    }
+    private <T> Optional<T>
+        fetchValue(
+            String componentName, DataStorageScope scope, String scopeId, String key, long environment,
+            PlatformType type) {
 
-    private static DataStorageKeyRequest toDataStorageKeyRequest(
-        String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
-        PlatformType type) {
+        // the value is wrapped, because a text would be sent and read as JSON
 
-        DataStorageKeyRequest.Builder builder = DataStorageKeyRequest.newBuilder()
-            .setComponentName(componentName)
-            .setScope(scope.name())
-            .setScopeId(scopeId)
-            .setKey(key)
-            .setEnvironmentId(environmentId);
+        Map<String, T> body = loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(DATA_STORAGE_SERVICE
+                    + "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+                .build(componentName, scope, scopeId, key, environment, type),
+            new ParameterizedTypeReference<>() {});
 
-        if (type != null) {
-            builder.setType(type.name());
-        }
-
-        return builder.build();
+        return Optional.ofNullable(body == null ? null : body.get("value"));
     }
 }

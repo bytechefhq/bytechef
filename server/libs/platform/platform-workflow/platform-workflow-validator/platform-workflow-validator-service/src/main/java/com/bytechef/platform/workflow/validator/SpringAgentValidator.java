@@ -166,6 +166,10 @@ class SpringAgentValidator {
 
         String startNodeName = getText(parametersJsonNode, START_NODE);
 
+        if (isExpression(startNodeName)) {
+            return;
+        }
+
         Set<String> otherAgentNames = new LinkedHashSet<>(agentNames);
 
         if (startNodeName.isBlank()) {

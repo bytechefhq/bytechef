@@ -17,6 +17,7 @@
 package com.bytechef.platform.coordinator.monitor;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -95,6 +96,7 @@ public class LostTaskMonitor {
                 HEARTBEAT_TIMEOUT);
 
             taskExecution.setError(new ExecutionError(LOST_TASK_REASON, List.of()));
+            taskExecution.putMetadata(MetadataConstants.LOST_TASK, true);
 
             if (canRunAgain(taskExecution)) {
                 taskExecution.setMaxRetries(taskExecution.getMaxRetries() + 1);

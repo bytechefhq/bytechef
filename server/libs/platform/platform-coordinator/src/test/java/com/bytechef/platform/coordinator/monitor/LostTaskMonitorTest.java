@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -77,6 +78,8 @@ class LostTaskMonitorTest {
 
         assertThat(executionError.getMessage()).isEqualTo("The worker that ran the task stopped responding");
         assertThat(taskExecution.getMaxRetries()).isZero();
+        assertThat(taskExecution.getMetadata()
+            .get(MetadataConstants.LOST_TASK)).isEqualTo(true);
     }
 
     @Test

@@ -11,10 +11,20 @@
         </addColumn>
     </changeSet>
 
-    <changeSet id="20261223120000-2" author="Ivica Cardic" dbms="postgresql">
+    <changeSet id="20261223120000-4" author="Ivica Cardic" dbms="postgresql" runInTransaction="false">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_index
+                JOIN pg_class ON pg_class.oid = pg_index.indexrelid
+                WHERE pg_class.relname = 'idx_task_execution_heartbeat_date'
+                AND pg_class.relnamespace = current_schema()::regnamespace AND pg_index.indisvalid
+            </sqlCheck>
+        </preConditions>
+
         <sql>
-            CREATE INDEX idx_task_execution_heartbeat_date ON task_execution (heartbeat_date)
-            WHERE heartbeat_date IS NOT NULL
+            DROP INDEX CONCURRENTLY IF EXISTS idx_task_execution_heartbeat_date;
+            CREATE INDEX CONCURRENTLY idx_task_execution_heartbeat_date
+            ON task_execution (heartbeat_date) WHERE heartbeat_date IS NOT NULL
         </sql>
     </changeSet>
 

@@ -66,6 +66,7 @@ import com.bytechef.atlas.worker.task.handler.TaskHandlerResolverChain;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
@@ -116,6 +117,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @TaskDispatcherIntTest
 class CallAiAgentFanOutIntTest {
+
+    private static final Evaluator EVALUATOR = SpelEvaluator.create();
 
     private static final String ALPHA_AGENT_UUID = "alpha-agent";
     private static final String ALPHA_CHILD_WORKFLOW = "call-ai-agent-child-alpha";
@@ -369,7 +372,8 @@ class CallAiAgentFanOutIntTest {
                         contextService, counterService, SpelEvaluator.create(), eventPublisher, taskDispatcherChain,
                         taskExecutionService, taskFileStorage),
                     new ParallelTaskDispatcher(
-                        contextService, counterService, eventPublisher, taskDispatcherChain, taskExecutionService,
+                        contextService, counterService, EVALUATOR, eventPublisher, taskDispatcherChain,
+                        taskExecutionService,
                         taskFileStorage),
                     new CallAiAgentTaskDispatcher(
                         childJobPrincipalFactory, subflowAiAgentDataSource, jobService, subflowResolver),

@@ -79,6 +79,19 @@ class TaskHeartbeatApplicationEventListenerTest {
     }
 
     @Test
+    void testHeartbeatsAreNotTrustedRightAfterAnOutage() {
+        listener.registerHeartbeat(NOW, NOW);
+        listener.registerHeartbeat(NOW.plusSeconds(120), NOW.plusSeconds(120));
+        listener.registerHeartbeat(NOW.plusSeconds(600), NOW.plusSeconds(600));
+
+        assertThat(listener.isReceivingHeartbeats(NOW.plusSeconds(601))).isFalse();
+
+        listener.registerHeartbeat(NOW.plusSeconds(720), NOW.plusSeconds(720));
+
+        assertThat(listener.isReceivingHeartbeats(NOW.plusSeconds(721))).isTrue();
+    }
+
+    @Test
     void testDelayedHeartbeatsAreNotTrusted() {
         listener.registerHeartbeat(NOW, NOW);
         listener.registerHeartbeat(NOW.plusSeconds(10), NOW.plusSeconds(130));
@@ -87,6 +100,10 @@ class TaskHeartbeatApplicationEventListenerTest {
 
         listener.registerHeartbeat(NOW.plusSeconds(260), NOW.plusSeconds(260));
 
-        assertThat(listener.isReceivingHeartbeats(NOW.plusSeconds(261))).isTrue();
+        assertThat(listener.isReceivingHeartbeats(NOW.plusSeconds(261))).isFalse();
+
+        listener.registerHeartbeat(NOW.plusSeconds(380), NOW.plusSeconds(380));
+
+        assertThat(listener.isReceivingHeartbeats(NOW.plusSeconds(381))).isTrue();
     }
 }

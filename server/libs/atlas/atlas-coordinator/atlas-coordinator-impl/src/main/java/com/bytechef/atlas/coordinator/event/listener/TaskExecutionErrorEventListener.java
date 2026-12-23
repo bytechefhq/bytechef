@@ -37,6 +37,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,16 +90,8 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                 "Task id={}: message={}\nstackTrace={}", taskExecution.getId(), error.getMessage(),
                 error.getStackTrace());
 
-            if (isJobStopped(taskExecution)) {
-                log.debug(
-                    "Task id={} failed after job id={} was stopped, dropping its failure", taskExecution.getId(),
-                    taskExecution.getJobId());
-
-                return;
-            }
-
-            if (isTaskExecutionCancelled(taskExecution)) {
-                log.debug("Task id={} failed after it was cancelled, dropping its failure", taskExecution.getId());
+            if (isLostTaskAlive(taskExecution)) {
+                log.info("Task id={} has ended after all, so it does not fail", taskExecution.getId());
 
                 return;
             }
@@ -188,21 +181,24 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
         }
     }
 
-    private boolean isJobStopped(TaskExecution taskExecution) {
-        Long jobId = taskExecution.getJobId();
+    /**
+     * The worker of a task that was taken for dead can still send its result before the error arrives here.
+     */
+    private boolean isLostTaskAlive(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
 
-        if (jobId == null) {
+        if (!metadata.containsKey(MetadataConstants.LOST_TASK)) {
             return false;
         }
 
-        return jobService.fetchJob(jobId)
-            .filter(job -> job.getStatus() == Job.Status.STOPPED)
-            .isPresent();
-    }
+        TaskExecution storedTaskExecution = taskExecutionService.getTaskExecution(
+            Validate.notNull(taskExecution.getId(), "id"));
 
-    private boolean isTaskExecutionCancelled(TaskExecution taskExecution) {
-        return taskExecutionService.fetchTaskExecution(Validate.notNull(taskExecution.getId(), "id"))
-            .filter(currentTaskExecution -> currentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED)
-            .isPresent();
+        TaskExecution.Status status = storedTaskExecution.getStatus();
+
+        // a task that goes on after a pause still has the status and the end date of its pause
+
+        return status.isTerminated() &&
+            !Objects.equals(storedTaskExecution.getEndDate(), taskExecution.getEndDate());
     }
 }
