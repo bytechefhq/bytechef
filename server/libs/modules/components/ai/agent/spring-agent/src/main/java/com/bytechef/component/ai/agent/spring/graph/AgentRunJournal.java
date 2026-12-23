@@ -43,6 +43,7 @@ public class AgentRunJournal {
     private final @Nullable AgentRunCheckpoint checkpoint;
     private volatile @Nullable ConversationState conversation;
     private final Map<String, ConversationState> deferredConversations = new ConcurrentHashMap<>();
+    private final AtomicReference<@Nullable RuntimeException> failureReference = new AtomicReference<>();
     private final Map<String, GroupRun> groupRuns = new ConcurrentHashMap<>();
     private final Map<String, MemberRun> memberRuns = new ConcurrentHashMap<>();
     private final @Nullable String resumedRun;
@@ -122,6 +123,19 @@ public class AgentRunJournal {
     @Nullable
     MemberRun fetchMemberRun(String runId) {
         return memberRuns.get(runId);
+    }
+
+    /**
+     * Keeps the error of an agent that failed while another one waits. The run fails with it when the other one does
+     * not pause the task in the end.
+     */
+    void setFailure(RuntimeException failure) {
+        failureReference.compareAndSet(null, failure);
+    }
+
+    @Nullable
+    RuntimeException getFailure() {
+        return failureReference.get();
     }
 
     /**

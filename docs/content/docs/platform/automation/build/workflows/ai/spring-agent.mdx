@@ -52,7 +52,7 @@ The entries at **Agents** run one after the other. An entry is an agent or a gro
 | **Conditional** | Runs the first member whose condition is true. | **Branches**, checked in their order. A branch without a condition is the default. When nothing matches, the input is passed on. |
 | **Loop** | Repeats its members until a condition is true. | **Until**, checked after each round, and **Maximum Rounds**. |
 | **Guardrail** | Checks or cleans the text that one member passes on to the next one. | What happens on a violation: end the run or go on. |
-| **Graph** | Runs its members along transitions. A transition can lead back to an earlier member. | **Start Node** and **Transitions**. The first transition whose condition is true is taken. The graph ends when none matches. |
+| **Graph** | Runs its members along transitions. A transition can lead back to an earlier member. | **Start Node** and **Transitions**. The first transition whose condition is true is taken. A transition without a condition is taken when no other one matches. Without one, the graph ends. |
 
 **Maximum Agent Runs** on the container stops a run whose agents have run too many times in total, such as a graph that never ends.
 
@@ -177,7 +177,7 @@ Add text files and images at **Attachments**, for example the ones from a chat t
 
 ## Use a Spring Agent as a tool
 
-In the **Tools** slot of an AI Agent or of an agent in another Spring Agent, add **Spring Agent**. The agent calls it with a prompt and sees only the final answer. The tool has its own agents, memory and guardrails, and it needs a **Model** of its own.
+In the **Tools** slot of an AI Agent or of an agent in another Spring Agent, add **Spring Agent**. The agent calls it with a prompt and sees only the final answer. The tool has its own agents, memory and guardrails, and it needs a **Model** of its own, unless each of its agents has one.
 
 Agents inside the tool can ask for [approvals](#approvals). The agent that called the tool waits, and goes on when the tool has its answer. To approve the whole call, put the tool under an [Approval Tool Gate](/platform/automation/build/workflows/ai/agent/agent-utils#approval-tool-gate) of the agent that calls it.
 
@@ -192,11 +192,13 @@ An agent cannot ask for an approval in two places:
 - In a **Parallel** group that waits for the **First** result, because the others would be stopped while it waits.
 - In a Spring Agent tool that a subagent uses, or an AI Agent that is a tool itself, because these callers cannot wait.
 
+The same goes for the **Ask User Question** tool. A tool with a rule that requires an approval fails there when the agent calls it.
+
 ---
 
 ## Retries and restarts
 
-When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop or a Condition step or in a subflow. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
+When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop or a Condition step or in a subflow. Inside a Map or Fork/Join step, a restart may run some agents again. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
 
 When the worker that runs the agents stops, for example because its server was restarted, the run goes on with another worker after about 5 minutes. This happens at most 3 times, in addition to the retries of the step.
 

@@ -69,6 +69,8 @@ public class TaskHeartbeatPublisher {
                     tenantId, () -> eventPublisher.publishEvent(taskHeartbeatApplicationEvent));
             } catch (RuntimeException exception) {
                 log.warn("Could not send the heartbeat of the running tasks of tenant {}", tenantId, exception);
+
+                addFinishedIds(tenantId, taskHeartbeatApplicationEvent.getFinishedTaskExecutionIds());
             }
         });
     }
@@ -95,6 +97,33 @@ public class TaskHeartbeatPublisher {
 
             if (tenantTaskExecutions.runningTaskExecutions.remove(taskExecutionId) != null) {
                 tenantTaskExecutions.finishedIds.add(taskExecutionId);
+            }
+        }
+    }
+
+    /**
+     * An interrupted task may have sent no result, for example because the worker shuts down. It is not reported as
+     * finished, so the coordinator finds it when nothing else ends it.
+     */
+    synchronized void onTaskInterrupted(TaskExecution taskExecution) {
+        TenantTaskExecutions tenantTaskExecutions = tenantTaskExecutionsMap.get(TenantContext.getCurrentTenantId());
+
+        if (tenantTaskExecutions != null) {
+            tenantTaskExecutions.runningTaskExecutions.remove(Validate.notNull(taskExecution.getId(), "id"));
+        }
+    }
+
+    private synchronized void addFinishedIds(String tenantId, List<Long> finishedIds) {
+        if (finishedIds.isEmpty()) {
+            return;
+        }
+
+        TenantTaskExecutions tenantTaskExecutions = tenantTaskExecutionsMap.computeIfAbsent(
+            tenantId, key -> new TenantTaskExecutions());
+
+        for (long finishedId : finishedIds) {
+            if (!tenantTaskExecutions.runningTaskExecutions.containsKey(finishedId)) {
+                tenantTaskExecutions.finishedIds.add(finishedId);
             }
         }
     }

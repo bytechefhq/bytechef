@@ -69,6 +69,20 @@ class ToolCallHolderTest {
     }
 
     @Test
+    void testTheAgentsOfAToolAreNotRecorded() {
+        ToolCallHolder.start();
+
+        ToolCallHolder.record("team", "{}", () -> {
+            assertThat(ToolCallHolder.fetchCurrent()).isNull();
+
+            return ToolCallHolder.recordAgent("billing", () -> "It costs 5");
+        });
+
+        assertThat(ToolCallHolder.getAgentReplies()).isEmpty();
+        assertThat(ToolCallHolder.getAndClear()).containsExactly(new ToolCall("team", "{}", "It costs 5"));
+    }
+
+    @Test
     void testRecordCountsAFailedCallAndRestoresTheDepth() {
         ToolCallHolder.start();
 

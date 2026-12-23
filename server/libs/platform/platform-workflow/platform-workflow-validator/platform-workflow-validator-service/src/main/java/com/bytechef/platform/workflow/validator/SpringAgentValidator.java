@@ -201,11 +201,13 @@ class SpringAgentValidator {
     private static void validateAgentWithoutApproval(JsonNode agentJsonNode, Set<String> errors) {
         for (JsonNode toolJsonNode : getChildClusterElementJsonNodes(agentJsonNode, TOOLS)) {
             if (isClusterElementType(toolJsonNode, "aiAgentUtils", "approvalToolGate") ||
+                isClusterElementType(toolJsonNode, "aiAgentUtils", "askUserQuestionTool") ||
                 isClusterElementType(toolJsonNode, "approval", "requestApproval")) {
 
                 errors.add(
-                    "[" + getText(toolJsonNode, "name") + "] An agent cannot pause for an approval when it is part " +
-                        "of a parallel group that waits for the first result, or of a tool of a subagent or of an " +
+                    "[" + getText(toolJsonNode, "name") + "] An agent cannot pause for an approval or a question " +
+                        "when it is part of a parallel group that waits for the first result, or of a tool of a subagent or of an "
+                        +
                         "AI Agent that is a tool itself. Move the agent or let the group wait for all results.");
             }
         }

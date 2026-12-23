@@ -112,6 +112,12 @@ public class AgentGraphChatModel implements ChatModel {
                 return createChatResponse(List.of(), usage);
             }
 
+            RuntimeException failure = agentRunJournal.getFailure();
+
+            if (failure != null) {
+                throw failure;
+            }
+
             // an agent waited for another one that did not pause the task in the end, so it can go on
 
             if (agentRunJournal.getFinishedRunCount() == finishedRunCount) {

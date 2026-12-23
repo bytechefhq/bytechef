@@ -18,7 +18,7 @@ package com.bytechef.platform.coordinator.event.listener;
 
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
-import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
+import com.bytechef.atlas.coordinator.event.listener.SharedApplicationEventListener;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
@@ -34,9 +34,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
+ * Shared, so that it also runs for the jobs of synchronous runs.
+ *
  * @author Ivica Cardic
  */
-public class ExecutionDataJobCompletionListener implements ApplicationEventListener {
+public class ExecutionDataJobCompletionListener implements SharedApplicationEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(ExecutionDataJobCompletionListener.class);
 

@@ -123,7 +123,17 @@ class SpringAgentValidatorTest {
                 "parallel_1", "parallel", "'selection': 'FIRST'",
                 group("sequence_1", "sequence", "", agent("a", gate))));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval or a question when");
+    }
+
+    @Test
+    void testRefusesAQuestionWhereTheFirstResultIsUsed() {
+        validate(
+            group(
+                "parallel_1", "parallel", "'selection': 'FIRST'",
+                agent("a", "{'name': 'ask_1', 'type': 'aiAgentUtils/v1/askUserQuestionTool'}")));
+
+        assertThat(errors.toString()).startsWith("[ask_1] An agent cannot pause");
     }
 
     @Test
@@ -137,7 +147,7 @@ class SpringAgentValidatorTest {
 
         validate(group("parallel_1", "parallel", "'selection': 'FIRST'", agent("a", tool)));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval or a question when");
 
         errors.setLength(0);
 
@@ -148,7 +158,7 @@ class SpringAgentValidatorTest {
                     "'subagent_1', 'type': 'aiAgentUtils/v1/subagent', 'clusterElements': {'tools': [" + tool +
                     "]}}]}}"));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval or a question when");
     }
 
     @Test

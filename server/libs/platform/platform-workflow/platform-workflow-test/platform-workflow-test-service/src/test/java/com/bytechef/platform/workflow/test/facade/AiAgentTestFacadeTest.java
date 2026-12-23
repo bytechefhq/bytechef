@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -49,11 +50,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 class AiAgentTestFacadeTest {
 
     private final ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+    private final WorkflowNodeOutputFacade workflowNodeOutputFacade = mock(WorkflowNodeOutputFacade.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
 
     private final AiAgentTestFacade aiAgentTestFacade = new AiAgentTestFacadeImpl(
         actionDefinitionFacade, SpelEvaluator.create(), mock(EditorTempFileStorage.class),
-        mock(TestWorkflowExecutor.class), mock(TransientTestWorkflows.class), mock(WorkflowNodeOutputFacade.class),
+        mock(TestWorkflowExecutor.class), mock(TransientTestWorkflows.class), workflowNodeOutputFacade,
         workflowService, mock(WorkflowTestConfigurationService.class));
 
     @Test
@@ -92,5 +94,37 @@ class AiAgentTestFacadeTest {
         assertThat(aiAgentTestResult.agentReplies()).containsExactly(new AiAgentReply("Triage", "found"));
         assertThat(aiAgentTestResult.toolCalls()).containsExactly(
             new AiAgentToolCall("Triage", "search", "{}", "found"));
+    }
+
+    @Test
+    void testAnAgentThatReadsThePromptFromTheTriggerGetsTheMessage() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "springAgent_1", "type", "springAgent/v1/streamRun", "parameters",
+                Map.of("userPrompt", "${trigger_1.body.message}"), "clusterElements",
+                Map.of(
+                    "agents",
+                    List.of(
+                        Map.of(
+                            "name", "reply", "type", "springAgent/v1/agent", "parameters",
+                            Map.of("userPrompt", "${trigger_1.body.message} from ${trigger_1.body.sender}"))))));
+
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getTasks(true)).thenReturn(List.of(workflowTask));
+        when(workflowService.getWorkflow("workflow1")).thenReturn(workflow);
+        doReturn(Map.of("trigger_1", Map.of("body", Map.of("message", "sample", "sender", "Ann"))))
+            .when(workflowNodeOutputFacade)
+            .getPreviousWorkflowNodeSampleOutputs("workflow1", "springAgent_1", 0);
+        when(
+            actionDefinitionFacade.executePerform(
+                any(), anyInt(), eq("run"), any(), any(), any(), any(), any(), any(), any(), any(), anyLong(), any(),
+                anyBoolean(), any(), any(), any()))
+                    .thenAnswer(invocation -> String.valueOf(invocation.<Object>getArgument(10)));
+
+        Object output = aiAgentTestFacade.executeAiAgentAction(
+            "workflow1", "springAgent_1", 0, "conversation1", "Hi", List.of(), Map.of());
+
+        assertThat(String.valueOf(output)).contains("Hi from Ann");
     }
 }

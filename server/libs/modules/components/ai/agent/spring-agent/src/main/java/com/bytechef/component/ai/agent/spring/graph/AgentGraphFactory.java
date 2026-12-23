@@ -600,6 +600,8 @@ public class AgentGraphFactory {
         if (replies.contains(PAUSED_REPLY)) {
             if (failure != null) {
                 log.warn("An agent of '{}' failed while another one waits for an approval", groupName, failure);
+
+                agentRunJournal.setFailure(failure);
             }
 
             throw new MemberPausedException(groupName);
