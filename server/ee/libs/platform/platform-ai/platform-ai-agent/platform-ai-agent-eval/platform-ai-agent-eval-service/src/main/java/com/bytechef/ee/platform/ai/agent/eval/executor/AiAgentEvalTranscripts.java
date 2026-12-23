@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.ai.agent.eval.executor;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.workflow.test.facade.AiAgentReply;
 import com.bytechef.platform.workflow.test.facade.AiAgentToolCall;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,18 +24,18 @@ import org.jspecify.annotations.Nullable;
  */
 final class AiAgentEvalTranscripts {
 
-    private static final int MAX_TOOL_CALL_TEXT_LENGTH = 4000;
+    private static final int MAX_TEXT_LENGTH = 4000;
 
     private AiAgentEvalTranscripts() {
     }
 
     static String toSingleTurnJson(
         @Nullable String userMessage, String agentResponse, List<AiAgentToolCall> toolCalls,
-        @Nullable String expectedOutput) {
+        List<AiAgentReply> agentReplies, @Nullable String expectedOutput) {
 
         List<Map<String, Object>> messages = List.of(
-            toMessage("user", Objects.requireNonNullElse(userMessage, ""), null, List.of()),
-            toMessage("assistant", agentResponse, null, toolCalls));
+            toMessage("user", Objects.requireNonNullElse(userMessage, ""), null, List.of(), List.of()),
+            toMessage("assistant", agentResponse, null, toolCalls, agentReplies));
 
         return toJson(messages, expectedOutput);
     }
@@ -43,7 +44,9 @@ final class AiAgentEvalTranscripts {
         List<Map<String, Object>> messages = new ArrayList<>();
 
         for (Turn turn : turns) {
-            messages.add(toMessage(turn.role(), turn.content(), messages.size() + 1, turn.toolCalls()));
+            messages.add(
+                toMessage(
+                    turn.role(), turn.content(), messages.size() + 1, turn.toolCalls(), turn.agentReplies()));
         }
 
         return toJson(messages, expectedOutput);
@@ -54,8 +57,8 @@ final class AiAgentEvalTranscripts {
             return;
         }
 
-        if (value.length() > MAX_TOOL_CALL_TEXT_LENGTH) {
-            map.put(key, value.substring(0, MAX_TOOL_CALL_TEXT_LENGTH) + "... [truncated]");
+        if (value.length() > MAX_TEXT_LENGTH) {
+            map.put(key, value.substring(0, MAX_TEXT_LENGTH) + "... [truncated]");
         } else {
             map.put(key, value);
         }
@@ -74,7 +77,8 @@ final class AiAgentEvalTranscripts {
     }
 
     private static Map<String, Object> toMessage(
-        String role, String content, @Nullable Integer turnNumber, List<AiAgentToolCall> toolCalls) {
+        String role, String content, @Nullable Integer turnNumber, List<AiAgentToolCall> toolCalls,
+        List<AiAgentReply> agentReplies) {
 
         Map<String, Object> message = new LinkedHashMap<>();
 
@@ -83,6 +87,22 @@ final class AiAgentEvalTranscripts {
 
         if (turnNumber != null) {
             message.put("turnNumber", turnNumber);
+        }
+
+        if (!agentReplies.isEmpty()) {
+            List<Map<String, Object>> agentReplyMaps = new ArrayList<>();
+
+            for (AiAgentReply agentReply : agentReplies) {
+                Map<String, Object> agentReplyMap = new LinkedHashMap<>();
+
+                agentReplyMap.put("agentName", agentReply.agentName());
+
+                putText(agentReplyMap, "reply", agentReply.reply());
+
+                agentReplyMaps.add(agentReplyMap);
+            }
+
+            message.put("agentReplies", agentReplyMaps);
         }
 
         if (!toolCalls.isEmpty()) {
@@ -103,15 +123,20 @@ final class AiAgentEvalTranscripts {
 
         toolCallMap.put("toolName", toolCall.name());
 
+        if (toolCall.agentName() != null) {
+            toolCallMap.put("agentName", toolCall.agentName());
+        }
+
         putText(toolCallMap, "input", toolCall.input());
         putText(toolCallMap, "output", toolCall.output());
 
         return toolCallMap;
     }
 
-    record Turn(String role, String content, List<AiAgentToolCall> toolCalls) {
+    record Turn(String role, String content, List<AiAgentToolCall> toolCalls, List<AiAgentReply> agentReplies) {
 
         Turn {
+            agentReplies = List.copyOf(agentReplies);
             toolCalls = List.copyOf(toolCalls);
         }
     }

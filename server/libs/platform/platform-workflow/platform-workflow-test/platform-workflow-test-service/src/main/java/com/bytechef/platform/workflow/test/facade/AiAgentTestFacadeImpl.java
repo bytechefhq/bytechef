@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.test.facade;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -114,7 +115,8 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             workflowTestConfigurationConnections, WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
             WorkflowTestConfigurationConnection::getConnectionId);
 
-        Map<String, Object> evaluatedExtensions = evaluator.evaluate(workflowTask.getExtensions(), context);
+        Map<String, Object> evaluatedExtensions = MemberExpressions.evaluate(
+            workflowTask.getType(), workflowTask.getExtensions(), context, evaluator);
 
         return actionDefinitionFacade.executePerform(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), null, null, null,
@@ -136,13 +138,21 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
             TokenUsage tokenUsage = TokenUsageHolder.getAndClear();
 
+            List<AiAgentReply> agentReplies = ToolCallHolder.getAgentReplies()
+                .stream()
+                .map(agentReply -> new AiAgentReply(agentReply.agentName(), agentReply.reply()))
+                .toList();
+
             List<ToolCall> recordedToolCalls = ToolCallHolder.getAndClear();
 
             List<AiAgentToolCall> toolCalls = recordedToolCalls.stream()
-                .map(toolCall -> new AiAgentToolCall(toolCall.name(), toolCall.input(), toolCall.output()))
+                .map(
+                    toolCall -> new AiAgentToolCall(
+                        toolCall.agentName(), toolCall.name(), toolCall.input(), toolCall.output()))
                 .toList();
 
-            return new AiAgentTestResult(result, tokenUsage.promptTokens(), tokenUsage.completionTokens(), toolCalls);
+            return new AiAgentTestResult(
+                result, tokenUsage.promptTokens(), tokenUsage.completionTokens(), toolCalls, agentReplies);
         } finally {
             TokenUsageHolder.getAndClear();
             ToolCallHolder.getAndClear();

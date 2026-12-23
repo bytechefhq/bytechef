@@ -36,8 +36,8 @@ public class CreateAiAgentEvalJudgeToolCallback
             {
                 "type": "object",
                 "properties": {
-                    "workflowId": {"type": "string", "description": "The id of the workflow that contains the AI Agent, with workflowNodeName for an agent judge"},
-                    "workflowNodeName": {"type": "string", "description": "The name of the AI Agent step in the workflow, for example aiAgent_1"},
+                    "workflowId": {"type": "string", "description": "The id of the workflow that contains the agent step, with workflowNodeName for an agent judge"},
+                    "workflowNodeName": {"type": "string", "description": "The name of the AI Agent or Spring Agent step in the workflow, for example aiAgent_1 or springAgent_1"},
                     "scenarioId": {"type": "integer", "description": "Set for a scenario judge, instead of workflowNodeName"},
                     "name": {"type": "string"},
                     "type": {"type": "string", "enum": ["LLM_RULE", "CONTAINS_TEXT", "REGEX_MATCH", "RESPONSE_LENGTH", "JSON_SCHEMA", "SIMILARITY", "STRING_EQUALS", "TOOL_USAGE"], "description": "The judge type"},

@@ -22,26 +22,51 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
+ * Records the tool calls of an agent run, and the replies of the agents when a container runs several of them. A
+ * recording starts on one thread. {@link #callWith(Recording, Supplier)} lets the agents that run on other threads add
+ * to it.
+ *
  * @author Ivica Cardic
  */
 public final class ToolCallHolder {
 
+    private static final ThreadLocal<String> AGENT_NAME = new ThreadLocal<>();
     private static final ThreadLocal<Integer> DEPTH = new ThreadLocal<>();
-    private static final ThreadLocal<List<ToolCall>> TOOL_CALLS = new ThreadLocal<>();
+    private static final ThreadLocal<Recording> RECORDING = new ThreadLocal<>();
 
     private ToolCallHolder() {
     }
 
     public static void start() {
-        TOOL_CALLS.set(new ArrayList<>());
+        RECORDING.set(new Recording());
 
+        AGENT_NAME.remove();
         DEPTH.remove();
     }
 
-    public static String record(String toolName, @Nullable String input, Supplier<String> toolCall) {
-        List<ToolCall> toolCalls = TOOL_CALLS.get();
+    /**
+     * Runs the supplier with the recording of another thread.
+     */
+    public static <T> T callWith(@Nullable Recording recording, Supplier<T> supplier) {
+        Recording previousRecording = RECORDING.get();
 
-        if (toolCalls == null) {
+        restore(RECORDING, recording);
+
+        try {
+            return supplier.get();
+        } finally {
+            restore(RECORDING, previousRecording);
+        }
+    }
+
+    public static @Nullable Recording fetchCurrent() {
+        return RECORDING.get();
+    }
+
+    public static String record(String toolName, @Nullable String input, Supplier<String> toolCall) {
+        Recording recording = RECORDING.get();
+
+        if (recording == null) {
             return toolCall.get();
         }
 
@@ -53,20 +78,21 @@ public final class ToolCallHolder {
             return toolCall.get();
         }
 
-        int toolCallIndex = toolCalls.size();
+        String agentName = AGENT_NAME.get();
 
-        toolCalls.add(new ToolCall(toolName, input, null));
+        int toolCallIndex = recording.addToolCall(new ToolCall(agentName, toolName, input, null));
 
         DEPTH.set(1);
 
         try {
             String output = toolCall.get();
 
-            toolCalls.set(toolCallIndex, new ToolCall(toolName, input, output));
+            recording.setToolCall(toolCallIndex, new ToolCall(agentName, toolName, input, output));
 
             return output;
         } catch (RuntimeException exception) {
-            toolCalls.set(toolCallIndex, new ToolCall(toolName, input, "Error: " + exception.getMessage()));
+            recording.setToolCall(
+                toolCallIndex, new ToolCall(agentName, toolName, input, "Error: " + exception.getMessage()));
 
             throw exception;
         } finally {
@@ -74,15 +100,99 @@ public final class ToolCallHolder {
         }
     }
 
-    public static List<ToolCall> getAndClear() {
-        List<ToolCall> toolCalls = TOOL_CALLS.get();
+    /**
+     * Runs one agent of a container, records its reply and puts its name on the tools it calls.
+     */
+    public static String recordAgent(String agentName, Supplier<String> agentRun) {
+        Recording recording = RECORDING.get();
 
-        TOOL_CALLS.remove();
-        DEPTH.remove();
+        if (recording == null) {
+            return agentRun.get();
+        }
 
-        return toolCalls == null ? List.of() : List.copyOf(toolCalls);
+        String previousAgentName = AGENT_NAME.get();
+
+        AGENT_NAME.set(agentName);
+
+        try {
+            String reply = agentRun.get();
+
+            recording.addAgentReply(new AgentReply(agentName, reply));
+
+            return reply;
+        } finally {
+            restore(AGENT_NAME, previousAgentName);
+        }
     }
 
-    public record ToolCall(String name, @Nullable String input, @Nullable String output) {
+    /**
+     * Returns the replies in the order in which the agents finished, without ending the recording.
+     */
+    public static List<AgentReply> getAgentReplies() {
+        Recording recording = RECORDING.get();
+
+        return recording == null ? List.of() : recording.getAgentReplies();
+    }
+
+    public static List<ToolCall> getAndClear() {
+        Recording recording = RECORDING.get();
+
+        AGENT_NAME.remove();
+        DEPTH.remove();
+        RECORDING.remove();
+
+        return recording == null ? List.of() : recording.getToolCalls();
+    }
+
+    private static <T> void restore(ThreadLocal<T> threadLocal, @Nullable T value) {
+        if (value == null) {
+            threadLocal.remove();
+        } else {
+            threadLocal.set(value);
+        }
+    }
+
+    public record AgentReply(String agentName, String reply) {
+    }
+
+    /**
+     * @param agentName the agent that called the tool, {@code null} when the run has one agent only
+     */
+    public record ToolCall(@Nullable String agentName, String name, @Nullable String input, @Nullable String output) {
+
+        public ToolCall(String name, @Nullable String input, @Nullable String output) {
+            this(null, name, input, output);
+        }
+    }
+
+    public static final class Recording {
+
+        private final List<AgentReply> agentReplies = new ArrayList<>();
+        private final List<ToolCall> toolCalls = new ArrayList<>();
+
+        private Recording() {
+        }
+
+        private synchronized void addAgentReply(AgentReply agentReply) {
+            agentReplies.add(agentReply);
+        }
+
+        private synchronized int addToolCall(ToolCall toolCall) {
+            toolCalls.add(toolCall);
+
+            return toolCalls.size() - 1;
+        }
+
+        private synchronized List<AgentReply> getAgentReplies() {
+            return List.copyOf(agentReplies);
+        }
+
+        private synchronized List<ToolCall> getToolCalls() {
+            return List.copyOf(toolCalls);
+        }
+
+        private synchronized void setToolCall(int index, ToolCall toolCall) {
+            toolCalls.set(index, toolCall);
+        }
     }
 }
