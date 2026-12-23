@@ -61,6 +61,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
@@ -1406,8 +1407,8 @@ class TestWorkflowExecutorTest {
 
     private TestWorkflowExecutor createTestWorkflowExecutor(Executor testRunExecutor) {
         return new TestWorkflowExecutorImpl(
-            componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
+            componentDefinitionService, contextService, mock(EditorTempFileStorage.class), evaluator, jobService,
+            jobSyncExecutor, taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
             transientTestWorkflows);
     }
