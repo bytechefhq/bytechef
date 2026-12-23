@@ -174,6 +174,39 @@ class ApprovalResolutionLookupTest {
         assertThat(approvalResolutionLookup.describe("not-a-resume-id")).isEqualTo(Resolution.UNAVAILABLE);
     }
 
+    @Test
+    void testRunWaitingOnThisQuestionOrFormAwaitsAnAnswer() {
+        givenJob(
+            Job.Status.STOPPED,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isTrue();
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(OTHER_RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testRunThatDoesNotWaitOnAQuestionAwaitsNoAnswer() {
+        givenJob(
+            Job.Status.STOPPED,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.APPROVAL_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+
+        givenJob(
+            Job.Status.COMPLETED,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testUnreadableRunAwaitsNoAnswer() {
+        when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("database unavailable"));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+        assertThat(approvalResolutionLookup.isAwaitingAnswer("not-a-resume-id")).isFalse();
+    }
+
     private void givenJob(Job.Status status, Map<String, ?> metadata) {
         Job job = new Job(JOB_ID);
 

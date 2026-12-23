@@ -29,6 +29,6 @@ public class WebhookSpaWebFilterContributor implements SpaWebFilterContributor {
     public List<String> getNonSpaPathPrefixes() {
         return List.of(
             "/approval", "/approvals", "/callback", "/discord", "/file-entries", "/job/resume", "/mattermost",
-            "/oauth", "/slack", "/telegram", "/webhooks", "/whatsapp");
+            "/microsoft-teams", "/oauth", "/slack", "/telegram", "/webhooks", "/whatsapp");
     }
 }

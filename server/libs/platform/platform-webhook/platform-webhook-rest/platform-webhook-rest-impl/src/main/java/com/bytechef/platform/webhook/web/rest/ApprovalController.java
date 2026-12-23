@@ -133,7 +133,7 @@ public class ApprovalController {
 
     @SuppressFBWarnings("SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING")
     @PostMapping("/approvals/{id}")
-    public ResponseEntity<Void> approve(@PathVariable String id) {
+    public ResponseEntity<?> approve(@PathVariable String id) {
         Optional<ApprovalId> approvalIdOptional = parseApprovalId(id);
 
         if (approvalIdOptional.isEmpty()) {
@@ -148,6 +148,10 @@ public class ApprovalController {
         } catch (ApprovalInputException approvalInputException) {
             return ResponseEntity.badRequest()
                 .build();
+        }
+
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            return NotAllowedProblem.toResponseEntity();
         }
 
         return ResponseEntity.status(getStatus(outcome))
@@ -181,13 +185,14 @@ public class ApprovalController {
             case GONE -> HttpStatus.GONE;
             case JOB_FAILED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case NOT_YET_SUSPENDED -> HttpStatus.CONFLICT;
-            case REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
+            case NOT_ALLOWED, REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
         };
     }
 
     private static String getMessage(JobResumeOutcome outcome) {
         return switch (outcome) {
             case OK -> "Thank you, your response was recorded.";
+            case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT + " Open the form and sign in to answer.";
             case INVALID_ID, STREAMING_NOT_ALLOWED -> "This approval link is not valid.";
             case GONE -> "This request is no longer available.";
             case JOB_FAILED -> "This request can no longer be answered because its workflow failed.";
