@@ -1,8 +1,9 @@
 import Badge, {BadgeStyleType} from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
-import {toVisibleName, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
 import {WorkflowDefinitionChange, WorkflowNodeChangeKind} from '@/shared/middleware/graphql';
+import {toVisibleName, toVisibleSource} from '@/shared/util/visible-text-utils';
 import {useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const KIND_BADGES: Record<WorkflowNodeChangeKind, {label: string; styleType: BadgeStyleType}> = {
     [WorkflowNodeChangeKind.Added]: {label: 'Added', styleType: 'success-outline'},
@@ -13,22 +14,27 @@ const KIND_BADGES: Record<WorkflowNodeChangeKind, {label: string; styleType: Bad
 
 const VALUE_PREVIEW_LENGTH = 160;
 
+const toPlainText = (text: string) => text;
+
 const toVisibleText = (text: string) => toVisibleSource(text).text;
 
 interface ValueChangeTextProps {
+    showHiddenCharacters: boolean;
     text: string;
 }
 
-const ValueChangeText = ({text}: ValueChangeTextProps) => {
+const ValueChangeText = ({showHiddenCharacters, text}: ValueChangeTextProps) => {
     const [expanded, setExpanded] = useState(false);
 
+    const toShownText = showHiddenCharacters ? toVisibleText : toPlainText;
+
     if (text.length <= VALUE_PREVIEW_LENGTH) {
-        return <>{toVisibleText(text)}</>;
+        return <>{toShownText(text)}</>;
     }
 
     return (
         <>
-            {expanded ? toVisibleText(text) : `${toVisibleText(text.slice(0, VALUE_PREVIEW_LENGTH))}…`}
+            {expanded ? toShownText(text) : `${toShownText(text.slice(0, VALUE_PREVIEW_LENGTH))}…`}
 
             <Button
                 className="ml-1 h-auto p-0 font-sans text-xs"
@@ -42,9 +48,12 @@ const ValueChangeText = ({text}: ValueChangeTextProps) => {
 
 interface WorkflowDefinitionChangesListProps {
     changes: WorkflowDefinitionChange[];
+    showHiddenCharacters?: boolean;
 }
 
-const WorkflowDefinitionChangesList = ({changes}: WorkflowDefinitionChangesListProps) => {
+const WorkflowDefinitionChangesList = ({changes, showHiddenCharacters = false}: WorkflowDefinitionChangesListProps) => {
+    const toShownName = showHiddenCharacters ? toVisibleName : toPlainText;
+
     if (changes.length === 0) {
         return <p className="text-sm text-content-neutral-secondary">No structural changes.</p>;
     }
@@ -63,17 +72,17 @@ const WorkflowDefinitionChangesList = ({changes}: WorkflowDefinitionChangesListP
                             <Badge label={kindBadge.label} styleType={kindBadge.styleType} />
 
                             <span className="font-medium">
-                                {toVisibleName(change.label || change.name || 'Workflow')}
+                                {toShownName(change.label || change.name || 'Workflow')}
                             </span>
 
                             {change.type && (
                                 <span className="text-xs text-content-neutral-secondary">
-                                    {toVisibleName(change.type)}
+                                    {toShownName(change.type)}
                                 </span>
                             )}
 
                             {change.parentPath && (
-                                <span className="text-xs text-content-neutral-secondary">{`in ${toVisibleName(change.parentPath)}`}</span>
+                                <span className="text-xs text-content-neutral-secondary">{`in ${toShownName(change.parentPath)}`}</span>
                             )}
                         </div>
 
@@ -82,11 +91,17 @@ const WorkflowDefinitionChangesList = ({changes}: WorkflowDefinitionChangesListP
                                 {change.valueChanges.map((valueChange) => (
                                     <div className="contents" key={valueChange.path}>
                                         <dt className="truncate font-mono text-content-neutral-secondary">
-                                            {toVisibleName(valueChange.path)}
+                                            {toShownName(valueChange.path)}
                                         </dt>
 
-                                        <dd className="font-mono break-all whitespace-pre-wrap">
+                                        <dd
+                                            className={twMerge(
+                                                'font-mono break-all',
+                                                showHiddenCharacters && 'whitespace-pre-wrap'
+                                            )}
+                                        >
                                             <ValueChangeText
+                                                showHiddenCharacters={showHiddenCharacters}
                                                 text={`${valueChange.oldValue ?? '—'} → ${valueChange.newValue ?? '—'}`}
                                             />
                                         </dd>

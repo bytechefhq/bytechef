@@ -1,11 +1,11 @@
 import Button from '@/components/Button/Button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import ByteChefAppPublishSource from '@/pages/automation/apps/components/ByteChefAppPublishSource';
 import {AppManagePermissionI} from '@/pages/automation/apps/hooks/useAppManagePermission';
 import {ByteChefAppPublishSourceStateI} from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
 import {AppPublishReviewState, ProjectAppPublishReviewQuery} from '@/shared/middleware/graphql';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useId} from 'react';
 
 export const SOURCE_REVIEW_POPOVER_CLASS_NAME = 'w-[min(56rem,calc(100vw-2rem))]';

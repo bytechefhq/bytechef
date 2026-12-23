@@ -1,9 +1,9 @@
 import {Dialog, DialogBody, DialogContent, DialogHeader, DialogMain} from '@/components/Dialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {VersionWorkflowChange, WorkflowChangeType} from '@/shared/middleware/graphql';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {Suspense, lazy, useState} from 'react';
 
 import WorkflowChangeCanvasTab, {SideType, WorkflowChangeCanvasToolbar} from './WorkflowChangeCanvasTab';
@@ -20,10 +20,16 @@ const DEFINITION_EDITOR_OPTIONS = {
 interface WorkflowVersionChangesTabsProps {
     baseVersionLabel?: string;
     change: VersionWorkflowChange;
+    showHiddenCharacters?: boolean;
     versionLabel: string;
 }
 
-const WorkflowVersionChangesTabs = ({baseVersionLabel, change, versionLabel}: WorkflowVersionChangesTabsProps) => {
+const WorkflowVersionChangesTabs = ({
+    baseVersionLabel,
+    change,
+    showHiddenCharacters,
+    versionLabel,
+}: WorkflowVersionChangesTabsProps) => {
     const isModified = change.changeType === WorkflowChangeType.Modified;
 
     const [activeTab, setActiveTab] = useState(isModified ? 'changes' : 'canvas');
@@ -54,7 +60,10 @@ const WorkflowVersionChangesTabs = ({baseVersionLabel, change, versionLabel}: Wo
             {isModified && (
                 <TabsContent value="changes">
                     <div className="h-[70vh] overflow-y-auto">
-                        <WorkflowDefinitionChangesList changes={change.changes} />
+                        <WorkflowDefinitionChangesList
+                            changes={change.changes}
+                            showHiddenCharacters={showHiddenCharacters}
+                        />
                     </div>
                 </TabsContent>
             )}
@@ -95,6 +104,7 @@ interface WorkflowVersionChangesDialogProps {
     isLoading: boolean;
     onClose: () => void;
     open: boolean;
+    showHiddenCharacters?: boolean;
     versionLabel: string;
 }
 
@@ -105,9 +115,11 @@ const WorkflowVersionChangesDialog = ({
     isLoading,
     onClose,
     open,
+    showHiddenCharacters,
     versionLabel,
 }: WorkflowVersionChangesDialogProps) => {
     const range = baseVersionLabel ? `${baseVersionLabel} → ${versionLabel}` : versionLabel;
+    const changeName = change ? change.label || change.workflowUuid : 'Workflow changes';
 
     return (
         <Dialog onOpenChange={(isOpen) => !isOpen && onClose()} open={open}>
@@ -115,7 +127,7 @@ const WorkflowVersionChangesDialog = ({
                 <DialogMain>
                     <DialogHeader
                         description={range}
-                        title={change ? toVisibleName(change.label || change.workflowUuid) : 'Workflow changes'}
+                        title={showHiddenCharacters ? toVisibleName(changeName) : changeName}
                     />
 
                     <DialogBody>
@@ -132,6 +144,7 @@ const WorkflowVersionChangesDialog = ({
                                 baseVersionLabel={baseVersionLabel}
                                 change={change}
                                 key={change.workflowUuid}
+                                showHiddenCharacters={showHiddenCharacters}
                                 versionLabel={versionLabel}
                             />
                         )}

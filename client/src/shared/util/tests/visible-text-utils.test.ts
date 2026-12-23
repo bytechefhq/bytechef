@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {describeHiddenCharacters, toVisibleName, toVisibleSource} from '../byteChefAppSourceText';
+import {describeHiddenCharacters, toVisibleName, toVisibleSource} from '../visible-text-utils';
 
 describe('toVisibleSource', () => {
     it('leaves ordinary source alone', () => {

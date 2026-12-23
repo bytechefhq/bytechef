@@ -1,5 +1,5 @@
 import Badge from '@/components/Badge/Badge';
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 
 import {
     type PlanChangeType,
