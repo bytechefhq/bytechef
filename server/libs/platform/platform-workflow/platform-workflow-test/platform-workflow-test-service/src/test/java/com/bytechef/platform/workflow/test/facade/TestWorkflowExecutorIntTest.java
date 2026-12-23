@@ -2696,6 +2696,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
         assertThat(getResult(sseStreamBridge).job()
             .status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatuses(sseStreamBridge)).doesNotContain(Job.Status.STOPPED.name());
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 

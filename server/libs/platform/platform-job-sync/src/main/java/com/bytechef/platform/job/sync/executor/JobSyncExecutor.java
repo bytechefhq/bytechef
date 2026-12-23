@@ -1037,24 +1037,22 @@ public class JobSyncExecutor {
     }
 
     private void stopJobIfUnfinished(long jobId) {
-        boolean unfinished = jobService.fetchJob(jobId)
-            .map(JobSyncExecutor::isUnfinished)
-            .orElse(false);
+        Optional<Job> unfinishedJobOptional = jobService.fetchJob(jobId)
+            .filter(JobSyncExecutor::isUnfinished);
 
-        if (!unfinished) {
+        if (unfinishedJobOptional.isEmpty()) {
+            return;
+        }
+
+        Job unfinishedJob = unfinishedJobOptional.get();
+
+        if (isClaimedFromSubflowSuspend(unfinishedJob)) {
+            stopJobAwaitingSubflow(unfinishedJob);
+
             return;
         }
 
         taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
-
-        Optional<Job> awaitingSubflowJobOptional = jobService.fetchJob(jobId)
-            .filter(JobSyncExecutor::isAwaitingSubflow);
-
-        if (awaitingSubflowJobOptional.isPresent()) {
-            stopJobAwaitingSubflow(awaitingSubflowJobOptional.get());
-
-            return;
-        }
 
         boolean waitingForResume = jobService.fetchJob(jobId)
             .map(JobSyncExecutor::isPausedPausableRun)
@@ -1422,6 +1420,11 @@ public class JobSyncExecutor {
 
     private static boolean isAwaitingSubflow(Job job) {
         return isPausable(job) && JobSuspends.isAwaitingSubflow(job);
+    }
+
+    private static boolean isClaimedFromSubflowSuspend(Job job) {
+        return isPausable(job) && job.getStatus() == Job.Status.STARTED && JobSuspends.isSuspendedForSubflow(job) &&
+            job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null;
     }
 
     private static boolean isEnded(Job job) {
