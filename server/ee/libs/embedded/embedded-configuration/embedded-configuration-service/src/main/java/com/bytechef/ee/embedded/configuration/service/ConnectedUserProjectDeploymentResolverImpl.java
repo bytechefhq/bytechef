@@ -37,16 +37,18 @@ public class ConnectedUserProjectDeploymentResolverImpl implements ConnectedUser
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ConnectedUserReferenceDeploymentService connectedUserReferenceDeploymentService;
     private final ProjectDeploymentService projectDeploymentService;
+    private final TriggerSubscriptionService triggerSubscriptionService;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserProjectDeploymentResolverImpl(
         ConnectedUserProjectService connectedUserProjectService,
         ConnectedUserReferenceDeploymentService connectedUserReferenceDeploymentService,
-        ProjectDeploymentService projectDeploymentService) {
+        ProjectDeploymentService projectDeploymentService, TriggerSubscriptionService triggerSubscriptionService) {
 
         this.connectedUserProjectService = connectedUserProjectService;
         this.connectedUserReferenceDeploymentService = connectedUserReferenceDeploymentService;
         this.projectDeploymentService = projectDeploymentService;
+        this.triggerSubscriptionService = triggerSubscriptionService;
     }
 
     @Override
@@ -87,5 +89,13 @@ public class ConnectedUserProjectDeploymentResolverImpl implements ConnectedUser
         }
 
         return List.copyOf(projectDeploymentIds);
+    }
+
+    @Override
+    public boolean isConnectedUserProjectDeployment(long projectDeploymentId) {
+        Map<Long, Long> connectedUserIds = getConnectedUserIds(List.of(projectDeploymentId));
+
+        return connectedUserIds.containsKey(projectDeploymentId) ||
+            triggerSubscriptionService.isTriggerSubscriptionProjectDeployment(projectDeploymentId);
     }
 }

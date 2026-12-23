@@ -144,6 +144,12 @@ public class TriggerSubscriptionServiceImpl implements TriggerSubscriptionServic
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isTriggerSubscriptionProjectDeployment(long projectDeploymentId) {
+        return triggerSubscriptionRepository.existsByProjectDeploymentId(projectDeploymentId);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public TriggerSubscription lockTriggerSubscription(long id) {
         Optional<TriggerSubscription> triggerSubscriptionOptional = triggerSubscriptionRepository.findByIdForUpdate(id);

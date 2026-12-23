@@ -64,4 +64,17 @@ public class RemoteConnectedUserProjectDeploymentResolverClient implements Conne
 
         return projectDeploymentIds == null ? List.of() : projectDeploymentIds;
     }
+
+    @Override
+    public boolean isConnectedUserProjectDeployment(long projectDeploymentId) {
+        return Boolean.TRUE.equals(
+            loadBalancedRestClient.get(
+                uriBuilder -> uriBuilder
+                    .host(CONFIGURATION_APP)
+                    .path(
+                        CONNECTED_USER_PROJECT_DEPLOYMENT_RESOLVER +
+                            "/is-connected-user-project-deployment/{projectDeploymentId}")
+                    .build(projectDeploymentId),
+                Boolean.class));
+    }
 }

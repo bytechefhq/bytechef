@@ -36,7 +36,7 @@ class DisabledPlatformTypeFilterTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "/api/automation/v1/projects", "/api/automation/a2a/secret", "/api/automation/secret/mcp",
-        "/api/o/collection/endpoint"
+        "/api/o/collection/endpoint", "/api/o/collection/\u0085"
     })
     void testAutomationPublicApiIsNotFoundWhenAutomationIsDisabled(String path) throws ServletException, IOException {
         assertThat(isNotFound(path, false, true)).isTrue();
@@ -55,7 +55,7 @@ class DisabledPlatformTypeFilterTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "/api/embedded", "/api/embedded/internal/integrations", "/api/embedded/v1/integrations",
-        "/api/embedded/secret/mcp"
+        "/api/embedded/secret/mcp", "/api/embedded/v1/\u0085user/integrations"
     })
     void testEmbeddedApiIsNotFoundWhenEmbeddedIsDisabled(String path) throws ServletException, IOException {
         assertThat(isNotFound(path, true, false)).isTrue();

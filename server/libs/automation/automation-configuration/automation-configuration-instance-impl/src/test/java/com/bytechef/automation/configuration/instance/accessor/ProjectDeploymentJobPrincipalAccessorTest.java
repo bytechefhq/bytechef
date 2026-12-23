@@ -29,8 +29,6 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,13 +68,11 @@ class ProjectDeploymentJobPrincipalAccessorTest {
     void beforeEach() {
         lenient().when(connectedUserProjectDeploymentResolverProvider.getIfAvailable())
             .thenReturn(connectedUserProjectDeploymentResolver);
-        lenient().when(connectedUserProjectDeploymentResolver.getConnectedUserIds(List.of(PROJECT_DEPLOYMENT_ID)))
-            .thenReturn(Map.of());
         lenient()
             .when(
-                connectedUserProjectDeploymentResolver.getConnectedUserIds(
-                    List.of(CONNECTED_USER_PROJECT_DEPLOYMENT_ID)))
-            .thenReturn(Map.of(CONNECTED_USER_PROJECT_DEPLOYMENT_ID, 10L));
+                connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(
+                    CONNECTED_USER_PROJECT_DEPLOYMENT_ID))
+            .thenReturn(true);
         lenient().when(projectDeploymentService.isProjectDeploymentEnabled(anyLong()))
             .thenReturn(true);
         lenient().when(projectDeploymentWorkflowService.isProjectDeploymentWorkflowEnabled(anyLong(), any()))

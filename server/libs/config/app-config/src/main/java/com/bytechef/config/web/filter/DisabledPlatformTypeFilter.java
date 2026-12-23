@@ -45,8 +45,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class DisabledPlatformTypeFilter extends OncePerRequestFilter {
 
     private static final Pattern AUTOMATION_PUBLIC_PATH_PATTERN = Pattern.compile(
-        "^(/api/automation/(v\\d+|a2a)(/.*)?|/api/automation/[^/]+/mcp/?|/api/o(/.*)?)$");
-    private static final Pattern EMBEDDED_PATH_PATTERN = Pattern.compile("^/api/embedded(/.*)?$");
+        "^(/api/automation/(v\\d+|a2a)(/.*)?|/api/automation/[^/]+/mcp/?|/api/o(/.*)?)$", Pattern.DOTALL);
+    private static final Pattern EMBEDDED_PATH_PATTERN = Pattern.compile("^/api/embedded(/.*)?$", Pattern.DOTALL);
 
     private final boolean automationEnabled;
     private final boolean embeddedEnabled;
