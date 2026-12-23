@@ -14,12 +14,15 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.contributor.ProjectContentChangeChecker;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
@@ -39,9 +42,11 @@ import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -59,6 +64,9 @@ class ByteChefAppWorkflowDeployerTest {
     private static final String WORKFLOW_UUID = "0b5e5a3e-7c3c-4a51-8a0f-2f8d7a4f6f01";
 
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
+    private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
+    private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService = mock(
+        ProjectDeploymentWorkflowService.class);
     private final ProjectFacade projectFacade = mock(ProjectFacade.class);
     private final ProjectService projectService = mock(ProjectService.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
@@ -77,6 +85,136 @@ class ByteChefAppWorkflowDeployerTest {
         when(projectWorkflowService.getProjectWorkflows(PROJECT_ID, 1))
             .thenReturn(List.of(plannedWorkflow), List.of(plannedWorkflow), List.of(plannedWorkflow, addedWorkflow));
 
+        App app = newApp();
+
+        AppBuilderPlan appBuilderPlan = mock(AppBuilderPlan.class);
+
+        when(appBuilderPlan.isProjectCreated()).thenReturn(true);
+
+        WorkflowDeployment workflowDeployment = newDeployer().deploy(
+            app, mock(AppInstance.class), appBuilderPlan, Set.of(WORKFLOW_UUID));
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message()).contains("the workflow 'Added meanwhile'");
+        verify(projectFacade).publishProjectWithDraftWorkflows(PROJECT_ID, null, false);
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), any(), any(), any(), anyMap());
+    }
+
+    @Test
+    void testUnpublishedProjectNamesCreateWithTheVersionToBePublished() {
+        assertMessage(
+            true, Outcome.PUBLISH_NEEDS_APPROVAL,
+            "Call getProjectPublishReview and publishProjectWithApps with projectId 6, then createProjectDeployment " +
+                "with projectId 6, projectVersion set to the publishedVersion that publishProjectWithApps answers " +
+                "and environment DEVELOPMENT, then toggleProjectDeployment with the projectDeploymentId it answers " +
+                "and enabled true. After that, deploy the workflows again");
+    }
+
+    @Test
+    void testUnpublishedProjectNamesRollbackWithTheVersionToBePublished() {
+        assertMessage(
+            true, Outcome.PUBLISH_NEEDS_APPROVAL,
+            "publishProjectWithApps with projectId 6, then rollbackProjectDeployment with projectDeploymentId 11 " +
+                "and projectVersion set to the publishedVersion that publishProjectWithApps answers. After that",
+            newProjectDeployment(11, 1, true));
+    }
+
+    @Test
+    void testUnpublishedProjectNamesToggleOfADeploymentThatIsSwitchedOff() {
+        assertMessage(
+            true, Outcome.PUBLISH_NEEDS_APPROVAL,
+            "publishProjectWithApps answers, then toggleProjectDeployment with projectDeploymentId 11 and enabled " +
+                "true. After that",
+            newProjectDeployment(11, 1, false));
+    }
+
+    @Test
+    void testPublishedProjectNamesCreateWithItsVersion() {
+        assertMessage(
+            false, Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call createProjectDeployment with projectId 6, projectVersion 2 and environment DEVELOPMENT, then " +
+                "toggleProjectDeployment with the projectDeploymentId it answers and enabled true. After that");
+    }
+
+    @Test
+    void testOlderDeploymentsNameRollback() {
+        assertMessage(
+            false, Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call rollbackProjectDeployment with projectDeploymentId 11 and projectVersion 2, or " +
+                "rollbackProjectDeployment with projectDeploymentId 12 and projectVersion 2, then " +
+                "toggleProjectDeployment with projectDeploymentId 12 and enabled true. After that",
+            newProjectDeployment(11, 1, true), newProjectDeployment(12, 1, false));
+    }
+
+    @Test
+    void testCurrentDeploymentThatIsSwitchedOffNamesOnlyToggle() {
+        givenDeployedWorkflow(true);
+
+        assertMessage(
+            false, Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call toggleProjectDeployment with projectDeploymentId 11 and enabled true. After that",
+            newProjectDeployment(11, 2, false));
+    }
+
+    @Test
+    void testCurrentDeploymentWithASwitchedOffWorkflowNamesTheWorkflow() {
+        givenDeployedWorkflow(false);
+
+        assertMessage(
+            false, Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call updateProjectDeploymentWorkflow with projectDeploymentId 11, workflowId workflow-1 and enabled " +
+                "true. After that",
+            newProjectDeployment(11, 2, true));
+    }
+
+    @Test
+    void testCurrentDeploymentWithEverythingSwitchedOffNamesTheWorkflowFirst() {
+        givenDeployedWorkflow(false);
+
+        assertMessage(
+            false, Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "workflowId workflow-1 and enabled true, then toggleProjectDeployment with projectDeploymentId 11 and " +
+                "enabled true. After that",
+            newProjectDeployment(11, 2, false));
+    }
+
+    private void assertMessage(
+        boolean draftChanged, Outcome outcome, String message, ProjectDeployment... projectDeployments) {
+
+        Project project = newProject(3, 2);
+
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+
+        ProjectWorkflow draftWorkflow = newProjectWorkflow(WORKFLOW_UUID, "Approve");
+        ProjectWorkflow publishedWorkflow = draftChanged
+            ? newProjectWorkflow(String.valueOf(UUID.randomUUID()), "Approve") : draftWorkflow;
+
+        when(projectWorkflowService.getProjectWorkflows(PROJECT_ID, 3)).thenReturn(List.of(draftWorkflow));
+        when(projectWorkflowService.getProjectWorkflows(PROJECT_ID, 2)).thenReturn(List.of(publishedWorkflow));
+        when(
+            projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, PROJECT_ID, null, null))
+                .thenReturn(List.of(projectDeployments));
+
+        WorkflowDeployment workflowDeployment = newDeployer().deploy(
+            newApp(), mock(AppInstance.class), null, Set.of(WORKFLOW_UUID));
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(outcome);
+        assertThat(workflowDeployment.message()).contains(message);
+        verifyNoInteractions(projectDeploymentFacade, projectFacade);
+    }
+
+    private void givenDeployedWorkflow(boolean enabled) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = mock(ProjectDeploymentWorkflow.class);
+
+        when(projectDeploymentWorkflow.isEnabled()).thenReturn(enabled);
+        when(projectDeploymentWorkflow.getWorkflowId()).thenReturn(WORKFLOW_UUID);
+        when(projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(11, "workflow-1"))
+            .thenReturn(Optional.of(projectDeploymentWorkflow));
+        when(projectWorkflowService.fetchProjectWorkflowWorkflowId(11, WORKFLOW_UUID))
+            .thenReturn(Optional.of("workflow-1"));
+    }
+
+    private static App newApp() {
         App app = mock(App.class);
         WorkflowNeed workflowNeed = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
 
@@ -84,24 +222,25 @@ class ByteChefAppWorkflowDeployerTest {
             new AppNeeds(Map.of("approve", workflowNeed), Map.of(), Map.of(), Map.of()));
         when(app.getProjectId()).thenReturn(PROJECT_ID);
 
-        AppBuilderPlan appBuilderPlan = mock(AppBuilderPlan.class);
+        return app;
+    }
 
-        when(appBuilderPlan.isProjectCreated()).thenReturn(true);
-
-        ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer = new ByteChefAppWorkflowDeployer(
+    private ByteChefAppWorkflowDeployer newDeployer() {
+        return new ByteChefAppWorkflowDeployer(
             mock(AppService.class), mock(AppVersionService.class), newProvider(mock(ComponentConnectionFacade.class)),
             newProvider(mock(ProjectContentChangeChecker.class)), newProvider(projectDeploymentFacade),
-            mock(ProjectDeploymentService.class),
-            mock(ProjectDeploymentWorkflowService.class), newProvider(projectFacade),
+            projectDeploymentService, projectDeploymentWorkflowService, newProvider(projectFacade),
             mock(ProjectOwnershipService.class), projectService, projectWorkflowService, workflowService);
+    }
 
-        WorkflowDeployment workflowDeployment = byteChefAppWorkflowDeployer.deploy(
-            app, mock(AppInstance.class), appBuilderPlan, Set.of(WORKFLOW_UUID));
+    private static ProjectDeployment newProjectDeployment(long id, int projectVersion, boolean enabled) {
+        ProjectDeployment projectDeployment = mock(ProjectDeployment.class);
 
-        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
-        assertThat(workflowDeployment.message()).contains("the workflow 'Added meanwhile'");
-        verify(projectFacade).publishProjectWithDraftWorkflows(PROJECT_ID, null, false);
-        verify(projectDeploymentFacade, never()).deployProject(anyLong(), any(), any(), any(), anyMap());
+        when(projectDeployment.getId()).thenReturn(id);
+        when(projectDeployment.getProjectVersion()).thenReturn(projectVersion);
+        when(projectDeployment.isEnabled()).thenReturn(enabled);
+
+        return projectDeployment;
     }
 
     private static Project newProject(int lastProjectVersion, Integer publishedProjectVersion) {
