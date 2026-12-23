@@ -135,6 +135,85 @@ describe('pasteNode - graph', () => {
         ]);
     });
 
+    it('renames the agents of a Spring Agent in its routes and expressions', () => {
+        const clusterElements = {
+            agents: [
+                {
+                    clusterElements: {
+                        agents: [
+                            {
+                                name: 'springAgent_2',
+                                parameters: {userPrompt: 'springAgent_2 reads ${trigger_1.springAgent_2}'},
+                                type: 'springAgent/v1/agent',
+                            },
+                            {
+                                name: 'springAgent_3',
+                                parameters: {userPrompt: 'Fix ${springAgent_2.text}'},
+                                type: 'springAgent/v1/agent',
+                            },
+                        ],
+                    },
+                    name: 'springAgent_4',
+                    parameters: {
+                        startNode: 'springAgent_2',
+                        transitions: [
+                            {
+                                condition: "=springAgent_2.score < 7 && springAgent_3 != 'springAgent_3'",
+                                from: 'springAgent_2',
+                                to: 'springAgent_3',
+                            },
+                        ],
+                    },
+                    type: 'springAgent/v1/graph',
+                },
+            ],
+        };
+
+        mockEditorState = {
+            copiedNode: {
+                clusterElements,
+                componentName: 'springAgent',
+                name: 'springAgent_1',
+                parameters: {},
+                workflowNodeName: 'springAgent_1',
+            } as unknown as NodeDataType,
+            copiedWorkflowId: 'workflow-1',
+            setResetWorkflowLayout: vi.fn(),
+        };
+        mockDataState = {
+            nodes: [],
+            workflow: {
+                definition: JSON.stringify(
+                    {tasks: [{clusterElements, name: 'springAgent_1', type: 'springAgent/v1/run'}]},
+                    null,
+                    SPACE
+                ),
+                id: 'workflow-1',
+            },
+        };
+
+        pasteNode({updateWorkflowMutation: {mutate: vi.fn()} as never});
+
+        const pastedNodeData = saveWorkflowDefinitionMock.mock.calls[0][0].nodeData as NodeDataType;
+
+        const [graph] = (pastedNodeData.clusterElements as typeof clusterElements).agents;
+        const [firstAgent, secondAgent] = graph.clusterElements.agents;
+
+        expect(firstAgent.name).not.toBe('springAgent_2');
+        expect(firstAgent.parameters.userPrompt).toBe('springAgent_2 reads ${trigger_1.springAgent_2}');
+        expect(secondAgent.parameters.userPrompt).toBe(`Fix \${${firstAgent.name}.text}`);
+        expect(graph.parameters).toEqual({
+            startNode: firstAgent.name,
+            transitions: [
+                {
+                    condition: `=${firstAgent.name}.score < 7 && ${secondAgent.name} != 'springAgent_3'`,
+                    from: firstAgent.name,
+                    to: secondAgent.name,
+                },
+            ],
+        });
+    });
+
     it('leaves expression-shaped `to` targets untouched even when they name a node that gets renamed', () => {
         const copiedNode = makeGraphNodeData();
 
