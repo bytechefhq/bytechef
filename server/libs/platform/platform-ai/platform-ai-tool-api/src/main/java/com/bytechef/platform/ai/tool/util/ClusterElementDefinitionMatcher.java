@@ -50,7 +50,7 @@ public final class ClusterElementDefinitionMatcher {
     private static final Map<String, String> SYNONYMS = Map.ofEntries(
         Map.entry("arithmetic", "math"), Map.entry("calculat", "math"), Map.entry("calculation", "math"),
         Map.entry("calculator", "math"), Map.entry("fetch", "get"), Map.entry("mail", "email"),
-        Map.entry("postgr", "postgresql"), Map.entry("read", "get"), Map.entry("remov", "delet"),
+        Map.entry("read", "get"), Map.entry("remov", "delet"),
         Map.entry("retriev", "get"),
         Map.entry("spreadsheet", "sheet"), Map.entry("worksheet", "sheet"));
     private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
