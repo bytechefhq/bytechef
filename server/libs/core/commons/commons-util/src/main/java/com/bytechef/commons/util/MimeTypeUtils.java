@@ -18,6 +18,7 @@ package com.bytechef.commons.util;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.Locale;
 
 /**
  * Map file extensions to MIME types. Based on the Apache mime.types file.
@@ -484,14 +485,14 @@ public class MimeTypeUtils {
      * Simply returns MIME type or <code>null</code> if no type is found.
      */
     public static String lookupMimeType(String ext) {
-        return mimeTypeMapping.get(ext.toLowerCase());
+        return mimeTypeMapping.get(ext.toLowerCase(Locale.ROOT));
     }
 
     /**
      * Simply returns Ext or <code>null</code> if no Mimetype is found.
      */
     public static String lookupExt(String mimeType) {
-        return extMapping.get(mimeType.toLowerCase());
+        return extMapping.get(mimeType.toLowerCase(Locale.ROOT));
     }
 
     /**

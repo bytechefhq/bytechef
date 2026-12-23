@@ -23,6 +23,7 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -71,7 +72,7 @@ public class SocialOidcUserService extends OidcUserService {
 
         User user = userService.findOrCreateSocialUser(
             email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
-            registrationId.toUpperCase(), oidcUser.getSubject(), true, AuthorityConstants.ADMIN);
+            registrationId.toUpperCase(Locale.ROOT), oidcUser.getSubject(), true, AuthorityConstants.ADMIN);
 
         List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
             .stream()

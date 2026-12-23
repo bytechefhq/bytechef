@@ -34,6 +34,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -194,7 +195,7 @@ public class GitWorkflowRepository implements WorkflowRepository {
 
                 String name = format.name();
 
-                return workflow.getLabel() + "." + name.toLowerCase();
+                return workflow.getLabel() + "." + name.toLowerCase(Locale.ROOT);
             }
         };
     }
