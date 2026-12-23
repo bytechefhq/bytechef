@@ -19,8 +19,12 @@ package com.bytechef.commons.util;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Igor Beslic
@@ -99,4 +103,21 @@ public class ConvertUtilsTest {
             .isNull();
     }
 
+    @Test
+    public void testConvertKnownValueRefusesUnknownProperties() {
+        ConvertUtils.setObjectMapper(
+            JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build());
+
+        Assertions.assertThat(ConvertUtils.convertKnownValue(Map.of("name", "one"), Item.class))
+            .isEqualTo(new Item("one"));
+        Assertions.assertThat(ConvertUtils.convertValue(Map.of("nam", "one"), Item.class))
+            .isEqualTo(new Item(null));
+        Assertions.assertThatThrownBy(() -> ConvertUtils.convertKnownValue(Map.of("nam", "one"), Item.class))
+            .isInstanceOf(UnrecognizedPropertyException.class);
+    }
+
+    private record Item(String name) {
+    }
 }

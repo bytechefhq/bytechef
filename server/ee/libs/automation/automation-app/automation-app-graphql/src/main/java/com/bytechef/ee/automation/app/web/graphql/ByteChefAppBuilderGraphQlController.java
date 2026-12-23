@@ -16,15 +16,14 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.plan.ByteChefAppPlans;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsResponse;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -35,7 +34,6 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -71,7 +69,7 @@ class ByteChefAppBuilderGraphQlController {
     public ByteChefAppPlanReviewDTO byteChefAppPlanReview(
         @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan) {
 
-        ByteChefAppPlanDTO byteChefAppPlan = toPlan(plan);
+        ByteChefAppPlanDTO byteChefAppPlan = ByteChefAppPlans.parse(plan);
 
         return appId == null
             ? byteChefAppBuilderFacade.reviewNewPlan(workspaceId, byteChefAppPlan)
@@ -91,34 +89,6 @@ class ByteChefAppBuilderGraphQlController {
     @MutationMapping
     public String undoByteChefAppSource(@Argument long appId, @Argument String expectedSha256) {
         return byteChefAppSourceFacade.undo(appId, expectedSha256);
-    }
-
-    private static ByteChefAppPlanDTO toPlan(Map<String, Object> plan) {
-        try {
-            return ConvertUtils.convertValue(plan, ByteChefAppPlanDTO.class);
-        } catch (JacksonException jacksonException) {
-            throw new ConfigurationException(
-                "The plan is not valid at " + toLocation(jacksonException.getPath()), AppErrorType.APP_PLAN_INVALID);
-        }
-    }
-
-    private static String toLocation(List<JacksonException.Reference> references) {
-        StringBuilder sb = new StringBuilder();
-
-        for (JacksonException.Reference reference : references) {
-            String propertyName = reference.getPropertyName();
-
-            if (propertyName == null) {
-                sb.append('[')
-                    .append(reference.getIndex())
-                    .append(']');
-            } else {
-                sb.append(sb.isEmpty() ? "" : ".")
-                    .append(propertyName);
-            }
-        }
-
-        return sb.toString();
     }
 
     private static ByteChefAppBuilderStateResponse toResponse(ByteChefAppBuilderStateDTO state) {

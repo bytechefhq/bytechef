@@ -26,6 +26,7 @@ import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.type.TypeFactory;
 
@@ -52,6 +53,13 @@ public class ConvertUtils {
 
     public static <T> T convertValue(Object fromValue, Class<T> toValueType) {
         return objectMapper.convertValue(fromValue, toValueType);
+    }
+
+    public static <T> T convertKnownValue(Object fromValue, Class<T> toValueType) {
+        return objectMapper.rebuild()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build()
+            .convertValue(fromValue, toValueType);
     }
 
     public static <T> T convertValue(Object fromValue, Type type) {

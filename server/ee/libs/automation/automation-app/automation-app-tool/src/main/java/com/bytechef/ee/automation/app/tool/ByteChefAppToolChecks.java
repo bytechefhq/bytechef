@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.tool;
 
+import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
@@ -15,6 +16,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.tool.exception.ByteChefAppToolErrorType;
 import com.bytechef.exception.AbstractException;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -61,10 +63,20 @@ final class ByteChefAppToolChecks {
     }
 
     static AbstractException toFailure(Logger log, String operation, RuntimeException exception) {
-        if (exception instanceof AbstractException abstractException) {
-            log.debug("Refused to {}", operation, abstractException);
+        String detail = ToolErrors.toUserFacingDetail(exception);
+        boolean ownMessage = detail.equals(exception.getMessage());
 
-            return abstractException;
+        if (ownMessage && exception instanceof ConfigurationException configurationException) {
+            log.debug("Refused to {}", operation, configurationException);
+
+            return configurationException;
+        }
+
+        if (!ownMessage && exception instanceof ExecutionException) {
+            log.error("Failed to {}", operation, exception);
+
+            return new ExecutionException(
+                "Failed to " + operation + ": " + detail, exception, ByteChefAppToolErrorType.TOOL_FAILED);
         }
 
         return ToolFailures.toExecutionException(
