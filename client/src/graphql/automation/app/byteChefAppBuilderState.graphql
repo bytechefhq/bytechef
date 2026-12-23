@@ -27,6 +27,7 @@ query byteChefAppBuilderState($appId: ID!) {
         }
         missingNeeds
         draftAccepted
+        needsAccepted
         acceptedSourceSha256
         sourceUnread
         sourceUndoable
