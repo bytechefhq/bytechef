@@ -84,9 +84,8 @@ public class ByteChefAppUiSourceTools {
             "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
             "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
             "now: neither can be called. While workflowsDeployed is false, a new workflow of the app is not deployed " +
-            "yet and calls to it fail, or Development still runs an older version of it. workflowsDeployed is null for an app without new workflows: then only the "
-            +
-            "status of each workflow counts. " +
+            "yet and calls to it fail, or Development still runs an older version of it. workflowsDeployed is null " +
+            "for an app without new workflows: then only the status of each workflow counts. " +
             "A new app has no source: currentSource and sourceSha256 are null.")
     public AppContext getAppContext(ToolContext toolContext) {
         long appId = getAppId(toolContext);
