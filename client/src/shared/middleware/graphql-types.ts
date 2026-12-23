@@ -1628,6 +1628,7 @@ export type ByteChefAppBuilderState = {
   draftAccepted: Scalars['Boolean']['output'];
   missingNeeds: Array<Scalars['String']['output']>;
   name: Scalars['String']['output'];
+  needsAccepted: Scalars['Boolean']['output'];
   pendingWorkflowKeys: Array<Scalars['String']['output']>;
   plan: Scalars['Map']['output'];
   planSha256: Scalars['String']['output'];
