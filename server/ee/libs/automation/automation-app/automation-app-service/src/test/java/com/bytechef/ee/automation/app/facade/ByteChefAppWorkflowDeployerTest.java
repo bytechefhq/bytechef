@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
@@ -26,6 +27,9 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.MissingInput;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.UnresolvedConnection;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -176,6 +180,37 @@ class ByteChefAppWorkflowDeployerTest {
             "workflowId workflow-1 and enabled true, then toggleProjectDeployment with projectDeploymentId 11 and " +
                 "enabled true. After that",
             newProjectDeployment(11, 2, false));
+    }
+
+    @Test
+    void testDeploymentThatWasNotWrittenNamesWhatIsMissing() {
+        Project draftProject = newProject(1, null);
+        Project publishedProject = newProject(2, 1);
+
+        when(projectService.getProject(PROJECT_ID)).thenReturn(draftProject, publishedProject);
+
+        ProjectWorkflow plannedWorkflow = newProjectWorkflow(WORKFLOW_UUID, "Approve");
+
+        when(projectWorkflowService.getProjectWorkflows(anyLong(), anyInt())).thenReturn(List.of(plannedWorkflow));
+        when(projectDeploymentFacade.deployProject(anyLong(), any(), any(), any(), anyMap())).thenReturn(
+            new DeployProjectResultDTO(
+                null, 1, List.of(), List.of(),
+                List.of(
+                    new UnresolvedConnection(
+                        WORKFLOW_UUID, "Approve", "slack_1", "slack", "slack", true, List.of())),
+                List.of(new MissingInput(WORKFLOW_UUID, "channel"))));
+
+        AppBuilderPlan appBuilderPlan = mock(AppBuilderPlan.class);
+
+        when(appBuilderPlan.isProjectCreated()).thenReturn(true);
+
+        WorkflowDeployment workflowDeployment = newDeployer().deploy(
+            newApp(), mock(AppInstance.class), appBuilderPlan, Set.of(WORKFLOW_UUID));
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message()).contains(
+            "'Approve' needs a slack connection in the step 'slack_1'", "the input 'channel'",
+            "createProjectDeployment");
     }
 
     private void assertMessage(
