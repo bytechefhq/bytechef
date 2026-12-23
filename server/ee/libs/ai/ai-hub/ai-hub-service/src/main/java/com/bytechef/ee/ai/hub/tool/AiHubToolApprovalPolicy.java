@@ -11,11 +11,14 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -35,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AiHubToolApprovalPolicy {
 
     private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
+    private volatile @Nullable Map<String, ToolArgumentCheck> argumentChecks;
     private volatile @Nullable Set<String> defaultToolNames;
     private volatile @Nullable Set<String> notExemptibleToolNames;
     private final AiHubToolApprovalRuleRepository aiHubToolApprovalRuleRepository;
@@ -65,6 +69,18 @@ public class AiHubToolApprovalPolicy {
         return new Decision(required, exempt);
     }
 
+    public @Nullable ToolArgumentCheck getArgumentCheck(String toolName) {
+        Map<String, ToolArgumentCheck> toolArgumentChecks = argumentChecks;
+
+        if (toolArgumentChecks == null) {
+            toolArgumentChecks = getContributedArgumentChecks();
+
+            argumentChecks = toolArgumentChecks;
+        }
+
+        return toolArgumentChecks.get(toolName);
+    }
+
     public boolean isExemptible(String toolName) {
         Set<String> toolNames = getNotExemptibleToolNames();
 
@@ -89,12 +105,30 @@ public class AiHubToolApprovalPolicy {
         return toolNames;
     }
 
-    private Set<String> getContributedToolNames(Predicate<ContributedToolCallback> predicate) {
+    private Map<String, ToolArgumentCheck> getContributedArgumentChecks() {
+        Map<String, ToolArgumentCheck> toolArgumentChecks = new HashMap<>();
+
+        getContributedToolCallbacks().forEach(contributedToolCallback -> {
+            ToolArgumentCheck toolArgumentCheck = contributedToolCallback.argumentCheck();
+
+            if (toolArgumentCheck != null) {
+                toolArgumentChecks.put(contributedToolCallback.name(), toolArgumentCheck);
+            }
+        });
+
+        return Map.copyOf(toolArgumentChecks);
+    }
+
+    private Stream<ContributedToolCallback> getContributedToolCallbacks() {
         return agentToolCallbackContributorProvider.orderedStream()
             .flatMap(agentToolCallbackContributor -> Stream
                 .of(AgentToolScope.AI_HUB, AgentToolScope.AI_HUB_ASK)
                 .flatMap(scope -> agentToolCallbackContributor.getToolCallbacks(scope)
-                    .stream()))
+                    .stream()));
+    }
+
+    private Set<String> getContributedToolNames(Predicate<ContributedToolCallback> predicate) {
+        return getContributedToolCallbacks()
             .filter(predicate)
             .map(ContributedToolCallback::name)
             .collect(Collectors.toUnmodifiableSet());

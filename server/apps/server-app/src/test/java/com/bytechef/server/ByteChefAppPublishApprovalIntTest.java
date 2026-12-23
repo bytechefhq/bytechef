@@ -239,6 +239,31 @@ class ByteChefAppPublishApprovalIntTest {
     }
 
     @Test
+    void testArgumentsTheCardCannotReadAreAnsweredWithoutAnApproval() {
+        Map<String, Map<String, Object>> argumentsByMessage = Map.of(
+            "unreadKeys must be a JSON array such as [\\\"key\\\"], not text. Call the tool again.",
+            Map.of("projectId", projectId, "unreadKeys", unreadKey),
+            "The plan is not valid at tables[0].columns: it must be a JSON array such as [\\\"title\\\"], not text",
+            Map.of(
+                "plan",
+                Map.of("name", "Requests", "tables", List.of(Map.of("key", "requests", "columns", "[\"title\"]")))));
+
+        for (Map.Entry<String, Map<String, Object>> entry : argumentsByMessage.entrySet()) {
+            Map<String, Object> arguments = entry.getValue();
+            String threadId = "thread-" + UUID.randomUUID();
+
+            long chatId = createChat(threadId);
+
+            ToolCallback toolCallback = getToolCallback(
+                arguments.containsKey("plan") ? CREATE_TOOL_NAME : PUBLISH_TOOL_NAME);
+
+            assertThat(toolCallback.call(JsonUtils.write(arguments), createToolContext(admin, threadId)))
+                .contains(entry.getKey());
+            assertThat(aiHubToolApprovalService.list(chatId)).isEmpty();
+        }
+    }
+
+    @Test
     void testTheChatThatCreatedAnAppMayChangeIt() {
         assertThat(toolChangeConsents).isInstanceOf(AiHubToolChangeConsentsImpl.class);
 

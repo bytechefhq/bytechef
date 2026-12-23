@@ -18,8 +18,10 @@ package com.bytechef.ai.tool;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
@@ -27,14 +29,15 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * @author Ivica Cardic
  */
 public record ContributedToolCallback(
-    ToolCallback toolCallback, boolean pinned, boolean approvalRequired, boolean approvalExemptible) {
+    ToolCallback toolCallback, boolean pinned, boolean approvalRequired, boolean approvalExemptible,
+    @Nullable ToolArgumentCheck argumentCheck) {
 
     public ContributedToolCallback {
         Objects.requireNonNull(toolCallback, "toolCallback");
     }
 
     public ContributedToolCallback(ToolCallback toolCallback, boolean pinned, boolean approvalRequired) {
-        this(toolCallback, pinned, approvalRequired, true);
+        this(toolCallback, pinned, approvalRequired, true, null);
     }
 
     public static ContributedToolCallback of(ToolCallback toolCallback) {
@@ -71,6 +74,11 @@ public record ContributedToolCallback(
             return this;
         }
 
-        return new ContributedToolCallback(toolCallback, pinned, approvalRequired, false);
+        return new ContributedToolCallback(toolCallback, pinned, approvalRequired, false, argumentCheck);
+    }
+
+    public ContributedToolCallback withArgumentCheck(Map<String, ToolArgumentCheck> argumentChecks) {
+        return new ContributedToolCallback(
+            toolCallback, pinned, approvalRequired, approvalExemptible, argumentChecks.get(name()));
     }
 }

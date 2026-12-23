@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.tool.config;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ee.automation.app.tool.ByteChefAppReadTools;
+import com.bytechef.ee.automation.app.tool.ByteChefAppToolArgumentChecks;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
@@ -67,6 +68,9 @@ public class ByteChefAppAgentToolCallbackContributorConfiguration {
             .map(
                 contributedToolCallback -> contributedToolCallback.withApprovalNotExemptible(
                     APPROVAL_REQUIRED_TOOL_NAMES))
+            .map(
+                contributedToolCallback -> contributedToolCallback.withArgumentCheck(
+                    ByteChefAppToolArgumentChecks.getArgumentChecks()))
             .toList();
     }
 }

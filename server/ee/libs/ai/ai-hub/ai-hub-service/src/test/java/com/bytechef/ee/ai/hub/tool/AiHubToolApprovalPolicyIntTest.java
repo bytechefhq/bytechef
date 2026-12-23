@@ -133,6 +133,15 @@ public class AiHubToolApprovalPolicyIntTest {
     }
 
     @Test
+    public void testOnlyTheAppToolsWithACardCheckTheirArguments() {
+        assertThat(List.of(
+            "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan"))
+                .allMatch(toolName -> aiHubToolApprovalPolicy.getArgumentCheck(toolName) != null);
+        assertThat(List.of("deleteProject", "getByteChefApp", "publishProject"))
+            .allMatch(toolName -> aiHubToolApprovalPolicy.getArgumentCheck(toolName) == null);
+    }
+
+    @Test
     public void testWorkspaceRequireGatesACatalogTool() {
         saveRule(WORKSPACE_ID, "createProject", AiHubToolApprovalRule.Mode.REQUIRE);
 

@@ -10,6 +10,17 @@ tasks.processResources {
     }
 }
 
+val toolApprovalArgumentsFile = rootProject.layout.projectDirectory.file(
+    "client/src/ee/pages/automation/ai-hub/messages/tests/toolApprovalArguments.json")
+
+tasks.processTestResources {
+    inputs.file(toolApprovalArgumentsFile)
+        .withPropertyName("toolApprovalArguments")
+        .withPathSensitivity(PathSensitivity.NONE)
+
+    from(toolApprovalArgumentsFile)
+}
+
 dependencies {
     implementation("com.fasterxml.jackson.core:jackson-annotations")
     implementation("org.apache.commons:commons-lang3")
@@ -28,6 +39,7 @@ dependencies {
     implementation(project(":server:libs:core:exception:exception-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)

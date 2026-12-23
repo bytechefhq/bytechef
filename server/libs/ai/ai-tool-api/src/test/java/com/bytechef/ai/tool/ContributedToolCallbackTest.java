@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
@@ -52,8 +53,21 @@ class ContributedToolCallbackTest {
         ContributedToolCallback contributedToolCallback = new ContributedToolCallback(toolCallback, true, true);
 
         assertThat(contributedToolCallback.withApprovalNotExemptible(Set.of("createByteChefApp")))
-            .isEqualTo(new ContributedToolCallback(toolCallback, true, true, false));
+            .isEqualTo(new ContributedToolCallback(toolCallback, true, true, false, null));
         assertThat(contributedToolCallback.withApprovalNotExemptible(Set.of("publishProject")))
+            .isEqualTo(contributedToolCallback);
+    }
+
+    @Test
+    void testWithArgumentCheckChangesOnlyTheNamedTools() {
+        ToolCallback toolCallback = newToolCallback("createByteChefApp");
+        ToolArgumentCheck toolArgumentCheck = arguments -> null;
+
+        ContributedToolCallback contributedToolCallback = new ContributedToolCallback(toolCallback, true, true);
+
+        assertThat(contributedToolCallback.withArgumentCheck(Map.of("createByteChefApp", toolArgumentCheck)))
+            .isEqualTo(new ContributedToolCallback(toolCallback, true, true, true, toolArgumentCheck));
+        assertThat(contributedToolCallback.withArgumentCheck(Map.of("publishProject", toolArgumentCheck)))
             .isEqualTo(contributedToolCallback);
     }
 
