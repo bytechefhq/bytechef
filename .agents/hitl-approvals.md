@@ -288,7 +288,8 @@ Tasks inbox section). Load-bearing pieces:
     Storage each time an agent finishes. Its key is made from `ActionContextAware.getTaskKey` (parent, task number, task
     name), the input and the agents, because a retry has a new task execution id. An agent that failed starts from its
     beginning: it asks for its approvals again and repeats its tool calls. The checkpoint is removed when the run
-    succeeds. A child of a dispatcher is not found again after a restart, because its parent is a new task execution.
+    succeeds. A child of a dispatcher is found again after a restart by its task path. An agent in a subflow is not.
+  - The agents of a Spring Agent tool cannot pause, because the outer agent waits for the tool in one call.
 - **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
   Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
   `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.
