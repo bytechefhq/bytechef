@@ -335,6 +335,34 @@ describe('ViewerPage', () => {
             expect(getReports()).toEqual([{errors: [], sha256: APP.sha256, state: 'RUNNING'}]);
         });
 
+        it('reports that the preview waits for the person, and then that it runs', async () => {
+            const {unmount} = renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            act(() => options.onEnd({type: 'unresponsive'}));
+
+            unmount();
+
+            await act(async () => undefined);
+
+            fetchMock.mockClear();
+
+            renderPage('preview');
+
+            const startButton = await screen.findByRole('button', {name: 'Start anyway'});
+
+            expect(getReports()).toEqual([{errors: [], sha256: APP.sha256, state: 'ASKING'}]);
+
+            fireEvent.click(startButton);
+
+            const {options: secondOptions} = await waitForSession(2);
+
+            await act(async () => secondOptions.onRendered());
+
+            expect(getReports().map(({state}) => state)).toEqual(['ASKING', 'RUNNING']);
+        });
+
         it('reports errors, failed calls and the end of the preview', async () => {
             const {unmount} = renderPage('preview');
 

@@ -62,6 +62,18 @@ describe('createPreviewReports', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('sends that the preview asks the person, and afresh what the started app does', async () => {
+        previewRun.reportAsking();
+
+        expect(getReports()).toEqual([{errors: [], sha256: SHA_256, state: 'ASKING'}]);
+
+        await settle();
+
+        previewReports.open(SHA_256).reportRendered();
+
+        expect(getStates()).toEqual(['ASKING', 'RUNNING']);
+    });
+
     it('sends a compile error with its line and column', () => {
         previewRun.reportCompileError({column: 23, error: 'Expected a closing tag', line: 4});
 
@@ -203,13 +215,18 @@ describe('createPreviewReports', () => {
     });
 
     it.each([400, 401, 403, 404, 413])('does not send a report again after status %i', async (status) => {
-        fetchMock.mockImplementation(async () => new Response(null, {status}));
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        fetchMock.mockImplementation(async () => new Response('secret detail', {status}));
 
         previewRun.reportRendered();
 
         await vi.advanceTimersByTimeAsync(60_000);
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls).toEqual([[`The server refused a report of the preview with status ${status}.`]]);
+
+        warnSpy.mockRestore();
     });
 
     it('does not send a failed report again once a newer one has taken its place', async () => {
