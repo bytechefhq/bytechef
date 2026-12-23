@@ -292,11 +292,13 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         if (!isStartedFrom(currentPlan, expectedPlanSha256)) {
             return new ByteChefAppPlanReviewDTO(
-                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of());
+                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of(), List.of());
         }
 
-        return byteChefAppPlanReviewer.review(
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
             workspaceId, app, currentPlan, currentPlan.withBuiltWorkflows(plan));
+
+        return review.withBuiltWorkflowKeys(currentPlan.getKeptWorkflowKeys(plan));
     }
 
     @Override
@@ -915,12 +917,15 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 byteChefAppWorkflowDeployer.areWorkflowsDeployed(app, preview);
         }
 
+        boolean planDeploymentOpen = appBuilderPlan != null && appBuilderPlan.isProjectCreated() &&
+            !appBuilderPlan.isPlanDeploymentDone();
+
         return new ByteChefAppBuilderStateDTO(
             app.getId(), preview.getId(), app.getProjectId(), app.getName(), currentPlan.plan(),
             currentPlan.sha256(), List.copyOf(pendingWorkflowKeys), getNeededTables(acceptedNeeds),
             getNeededWorkflows(app, preview, acceptedNeeds),
             getMissingNeeds(app, preview, acceptedNeeds), draftAccepted, app.areNeedsAccepted(),
-            app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed);
+            app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed, planDeploymentOpen);
     }
 
     private static ByteChefAppSummaryDTO toSummary(App app, @Nullable AppBuilderPlan appBuilderPlan) {

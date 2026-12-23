@@ -25,7 +25,8 @@ public record ByteChefAppBuilderStateDTO(
     long appId, long previewInstanceId, long projectId, String name, ByteChefAppPlanDTO plan,
     String planSha256, List<String> pendingWorkflowKeys, List<NeededTable> tables, List<NeededWorkflow> workflows,
     List<String> missingNeeds, boolean draftAccepted, boolean needsAccepted, @Nullable String acceptedSourceSha256,
-    boolean sourceUnread, boolean sourceUndoable, @Nullable Boolean workflowsDeployed) {
+    boolean sourceUnread, boolean sourceUndoable, @Nullable Boolean workflowsDeployed,
+    boolean planDeploymentOpen) {
 
     @SuppressFBWarnings("EI")
     public record NeededTable(

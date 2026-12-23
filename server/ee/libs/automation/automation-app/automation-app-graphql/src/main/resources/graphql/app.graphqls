@@ -390,6 +390,7 @@ type ByteChefAppBuilderState {
     sourceUnread: Boolean!
     sourceUndoable: Boolean!
     workflowsDeployed: Boolean
+    planDeploymentOpen: Boolean!
 }
 
 type ByteChefAppNeededTable {
@@ -416,6 +417,7 @@ type ByteChefAppPlanReview {
     workflowNames: Map!
     triggeredWorkflowNames: Map!
     changes: [String!]!
+    builtWorkflowKeys: [String!]!
 }
 
 type ByteChefAppPublishSource {

@@ -288,6 +288,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         AppBuilderPlan appBuilderPlan = getAppBuilderPlan(state.appId());
 
         assertThat(appBuilderPlan.isProjectCreated()).isTrue();
+        assertThat(state.planDeploymentOpen()).isTrue();
         assertThat(appBuilderPlan.getKnownWorkflowUuids()).isEmpty();
     }
 
@@ -304,6 +305,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         AppBuilderPlan appBuilderPlan = getAppBuilderPlan(state.appId());
 
         assertThat(appBuilderPlan.isProjectCreated()).isFalse();
+        assertThat(state.planDeploymentOpen()).isFalse();
         assertThat(appBuilderPlan.getKnownWorkflowUuids()).containsExactly(projectWorkflow.getUuidAsString());
     }
 
@@ -960,6 +962,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(deployedState.workflows()).containsExactly(
             new NeededWorkflow("approve", "Approve", CLOSED_SCHEMA, null));
         assertThat(byteChefAppBuilderFacade.getState(state.appId())).isEqualTo(deployedState);
+        assertThat(state.planDeploymentOpen()).isTrue();
+        assertThat(deployedState.planDeploymentOpen()).isFalse();
     }
 
     @Test
@@ -1374,6 +1378,36 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.DEPLOYMENT_NEEDS_APPROVAL,
             "rollbackProjectDeployment with projectDeploymentId %s and projectVersion 2".formatted(
                 projectDeployment.getId()));
+    }
+
+    @Test
+    void testReviewNamesTheBuiltWorkflowsAPlanKeepsWithoutTheirUuid() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid));
+
+        ByteChefAppPlanDTO plan = newPlan(null, List.of(), List.of(newWorkflow("approve"), newWorkflow("notify")));
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(state.appId(), plan);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.builtWorkflowKeys()).containsExactly("approve");
+        assertThat(review.workflowNames()).isEqualTo(Map.of("approve", "Approve"));
+
+        deleteWorkflow(state.projectId(), workflowUuid);
+
+        ByteChefAppPlanReviewDTO reviewAfterDelete = reviewChangedPlan(state.appId(), plan);
+
+        assertThat(reviewAfterDelete.problems()).isEmpty();
+        assertThat(reviewAfterDelete.builtWorkflowKeys()).containsExactly("approve");
+        assertThat(reviewAfterDelete.workflowNames()).isEmpty();
+
+        ByteChefAppPlanReviewDTO reviewWithUuid = reviewChangedPlan(
+            state.appId(),
+            newPlan(null, List.of(), List.of(new PlannedWorkflow("approve", "Approves", workflowUuid, null))));
+
+        assertThat(reviewWithUuid.builtWorkflowKeys()).isEmpty();
     }
 
     @Test

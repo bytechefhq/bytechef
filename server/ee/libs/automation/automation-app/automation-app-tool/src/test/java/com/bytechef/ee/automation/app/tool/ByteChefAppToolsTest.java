@@ -217,7 +217,7 @@ class ByteChefAppToolsTest {
     @Test
     void testReviewByteChefAppPlanReviewsNewPlan() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
-            List.of("The app needs a name"), null, Map.of(), Map.of(), Map.of(), List.of());
+            List.of("The app needs a name"), null, Map.of(), Map.of(), Map.of(), List.of(), List.of());
 
         when(byteChefAppBuilderFacade.reviewNewPlan(anyLong(), any())).thenReturn(review);
 
@@ -244,7 +244,8 @@ class ByteChefAppToolsTest {
     @Test
     void testReviewByteChefAppPlanReviewsChangedPlanInTheWorkspaceOfTheChat() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
-            List.of(), "Requests", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"));
+            List.of(), "Requests", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
+            List.of());
 
         when(
             byteChefAppBuilderFacade.reviewChangedPlan(
@@ -909,7 +910,7 @@ class ByteChefAppToolsTest {
             new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, null, null, null), PLAN_SHA_256, List.of(), List.of(),
             List.of(),
             List.of(), true, true, null, false, false,
-            null);
+            null, false);
     }
 
     private static ToolContext newToolContext() {
