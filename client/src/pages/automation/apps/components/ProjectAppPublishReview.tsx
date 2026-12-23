@@ -8,6 +8,7 @@ const REVIEW_STATE_DESCRIPTIONS: Record<AppPublishReviewState, string> = {
     [AppPublishReviewState.Changed]: 'Its draft changed since it was accepted.',
     [AppPublishReviewState.LeftOut]: 'Left out: its draft was never accepted.',
     [AppPublishReviewState.Published]: 'Published with the project.',
+    [AppPublishReviewState.SourceUnread]: 'Nobody has read its accepted source yet.',
     [AppPublishReviewState.WorkflowMissing]: 'A workflow it needs is not in the draft of the project.',
 };
 
