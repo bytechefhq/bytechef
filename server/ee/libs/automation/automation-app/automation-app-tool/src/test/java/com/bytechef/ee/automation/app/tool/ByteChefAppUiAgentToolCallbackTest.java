@@ -41,6 +41,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.tool.config.ByteChefAppUiAgentToolContributorConfiguration;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -99,6 +100,8 @@ class ByteChefAppUiAgentToolCallbackTest {
     private static final String FOREIGN_SHA_256 = "f".repeat(64);
     private static final String ORIGINAL_SOURCE = "export default function App() { return <Page />; }";
     private static final String SOURCE = "export default function App() { return null; }";
+    private static final String NOTHING_SAVED =
+        "Nothing was saved in this run, so the app's source is unchanged by it.";
     private static final long WORKSPACE_ID = 2;
 
     private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
@@ -184,7 +187,68 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(call()).containsEntry("saved", false)
             .containsEntry("sourceSha256", SHA_256)
-            .containsEntry("summary", "I saved the new source.");
+            .containsEntry("summary", NOTHING_SAVED + " The specialist wrote: I saved the new source.");
+    }
+
+    @Test
+    void testTheReasonOfTheLastRefusedSaveFollowsTheSentenceThatNothingWasSaved() {
+        callSave(" ", SHA_256);
+        callSave(SOURCE, "c".repeat(64));
+
+        chatModel.answer("I updated the form.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false)
+            .containsEntry("sourceSha256", SHA_256);
+        assertThat((String) answer.get("summary"))
+            .startsWith(NOTHING_SAVED + " The last save failed: The source of app 5")
+            .contains(getLastToolResponse(chatModel.prompts.getLast()))
+            .doesNotContain("source is required")
+            .endsWith("The specialist wrote: I updated the form.");
+    }
+
+    @Test
+    void testARefusalBeforeASaveIsNotReportedAfterIt() {
+        callSave(SOURCE, "c".repeat(64));
+        callSave(SOURCE, SHA_256);
+
+        chatModel.answer("Added a form.");
+
+        assertThat(call()).isEqualTo(
+            Map.of("saved", true, "sourceSha256", SAVED_SHA_256, "summary", "Added a form."));
+    }
+
+    @Test
+    void testASaveThatFailsAfterItWasStoredIsASaveOfThisRun() {
+        String storedSha256 = AppHashes.toSha256(SOURCE.getBytes(StandardCharsets.UTF_8));
+
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, SHA_256)).thenAnswer(invocation -> {
+            acceptedSha256 = storedSha256;
+
+            throw new IllegalStateException("audit down");
+        });
+
+        callSave(SOURCE, SHA_256);
+
+        chatModel.answer("The save failed.");
+
+        assertThat(call()).isEqualTo(
+            Map.of("saved", true, "sourceSha256", storedSha256, "summary", "The save failed."));
+    }
+
+    @Test
+    void testARefusedTextThatSomebodyElseSavedIsNotASaveOfThisRun() {
+        callSave(SOURCE, "c".repeat(64));
+
+        chatModel.beforeNextReply(
+            () -> acceptedSha256 = AppHashes.toSha256(SOURCE.getBytes(StandardCharsets.UTF_8)));
+        chatModel.answer("I could not save.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false);
+        assertThat((String) answer.get("summary")).contains("somebody else changed the source");
     }
 
     @Test
@@ -344,7 +408,9 @@ class ByteChefAppUiAgentToolCallbackTest {
         chatModel.answer("Added a form.");
 
         assertThat(call()).isEqualTo(
-            Map.of("saved", false, "sourceSha256", SHA_256, "summary", "Added a form."));
+            Map.of(
+                "saved", false, "sourceSha256", SHA_256, "summary",
+                NOTHING_SAVED + " The specialist wrote: Added a form."));
     }
 
     @Test
@@ -415,14 +481,20 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         chatModel.answer("The source kept changing.");
 
-        assertThat(call()).containsEntry("saved", false)
-            .containsEntry("summary", "The source kept changing.");
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false);
+        assertThat((String) answer.get("summary")).startsWith(NOTHING_SAVED)
+            .contains("changed since it was read")
+            .endsWith("The specialist wrote: The source kept changing.");
         assertThat(getLastToolResponse(chatModel.prompts.getLast())).contains("changed since it was read", "Don't call")
             .doesNotContain("Call getAppContext again");
     }
 
     @Test
     void testTheSummaryDropsCodeBlocks() {
+        callSave(SOURCE, SHA_256);
+
         chatModel.answer("Added a form.\n```tsx\n" + SOURCE.repeat(50) + "\n```\nIt has one field.\n~~~\n" + SOURCE);
 
         assertThat(call()).containsEntry("summary", "Added a form.\n\nIt has one field.");
@@ -430,6 +502,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
     @Test
     void testASummaryOfOnlyCodeSaysThereIsNone() {
+        callSave(SOURCE, SHA_256);
+
         chatModel.answer("```tsx\n" + SOURCE + "\n```");
 
         assertThat(call()).containsEntry("summary", "The specialist gave no summary.");

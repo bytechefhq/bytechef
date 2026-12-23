@@ -224,6 +224,22 @@ class AiHubConfigurationToolSetTest {
     }
 
     @Test
+    void testAppsPromptOfBuildForbidsReportingAnUnsavedScreenAsDone() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(appsPrompt).contains(
+            "On saved false never tell the user that it is done",
+            "An unchanged sourceSha256 means that the preview still runs the old source");
+    }
+
+    @Test
+    void testAppsPromptOfBuildSaysHowPeopleGetToAPublishedApp() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(appsPrompt).contains("switch it to Active and turn on Show in App Portal");
+    }
+
+    @Test
     void testBuildToolsAuthorThroughBuildWorkflowOnly() {
         AiHubModeToolCallbacks buildToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
             .buildToolCallbacks();
@@ -322,14 +338,16 @@ class AiHubConfigurationToolSetTest {
             .hasMessageContaining("bytechef.ai.hub.enabled");
     }
 
-    private static Set<String> getAppsPromptToolNames(String promptFileName) throws IOException {
+    private static String getAppsPrompt(String promptFileName) throws IOException {
         ClassPathResource promptResource = new ClassPathResource(promptFileName);
 
         String prompt = promptResource.getContentAsString(StandardCharsets.UTF_8);
 
-        String appsSection = StringUtils.substringBetween(prompt, "\nApps:\n", "\n\n");
+        return StringUtils.substringBetween(prompt, "\nApps:\n", "\n\n");
+    }
 
-        Matcher matcher = CAMEL_CASE_NAME_PATTERN.matcher(appsSection);
+    private static Set<String> getAppsPromptToolNames(String promptFileName) throws IOException {
+        Matcher matcher = CAMEL_CASE_NAME_PATTERN.matcher(getAppsPrompt(promptFileName));
 
         Set<String> toolNames = matcher.results()
             .map(MatchResult::group)
