@@ -89,6 +89,7 @@ public class AgentGraphFactory {
     private final MemberAgentFactory memberAgentFactory;
     private final MemberExpressionResolver memberExpressionResolver;
     private final MemberOutputs memberOutputs;
+    private final MemberRunObserver memberRunObserver;
     private final int maxAgentRuns;
     private final Map<String, String> nextMemberNames = new ConcurrentHashMap<>();
     private final Map<String, Integer> rounds = new ConcurrentHashMap<>();
@@ -98,12 +99,14 @@ public class AgentGraphFactory {
     @SuppressFBWarnings("EI")
     public AgentGraphFactory(
         MemberAgentFactory memberAgentFactory, MemberExpressionResolver memberExpressionResolver,
-        MemberOutputs memberOutputs, AgentRunJournal agentRunJournal, int maxAgentRuns) {
+        MemberOutputs memberOutputs, AgentRunJournal agentRunJournal, MemberRunObserver memberRunObserver,
+        int maxAgentRuns) {
 
         this.agentRunJournal = agentRunJournal;
         this.memberAgentFactory = memberAgentFactory;
         this.memberExpressionResolver = memberExpressionResolver;
         this.memberOutputs = memberOutputs;
+        this.memberRunObserver = memberRunObserver;
         this.maxAgentRuns = maxAgentRuns;
     }
 
@@ -597,13 +600,29 @@ public class AgentGraphFactory {
         Parameters parameters = ParametersFactory.create(
             memberExpressionResolver.resolveMap(member.getParameters(), memberOutputs));
 
+        String userPrompt = parameters.getString(USER_PROMPT);
+
+        String prompt = userPrompt == null || userPrompt.isBlank() ? input : userPrompt;
+
+        return memberRunObserver.observe(
+            member, runId, prompt, agentRunJournal.isPaused(runId),
+            () -> runAgent(member, runId, parameters, prompt, context, suspendable));
+    }
+
+    private String runAgent(
+        ClusterElement member, String runId, Parameters parameters, String prompt, ExecutionContext context,
+        boolean suspendable) {
+
+        String name = member.getWorkflowNodeName();
+        Conversation conversation = context.getConversation();
+
         MemberAgent memberAgent = memberAgentFactory.createAgent(
             member, parameters, memberExpressionResolver.resolveMap(member.getExtensions(), memberOutputs), runId,
             suspendable);
 
         List<Message> previousMessages = conversation.getMessages();
 
-        String reply = getReply(memberAgent, member, parameters, input, context);
+        String reply = getReply(memberAgent, member, parameters, prompt, context);
 
         addResumedToolRounds(conversation, previousMessages, memberAgent.getResumedToolRounds());
 
@@ -661,7 +680,7 @@ public class AgentGraphFactory {
     }
 
     private static String getReply(
-        MemberAgent memberAgent, ClusterElement member, Parameters parameters, String input,
+        MemberAgent memberAgent, ClusterElement member, Parameters parameters, String prompt,
         ExecutionContext context) {
 
         String name = member.getWorkflowNodeName();
@@ -672,7 +691,6 @@ public class AgentGraphFactory {
             throw new MemberPausedException(name);
         }
 
-        String userPrompt = parameters.getString(USER_PROMPT);
         SpringAgentConstants.Conversation conversation = parameters.get(
             CONVERSATION, SpringAgentConstants.Conversation.class, SpringAgentConstants.Conversation.SHARED);
 
@@ -680,7 +698,7 @@ public class AgentGraphFactory {
 
         try {
             AgentRunResult<String> agentRunResult = agent.nestedResult(
-                userPrompt == null || userPrompt.isBlank() ? input : userPrompt, context, name,
+                prompt, context, name,
                 conversation == SpringAgentConstants.Conversation.SHARED
                     ? ExecutionContextPropagation.DELEGATED : ExecutionContextPropagation.ISOLATED);
 

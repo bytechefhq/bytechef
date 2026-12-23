@@ -44,6 +44,7 @@ public class AgentRunJournal {
     private final Map<String, ConversationState> deferredConversations = new ConcurrentHashMap<>();
     private final Map<String, GroupRun> groupRuns = new ConcurrentHashMap<>();
     private final Map<String, MemberRun> memberRuns = new ConcurrentHashMap<>();
+    private final @Nullable String resumedRun;
     private final Map<String, String> routes = new ConcurrentHashMap<>();
     private final AtomicReference<@Nullable String> suspendingRun = new AtomicReference<>();
 
@@ -54,6 +55,8 @@ public class AgentRunJournal {
     @SuppressFBWarnings("EI2")
     public AgentRunJournal(@Nullable AgentRunState agentRunState, @Nullable AgentRunCheckpoint checkpoint) {
         this.checkpoint = checkpoint;
+
+        this.resumedRun = agentRunState == null ? null : agentRunState.pausedRun();
 
         if (agentRunState == null) {
             return;
@@ -75,6 +78,13 @@ public class AgentRunJournal {
 
     public @Nullable ConversationState fetchDeferredConversation(String runId) {
         return deferredConversations.get(runId);
+    }
+
+    /**
+     * Whether the run has started and waits, for an answer or for the agent that paused first.
+     */
+    boolean isPaused(String runId) {
+        return runId.equals(resumedRun) || deferredConversations.containsKey(runId);
     }
 
     /**
