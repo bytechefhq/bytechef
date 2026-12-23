@@ -52,7 +52,7 @@ public final class ByteChefAppPlans {
             Class<?> targetType = mismatchedInputException.getTargetType();
 
             if (targetType != null && Collection.class.isAssignableFrom(targetType)) {
-                return ": it must be a JSON array, not text";
+                return ": it must be a JSON array";
             }
         }
 

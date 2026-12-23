@@ -246,7 +246,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             Map.of("name", "Requests", "tables", List.of(Map.of("key", "requests", "operations", List.of("DROP")))),
             "The plan is not valid at tables[0].operations[0]");
         assertInvalidPlan(
-            Map.of("name", "Requests", "workflows", "notify"), "The plan is not valid at workflows");
+            Map.of("name", "Requests", "workflows", "notify"),
+            "The plan is not valid at workflows: it must be a JSON array");
         assertInvalidPlan(
             Map.of("name", "Requests", "projectId", "forty"), "The plan is not valid at projectId");
 
