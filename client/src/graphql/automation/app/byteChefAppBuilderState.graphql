@@ -1,0 +1,35 @@
+query byteChefAppBuilderState($appId: ID!) {
+    byteChefAppBuilderState(appId: $appId) {
+        appId
+        previewInstanceId
+        projectId
+        name
+        plan
+        planSha256
+        pendingWorkflowKeys
+        tables {
+            key
+            tableName
+            columns {
+                name
+                type
+            }
+            operations
+            ownerColumn
+            writableColumns
+            serverSetColumns
+        }
+        workflows {
+            key
+            name
+            inputSchema
+            outputSchema
+        }
+        missingNeeds
+        draftAccepted
+        acceptedSourceSha256
+        sourceUnread
+        sourceUndoable
+        workflowsDeployed
+    }
+}

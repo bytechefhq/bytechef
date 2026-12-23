@@ -1,0 +1,18 @@
+query byteChefAppPublishSource($appId: ID!) {
+    byteChefAppPublishSource(appId: $appId) {
+        appId
+        appName
+        publishedProjectVersion
+        publishedSource
+        publishedSourceMissing
+        acceptedSource
+        acceptedSha256
+        publishedNeeds {
+            ...AppNeedsFields
+        }
+        acceptedNeeds {
+            ...AppNeedsFields
+        }
+        contentKey
+    }
+}
