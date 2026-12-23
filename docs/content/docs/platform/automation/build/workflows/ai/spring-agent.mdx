@@ -196,7 +196,7 @@ An agent cannot ask for an approval in two places:
 
 ## Retries and restarts
 
-When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop or a Condition step. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
+When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop or a Condition step or in a subflow. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
 
 When the worker that runs the agents stops, for example because its server was restarted, the run goes on with another worker after about 5 minutes. This happens at most 3 times, in addition to the retries of the step.
 
@@ -210,7 +210,6 @@ The **Playground** and **Evals** buttons in the header of the container work as 
 
 ## Limitations
 
-- After a restart, a Spring Agent in a subflow runs all of its agents again.
 - Some agents cannot ask for [approvals](#approvals).
 
 ---

@@ -12,6 +12,7 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +55,13 @@ public class RemoteJobFacadeController {
         return ResponseEntity
             .noContent()
             .build();
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/get-earlier-job-ids/{id}")
+    public ResponseEntity<List<Long>> getEarlierJobIds(@PathVariable long id) {
+        return ResponseEntity.ok(jobFacade.getEarlierJobIds(id));
     }
 
     @RequestMapping(

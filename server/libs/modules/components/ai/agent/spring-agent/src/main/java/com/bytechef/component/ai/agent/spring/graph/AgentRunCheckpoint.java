@@ -33,9 +33,11 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +62,7 @@ public final class AgentRunCheckpoint {
     private static final int MAX_PART_LENGTH = 64 * 1024;
 
     private final ActionContextAware context;
+    private final List<Long> earlierJobIds;
     private Index index = Index.EMPTY;
     private final String key;
     private final ReentrantLock lock = new ReentrantLock();
@@ -84,43 +87,53 @@ public final class AgentRunCheckpoint {
         Object sortedInput = sort(JsonUtils.read(JsonUtils.write(input)));
 
         return new AgentRunCheckpoint(
-            context, KEY_PREFIX + hash(taskKey + JsonUtils.write(sortedInput)),
+            context, toolCall ? List.of() : context.getEarlierJobIds(),
+            KEY_PREFIX + hash(taskKey + JsonUtils.write(sortedInput)),
             !toolCall && taskKey.startsWith(ActionContextAware.TASK_PATH_PREFIX));
     }
 
-    private AgentRunCheckpoint(ActionContextAware context, String key, boolean singleRound) {
+    private AgentRunCheckpoint(
+        ActionContextAware context, List<Long> earlierJobIds, String key, boolean singleRound) {
+
         this.context = context;
+        this.earlierJobIds = earlierJobIds;
         this.key = key;
         this.singleRound = singleRound;
     }
 
     /**
-     * Returns what an earlier try has finished, or {@code null} when there is nothing to continue from.
+     * Returns what an earlier try has finished, or {@code null} when there is nothing to continue from. After a restart
+     * of the parent job, the earlier try of a task in a subflow belongs to another job.
      */
     public @Nullable AgentRunState fetchState() {
         try {
-            Index storedIndex = context.data(data -> data.<String>fetch(Scope.CURRENT_EXECUTION, key))
-                .map(json -> JsonUtils.read(json, Index.class))
-                .orElse(null);
+            Index storedIndex = readIndex(this::fetchCurrentJobData);
 
-            if (storedIndex == null) {
-                return null;
+            if (storedIndex != null) {
+                AgentRunState agentRunState = readState(storedIndex, this::fetchCurrentJobData);
+
+                index = storedIndex;
+
+                return agentRunState;
             }
 
-            AgentRunState agentRunState = new AgentRunState(
-                readValue(storedIndex.conversation(), ConversationState.class),
-                readValues(storedIndex.deferredConversations(), ConversationState.class),
-                readValues(storedIndex.groupRuns(), GroupRun.class),
-                readValues(storedIndex.memberRuns(), MemberRun.class), null, storedIndex.routes());
+            for (long earlierJobId : earlierJobIds) {
+                Function<String, Optional<String>> fetchFunction =
+                    dataKey -> context.fetchEarlierJobData(earlierJobId, dataKey);
 
-            index = storedIndex;
+                storedIndex = readIndex(fetchFunction);
 
-            return agentRunState;
+                // the index stays empty, so the first save writes everything for this job
+
+                if (storedIndex != null) {
+                    return readState(storedIndex, fetchFunction);
+                }
+            }
         } catch (RuntimeException exception) {
             log.warn("The checkpoint of the Spring Agent cannot be read, so it starts from the beginning", exception);
-
-            return null;
         }
+
+        return null;
     }
 
     /**
@@ -197,6 +210,10 @@ public final class AgentRunCheckpoint {
         }
     }
 
+    private Optional<String> fetchCurrentJobData(String dataKey) {
+        return context.data(data -> data.<String>fetch(Scope.CURRENT_EXECUTION, dataKey));
+    }
+
     private String getPartKey(String partId) {
         return key + "_" + partId;
     }
@@ -217,12 +234,27 @@ public final class AgentRunCheckpoint {
         context.data(data -> data.put(Scope.CURRENT_EXECUTION, dataKey, value));
     }
 
-    private <T> T readValue(List<String> partIds, Class<T> valueType) {
+    private @Nullable Index readIndex(Function<String, Optional<String>> fetchFunction) {
+        return fetchFunction.apply(key)
+            .map(json -> JsonUtils.read(json, Index.class))
+            .orElse(null);
+    }
+
+    private AgentRunState readState(Index storedIndex, Function<String, Optional<String>> fetchFunction) {
+        return new AgentRunState(
+            readValue(storedIndex.conversation(), ConversationState.class, fetchFunction),
+            readValues(storedIndex.deferredConversations(), ConversationState.class, fetchFunction),
+            readValues(storedIndex.groupRuns(), GroupRun.class, fetchFunction),
+            readValues(storedIndex.memberRuns(), MemberRun.class, fetchFunction), null, storedIndex.routes());
+    }
+
+    private <T> T readValue(
+        List<String> partIds, Class<T> valueType, Function<String, Optional<String>> fetchFunction) {
+
         StringBuilder json = new StringBuilder();
 
         for (String partId : partIds) {
-            String part = context.data(
-                data -> data.<String>fetch(Scope.CURRENT_EXECUTION, getPartKey(partId)))
+            String part = fetchFunction.apply(getPartKey(partId))
                 .orElseThrow(() -> new IllegalStateException("A result of the checkpoint is missing"));
 
             json.append(part);
@@ -231,10 +263,12 @@ public final class AgentRunCheckpoint {
         return JsonUtils.read(json.toString(), valueType);
     }
 
-    private <T> Map<String, T> readValues(Map<String, List<String>> partIds, Class<T> valueType) {
+    private <T> Map<String, T> readValues(
+        Map<String, List<String>> partIds, Class<T> valueType, Function<String, Optional<String>> fetchFunction) {
+
         Map<String, T> values = new HashMap<>();
 
-        partIds.forEach((runId, runPartIds) -> values.put(runId, readValue(runPartIds, valueType)));
+        partIds.forEach((runId, runPartIds) -> values.put(runId, readValue(runPartIds, valueType, fetchFunction)));
 
         return values;
     }

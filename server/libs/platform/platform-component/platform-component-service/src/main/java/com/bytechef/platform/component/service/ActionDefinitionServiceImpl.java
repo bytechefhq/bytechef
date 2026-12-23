@@ -71,6 +71,7 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.exception.ActionDefinitionErrorType;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -287,7 +288,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> inputParameters, @ConnectionParam Map<String, ComponentConnection> componentConnections,
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
-        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable String taskKey) {
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable TaskKey taskKey) {
 
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -347,7 +348,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> inputParameters, Map<String, ComponentConnection> componentConnections,
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
-        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable String taskKey) {
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable TaskKey taskKey) {
 
         checkComponentVisible(componentName);
         checkActionVisible(componentName, actionName);

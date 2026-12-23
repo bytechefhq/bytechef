@@ -24,6 +24,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
@@ -39,6 +40,7 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -83,7 +85,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable PlatformType type;
     private final @Nullable String publicUrl;
     private final long taskExecutionId;
-    private final @Nullable String taskKey;
+    private final @Nullable TaskKey taskKey;
     private final TempFileStorage tempFileStorage;
     private final String tenantId;
     private final @Nullable Tracer tracer;
@@ -252,7 +254,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
-        private @Nullable String taskKey;
+        private @Nullable TaskKey taskKey;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
@@ -349,7 +351,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             return this;
         }
 
-        Builder taskKey(@Nullable String taskKey) {
+        Builder taskKey(@Nullable TaskKey taskKey) {
             this.taskKey = taskKey;
 
             return this;
@@ -570,7 +572,25 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
     @Override
     public @Nullable String getTaskKey() {
-        return taskKey;
+        return taskKey == null ? null : taskKey.value();
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds() {
+        return taskKey == null ? List.of() : taskKey.earlierJobIds();
+    }
+
+    @Override
+    public <T> Optional<T> fetchEarlierJobData(long earlierJobId, String key) {
+        List<Long> earlierJobIds = getEarlierJobIds();
+
+        if (editorEnvironment || !earlierJobIds.contains(earlierJobId)) {
+            return Optional.empty();
+        }
+
+        return dataStorage.fetch(
+            componentName, DataStorageScope.CURRENT_EXECUTION, String.valueOf(earlierJobId), key,
+            Objects.requireNonNull(environmentId), Objects.requireNonNull(type));
     }
 
     @Override

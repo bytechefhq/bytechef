@@ -27,6 +27,7 @@ import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
@@ -100,7 +101,7 @@ public class ContextFactoryImpl implements ContextFactory {
         @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
-        boolean pausableTestRun, @Nullable String taskKey) {
+        boolean pausableTestRun, @Nullable TaskKey taskKey) {
 
         return ActionContextImpl
             .builder(

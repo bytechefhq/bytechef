@@ -44,6 +44,20 @@ public class RemoteJdbcDataStorageServiceController {
 
     @RequestMapping(
         method = RequestMethod.DELETE,
+        value = "/delete/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+    public ResponseEntity<Void> delete(
+        @PathVariable String componentName, @PathVariable DataStorageScope scope,
+        @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
+        @PathVariable PlatformType type) {
+
+        dataStorageService.delete(componentName, scope, scopeId, key, environment.intValue(), type);
+
+        return ResponseEntity.noContent()
+            .build();
+    }
+
+    @RequestMapping(
+        method = RequestMethod.DELETE,
         value = "/delete-scope-data/{scope}/{scopeId}/{type}")
     public ResponseEntity<Void> deleteScopeData(
         @PathVariable DataStorageScope scope, @PathVariable String scopeId, @PathVariable PlatformType type) {

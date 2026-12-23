@@ -35,6 +35,7 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.error.ExecutionError;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
@@ -111,11 +112,14 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     .workflowTask(taskExecution.getWorkflowTask())
                     .build();
 
-                Object taskPath = taskExecution.getMetadata()
-                    .get(MetadataConstants.TASK_PATH);
+                Map<String, ?> metadata = taskExecution.getMetadata();
 
-                if (taskPath != null) {
-                    retryTaskExecution.putMetadata(MetadataConstants.TASK_PATH, taskPath);
+                for (String key : List.of(MetadataConstants.TASK_PATH, MetadataConstants.EARLIER_JOB_IDS)) {
+                    Object value = metadata.get(key);
+
+                    if (value != null) {
+                        retryTaskExecution.putMetadata(key, value);
+                    }
                 }
 
                 retryTaskExecution = taskExecutionService.create(retryTaskExecution);

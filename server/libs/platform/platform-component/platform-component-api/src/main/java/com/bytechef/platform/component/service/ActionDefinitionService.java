@@ -22,6 +22,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import java.time.Instant;
@@ -200,7 +201,7 @@ public interface ActionDefinitionService extends OperationDefinitionService {
         Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
         boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
         @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun,
-        @Nullable String taskKey) {
+        @Nullable TaskKey taskKey) {
 
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,

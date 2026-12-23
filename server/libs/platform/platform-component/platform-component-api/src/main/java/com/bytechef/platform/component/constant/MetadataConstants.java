@@ -33,6 +33,7 @@ public class MetadataConstants {
     public static final String CONSUMED_APPROVAL_IDS = "consumedApprovalIds";
     public static final String CONSUMED_JOB_RESUME_ID = "consumedJobResumeId";
     public static final String WEBHOOK_RESPONSE = "__webhookResponse";
+    public static final String EARLIER_JOB_IDS = "__earlierJobIds";
     public static final String EDITOR_ENVIRONMENT = "editorEnvironment";
     public static final String ENVIRONMENT_ID = "environmentId";
     public static final String EXPIRED_JOB_RESUME_ID = "expiredJobResumeId";

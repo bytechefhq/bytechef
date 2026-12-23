@@ -22,7 +22,9 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.constant.PlatformType;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
@@ -78,6 +80,24 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
      */
     default @Nullable String getTaskKey() {
         return null;
+    }
+
+    /**
+     * Returns the jobs that ran the subflow of this task before, the latest one first: a restart of the parent job and
+     * a retry of its subflow task run the subflow as a new job. The list is empty for a task that is not in a subflow.
+     */
+    default List<Long> getEarlierJobIds() {
+        return List.of();
+    }
+
+    /**
+     * Reads what this component stored for one of the {@link #getEarlierJobIds() earlier jobs} in the current execution
+     * scope.
+     *
+     * @return the value, or empty when there is none or the job is not an earlier job of this task
+     */
+    default <T> Optional<T> fetchEarlierJobData(long earlierJobId, String key) {
+        return Optional.empty();
     }
 
     /**

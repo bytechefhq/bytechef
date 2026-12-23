@@ -11,9 +11,11 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 
 /**
@@ -53,6 +55,16 @@ public class RemoteJobFacadeClient implements JobFacade {
                 .host("execution-app")
                 .path("/remote/job-facade/delete-job/{id}")
                 .build(id));
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds(long id) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host("execution-app")
+                .path("/remote/job-facade/get-earlier-job-ids/{id}")
+                .build(id),
+            new ParameterizedTypeReference<>() {});
     }
 
     @Override

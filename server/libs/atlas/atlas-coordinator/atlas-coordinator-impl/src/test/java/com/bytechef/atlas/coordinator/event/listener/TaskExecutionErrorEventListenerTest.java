@@ -135,6 +135,7 @@ public class TaskExecutionErrorEventListenerTest {
         erroredTaskExecution.setJobId(4321L);
         erroredTaskExecution.setMaxRetries(1);
         erroredTaskExecution.setParentId(99L);
+        erroredTaskExecution.putMetadata(MetadataConstants.EARLIER_JOB_IDS, List.of(2L, 1L));
         erroredTaskExecution.putMetadata(MetadataConstants.TASK_PATH, "1:loop_1/3:task_1:2");
         erroredTaskExecution.setTaskNumber(3);
         erroredTaskExecution.setWorkflowTask(
@@ -166,6 +167,8 @@ public class TaskExecutionErrorEventListenerTest {
         assertThat(retryTaskExecution.getRetryAttempts()).isEqualTo(1);
         assertThat(retryTaskExecution.getMetadata()
             .get(MetadataConstants.TASK_PATH)).isEqualTo("1:loop_1/3:task_1:2");
+        assertThat(retryTaskExecution.getMetadata()
+            .get(MetadataConstants.EARLIER_JOB_IDS)).isEqualTo(List.of(2L, 1L));
     }
 
     @Test

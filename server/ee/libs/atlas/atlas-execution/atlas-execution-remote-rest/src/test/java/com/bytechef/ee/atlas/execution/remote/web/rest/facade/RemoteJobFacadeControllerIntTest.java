@@ -10,10 +10,14 @@ package com.bytechef.ee.atlas.execution.remote.web.rest.facade;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.atlas.execution.facade.JobFacade;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +43,16 @@ class RemoteJobFacadeControllerIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    void testGetEarlierJobIds() throws Exception {
+        when(jobFacade.getEarlierJobIds(7L)).thenReturn(List.of(5L, 3L));
+
+        mockMvc
+            .perform(get("/remote/job-facade/get-earlier-job-ids/7"))
+            .andExpect(status().isOk())
+            .andExpect(content().json("[5,3]"));
+    }
 
     @Test
     void testResumeClaimedJob() throws Exception {

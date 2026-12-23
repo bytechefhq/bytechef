@@ -285,10 +285,13 @@ Tasks inbox section). Load-bearing pieces:
   - An agent in a parallel group that uses the first result cannot pause: a gate or `requestApproval` there fails the
     run before the agent starts.
   - A retry of the task and a restart of the failed job go on from `AgentRunCheckpoint`, which saves the journal in Data
-    Storage each time an agent finishes. Its key is made from `ActionContextAware.getTaskKey` (parent, task number, task
-    name), the input and the agents, because a retry has a new task execution id. An agent that failed starts from its
-    beginning: it asks for its approvals again and repeats its tool calls. The checkpoint is removed when the run
-    succeeds. A child of a dispatcher is found again after a restart by its task path. An agent in a subflow is not.
+    Storage each time an agent finishes. Its key is made from `ActionContextAware.getTaskKey` (the task path, which a
+    retry and a restart keep), the input and the agents, because the task execution id changes. An agent that failed
+    starts from its beginning: it asks for its approvals again and repeats its tool calls. The checkpoint stays until
+    the job completes, and that of a Spring Agent called as a tool is removed when the call succeeds.
+  - A restart runs a subflow as a new job, so the coordinator also sends the ids of the jobs that ran the same subflow
+    before (`TaskPathTaskDispatcherPreSendProcessor`, `JobFacade.getEarlierJobIds`), and the worker reads the
+    checkpoint of the latest one that has any (`ActionContextAware.fetchEarlierJobData`).
   - The agents of a Spring Agent tool pause the agent that called the tool. `NestedAgentSuspension` moves what the inner
     agent needs one level down in the continue parameters, and what the platform reads (form, reviewer, rule keys) stays
     on top. On resume `AbstractAiAgentChatAction.resumeToolCall` calls the same tool again without its gate and rules,

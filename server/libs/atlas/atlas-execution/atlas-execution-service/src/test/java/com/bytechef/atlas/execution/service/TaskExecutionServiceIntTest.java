@@ -158,6 +158,35 @@ public class TaskExecutionServiceIntTest {
     }
 
     @Test
+    public void testGetEarlierTaskExecutionIdsReturnsTheSameRoundOfTheEarlierRuns() {
+        long jobId = saveJob();
+
+        List<Long> firstRunIds = saveLoopWithRetries(jobId);
+        List<Long> secondRunIds = saveLoopWithRetries(jobId);
+
+        // the rounds of one run and the runs of another job are not earlier runs
+
+        long otherJobId = saveJob();
+
+        List<Long> otherRunIds = saveLoopWithRetries(otherJobId);
+
+        assertThat(getEarlierTaskExecutionIds(firstRunIds.get(3), jobId)).isEmpty();
+        assertThat(getEarlierTaskExecutionIds(otherRunIds.get(3), otherJobId)).isEmpty();
+
+        // the rounds are 0, 1 with its retry 2, and 3
+
+        assertThat(getEarlierTaskExecutionIds(secondRunIds.get(0), jobId)).containsExactly(firstRunIds.get(0));
+        assertThat(getEarlierTaskExecutionIds(secondRunIds.get(1), jobId)).containsExactly(
+            firstRunIds.get(2), firstRunIds.get(1));
+        assertThat(getEarlierTaskExecutionIds(secondRunIds.get(2), jobId)).containsExactly(
+            secondRunIds.get(1), firstRunIds.get(2), firstRunIds.get(1));
+        assertThat(getEarlierTaskExecutionIds(secondRunIds.get(3), jobId)).containsExactly(firstRunIds.get(3));
+
+        assertThat(taskExecutionService.getEarlierTaskExecutionIds(otherRunIds.get(3), List.of(otherJobId, jobId)))
+            .containsExactly(secondRunIds.get(3), firstRunIds.get(3));
+    }
+
+    @Test
     public void testClaimLostTaskExecutionsReturnsATaskExecutionWithoutARecentHeartbeatOnce() {
         long jobId = saveJob();
         long aliveTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
@@ -620,6 +649,30 @@ public class TaskExecutionServiceIntTest {
             .filter(taskExecution -> Objects.equals(taskExecution.getJobId(), jobId))
             .map(TaskExecution::getId)
             .toList();
+    }
+
+    private List<Long> getEarlierTaskExecutionIds(long id, long jobId) {
+        return taskExecutionService.getEarlierTaskExecutionIds(id, List.of(jobId));
+    }
+
+    private List<Long> saveLoopWithRetries(long jobId) {
+        long loopId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        List<Long> ids = new ArrayList<>();
+
+        for (int retryAttempts : List.of(0, 0, 1, 0)) {
+            TaskExecution taskExecution = TaskExecution.builder()
+                .jobId(jobId)
+                .parentId(loopId)
+                .retryAttempts(retryAttempts)
+                .status(TaskExecution.Status.FAILED)
+                .taskNumber(0)
+                .workflowTask(newWorkflowTask("child0"))
+                .build();
+
+            ids.add(getId(taskExecutionRepository.save(taskExecution)));
+        }
+
+        return ids;
     }
 
     private List<String> saveLoopAndGetTaskPaths(long jobId) {

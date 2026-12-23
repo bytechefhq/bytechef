@@ -19,6 +19,7 @@ package com.bytechef.platform.coordinator.config;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
@@ -147,9 +148,9 @@ public class PlatformCoordinatorConfiguration {
 
     @Bean
     TaskPathTaskDispatcherPreSendProcessor taskPathTaskDispatcherPreSendProcessor(
-        TaskExecutionService taskExecutionService) {
+        JobFacade jobFacade, TaskExecutionService taskExecutionService) {
 
-        return new TaskPathTaskDispatcherPreSendProcessor(taskExecutionService);
+        return new TaskPathTaskDispatcherPreSendProcessor(jobFacade, taskExecutionService);
     }
 
     @Bean

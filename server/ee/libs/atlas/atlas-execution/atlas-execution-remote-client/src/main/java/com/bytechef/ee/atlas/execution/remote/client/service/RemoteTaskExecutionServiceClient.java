@@ -236,6 +236,11 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     }
 
     @Override
+    public List<Long> getEarlierTaskExecutionIds(long id, List<Long> jobIds) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public String getTaskPath(long id) {
         return loadBalancedRestClient.get(
             uriBuilder -> uriBuilder

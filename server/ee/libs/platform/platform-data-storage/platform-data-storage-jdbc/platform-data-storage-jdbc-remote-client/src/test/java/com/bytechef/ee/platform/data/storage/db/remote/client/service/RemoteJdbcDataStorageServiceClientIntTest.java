@@ -93,6 +93,27 @@ class RemoteJdbcDataStorageServiceClientIntTest {
     }
 
     @Test
+    void testDeleteThroughTheClientDeletesOnlyTheGivenKey() {
+        for (String key : List.of("key", "otherKey")) {
+            jdbcDataStorageService.put(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", key, ENVIRONMENT_ID, PlatformType.AUTOMATION,
+                "value");
+        }
+
+        remoteJdbcDataStorageServiceClient.delete(
+            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION);
+
+        assertThat(
+            jdbcDataStorageService.fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).isEmpty();
+        assertThat(
+            jdbcDataStorageService.<String>fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "otherKey", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).contains("value");
+    }
+
+    @Test
     void testDeleteScopeDataThroughTheClientDeletesOnlyTheGivenType() {
         jdbcDataStorageService.put(
             COMPONENT_NAME, DataStorageScope.PRINCIPAL, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,

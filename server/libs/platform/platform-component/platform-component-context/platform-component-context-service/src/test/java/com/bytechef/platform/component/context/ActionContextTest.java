@@ -36,13 +36,17 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
+import com.bytechef.platform.component.task.TaskKey;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -148,10 +152,39 @@ class ActionContextTest {
 
         ActionContext actionContext = contextFactory.createActionContext(
             "approval", 1, "requestApproval", null, null, 200L, 10L, "workflow1", null, null, null, true, true,
-            "null/-1/approval_1");
+            new TaskKey("null/-1/approval_1"));
 
         assertTrue(((ActionContextAware) actionContext).isPausableTestRun());
         assertEquals("null/-1/approval_1", ((ActionContextAware) actionContext).getTaskKey());
+    }
+
+    @Test
+    void testOnlyTheDataOfAnEarlierJobCanBeRead() {
+        DataStorage dataStorage = mock(DataStorage.class);
+
+        when(
+            dataStorage.fetch(
+                eq("springAgent"), eq(DataStorageScope.CURRENT_EXECUTION), anyString(), eq("key"), eq(2L),
+                eq(PlatformType.AUTOMATION)))
+                    .thenAnswer(invocation -> Optional.of("value of job " + invocation.getArgument(2)));
+
+        ContextFactory contextFactory = createContextFactory(dataStorage);
+
+        TaskKey taskKey = new TaskKey("path:0:springAgent_1", List.of(150L, 100L));
+
+        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
+            "springAgent", 1, "run", null, null, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, false,
+            false, taskKey);
+
+        assertEquals(List.of(150L, 100L), actionContext.getEarlierJobIds());
+        assertEquals(Optional.of("value of job 100"), actionContext.fetchEarlierJobData(100L, "key"));
+        assertEquals(Optional.empty(), actionContext.fetchEarlierJobData(120L, "key"));
+
+        ActionContextAware editorActionContext = (ActionContextAware) contextFactory.createActionContext(
+            "springAgent", 1, "run", null, null, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true,
+            false, taskKey);
+
+        assertEquals(Optional.empty(), editorActionContext.fetchEarlierJobData(100L, "key"));
     }
 
     @Test
@@ -203,12 +236,16 @@ class ActionContextTest {
     }
 
     private static ContextFactory createContextFactory() {
+        return createContextFactory(mock(DataStorage.class));
+    }
+
+    private static ContextFactory createContextFactory(DataStorage dataStorage) {
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
 
         return new ContextFactoryImpl(
             mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class),
-            mock(DataStorage.class), mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
+            dataStorage, mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
             mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
             mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
     }
