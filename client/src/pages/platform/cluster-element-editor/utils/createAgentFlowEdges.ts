@@ -192,3 +192,90 @@ export default function createAgentFlowEdges({
         ),
     ];
 }
+
+function getGroupEntryAgentNames(
+    groupType: string,
+    members: ClusterElementItemType[],
+    parameters: CreateAgentFlowEdgesProps['parameters']
+): string[] {
+    const memberNames = members.map((member) => member.name);
+
+    if (groupType === 'parallel') {
+        return memberNames;
+    }
+
+    if (groupType === 'conditional') {
+        const branchTargets = new Set(toList<GraphTransitionType>(parameters?.branches).map((branch) => branch.to));
+
+        return memberNames.filter((memberName) => branchTargets.has(memberName));
+    }
+
+    if (groupType === 'graph' && parameters?.startNode) {
+        return memberNames.filter((memberName) => memberName === parameters.startNode);
+    }
+
+    return memberNames.slice(0, 1);
+}
+
+/**
+ * Returns the agents that a group, or the container, can start with.
+ */
+export function getEntryAgentNames({
+    clusterElements,
+    parameters,
+    type,
+}: Pick<ClusterElementItemType, 'clusterElements' | 'parameters' | 'type'>): string[] {
+    const [componentName, , groupType] = type.split('/');
+
+    if (componentName !== SPRING_AGENT_COMPONENT_NAME) {
+        return [];
+    }
+
+    const members = toClusterElementItems(clusterElements?.agents);
+
+    return [
+        ...getGroupEntryAgentNames(groupType, members, parameters),
+        ...members.flatMap((member) => getEntryAgentNames(member)),
+    ];
+}
+
+/**
+ * Turns the lines from a group to its agents into the direction of the run: the line to an agent that the group starts
+ * with gets an arrow, and the line to an agent that follows another one is hidden. The layout still needs the hidden
+ * lines. An agent that nothing leads to keeps its plain line, which shows that it never runs.
+ */
+export function withAgentFlow(edges: Edge[], agentFlowEdges: Edge[], entryAgentNames: string[]): Edge[] {
+    const entryNames = new Set(entryAgentNames);
+
+    const followingNames = new Set(
+        agentFlowEdges
+            .filter((edge) => !(edge.data as unknown as AgentFlowEdgeDataI).labelOnly && edge.source !== edge.target)
+            .map((edge) => edge.target)
+    );
+
+    const agentColorStyle = {stroke: GRAPH_TRANSITION_EDGE_COLOR, strokeWidth: 2};
+
+    // The line to the button that adds an agent lies on top of the line to the first agent
+    const entrySourceHandles = new Set(
+        edges.filter((edge) => entryNames.has(edge.target)).map((edge) => `${edge.source}/${edge.sourceHandle}`)
+    );
+
+    return edges.map((edge) => {
+        if (entryNames.has(edge.target)) {
+            return {
+                ...edge,
+                markerEnd: {color: GRAPH_TRANSITION_EDGE_COLOR, type: MarkerType.ArrowClosed},
+                style: {...edge.style, ...agentColorStyle},
+            };
+        }
+
+        if (followingNames.has(edge.target)) {
+            return {...edge, hidden: true};
+        }
+
+        return edge.target.endsWith('-agents-placeholder-0') &&
+            entrySourceHandles.has(`${edge.source}/${edge.sourceHandle}`)
+            ? {...edge, style: {...edge.style, ...agentColorStyle}}
+            : edge;
+    });
+}

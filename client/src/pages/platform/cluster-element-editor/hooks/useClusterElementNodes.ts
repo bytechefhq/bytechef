@@ -13,9 +13,14 @@ import useWorkflowEditorStore from '../../workflow-editor/stores/useWorkflowEdit
 import collectClusterElementsSignature from '../../workflow-editor/utils/collectClusterElementsSignature';
 import {getTask} from '../../workflow-editor/utils/getTask';
 import {getFilteredClusterElementTypes, isPlainObject} from '../utils/clusterElementsUtils';
-import createAgentFlowEdges from '../utils/createAgentFlowEdges';
+import createAgentFlowEdges, {getEntryAgentNames, withAgentFlow} from '../utils/createAgentFlowEdges';
 import createClusterElementsEdges from '../utils/createClusterElementsEdges';
 import createClusterElementsNodes from '../utils/createClusterElementsNodes';
+
+interface AgentFlowI {
+    edges: Edge[];
+    entryAgentNames: string[];
+}
 
 interface UseClusterElementNodesResultI {
     definitionsReady: boolean;
@@ -123,23 +128,29 @@ export default function useClusterElementNodes(
     }, [clusterElementsSignature]);
 
     // Conditions and transitions are parameters, which the signature above leaves out
-    const agentFlowEdgesSignature = useMemo(
+    const agentFlowSignature = useMemo(
         () =>
             JSON.stringify(
                 Object.fromEntries(
-                    clusterRootIds.map((clusterRootId) => {
+                    clusterRootIds.map((clusterRootId): [string, AgentFlowI] => {
                         const task = getTask({tasks: workflowDefinitionTasks, workflowNodeName: clusterRootId});
+
+                        if (!task) {
+                            return [clusterRootId, {edges: [], entryAgentNames: []}];
+                        }
+
+                        const agentGroup = {
+                            clusterElements: task.clusterElements,
+                            parameters: task.parameters,
+                            type: task.type || '',
+                        };
 
                         return [
                             clusterRootId,
-                            task
-                                ? createAgentFlowEdges({
-                                      clusterElements: task.clusterElements,
-                                      groupName: clusterRootId,
-                                      parameters: task.parameters,
-                                      type: task.type || '',
-                                  })
-                                : [],
+                            {
+                                edges: createAgentFlowEdges({...agentGroup, groupName: clusterRootId}),
+                                entryAgentNames: getEntryAgentNames(agentGroup),
+                            },
                         ];
                     })
                 )
@@ -262,7 +273,7 @@ export default function useClusterElementNodes(
             return {edgesByRootId: EMPTY_EDGES_BY_ROOT_ID, nodesByRootId: EMPTY_NODES_BY_ROOT_ID};
         }
 
-        const agentFlowEdgesByRootId: Record<string, Edge[]> = JSON.parse(agentFlowEdgesSignature);
+        const agentFlowByRootId: Record<string, AgentFlowI> = JSON.parse(agentFlowSignature);
         const edges: Record<string, Edge[]> = {};
         const nodes: Record<string, Node[]> = {};
 
@@ -316,23 +327,29 @@ export default function useClusterElementNodes(
 
             const nodeIds = new Set(rootAndElementNodes.map((node) => node.id));
 
+            const {edges: allAgentFlowEdges, entryAgentNames} = agentFlowByRootId[clusterRootId];
+
+            const agentFlowEdges = allAgentFlowEdges.filter(
+                (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
+            );
+
+            const clusterElementsEdges = createClusterElementsEdges({
+                clusterRootComponentDefinition: currentRootComponentDefinition,
+                clusterRootId,
+                nestedClusterRootsDefinitions: nestedClusterRootsComponentDefinitions || {},
+                nodes: rootAndElementNodes,
+            });
+
             edges[clusterRootId] = [
-                ...createClusterElementsEdges({
-                    clusterRootComponentDefinition: currentRootComponentDefinition,
-                    clusterRootId,
-                    nestedClusterRootsDefinitions: nestedClusterRootsComponentDefinitions || {},
-                    nodes: rootAndElementNodes,
-                }),
-                ...(agentFlowEdgesByRootId[clusterRootId] ?? []).filter(
-                    (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
-                ),
+                ...withAgentFlow(clusterElementsEdges, agentFlowEdges, entryAgentNames),
+                ...agentFlowEdges,
             ];
         }
 
         return {edgesByRootId: edges, nodesByRootId: nodes};
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        agentFlowEdgesSignature,
+        agentFlowSignature,
         clusterElementsByRootId,
         clusterElementsViewMode,
         clusterRootComponentDefinitions,
