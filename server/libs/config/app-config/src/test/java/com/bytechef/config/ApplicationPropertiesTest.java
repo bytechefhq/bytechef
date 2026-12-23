@@ -526,6 +526,21 @@ class ApplicationPropertiesTest {
             .isEmpty();
     }
 
+    @Test
+    void testTenantDeletionGracePeriodWithoutAUnitIsInDays() {
+        Binder binder = new Binder(
+            new MapConfigurationPropertySource(Map.of("bytechef.tenant.deletion.grace-period", "14")));
+
+        ApplicationProperties applicationProperties = binder.bind("bytechef", Bindable.of(ApplicationProperties.class))
+            .get();
+
+        ApplicationProperties.Tenant tenant = applicationProperties.getTenant();
+
+        ApplicationProperties.Tenant.Deletion deletion = tenant.getDeletion();
+
+        assertThat(deletion.getGracePeriod()).isEqualTo(Duration.ofDays(14));
+    }
+
     private static ApplicationProperties bind(PropertySource<?> propertySource) {
         MutablePropertySources propertySources = new MutablePropertySources();
 

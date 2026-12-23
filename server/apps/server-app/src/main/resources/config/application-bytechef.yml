@@ -445,6 +445,11 @@ bytechef:
     enabled: true
   # Tenant support mode (SINGLE | MULTI - EE only) default: SINGLE
   tenant:
+    deletion:
+      # Whether an administrator can delete the organization in MULTI mode (true | false) default: true
+      enabled: true
+      # Time between the request, which stops the organization at once, and the deletion of its data (default: 30d)
+      grace-period: 30d
     mode: SINGLE
   user-guiding:
     container-id: 38U111210PF6ID

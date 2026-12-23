@@ -20,11 +20,14 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.LastAdministratorException;
+import com.bytechef.platform.user.exception.SelfDeletionException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.service.TenantService;
@@ -33,6 +36,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.apache.commons.lang3.Strings;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -71,7 +75,13 @@ class UserManagementFacadeImpl implements UserManagementFacade {
     })
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public void deleteUser(String login) {
-        userService.getUser(login);
+        User user = userService.getUser(login);
+
+        if (Strings.CI.equals(user.getLogin(), SecurityUtils.getCurrentUserLogin())) {
+            throw new SelfDeletionException();
+        }
+
+        requireOtherAdministrator(user, authorityService.getAuthorities());
 
         userService.delete(login);
     }
@@ -139,11 +149,30 @@ class UserManagementFacadeImpl implements UserManagementFacade {
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role: " + role));
 
+        if (!AuthorityConstants.ADMIN.equals(role)) {
+            requireOtherAdministrator(user, allAuthorities);
+        }
+
         user.setAuthorities(Set.of(authority));
 
         User updatedUser = userService.update(new AdminUserDTO(user, allAuthorities))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         return new UserWithAuthorities(updatedUser, allAuthorities);
+    }
+
+    /**
+     * Only an administrator can manage users and delete the organization, so one always has to remain.
+     */
+    private void requireOtherAdministrator(User user, List<Authority> authorities) {
+        List<Long> authorityIds = user.getAuthorityIds();
+
+        boolean administrator = authorities.stream()
+            .filter(authority -> AuthorityConstants.ADMIN.equals(authority.getName()))
+            .anyMatch(authority -> authorityIds.contains(authority.getId()));
+
+        if (administrator && !userService.existsOtherActivatedUser(user.getLogin(), AuthorityConstants.ADMIN)) {
+            throw new LastAdministratorException();
+        }
     }
 }

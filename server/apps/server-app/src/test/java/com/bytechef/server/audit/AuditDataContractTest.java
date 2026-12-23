@@ -100,6 +100,8 @@ class AuditDataContractTest {
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
+    private static final String TENANT_DELETION_REQUEST =
+        "recorded with its user in tenant_deletion, because the audit log of the tenant is refused after it";
     private static final String TENANT_TEARDOWN =
         "run by the server for a tenant pending deletion, whose request is recorded in tenant_deletion";
     private static final String TOOL_SETTING = "parameter or skill edit of a tool of an audited MCP or A2A server";
@@ -233,6 +235,7 @@ class AuditDataContractTest {
         Map.entry("McpServerFacadeImpl.updateMcpTool", DELEGATES),
         Map.entry("McpServerPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("McpServerPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("OrganizationDeletionFacadeImpl.requestDeletion", TENANT_DELETION_REQUEST),
         Map.entry("ProjectCodeWorkflowFacadeImpl.deployCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("ProjectCodeWorkflowFacadeImpl.renameCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("ProjectCodeWorkflowFacadeImpl.restoreCodeWorkflowSource", RECORDED_BY_CALLER),

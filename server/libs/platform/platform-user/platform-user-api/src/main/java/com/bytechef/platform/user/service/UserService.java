@@ -46,6 +46,11 @@ public interface UserService {
 
     void disableTotp(String login);
 
+    /**
+     * Returns whether an activated user other than the given one has the authority.
+     */
+    boolean existsOtherActivatedUser(String login, String authorityName);
+
     void enableTotp(String login);
 
     Optional<User> fetchCurrentUser();

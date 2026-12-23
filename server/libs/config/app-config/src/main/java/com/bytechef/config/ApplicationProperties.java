@@ -32,6 +32,7 @@ import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,6 +44,7 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.DeprecatedConfigurationProperty;
+import org.springframework.boot.convert.DurationUnit;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -6699,9 +6701,29 @@ public class ApplicationProperties {
         }
 
         /**
+         * Deletion of a tenant by its administrator
+         */
+        private Deletion deletion = new Deletion();
+
+        /**
          * Tenancy mode
          */
         private Mode mode;
+
+        public Deletion getDeletion() {
+            return deletion;
+        }
+
+        public void setDeletion(Deletion deletion) {
+            this.deletion = deletion;
+        }
+
+        /**
+         * Returns whether an administrator can delete the tenant on this installation.
+         */
+        public boolean isDeletionAvailable() {
+            return mode == Mode.MULTI && deletion.isEnabled() && deletion.getGracePeriod() != null;
+        }
 
         public Mode getMode() {
             return mode;
@@ -6709,6 +6731,45 @@ public class ApplicationProperties {
 
         public void setMode(Mode mode) {
             this.mode = mode;
+        }
+
+        /**
+         * Deletion of a tenant by its administrator.
+         */
+        public static class Deletion {
+
+            /**
+             * Whether a tenant can be deleted. The application that enables it must contain everything that holds data
+             * of a tenant, because the purge runs inside it.
+             */
+            private boolean enabled;
+
+            /**
+             * Period between the request to delete a tenant, which stops it at once, and the purge of its data. A
+             * number without a unit is a number of days.
+             */
+            @DurationUnit(ChronoUnit.DAYS)
+            private Duration gracePeriod;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
+            public Duration getGracePeriod() {
+                return gracePeriod;
+            }
+
+            public void setGracePeriod(Duration gracePeriod) {
+                if (gracePeriod != null && gracePeriod.isNegative()) {
+                    throw new IllegalArgumentException("The grace period of a tenant deletion cannot be negative");
+                }
+
+                this.gracePeriod = gracePeriod;
+            }
         }
     }
 
