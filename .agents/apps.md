@@ -726,6 +726,22 @@ accepting a draft**).
 - `ByteChefAppAssetFileDeletedListener` clears the draft when the file is deleted. The accepted source stays.
   A workspace cannot be deleted while it has projects, so it never has apps then.
 
+### Reports of the preview
+
+`POST /api/automation/internal/bytechef-app-instances/{id}/preview-reports` takes `{sha256, state, errors}` from the viewer
+page in preview mode and answers 204. `ByteChefAppPreviewReportFacade` keeps the newest report per tenant, person and app in
+memory for one hour, at most 1000 in all, on the node that took it. `getReport(appId, sha256)` answers only for the same
+person, app and source.
+
+- `report` needs `APP_MANAGE` and takes preview instances of ByteChef apps only; others get the same 403 as on the call
+  endpoint. The body may have 65,536 bytes. A report does not count as a call of the app.
+- The text of an error comes from the app, so it is untrusted. The server keeps at most 10 errors, removes line breaks and
+  control characters and cuts `detail` to 200 characters. A code, line or column it cannot use is left out.
+- `RUNNING` is sent once the frame has drawn something (its `rendered` message, which carries no data), never for a source
+  that already failed. An app that draws nothing has no report, which means "not seen running", not "failed".
+- `FAILED` with the place `CALL` is also sent when the app handles the failed call. `ENDED` means ByteChef stopped the app
+  because of a limit, named in the `BUDGET` error. Nothing is sent when the person stops it.
+
 ### The published source
 
 `ByteChefAppPublishFacade` only reads. An app run by ByteChef has no releases: it is online once its instance is
