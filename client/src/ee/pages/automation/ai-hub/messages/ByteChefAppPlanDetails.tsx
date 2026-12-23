@@ -5,10 +5,20 @@ import {
     type PlanChangeType,
     type PlanDescriptionI,
     type PlanEntryI,
+    type PlanEntryStateType,
     type PlanFieldI,
 } from './byteChefAppPlanDescription';
 
 const CHANGE_LABELS: Record<PlanChangeType, string> = {added: 'Added', removed: 'Removed'};
+
+const STATE_BADGES: Record<
+    PlanEntryStateType,
+    {label: string; styleType: 'destructive-outline' | 'secondary-outline' | 'warning-outline'}
+> = {
+    existing: {label: 'Existing', styleType: 'secondary-outline'},
+    missing: {label: 'No longer in the project', styleType: 'destructive-outline'},
+    new: {label: 'New', styleType: 'warning-outline'},
+};
 
 const ChangeBadge = ({change}: {change: PlanChangeType}) => (
     <Badge
@@ -57,7 +67,7 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
         {entries.length === 0 && <p className="text-sm text-muted-foreground">None</p>}
 
         <ul className="space-y-2">
-            {entries.map(({change, fields, key, planned}, index) => (
+            {entries.map(({change, fields, key, state}, index) => (
                 <li
                     aria-label={`${entryLabel} ${toVisibleName(key)}${change ? `, ${change}` : ''}`}
                     className="space-y-2 rounded-md border border-border p-2"
@@ -66,10 +76,7 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                         <bdi className="min-w-0 font-medium break-words">{toVisibleName(key)}</bdi>
 
-                        <Badge
-                            label={planned ? 'New' : 'Existing'}
-                            styleType={planned ? 'warning-outline' : 'secondary-outline'}
-                        />
+                        <Badge {...STATE_BADGES[state]} />
 
                         {change && <ChangeBadge change={change} />}
                     </div>

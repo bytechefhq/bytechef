@@ -67,6 +67,21 @@ describe('WorkflowVersionChangesDialog', () => {
         expect(screen.getByText('V1 → V2')).toBeInTheDocument();
     });
 
+    it('shows hidden characters of the workflow label', () => {
+        render(
+            <WorkflowVersionChangesDialog
+                baseVersionLabel="V1"
+                change={{...change, label: 'My\u202E workflow'}}
+                isLoading={false}
+                onClose={vi.fn()}
+                open
+                versionLabel="V2"
+            />
+        );
+
+        expect(screen.getByText('My<U+202E> workflow')).toBeInTheDocument();
+    });
+
     it('renders the structured changes on the Changes tab', () => {
         render(
             <WorkflowVersionChangesDialog

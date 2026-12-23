@@ -120,6 +120,7 @@ describe('useProjectAppPublishReview', () => {
 
             expect(result.current.blocked).toBe(true);
 
+            act(() => result.current.unreadSources?.onShown('5'));
             act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
             expect(result.current.blocked).toBe(false);
@@ -137,6 +138,7 @@ describe('useProjectAppPublishReview', () => {
                 expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
             );
 
+            act(() => result.current.unreadSources?.onShown('5'));
             act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
             Object.assign(hoisted, replacement);
@@ -156,9 +158,60 @@ describe('useProjectAppPublishReview', () => {
 
             await waitFor(() => expect(result.current.unreadSources?.canManage).toBe(true));
 
+            act(() => result.current.unreadSources?.onShown('5'));
             act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
             expect(result.current.acknowledgedUnreadKeys).toEqual([]);
+            expect(result.current.blocked).toBe(true);
+        });
+
+        it('confirms nothing that was not shown or could not be shown', async () => {
+            const {result} = renderReview();
+
+            await waitFor(() =>
+                expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
+            );
+
+            act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
+
+            expect(result.current.blocked).toBe(true);
+
+            act(() => result.current.unreadSources?.onShown('5'));
+            act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
+
+            expect(result.current.blocked).toBe(false);
+
+            act(() => result.current.unreadSources?.onShowFailed('5'));
+            act(() => result.current.unreadSources?.onShown('5'));
+
+            expect(result.current.unreadSources?.shownAppIds).toEqual([]);
+            expect(result.current.blocked).toBe(true);
+        });
+
+        it('forgets what was shown and confirmed after a failed refetch', async () => {
+            const {result} = renderReview();
+
+            await waitFor(() =>
+                expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
+            );
+
+            act(() => result.current.unreadSources?.onShown('5'));
+            act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
+
+            stubGraphQl({projectAppPublishReview: answers.projectAppPublishReview});
+
+            await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppPublishSource']}));
+
+            await waitFor(() => expect(result.current.unreadSources?.sourceStates.get('5')?.failed).toBe(true));
+
+            stubGraphQl(answers);
+
+            await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppPublishSource']}));
+
+            await waitFor(() => expect(result.current.unreadSources?.sourceStates.get('5')?.failed).toBe(false));
+
+            expect(result.current.unreadSources?.shownAppIds).toEqual([]);
+            expect(result.current.unreadSources?.confirmedAppIds).toEqual([]);
             expect(result.current.blocked).toBe(true);
         });
 
@@ -171,6 +224,7 @@ describe('useProjectAppPublishReview', () => {
                 expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
             );
 
+            act(() => result.current.unreadSources?.onShown('5'));
             act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
             expect(result.current.acknowledgedUnreadKeys).toEqual(['app:5f1c:unread:2']);
@@ -195,6 +249,7 @@ describe('useProjectAppPublishReview', () => {
                 expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
             );
 
+            act(() => result.current.unreadSources?.onShown('5'));
             act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
             graphQlRequests.length = 0;

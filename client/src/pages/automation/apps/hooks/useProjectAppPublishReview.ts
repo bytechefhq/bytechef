@@ -1,8 +1,7 @@
 import {UnreadSourcesI} from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useAppManagePermission from '@/pages/automation/apps/hooks/useAppManagePermission';
-import useByteChefAppPublishSources, {
-    toPublishSourceRevision,
-} from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
+import useByteChefAppPublishSources from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
+import useShownPublishSources from '@/pages/automation/apps/hooks/useShownPublishSources';
 import {isAppPublishRefusal} from '@/pages/automation/apps/utils/appErrors';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useEeEdition from '@/shared/edition/useEeEdition';
@@ -12,7 +11,6 @@ import {useCallback, useMemo, useState} from 'react';
 
 const useProjectAppPublishReview = (projectId: number | undefined, enabled = true) => {
     const [checkedContentKeys, setCheckedContentKeys] = useState<string[]>([]);
-    const [confirmedRevisions, setConfirmedRevisions] = useState<Record<string, string | undefined>>({});
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -49,16 +47,21 @@ const useProjectAppPublishReview = (projectId: number | undefined, enabled = tru
 
     const sourceStates = useByteChefAppPublishSources(unreadAppIds, permission.canManage);
 
+    const {
+        clearConfirmations,
+        confirmedAppIds,
+        onConfirmedChange,
+        onOpenChange,
+        onShowFailed,
+        onShown,
+        openAppId,
+        shownAppIds,
+    } = useShownPublishSources(sourceStates);
+
     const acknowledgedContentKeys = useMemo(
         () => contentKeys.filter((contentKey) => checkedContentKeys.includes(contentKey)),
         [checkedContentKeys, contentKeys]
     );
-
-    const confirmedAppIds = unreadAppIds.filter((appId) => {
-        const publishSource = sourceStates.get(appId)?.publishSource;
-
-        return !!publishSource && confirmedRevisions[appId] === toPublishSourceRevision(publishSource);
-    });
 
     const acknowledgedUnreadKeys = confirmedAppIds.flatMap(
         (appId) => sourceStates.get(appId)?.publishSource?.contentKey ?? []
@@ -84,18 +87,10 @@ const useProjectAppPublishReview = (projectId: number | undefined, enabled = tru
         []
     );
 
-    const handleConfirmedChange = (appId: string, confirmed: boolean) => {
-        const publishSource = sourceStates.get(appId)?.publishSource;
-
-        const revision = confirmed && publishSource ? toPublishSourceRevision(publishSource) : undefined;
-
-        setConfirmedRevisions((previousRevisions) => ({...previousRevisions, [appId]: revision}));
-    };
-
     const handlePublishError = async (error: unknown) => {
         if (await isAppPublishRefusal(error)) {
             setCheckedContentKeys([]);
-            setConfirmedRevisions({});
+            clearConfirmations();
 
             void refetch();
 
@@ -108,7 +103,12 @@ const useProjectAppPublishReview = (projectId: number | undefined, enabled = tru
             ? {
                   ...permission,
                   confirmedAppIds,
-                  onConfirmedChange: handleConfirmedChange,
+                  onConfirmedChange,
+                  onOpenChange,
+                  onShowFailed,
+                  onShown,
+                  openAppId,
+                  shownAppIds,
                   sourceStates,
                   workspaceId: String(currentWorkspaceId),
               }

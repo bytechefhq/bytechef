@@ -1,6 +1,8 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {graphQlRequests, neverAnswer, stubGraphQl} from '@/shared/util/graphql-test-utils';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, render as renderWithoutProviders} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {CreateByteChefAppApprovalBody, UpdateByteChefAppPlanApprovalBody} from '../ByteChefAppPlanApprovalBody';
@@ -14,6 +16,9 @@ const EVERYONE_SENTENCE = 'Everyone who can open the app can use these operation
 
 const DEPLOY_SENTENCE =
     'Allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
+
+const DEPLOYMENT_OPEN_SENTENCE =
+    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
 
 const plan = {
     description: 'Ask for equipment',
@@ -43,6 +48,7 @@ const plan = {
 };
 
 const review = {
+    builtWorkflowKeys: [] as string[],
     changes: [] as string[],
     problems: [] as string[],
     projectName: null as string | null,
@@ -139,6 +145,19 @@ describe('CreateByteChefAppApprovalBody', () => {
         expect(screen.getByText(EVERYONE_SENTENCE)).toBeInTheDocument();
         expect(screen.getByText(DEPLOY_SENTENCE)).toBeInTheDocument();
         expect(getReason()).toBeNull();
+    });
+
+    it('says that a workflow of a deployment is in another project', async () => {
+        const onBlockedChange = renderCreate({
+            plan: {
+                ...plan,
+                workflows: [{key: 'notify', projectDeploymentId: 12, purpose: 'Tells the team', workflowUuid: 'w-1'}],
+            },
+        });
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.getByRole('listitem', {name: 'Workflow notify'})).toHaveTextContent('12, in another project');
     });
 
     it('sends the plan as it is in the arguments', async () => {
@@ -285,10 +304,11 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
     const change = "Data table 'requests': the app can now also add rows";
 
-    const builderState = () => ({
+    const builderState = (overrides: Record<string, unknown> = {}) => ({
         byteChefAppBuilderState: {
             name: 'Equipment requests',
             plan: currentPlan,
+            planDeploymentOpen: false,
             planSha256: 'f'.repeat(64),
             projectId: '3',
             tables: [{key: 'requests', tableName: 'equipment_requests'}],
@@ -296,6 +316,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
                 {key: 'notify', name: 'Notify team'},
                 {key: 'escalate', name: 'Escalate'},
             ],
+            ...overrides,
         },
     });
 
@@ -304,7 +325,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
         stubGraphQl({
             ...answer({changes: [change], projectName: 'Office'}),
-            byteChefAppBuilderState: builderState,
+            byteChefAppBuilderState: () => builderState(),
         });
     });
 
@@ -364,16 +385,139 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         expect(await screen.findByText('Office (project 3)')).toBeInTheDocument();
     });
 
-    it('says that the one covered deployment may follow when the plan has a new workflow', async () => {
+    it.each([
+        ['with a new workflow', plan],
+        ['without a new workflow', {...plan, workflows: [plan.workflows[1]]}],
+    ])('says that the one covered deployment is still open, for a plan %s', async (_case, changedPlan) => {
+        stubGraphQl({
+            ...answer({projectName: 'Office'}),
+            byteChefAppBuilderState: () => builderState({planDeploymentOpen: true}),
+        });
+
+        const onBlockedChange = renderUpdate({...args, plan: changedPlan});
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.getByText(DEPLOYMENT_OPEN_SENTENCE)).toBeInTheDocument();
+        expect(screen.queryByText(DEPLOY_SENTENCE)).not.toBeInTheDocument();
+    });
+
+    it('says nothing about a deployment once the covered one is done', async () => {
         const onBlockedChange = renderUpdate(args);
 
         await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
 
-        expect(
-            screen.getByText(
-                'If the project was created for this app and was not deployed yet, allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.'
-            )
-        ).toBeInTheDocument();
+        expect(screen.queryByText(/deploys? it in Development once/)).not.toBeInTheDocument();
+    });
+
+    describe('with a built workflow that the plan names without its uuid', () => {
+        const keptPlan = {...plan, workflows: [{key: 'escalate', purpose: 'Reminds the manager'}]};
+
+        const renderKept = async (workflowNames: Record<string, string>) => {
+            stubGraphQl({
+                ...answer({
+                    builtWorkflowKeys: ['escalate'],
+                    projectName: 'Office',
+                    workflowNames: workflowNames as never,
+                }),
+                byteChefAppBuilderState: () => builderState(),
+            });
+
+            const onBlockedChange = renderUpdate({...args, plan: keptPlan});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            return screen.getByRole('listitem', {name: 'Workflow escalate'});
+        };
+
+        it('shows it as existing and kept', async () => {
+            const escalate = await renderKept({escalate: 'Escalate'});
+
+            expect(escalate).toHaveTextContent('Existing');
+            expect(escalate).toHaveTextContent('Escalate (w-2)');
+            expect(escalate).not.toHaveTextContent(/New|Added|Removed/);
+        });
+
+        it('says when it is no longer in the project', async () => {
+            const escalate = await renderKept({});
+
+            expect(escalate).toHaveTextContent('No longer in the project');
+            expect(escalate).not.toHaveTextContent(/New|Existing|Added|Removed/);
+        });
+    });
+
+    describe('when the app has another plan than the card', () => {
+        const CHANGED = 'The app was changed after this card was made. Ask the assistant to change the plan again.';
+
+        const otherState = () => builderState({planSha256: 'e'.repeat(64)});
+
+        const renderWithClient = (queryClient: QueryClient) => {
+            const onBlockedChange = vi.fn();
+
+            renderWithoutProviders(
+                <QueryClientProvider client={queryClient}>
+                    <UpdateByteChefAppPlanApprovalBody
+                        args={args}
+                        blockedReasonId="reason"
+                        onBlockedChange={onBlockedChange}
+                        resolved={false}
+                    />
+                </QueryClientProvider>
+            );
+
+            return onBlockedChange;
+        };
+
+        it('blocks Allow and marks no changes against the other plan', async () => {
+            stubGraphQl({...answer({projectName: 'Office'}), byteChefAppBuilderState: otherState});
+
+            const onBlockedChange = renderUpdate(args);
+
+            await waitFor(() => expect(getReason()).toHaveTextContent(CHANGED));
+
+            expect(screen.queryByText('Removed')).not.toBeInTheDocument();
+            expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+        });
+
+        it('waits while a cached state is loaded again', async () => {
+            const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+            queryClient.setQueryData(['byteChefAppBuilderState', {appId: '5'}], otherState());
+
+            let answerState: (value: unknown) => void = () => {};
+
+            stubGraphQl({
+                ...answer({projectName: 'Office'}),
+                byteChefAppBuilderState: () => new Promise((resolve) => (answerState = resolve)),
+            });
+
+            const onBlockedChange = renderWithClient(queryClient);
+
+            await screen.findByText('Office (project 3)');
+
+            expect(getReason()).toHaveTextContent('Checking the plan.');
+            expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+
+            await act(async () => answerState(builderState()));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+        });
+
+        it('blocks Allow again when the app is changed while the card is open', async () => {
+            const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+            const onBlockedChange = renderWithClient(queryClient);
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            stubGraphQl({...answer({projectName: 'Office'}), byteChefAppBuilderState: otherState});
+
+            await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppBuilderState']}));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+
+            expect(getReason()).toHaveTextContent(CHANGED);
+        });
     });
 
     it('blocks Allow while the plan it is compared with cannot be loaded', async () => {

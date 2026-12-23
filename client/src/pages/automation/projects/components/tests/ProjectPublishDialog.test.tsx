@@ -4,6 +4,7 @@ import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationI
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {permissionStore} from '@/shared/stores/usePermissionStore';
 import {stubGraphQl} from '@/shared/util/graphql-test-utils';
+import {monacoDiffEditorStub} from '@/shared/util/monaco-test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -73,15 +74,16 @@ describe('ProjectPublishDialog', () => {
         vi.clearAllMocks();
 
         hoisted.reviews = [];
+        monacoDiffEditorStub.fails = false;
 
         stubGraphQl({
             MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']}),
-            byteChefAppPublishSource: () => ({
+            byteChefAppPublishSource: ({appId}) => ({
                 byteChefAppPublishSource: {
                     acceptedNeeds: {apiCollections: [], connections: [], tables: [], workflows: []},
                     acceptedSource: 'const next = 1;',
-                    appId: '5',
-                    contentKey: 'app:u5:unread:1',
+                    appId,
+                    contentKey: `app:u${appId}:unread:1`,
                     publishedNeeds: null,
                     publishedProjectVersion: null,
                     publishedSource: null,
@@ -191,6 +193,66 @@ describe('ProjectPublishDialog', () => {
             id: 1,
             publishProjectRequest: {acknowledgedUnreadKeys: ['app:u5:unread:1'], description: undefined},
         });
+    });
+
+    it('keeps Publish off until both of two unread sources were opened and confirmed', async () => {
+        hoisted.reviews = ['5', '6'].map((appId) => ({
+            appId,
+            contentKey: `app:u${appId}:unread:1`,
+            details: null,
+            name: `App ${appId}`,
+            state: 'SOURCE_UNREAD',
+        }));
+
+        renderDialog();
+
+        await screen.findByTestId('current-source');
+
+        const [firstCheckbox, secondCheckbox] = await screen.findAllByRole('checkbox', {
+            name: 'I have read this source',
+        });
+
+        await waitFor(() => expect(firstCheckbox).toBeEnabled());
+
+        expect(secondCheckbox).toBeDisabled();
+
+        await userEvent.click(firstCheckbox);
+
+        expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Show the source of App 6'}));
+
+        await waitFor(() => expect(secondCheckbox).toBeEnabled());
+
+        expect(screen.getAllByTestId('current-source')).toHaveLength(1);
+        expect(firstCheckbox).toBeChecked();
+
+        await userEvent.click(secondCheckbox);
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        expect(hoisted.mutateMock).toHaveBeenCalledWith({
+            id: 1,
+            publishProjectRequest: {
+                acknowledgedUnreadKeys: ['app:u5:unread:1', 'app:u6:unread:1'],
+                description: undefined,
+            },
+        });
+    });
+
+    it('survives a source that cannot be shown and keeps Publish off', async () => {
+        monacoDiffEditorStub.fails = true;
+
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        hoisted.reviews = [
+            {appId: '5', contentKey: 'app:u5:unread:1', details: null, name: 'Requests', state: 'SOURCE_UNREAD'},
+        ];
+
+        renderDialog();
+
+        expect(await screen.findByText('The source could not be shown. Reload the page.')).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', {name: 'I have read this source'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled();
     });
 
     it('asks nothing about apps in Community Edition', () => {

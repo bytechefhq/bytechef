@@ -31,9 +31,14 @@ const toUnreadSources = (overrides: Partial<UnreadSourcesI> = {}): UnreadSources
     canManage: true,
     confirmedAppIds: [],
     onConfirmedChange: vi.fn(),
+    onOpenChange: vi.fn(),
+    onShowFailed: vi.fn(),
+    onShown: vi.fn(),
+    openAppId: '5',
     permissionFailed: false,
     permissionPending: false,
     retryPermission: vi.fn(),
+    shownAppIds: ['5'],
     sourceStates: new Map([
         [
             '5',

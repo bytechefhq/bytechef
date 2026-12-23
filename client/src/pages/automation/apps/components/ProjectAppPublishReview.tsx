@@ -39,20 +39,34 @@ const describeReview = ({details, state}: ProjectAppPublishReviewType) =>
 export interface UnreadSourcesI extends AppManagePermissionI {
     confirmedAppIds?: string[];
     onConfirmedChange?: (appId: string, confirmed: boolean) => void;
-    onSourceShown?: (appId: string) => void;
+    onOpenChange: (appId: string, open: boolean) => void;
+    onShowFailed: (appId: string) => void;
+    onShown: (appId: string) => void;
+    openAppId?: string;
+    shownAppIds: string[];
     sourceStates: Map<string, ByteChefAppPublishSourceStateI>;
     workspaceId: string;
 }
 
-const UnreadSource = ({appId, unreadSources}: {appId: string; unreadSources: UnreadSourcesI}) => {
+interface UnreadSourceProps {
+    appId: string;
+    appName: string;
+    unreadSources: UnreadSourcesI;
+}
+
+const UnreadSource = ({appId, appName, unreadSources}: UnreadSourceProps) => {
     const {
         canManage,
         confirmedAppIds = [],
         onConfirmedChange,
-        onSourceShown,
+        onOpenChange,
+        onShowFailed,
+        onShown,
+        openAppId,
         permissionFailed,
         permissionPending,
         retryPermission,
+        shownAppIds,
         sourceStates,
         workspaceId,
     } = unreadSources;
@@ -82,13 +96,18 @@ const UnreadSource = ({appId, unreadSources}: {appId: string; unreadSources: Unr
 
     return (
         <ByteChefAppPublishSource
+            appName={appName}
             confirmation={
                 onConfirmedChange && {
                     checked: confirmedAppIds.includes(appId),
                     onCheckedChange: (checked) => onConfirmedChange(appId, checked),
                 }
             }
-            onSourceShown={() => onSourceShown?.(appId)}
+            onOpenChange={sourceStates.size > 1 ? (open) => onOpenChange(appId, open) : undefined}
+            onShowFailed={() => onShowFailed(appId)}
+            onShown={() => onShown(appId)}
+            open={openAppId === appId}
+            shown={shownAppIds.includes(appId)}
             sourceState={sourceStates.get(appId)}
             workspaceId={workspaceId}
         />
@@ -124,7 +143,7 @@ const ReviewRow = ({acknowledgedContentKeys = [], onContentKeyChange, review, un
             )}
 
             {review.state === AppPublishReviewState.SourceUnread && unreadSources && (
-                <UnreadSource appId={review.appId} unreadSources={unreadSources} />
+                <UnreadSource appId={review.appId} appName={toVisibleName(review.name)} unreadSources={unreadSources} />
             )}
 
             {acknowledgeLabels && contentKey && !onContentKeyChange && (

@@ -2,12 +2,14 @@ import {ToolFallbackApproval} from '@/components/assistant-ui/tool-fallback';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import ErrorBoundary from '@/shared/error/ErrorBoundary';
 import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
-import {useId, useState} from 'react';
+import {useId, useLayoutEffect, useState} from 'react';
 
+import ToolApprovalBlockedReason, {BODY_NOT_SHOWN} from './ToolApprovalBlockedReason';
 import ToolApprovalDecision from './ToolApprovalDecision';
-import {TOOL_APPROVAL_BODIES} from './toolApprovalBodies';
+import {TOOL_APPROVAL_BODIES, type ToolApprovalBodyProps} from './toolApprovalBodies';
 
 const ARGUMENT_COLLAPSE_LENGTH = 200;
 
@@ -57,6 +59,16 @@ const ToolApprovalArgumentRow = ({label, value}: {label: string; value: string})
                 )}
             </dd>
         </div>
+    );
+};
+
+const FailedApprovalBody = ({blockedReasonId, onBlockedChange, resolved}: Omit<ToolApprovalBodyProps, 'args'>) => {
+    useLayoutEffect(() => onBlockedChange(true), [onBlockedChange]);
+
+    return resolved ? (
+        <p className="text-sm text-muted-foreground">This request could not be shown.</p>
+    ) : (
+        <ToolApprovalBlockedReason block={BODY_NOT_SHOWN} id={blockedReasonId} />
     );
 };
 
@@ -111,12 +123,22 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
             </div>
 
             {ApprovalBody && (
-                <ApprovalBody
-                    args={toolArguments}
-                    blockedReasonId={blockedReasonId}
-                    onBlockedChange={setBlocked}
-                    resolved={statusMessage !== null}
-                />
+                <ErrorBoundary
+                    fallback={
+                        <FailedApprovalBody
+                            blockedReasonId={blockedReasonId}
+                            onBlockedChange={setBlocked}
+                            resolved={statusMessage !== null}
+                        />
+                    }
+                >
+                    <ApprovalBody
+                        args={toolArguments}
+                        blockedReasonId={blockedReasonId}
+                        onBlockedChange={setBlocked}
+                        resolved={statusMessage !== null}
+                    />
+                </ErrorBoundary>
             )}
 
             {!ApprovalBody && Object.keys(toolArguments).length > 0 && (
