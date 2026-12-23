@@ -31,10 +31,12 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -238,11 +240,7 @@ public class PropertyOptionsResolver {
                 componentName, componentVersion, actionName, propertyName, parameters, lookupDependsOnPaths,
                 searchText == null ? "" : searchText, connectionId));
 
-        boolean truncated = options.size() > maxOptions;
-
-        List<Option> capped = truncated ? List.copyOf(options.subList(0, maxOptions)) : options;
-
-        return new OptionsLookupResult.Success(capped, truncated);
+        return capOptions(options, searchText, maxOptions);
     }
 
     /**
@@ -313,11 +311,7 @@ public class PropertyOptionsResolver {
                 componentName, componentVersion, triggerName, propertyName, parameters, lookupDependsOnPaths,
                 searchText == null ? "" : searchText, connectionId));
 
-        boolean truncated = options.size() > maxOptions;
-
-        List<Option> capped = truncated ? List.copyOf(options.subList(0, maxOptions)) : options;
-
-        return new OptionsLookupResult.Success(capped, truncated);
+        return capOptions(options, searchText, maxOptions);
     }
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
@@ -388,11 +382,7 @@ public class PropertyOptionsResolver {
                 componentName, componentVersion, clusterElementName, propertyName, parameters, Map.of(),
                 lookupDependsOnPaths, searchText == null ? "" : searchText, connectionId, Map.of(), Map.of()));
 
-        boolean truncated = options.size() > maxOptions;
-
-        List<Option> capped = truncated ? List.copyOf(options.subList(0, maxOptions)) : options;
-
-        return new OptionsLookupResult.Success(capped, truncated);
+        return capOptions(options, searchText, maxOptions);
     }
 
     /**
@@ -415,5 +405,28 @@ public class PropertyOptionsResolver {
         }
 
         return cut >= 0 ? propertyName.substring(0, cut) : propertyName;
+    }
+
+    private static OptionsLookupResult capOptions(
+        List<Option> options, @Nullable String searchText, int maxOptions) {
+
+        if (options.size() <= maxOptions) {
+            return new OptionsLookupResult.Success(options, false);
+        }
+
+        List<Option> sortedOptions = new ArrayList<>(options);
+
+        if (searchText != null && !searchText.isBlank()) {
+            String searchTerm = searchText.strip();
+
+            sortedOptions.sort(Comparator.comparing(option -> !matches(option, searchTerm)));
+        }
+
+        return new OptionsLookupResult.Success(List.copyOf(sortedOptions.subList(0, maxOptions)), true);
+    }
+
+    private static boolean matches(Option option, String searchTerm) {
+        return Strings.CI.contains(option.getLabel(), searchTerm) ||
+            Strings.CI.contains(String.valueOf(option.getValue()), searchTerm);
     }
 }
