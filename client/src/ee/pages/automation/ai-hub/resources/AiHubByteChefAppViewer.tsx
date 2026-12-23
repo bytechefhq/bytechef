@@ -6,6 +6,7 @@ import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/A
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import {useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import AppDraftPanel from '@/pages/automation/apps/components/AppDraftPanel';
+import AppNeedsEditor from '@/pages/automation/apps/components/AppNeedsEditor';
 import {APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
 import getAppPath from '@/pages/automation/apps/utils/getAppPath';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
@@ -25,33 +26,96 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {Undo2Icon} from 'lucide-react';
+import {useState} from 'react';
 
 type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 
 const BUILD_TOOL_NAME = 'buildByteChefAppUi';
 
+const ASSET_FILE_EDIT_SCOPE = 'ASSET_FILE_EDIT';
+
+interface PlannedTableI {
+    dataTableId: number | null;
+    key: string;
+    operations: string[];
+    ownerColumn: string | null;
+    serverSetValues: Record<string, unknown>;
+    writableColumns: string[];
+}
+
+interface PlannedWorkflowI {
+    key: string;
+    projectDeploymentId: number | null;
+    workflowUuid: string | null;
+}
+
 const toSorted = (values: readonly string[]) => [...values].sort();
 
-const getFrameKey = ({acceptedSourceSha256, missingNeeds, previewInstanceId, tables, workflows}: BuilderStateType) =>
+const getWorkflowSchemas = (workflows: BuilderStateType['workflows'], knownSchemas: Record<string, string>) =>
+    Object.fromEntries(
+        workflows.map(({inputSchema, key, name, outputSchema}) => [
+            key,
+            name === null && knownSchemas[key] ? knownSchemas[key] : JSON.stringify([inputSchema, outputSchema]),
+        ])
+    );
+
+const getFrameKey = (
+    {acceptedSourceSha256, plan, previewInstanceId, tables}: BuilderStateType,
+    workflowSchemas: Record<string, string>
+) =>
     JSON.stringify([
         previewInstanceId,
         acceptedSourceSha256,
-        toSorted(missingNeeds),
         toSorted(
-            tables.map(({columns, key, operations, ownerColumn, serverSetColumns, tableName, writableColumns}) =>
-                JSON.stringify([
-                    key,
-                    tableName,
-                    ownerColumn,
-                    toSorted(columns.map(({name, type}) => JSON.stringify([name, type]))),
-                    toSorted(operations),
-                    toSorted(serverSetColumns),
-                    toSorted(writableColumns),
-                ])
+            (plan.tables as PlannedTableI[]).map(
+                ({dataTableId, key, operations, ownerColumn, serverSetValues, writableColumns}) =>
+                    JSON.stringify([
+                        key,
+                        dataTableId,
+                        ownerColumn,
+                        toSorted(operations),
+                        toSorted(writableColumns),
+                        toSorted(Object.entries(serverSetValues).map((entry) => JSON.stringify(entry))),
+                    ])
             )
         ),
-        toSorted(workflows.map(({inputSchema, key, outputSchema}) => JSON.stringify([key, inputSchema, outputSchema]))),
+        toSorted(
+            tables.map(({columns, key}) =>
+                JSON.stringify([key, toSorted(columns.map(({name, type}) => JSON.stringify([name, type])))])
+            )
+        ),
+        toSorted(
+            (plan.workflows as PlannedWorkflowI[]).map(({key, projectDeploymentId, workflowUuid}) =>
+                JSON.stringify([key, workflowUuid, projectDeploymentId])
+            )
+        ),
+        toSorted(Object.entries(workflowSchemas).map((entry) => JSON.stringify(entry))),
     ]);
+
+interface AppPreviewFrameProps {
+    builderState: BuilderStateType;
+}
+
+const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
+    const [knownSchemas, setKnownSchemas] = useState<Record<string, string>>({});
+
+    const {name, previewInstanceId, workflows} = builderState;
+
+    const workflowSchemas = getWorkflowSchemas(workflows, knownSchemas);
+
+    if (JSON.stringify(workflowSchemas) !== JSON.stringify(knownSchemas)) {
+        setKnownSchemas(workflowSchemas);
+    }
+
+    return (
+        <iframe
+            className="size-full border-0"
+            key={getFrameKey(builderState, workflowSchemas)}
+            src={`/app-viewer.html?instance=${previewInstanceId}&mode=preview`}
+            title={`Preview of ${name}`}
+        />
+    );
+};
 
 const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
     const chatId = useAiHubStore((state) => state.chatId);
@@ -71,6 +135,8 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
         {environment: EnvironmentEnum.Development, workspaceId: String(workspaceId)},
         {enabled: development && workspaceId != null}
     );
+
+    const canEditFiles = !!scopesData?.myWorkspaceScopes?.includes(ASSET_FILE_EDIT_SCOPE);
 
     const canManage = development && !!scopesData?.myWorkspaceScopes?.includes(APP_MANAGE_SCOPE);
 
@@ -95,7 +161,7 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
         isLoading: sourceDiffLoading,
     } = useByteChefAppSourceDiffQuery(
         {appId: resourceId},
-        {enabled: canManage && builderState?.draftAccepted === false}
+        {enabled: canManage && builderState?.draftAccepted === false && !builderState.acceptedSourceSha256}
     );
 
     const undoByteChefAppSourceMutation = useUndoByteChefAppSourceMutation({
@@ -146,13 +212,19 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
         draftAccepted,
         missingNeeds,
         name,
+        needsAccepted,
         previewInstanceId,
         projectId,
         sourceUndoable,
         sourceUnread,
     } = builderState;
 
-    const draftShown = !draftAccepted && sourceDiffData?.byteChefAppSourceDiff != null;
+    const app = {id: appId, kind: AppKind.Bytechef, projectId, workspaceId: String(workspaceId)};
+
+    const accepted = draftAccepted && needsAccepted;
+    const sourceExists = !!acceptedSourceSha256 || sourceDiffData?.byteChefAppSourceDiff != null;
+
+    const firstSourceKnown = !sourceDiffLoading && !sourceDiffError;
 
     const handleUndo = () => {
         if (acceptedSourceSha256) {
@@ -177,6 +249,7 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
                     <Button
                         disabled={
                             buildRunning ||
+                            !canEditFiles ||
                             !acceptedSourceSha256 ||
                             !sourceUndoable ||
                             undoByteChefAppSourceMutation.isPending
@@ -201,39 +274,35 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
                 </p>
             )}
 
-            {sourceUnread && !draftShown && (
+            {sourceUnread && accepted && (
                 <p className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-xs text-content-neutral-secondary">
                     Nobody has read the source yet. Someone has to read it before the app is published.
                 </p>
             )}
 
             <div className="min-h-0 flex-1">
-                {draftShown && (
+                {accepted && <AppPreviewFrame builderState={builderState} />}
+
+                {!accepted && sourceExists && (
                     <div className="size-full overflow-y-auto p-3">
-                        <AppDraftPanel
-                            app={{id: appId, kind: AppKind.Bytechef, projectId, workspaceId: String(workspaceId)}}
-                            previewAppInstanceId={previewInstanceId}
-                        />
+                        <AppDraftPanel app={app} previewAppInstanceId={previewInstanceId} />
                     </div>
                 )}
 
-                {!draftShown && acceptedSourceSha256 && (
-                    <iframe
-                        className="size-full border-0"
-                        key={getFrameKey(builderState)}
-                        src={`/app-viewer.html?instance=${previewInstanceId}&mode=preview`}
-                        title={`Preview of ${name}`}
-                    />
+                {!accepted && !sourceExists && sourceDiffLoading && <AiHubViewerLoading label="Loading app..." />}
+
+                {!accepted && !sourceExists && sourceDiffError != null && (
+                    <AiHubViewerMessage message="Failed to load the app." />
                 )}
 
-                {!draftShown && !acceptedSourceSha256 && sourceDiffLoading && (
-                    <AiHubViewerLoading label="Loading app..." />
+                {!sourceExists && firstSourceKnown && !needsAccepted && (
+                    <div className="size-full overflow-y-auto p-3">
+                        <AppNeedsEditor app={app} />
+                    </div>
                 )}
 
-                {!draftShown && !acceptedSourceSha256 && !sourceDiffLoading && (
-                    <AiHubViewerMessage
-                        message={sourceDiffError ? 'Failed to load the app.' : 'This app has no screen yet.'}
-                    />
+                {!sourceExists && firstSourceKnown && needsAccepted && (
+                    <AiHubViewerMessage message="This app has no screen yet." />
                 )}
             </div>
         </div>

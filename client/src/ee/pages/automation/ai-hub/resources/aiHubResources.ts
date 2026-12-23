@@ -11,7 +11,7 @@ import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployme
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
-import {type QueryClient, type QueryKey} from '@tanstack/react-query';
+import {type QueryClient, type QueryKey, hashKey} from '@tanstack/react-query';
 import {
     AppWindowIcon,
     ArrowLeftRightIcon,
@@ -94,6 +94,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         mutatingToolNames: [
             'buildByteChefAppUi',
             'createByteChefApp',
+            'deleteProject',
             'deployByteChefAppWorkflows',
             'publishProjectWithApps',
             'updateByteChefAppPlan',
@@ -317,13 +318,14 @@ export const findResourceKindByOpenToolName = (toolName: string): AiHubResourceT
     AI_HUB_RESOURCE_KINDS.find((kind) => AI_HUB_RESOURCES[kind].openToolName === toolName);
 
 export function invalidateAiHubResourceQueries(queryClient: QueryClient, toolName: string): void {
-    for (const {mutatingToolNames, queryKeys} of [...Object.values(AI_HUB_RESOURCES), ...ADDITIONAL_TOOL_QUERIES]) {
-        if (!mutatingToolNames.includes(toolName)) {
-            continue;
-        }
+    const queryKeysByHash = new Map(
+        [...Object.values(AI_HUB_RESOURCES), ...ADDITIONAL_TOOL_QUERIES]
+            .filter(({mutatingToolNames}) => mutatingToolNames.includes(toolName))
+            .flatMap(({queryKeys}) => queryKeys)
+            .map((queryKey) => [hashKey(queryKey), queryKey])
+    );
 
-        for (const queryKey of queryKeys) {
-            void queryClient.invalidateQueries({queryKey});
-        }
+    for (const queryKey of queryKeysByHash.values()) {
+        void queryClient.invalidateQueries({queryKey});
     }
 }

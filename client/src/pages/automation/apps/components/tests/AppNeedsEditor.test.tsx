@@ -18,6 +18,7 @@ const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: 
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: null as Record<string, unknown> | null,
     draftNeeds: undefined as Record<string, unknown> | undefined,
+    needsAccepted: true,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
@@ -26,7 +27,14 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         data: {appComponentOperations: {actionNames: ['sendMessage', 'listChannels'], toolNames: []}},
     })),
     useAppDraftQuery: vi.fn(() => ({
-        data: {appDraft: {acceptedNeeds: hoisted.acceptedNeeds, appId: '5', needs: hoisted.draftNeeds}},
+        data: {
+            appDraft: {
+                acceptedNeeds: hoisted.acceptedNeeds,
+                appId: '5',
+                needs: hoisted.draftNeeds,
+                needsAccepted: hoisted.needsAccepted,
+            },
+        },
         error: null,
         isLoading: false,
     })),
@@ -103,6 +111,7 @@ describe('AppNeedsEditor', () => {
         mockScrollIntoView();
 
         hoisted.draftNeeds = emptyNeeds;
+        hoisted.needsAccepted = true;
     });
 
     it('offers workflows and data tables to an app ByteChef runs, and connections and API collections to a standalone app', () => {
@@ -280,6 +289,52 @@ describe('AppNeedsEditor', () => {
         expect(within(review).getByText('notify')).toBeInTheDocument();
         expect(within(review).getByText('Added')).toBeInTheDocument();
         expect(within(review).getByText('Shared / Notify finance')).toBeInTheDocument();
+    });
+
+    it('accepts unchanged needs that nobody accepted yet, after listing them', async () => {
+        const workflowNeed = {
+            inputSchema: null,
+            key: 'notify',
+            outputSchema: null,
+            projectUuid: 'project-4',
+            workflowUuid: 'workflow-41',
+        };
+
+        hoisted.draftNeeds = {...emptyNeeds, workflows: [workflowNeed]};
+        hoisted.needsAccepted = false;
+
+        render(<AppNeedsEditor app={byteChefApp} />);
+
+        const review = screen.getByRole('region', {name: 'What saving accepts'});
+
+        expect(within(review).getByText('notify')).toBeInTheDocument();
+        expect(within(review).getByText('Added')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Discard changes'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+        expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
+            appId: '5',
+            needs: {...emptyNeeds, workflows: [workflowNeed]},
+        });
+    });
+
+    it('accepts that an app needs nothing', async () => {
+        hoisted.needsAccepted = false;
+
+        render(<AppNeedsEditor app={byteChefApp} />);
+
+        expect(screen.getByText('The app needs nothing from ByteChef.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+        expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({appId: '5', needs: emptyNeeds});
+    });
+
+    it('has nothing to save while the accepted needs are unchanged', () => {
+        render(<AppNeedsEditor app={byteChefApp} />);
+
+        expect(screen.getByRole('button', {name: 'Save and accept needs'})).toBeDisabled();
     });
 
     it('refreshes the draft, the publish review and the preview after saving', () => {
