@@ -2,7 +2,6 @@ import {useAiAgentTestingChatStore} from '@/pages/platform/cluster-element-edito
 import {useTestingModeStore} from '@/pages/platform/cluster-element-editor/ai-agent-editor/stores/useTestingModeStore';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import useClusterElementsDataStore from '@/pages/platform/cluster-element-editor/stores/useClusterElementsDataStore';
-import {SPRING_AGENT_COMPONENT_NAME} from '@/pages/platform/cluster-element-editor/utils/agentGraph';
 import isTestableAgent from '@/pages/platform/cluster-element-editor/utils/isTestableAgent';
 import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
 import useClusterElementsViewMode from '@/pages/platform/workflow-editor/hooks/useClusterElementsViewMode';
@@ -36,12 +35,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
     const setAiAgentSimpleEditorPreferred = useClusterElementsCanvasDialogStore(
         (state) => state.setAiAgentSimpleEditorPreferred
     );
-    const setSpringAgentSimpleEditorPreferred = useClusterElementsCanvasDialogStore(
-        (state) => state.setSpringAgentSimpleEditorPreferred
-    );
-    const springAgentSimpleEditorPreferred = useClusterElementsCanvasDialogStore(
-        (state) => state.springAgentSimpleEditorPreferred
-    );
     const setCopilotPanelOpen = useClusterElementsCanvasDialogStore((state) => state.setCopilotPanelOpen);
     const setShowAiAgentEditor = useClusterElementsCanvasDialogStore((state) => state.setShowAiAgentEditor);
     const setShowDataStreamEditor = useClusterElementsCanvasDialogStore((state) => state.setShowDataStreamEditor);
@@ -56,7 +49,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
     const resetNodeDetailsPanel = useWorkflowNodeDetailsPanelStore((state) => state.reset);
 
     const isAiAgentClusterRoot = rootClusterElementNodeData?.componentName === 'aiAgent';
-    const isSpringAgentClusterRoot = rootClusterElementNodeData?.componentName === SPRING_AGENT_COMPONENT_NAME;
     const isDataStreamClusterRoot = rootClusterElementNodeData?.componentName === 'dataStream';
     const isTestableAgentClusterRoot = isTestableAgent(rootClusterElementNodeData?.componentName);
     const workflowNodeName = rootClusterElementNodeData?.workflowNodeName;
@@ -87,8 +79,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
 
                 if (isAiAgentClusterRoot) {
                     setAiAgentSimpleEditorPreferred(showSimpleEditor);
-                } else if (isSpringAgentClusterRoot) {
-                    setSpringAgentSimpleEditorPreferred(showSimpleEditor);
                 } else if (isDataStreamClusterRoot) {
                     setDataStreamSimpleEditorPreferred(showSimpleEditor);
                 }
@@ -96,14 +86,9 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
                 return;
             }
 
-            if (isAiAgentClusterRoot || isSpringAgentClusterRoot) {
+            if (isAiAgentClusterRoot) {
                 setShowAiAgentEditor(showSimpleEditor);
-
-                if (isAiAgentClusterRoot) {
-                    setAiAgentSimpleEditorPreferred(showSimpleEditor);
-                } else {
-                    setSpringAgentSimpleEditorPreferred(showSimpleEditor);
-                }
+                setAiAgentSimpleEditorPreferred(showSimpleEditor);
 
                 useTestingModeStore.getState().resetTestingMode();
 
@@ -135,14 +120,12 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
             clusterElementsViewMode,
             isAiAgentClusterRoot,
             isDataStreamClusterRoot,
-            isSpringAgentClusterRoot,
             rootClusterElementNodeData,
             setClusterElementsCanvasOpen,
             setAiAgentSimpleEditorPreferred,
             setDataStreamSimpleEditorPreferred,
             setShowAiAgentEditor,
             setShowDataStreamEditor,
-            setSpringAgentSimpleEditorPreferred,
             setTestingPanelOpen,
         ]
     );
@@ -208,18 +191,8 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
             return;
         }
 
-        setShowAiAgentEditor(
-            (isAiAgentClusterRoot && aiAgentSimpleEditorPreferred) ||
-                (isSpringAgentClusterRoot && springAgentSimpleEditorPreferred)
-        );
-    }, [
-        aiAgentSimpleEditorPreferred,
-        clusterElementsViewMode,
-        isAiAgentClusterRoot,
-        isSpringAgentClusterRoot,
-        setShowAiAgentEditor,
-        springAgentSimpleEditorPreferred,
-    ]);
+        setShowAiAgentEditor(isAiAgentClusterRoot && aiAgentSimpleEditorPreferred);
+    }, [aiAgentSimpleEditorPreferred, clusterElementsViewMode, isAiAgentClusterRoot, setShowAiAgentEditor]);
 
     useEffect(() => {
         if (clusterElementsViewMode !== 'dialog') {
@@ -263,7 +236,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
         isAiAgentClusterRoot,
         isDataStreamClusterRoot,
         isDataStreamSimpleModeAvailable,
-        isSpringAgentClusterRoot,
         isTestableAgentClusterRoot,
     };
 }

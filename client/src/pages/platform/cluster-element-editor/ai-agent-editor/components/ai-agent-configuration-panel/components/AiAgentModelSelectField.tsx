@@ -9,20 +9,16 @@ import {twMerge} from 'tailwind-merge';
 
 import useAiAgentModelSelectField from './hooks/useAiAgentModelSelectField';
 
-interface AiAgentModelSelectFieldProps {
-    required?: boolean;
-}
-
-export default function AiAgentModelSelectField({required = true}: AiAgentModelSelectFieldProps) {
+export default function AiAgentModelSelectField() {
     const {handleConfigureModel, isConnectionMissing, model, rootWorkflowNodeName} = useAiAgentModelSelectField();
 
-    const modelInvalid = model ? isConnectionMissing : required;
+    const modelInvalid = !model || isConnectionMissing;
 
     return (
         <div>
             <h2 className="mb-2 flex items-center font-normal">
                 Model:
-                {required && <RequiredMark />}
+                <RequiredMark />
             </h2>
 
             {rootWorkflowNodeName && (
