@@ -8,7 +8,12 @@ import {
     clickWhenPointerArrives,
     toolCall,
 } from '../../pages/byteChefAppBuilderPage';
-import {deleteAiHubChatThroughApi, prepareAiHub, trackCreatedAiHubChats} from '../../utils/aiHubUtils';
+import {
+    deleteAiHubChatThroughApi,
+    prepareAiHub,
+    readChatArtifacts,
+    trackCreatedAiHubChats,
+} from '../../utils/aiHubUtils';
 import {openProjectTab, openPublishDialog} from '../../utils/appPageUtils';
 import {
     activateApp,
@@ -44,8 +49,6 @@ const SECOND_USER = {
 const EXEMPT_MODE = 1;
 
 const STATUS_FILTER = /\s*<Select\s+label="Status"[\s\S]*?\/>/;
-
-const SOURCE_FILE_NAME = /^App(-\d+)?\.tsx$/;
 
 const ITEM_SCHEMA = JSON.stringify({
     additionalProperties: false,
@@ -141,39 +144,48 @@ const readRequestsSourceWithoutFilter = () => replaceOnce(readRequestsSource(), 
 const simpleSource = (title: string) =>
     `import {Page} from '@bytechef/app';\n\nexport default function App() {\n    return <Page title="${title}">Hello</Page>;\n}\n`;
 
-async function readSourceFileIds(adminApi: APIRequestContext, workspaceId: string): Promise<string[]> {
+async function findSourceFileId(adminApi: APIRequestContext, workspaceId: string, appName: string): Promise<string> {
     const {assetFiles} = await graphql<{assetFiles: {id: string; name: string}[]}>(
         adminApi,
         'query assetFiles($workspaceId: ID!, $environment: Int) { assetFiles(workspaceId: $workspaceId, environment: $environment) { id name } }',
         {environment: ENVIRONMENT_IDS.DEVELOPMENT, workspaceId}
     );
 
-    return assetFiles.filter(({name}) => SOURCE_FILE_NAME.test(name)).map(({id}) => id);
+    const sourceFiles = assetFiles.filter(({name}) => name === `${appName}.tsx`);
+
+    expect(sourceFiles, `the files named after ${appName}`).toHaveLength(1);
+
+    return sourceFiles[0].id;
 }
 
 async function buildFirstScreen(
     builderPage: ByteChefAppBuilderPage,
     {adminApi, cleanUpAfterwards, workspaceId}: BuilderToolsI,
-    {appId, projectId}: ByteChefAppBuilderStateI,
+    {appId, name}: ByteChefAppBuilderStateI,
     source: string
 ): Promise<{sourceFileId: string; sourceSha256: string}> {
-    const previousFileIds = await readSourceFileIds(adminApi, workspaceId);
-
     const {saved, sourceSha256} = await builderPage.buildScreen(`Write the page of app ${appId}`, appId, source, null);
 
     expect(saved).toBe(true);
 
-    const sourceFileIds = (await readSourceFileIds(adminApi, workspaceId)).filter(
-        (fileId) => !previousFileIds.includes(fileId)
+    const sourceFileId = await findSourceFileId(adminApi, workspaceId, name);
+
+    cleanUpAfterwards(`delete the source file of ${name}`, () => deleteAssetFile(adminApi, sourceFileId));
+
+    return {sourceFileId, sourceSha256: sourceSha256!};
+}
+
+async function allowAppCreation(
+    builderPage: ByteChefAppBuilderPage,
+    {adminApi, cleanUpAfterwards, workspaceId}: BuilderToolsI
+): Promise<ByteChefAppBuilderStateI> {
+    const state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
+
+    cleanUpAfterwards(`delete the project of ${state.name}`, () =>
+        deleteAppProject(adminApi, workspaceId, state.projectId)
     );
 
-    expect(sourceFileIds, 'the files of the new source').toHaveLength(1);
-
-    cleanUpAfterwards(`delete the source file ${sourceFileIds[0]}`, () => deleteAssetFile(adminApi, sourceFileIds[0]));
-
-    cleanUpAfterwards(`delete the project ${projectId}`, () => deleteAppProject(adminApi, workspaceId, projectId));
-
-    return {sourceFileId: sourceFileIds[0], sourceSha256: sourceSha256!};
+    return state;
 }
 
 async function buildSimpleApp(
@@ -190,7 +202,7 @@ async function buildSimpleApp(
         })
     );
 
-    const state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
+    const state = await allowAppCreation(builderPage, tools);
 
     const {appId, projectId} = state;
 
@@ -250,8 +262,6 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
     let model: ScriptedHubModelI;
 
     test.beforeEach(async ({authenticatedPage, scriptedAssistant}) => {
-        test.setTimeout(600000);
-
         model = scriptedAssistant;
 
         builderPage = new ByteChefAppBuilderPage(authenticatedPage, model);
@@ -267,7 +277,9 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
         cleanUpAfterwards,
         workspaceId,
     }) => {
-        await skipUnlessDatabaseIsReachable();
+        test.setTimeout(600000);
+
+        const {chats} = trackCreatedAiHubChats(page);
 
         const suffix = getRandomString().slice(0, 8).toLowerCase();
 
@@ -340,11 +352,17 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 dropDataTables(adminApi, workspaceId, tableName)
             );
 
-            state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
+            state = await allowAppCreation(builderPage, {adminApi, cleanUpAfterwards, workspaceId});
 
             expect(state.pendingWorkflowKeys).toEqual(['checkrequest']);
 
             ({appId, projectId} = state);
+
+            const chatArtifacts = await readChatArtifacts(page, chats[0]);
+
+            expect(chatArtifacts.filter(({type}) => type === 'APP')).toEqual([
+                {action: 'CREATED', artifactId: String(appId), type: 'APP'},
+            ]);
         });
 
         await test.step('the workflow is built and deployed without another card', async () => {
@@ -464,45 +482,32 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
             expect(message).toContain('publishProjectWithApps');
         });
 
-        await test.step('the card with the source appears in spite of an exemption, and publishes the app', async () => {
-            const ruleCondition = `workspace_id = ${Number(workspaceId)} AND tool_name = 'publishProjectWithApps'`;
+        await test.step('the card with the source appears, and allowing it publishes the app', async () => {
+            const publishStates = await requestPublishing(builderPage, projectId);
 
-            await executeSql(
-                `INSERT INTO ai_hub_tool_approval_rule (workspace_id, tool_name, mode, created_by, created_date, version)
-                 VALUES (${Number(workspaceId)}, 'publishProjectWithApps', ${EXEMPT_MODE}, 'e2e', now(), 0)`
+            expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+
+            const {approvalCard} = builderPage;
+
+            await expect(approvalCard).toContainText('The assistant wrote this source and nobody has read it yet.');
+            await expect(approvalCard).toContainText('The app was never published, so all of it is new.');
+            await expect(approvalCard.locator('.editor.modified .view-lines:not(.line-delete)')).toContainText(
+                'useState',
+                {
+                    timeout: 30000,
+                }
             );
 
-            try {
-                const publishStates = await requestPublishing(builderPage, projectId);
+            const diffEditorWidth = (await approvalCard.locator('.monaco-diff-editor').boundingBox())!.width;
+            const sourceWidth = (await approvalCard.locator('.editor.modified .editor-scrollable').boundingBox())!
+                .width;
 
-                expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+            expect(sourceWidth / diffEditorWidth, 'share of the source in the width of the card').toBeGreaterThan(0.65);
 
-                const {approvalCard} = builderPage;
+            const result = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
 
-                await expect(approvalCard).toContainText('The assistant wrote this source and nobody has read it yet.');
-                await expect(approvalCard).toContainText('The app was never published, so all of it is new.');
-                await expect(approvalCard.locator('.editor.modified .view-lines:not(.line-delete)')).toContainText(
-                    'useState',
-                    {
-                        timeout: 30000,
-                    }
-                );
-
-                const diffEditorWidth = (await approvalCard.locator('.monaco-diff-editor').boundingBox())!.width;
-                const sourceWidth = (await approvalCard.locator('.editor.modified .editor-scrollable').boundingBox())!
-                    .width;
-
-                expect(sourceWidth / diffEditorWidth, 'share of the source in the width of the card').toBeGreaterThan(
-                    0.65
-                );
-
-                const result = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
-
-                expect(result).toMatchObject({development: 'BEHIND', publishedVersion: 2});
-                expect(result.nextStep).toContain('rollbackProjectDeployment');
-            } finally {
-                await executeSql(`DELETE FROM ai_hub_tool_approval_rule WHERE ${ruleCondition}`);
-            }
+            expect(result).toMatchObject({development: 'BEHIND', publishedVersion: 2});
+            expect(result.nextStep).toContain('rollbackProjectDeployment');
         });
 
         await test.step('Development moves to the new version from the chat', async () => {
@@ -603,6 +608,43 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 await context.close();
             }
         });
+    });
+
+    test('the publish card appears in spite of a rule that exempts it', async ({
+        adminApi,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        await skipUnlessDatabaseIsReachable();
+
+        const {appName, projectId} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        const ruleCondition = `workspace_id = ${Number(workspaceId)} AND tool_name = 'publishProjectWithApps'`;
+
+        try {
+            await executeSql(
+                `INSERT INTO ai_hub_tool_approval_rule (workspace_id, tool_name, mode, created_by, created_date, version)
+                 VALUES (${Number(workspaceId)}, 'publishProjectWithApps', ${EXEMPT_MODE}, 'e2e', now(), 0)`
+            );
+
+            const publishStates = await requestPublishing(builderPage, projectId);
+
+            expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+
+            await expect(builderPage.approvalCard).toContainText(
+                'The assistant wrote this source and nobody has read it yet.'
+            );
+
+            const {publishedVersion} = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
+
+            expect(publishedVersion).toBe(1);
+        } finally {
+            await executeSql(`DELETE FROM ai_hub_tool_approval_rule WHERE ${ruleCondition}`);
+        }
     });
 
     test('an edit of the draft in Files stops the assistant until a person accepts it', async ({
