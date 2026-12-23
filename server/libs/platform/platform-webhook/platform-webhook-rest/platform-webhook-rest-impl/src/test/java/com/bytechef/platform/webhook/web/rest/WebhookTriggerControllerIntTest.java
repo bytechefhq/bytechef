@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
@@ -32,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.config.ApplicationProperties;
@@ -103,6 +105,24 @@ class WebhookTriggerControllerIntTest {
 
     @MockitoBean
     private WhatsAppInteractivityHandler whatsAppInteractivityHandler;
+
+    @Test
+    void testExecuteWorkflowRejectsAnInvalidTenantIdWithBadRequest() throws Exception {
+        String id = EncodingUtils.base64EncodeToString("x;y:0:1:workflow-uuid:trigger_1");
+
+        mockMvc.perform(post("/webhooks/{id}", id))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
+
+    @Test
+    void testSseStreamWorkflowRejectsAMalformedIdWithBadRequest() throws Exception {
+        mockMvc.perform(get("/webhooks/{id}/sse", "a b"))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
 
     @Test
     void testWhatsAppApprovalReplyResolvesTheApprovalWithoutRun() throws Exception {
