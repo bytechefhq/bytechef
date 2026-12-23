@@ -797,7 +797,10 @@ review and the publish `PROJECT_PUBLISH`.
 - **Saving.** Of the tools only the specialist's write the source, through `ByteChefAppSourceFacade.saveSource`. The save
   names the hash it started from (`SOURCE_CHANGED` when that is no longer the accepted one), needs accepted needs, and
   accepts the text at once, so the preview runs it. `buildByteChefAppUi` answers `saved`, `sourceSha256` and `summary`;
-  the first two come from the server, the last from the model, with notes the server adds.
+  the first two come from the server, the last from the model, with notes the server adds. Without a changed source the
+  summary starts with the server's sentence: nothing was saved, or the last save holds the same source as before. The
+  reason of the last failed save is quoted as the specialist's, without the hints for its own tools; what the calling
+  assistant can do next follows "Your next step:".
 - **Undo.** `ByteChefAppSourceFacade.undo` puts the source accepted before the current one back, as a new version of the
   draft file. It fails with `SOURCE_FILE_NOT_FOUND` when there is none or its file version is no longer stored.
   `sourceUndoable` in the state is true when the draft is accepted and an earlier accepted source is recorded; it does not
