@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
 import PageLoader from '@/components/PageLoader';
+import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
@@ -17,7 +18,7 @@ import {
     useSetAppCommitMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useRef, useState} from 'react';
+import {useId, useMemo, useRef, useState} from 'react';
 
 const GIT_COMMIT_SHA_PATTERN = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 
@@ -146,11 +147,14 @@ interface AppDraftPanelProps {
 }
 
 const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftPanelProps) => {
+    const [confirmedReplacement, setConfirmedReplacement] = useState<string | undefined>();
     const [refusedDraft, setRefusedDraft] = useState<ReviewedDraftI | undefined>();
 
     const reviewedDraftRef = useRef<ReviewedDraftI | undefined>(undefined);
 
     const queryClient = useQueryClient();
+
+    const confirmationId = useId();
 
     const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
 
@@ -166,12 +170,17 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
     const acceptAppDraftMutation = useAcceptAppDraftMutation({
         onError: (acceptError) => {
             if (isAppDraftChangedError(acceptError)) {
+                setConfirmedReplacement(undefined);
                 setRefusedDraft(reviewedDraftRef.current);
             }
 
             invalidateDraft();
         },
-        onSuccess: invalidateDraft,
+        onSuccess: () => {
+            setConfirmedReplacement(undefined);
+
+            invalidateDraft();
+        },
     });
 
     const runByByteChef = app.kind === AppKind.Bytechef;
@@ -184,17 +193,24 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
     const draftShown =
         !!appDraft && !appDraft.accepted && (!runByByteChef || sourceDiffData?.byteChefAppSourceDiff !== undefined);
 
+    const draftRevision = draftShown
+        ? JSON.stringify([
+              appDraft.needsSha256,
+              appDraft.gitCommitSha,
+              appDraft.gitRef,
+              acceptedSourceSha256,
+              currentSourceSha256,
+          ])
+        : undefined;
+
     const draftChangeCount = useShownRevisionChanges(
-        draftShown
-            ? JSON.stringify([
-                  appDraft.needsSha256,
-                  appDraft.gitCommitSha,
-                  appDraft.gitRef,
-                  acceptedSourceSha256,
-                  currentSourceSha256,
-              ])
-            : undefined
+        draftRevision,
+        `${app.id}:${appDraft?.accepted ? 'accepted' : 'draft'}`
     );
+
+    const replacement = draftChangeCount > 0 ? `${app.id}:${draftChangeCount}:${draftRevision}` : undefined;
+
+    const replacementConfirmed = draftRevision !== undefined && confirmedReplacement === replacement;
 
     const needChanges = useMemo(
         () =>
@@ -257,7 +273,9 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                             {!appDraft.accepted && (
                                 <Button
                                     disabled={
-                                        acceptAppDraftMutation.isPending || (runByByteChef && !currentSourceSha256)
+                                        acceptAppDraftMutation.isPending ||
+                                        (runByByteChef && !currentSourceSha256) ||
+                                        (replacement !== undefined && !replacementConfirmed)
                                     }
                                     label="Accept"
                                     onClick={handleAccept}
@@ -270,6 +288,22 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                                 !refusedDraft &&
                                 `The draft changed while it was shown${formatChangeCount(draftChangeCount)}. Review it again before you accept it.`}
                         </p>
+
+                        {!appDraft.accepted && replacement !== undefined && (
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    checked={replacementConfirmed}
+                                    id={confirmationId}
+                                    onCheckedChange={(checked) =>
+                                        setConfirmedReplacement(checked === true ? replacement : undefined)
+                                    }
+                                />
+
+                                <Label className="font-normal" htmlFor={confirmationId}>
+                                    I have reviewed the changed draft
+                                </Label>
+                            </div>
+                        )}
                     </div>
 
                     {refusedDraft && (

@@ -33,8 +33,14 @@ type PlanReviewType = ByteChefAppPlanReviewQuery['byteChefAppPlanReview'];
 const DEPLOYS_SENTENCE =
     'Allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
 
-const MAY_DEPLOY_SENTENCE =
-    'If the project was created for this app and was not deployed yet, allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
+const DEPLOYMENT_OPEN_SENTENCE =
+    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+
+const CHANGED_AFTER_CARD: ToolApprovalBlockI = {
+    reason: 'The app was changed after this card was made. Ask the assistant to change the plan again.',
+};
+
+const CHECKING_PLAN: ToolApprovalBlockI = {pending: true, reason: 'Checking the plan.'};
 
 const toContextField = (label: string, text: string): PlanFieldI => ({
     compared: false,
@@ -74,7 +80,13 @@ interface PlanViewProps {
 const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanViewProps) => {
     const {appId, plan} = planArguments;
 
-    const description = describePlan(plan, planReview);
+    const builtWorkflowUuids = Object.fromEntries(
+        (currentPlan?.workflows ?? []).flatMap(({key, workflowUuid}) =>
+            workflowUuid == null ? [] : [[key, workflowUuid]]
+        )
+    );
+
+    const description = describePlan(plan, {...planReview, builtWorkflowUuids});
 
     const project = describeProject(planArguments, builderState, planReview);
 
@@ -116,7 +128,7 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
 
             {buildsWorkflow && !appId && plan.projectId == null && <p className="text-sm">{DEPLOYS_SENTENCE}</p>}
 
-            {buildsWorkflow && appId && <p className="text-sm">{MAY_DEPLOY_SENTENCE}</p>}
+            {builderState?.planDeploymentOpen && <p className="text-sm">{DEPLOYMENT_OPEN_SENTENCE}</p>}
         </>
     );
 };
@@ -149,12 +161,14 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
     const {
         data: builderStateData,
         isError: builderStateFailed,
+        isFetching: builderStateFetching,
         refetch: refetchBuilderState,
     } = useByteChefAppBuilderStateQuery({appId: appId ?? ''}, {enabled: canManage && appId !== undefined});
 
     const planReview = planReviewData?.byteChefAppPlanReview;
     const builderState = builderStateData?.byteChefAppBuilderState;
-    const currentPlan = builderState && parsePlan(builderState.plan);
+    const planReplaced = builderState !== undefined && builderState.planSha256 !== expectedPlanSha256;
+    const currentPlan = builderState && !planReplaced ? parsePlan(builderState.plan) : undefined;
     const problems = planReview?.problems ?? [];
 
     const getBlock = (): ToolApprovalBlockI | undefined => {
@@ -185,8 +199,12 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
             };
         }
 
+        if (planReplaced) {
+            return builderStateFetching ? CHECKING_PLAN : CHANGED_AFTER_CARD;
+        }
+
         if (!planReview || (appId && !builderState)) {
-            return {pending: true, reason: 'Checking the plan.'};
+            return CHECKING_PLAN;
         }
 
         if (problems.length > 0) {

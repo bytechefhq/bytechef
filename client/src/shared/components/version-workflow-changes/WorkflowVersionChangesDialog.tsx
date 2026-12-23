@@ -1,6 +1,7 @@
 import {Dialog, DialogBody, DialogContent, DialogHeader, DialogMain} from '@/components/Dialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
+import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {VersionWorkflowChange, WorkflowChangeType} from '@/shared/middleware/graphql';
 import {Suspense, lazy, useState} from 'react';
@@ -114,7 +115,7 @@ const WorkflowVersionChangesDialog = ({
                 <DialogMain>
                     <DialogHeader
                         description={range}
-                        title={change ? change.label || change.workflowUuid : 'Workflow changes'}
+                        title={change ? toVisibleName(change.label || change.workflowUuid) : 'Workflow changes'}
                     />
 
                     <DialogBody>

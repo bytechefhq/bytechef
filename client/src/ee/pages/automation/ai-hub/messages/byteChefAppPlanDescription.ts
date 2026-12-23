@@ -18,11 +18,13 @@ export interface PlanFieldI {
     label: string;
 }
 
+export type PlanEntryStateType = 'existing' | 'missing' | 'new';
+
 export interface PlanEntryI {
     change?: PlanChangeType;
     fields: PlanFieldI[];
     key: string;
-    planned: boolean;
+    state: PlanEntryStateType;
 }
 
 export interface PlanDescriptionI {
@@ -32,6 +34,8 @@ export interface PlanDescriptionI {
 }
 
 export interface PlanNamesI {
+    builtWorkflowKeys?: string[];
+    builtWorkflowUuids?: Record<string, string>;
     tableNames?: Record<string, string>;
     triggeredWorkflowNames?: Record<string, string[]>;
     workflowNames?: Record<string, string>;
@@ -118,19 +122,37 @@ const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI =
                 : []),
         ],
         key: table.key,
-        planned: table.dataTableId == null,
+        state: table.dataTableId == null ? 'new' : 'existing',
     };
 };
 
+const getWorkflowState = (
+    workflow: PlannedWorkflowType,
+    built: boolean,
+    workflowName: string | undefined
+): PlanEntryStateType => {
+    if (!built) {
+        return isPlannedWorkflow(workflow) ? 'new' : 'existing';
+    }
+
+    return workflowName === undefined ? 'missing' : 'existing';
+};
+
 const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): PlanEntryI => {
-    const {key, projectDeploymentId, purpose, workflowUuid} = workflow;
+    const {key, projectDeploymentId, purpose} = workflow;
 
     const workflowName = getName(names.workflowNames, key);
+
+    const built = isPlannedWorkflow(workflow) && !!names.builtWorkflowKeys?.includes(key);
+
+    const workflowUuid = built ? getName(names.builtWorkflowUuids, key) : workflow.workflowUuid;
+
+    const state = getWorkflowState(workflow, built, workflowName);
 
     return {
         fields: [
             toField('Purpose', toItems([purpose]), 'Not given'),
-            ...(isPlannedWorkflow(workflow)
+            ...(state === 'new'
                 ? []
                 : [
                       toField(
@@ -143,13 +165,19 @@ const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): Pla
                                         text: workflowName ? `${workflowName} (${workflowUuid})` : workflowUuid,
                                     },
                                 ],
-                          'Not given'
+                          built ? 'Built for this app' : 'Not given'
                       ),
                   ]),
-            ...(projectDeploymentId == null ? [] : [toField('Project deployment', toItems([projectDeploymentId]))]),
+            ...(projectDeploymentId == null
+                ? []
+                : [
+                      toField('Project deployment', [
+                          {id: projectDeploymentId, text: `${projectDeploymentId}, in another project`},
+                      ]),
+                  ]),
         ],
         key,
-        planned: isPlannedWorkflow(workflow),
+        state,
     };
 };
 

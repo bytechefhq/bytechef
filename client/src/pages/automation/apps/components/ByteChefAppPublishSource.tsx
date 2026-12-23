@@ -33,12 +33,13 @@ const describeComparison = ({
 };
 
 interface PublishSourceDifferenceProps {
-    onShown: () => void;
+    onShowFailed?: () => void;
+    onShown?: () => void;
     publishSource: ByteChefAppPublishSourceType;
     workspaceId: string;
 }
 
-const PublishSourceDifference = ({onShown, publishSource, workspaceId}: PublishSourceDifferenceProps) => {
+const PublishSourceDifference = ({onShowFailed, onShown, publishSource, workspaceId}: PublishSourceDifferenceProps) => {
     const {workflowLabel} = useAppWorkflowNames(workspaceId);
 
     const needChanges = useMemo(
@@ -52,6 +53,7 @@ const PublishSourceDifference = ({onShown, publishSource, workspaceId}: PublishS
 
             <ByteChefAppSourceDifference
                 currentSource={publishSource.acceptedSource}
+                onShowFailed={onShowFailed}
                 onShown={onShown}
                 previousSource={publishSource.publishedSource}
             />
@@ -71,25 +73,41 @@ export interface PublishSourceConfirmationI {
 }
 
 interface ByteChefAppPublishSourceProps {
+    appName: string;
     confirmation?: PublishSourceConfirmationI;
-    onSourceShown?: () => void;
+    onOpenChange?: (open: boolean) => void;
+    onShowFailed?: () => void;
+    onShown?: () => void;
+    open?: boolean;
+    shown: boolean;
     sourceState?: ByteChefAppPublishSourceStateI;
     workspaceId: string;
 }
 
 const ByteChefAppPublishSource = ({
+    appName,
     confirmation,
-    onSourceShown,
+    onOpenChange,
+    onShowFailed,
+    onShown,
+    open = true,
+    shown,
     sourceState,
     workspaceId,
 }: ByteChefAppPublishSourceProps) => {
-    const [sourceShown, setSourceShown] = useState(false);
+    const [opened, setOpened] = useState(open);
 
     const publishSource = sourceState?.publishSource;
 
-    const changeCount = useShownRevisionChanges(publishSource && toPublishSourceRevision(publishSource));
+    const revision = publishSource && toPublishSourceRevision(publishSource);
+
+    const changeCount = useShownRevisionChanges(opened ? revision : undefined);
 
     const checkboxId = useId();
+
+    if (open && !opened) {
+        setOpened(true);
+    }
 
     return (
         <div className="mt-2 space-y-2">
@@ -110,13 +128,27 @@ const ByteChefAppPublishSource = ({
                 <p className="text-content-neutral-secondary">Loading the source.</p>
             )}
 
-            {publishSource && (
-                <PublishSourceDifference
-                    onShown={() => {
-                        setSourceShown(true);
+            {onOpenChange && (
+                <div className="flex items-center gap-2">
+                    <Button
+                        aria-expanded={open}
+                        aria-label={`${open ? 'Hide' : 'Show'} the source of ${appName}`}
+                        label={`${open ? 'Hide' : 'Show'} the source`}
+                        onClick={() => onOpenChange(!open)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                    />
 
-                        onSourceShown?.();
-                    }}
+                    {!open && !shown && <span className="text-content-warning-primary">Not opened yet.</span>}
+                </div>
+            )}
+
+            {open && publishSource && (
+                <PublishSourceDifference
+                    key={revision}
+                    onShowFailed={onShowFailed}
+                    onShown={onShown}
                     publishSource={publishSource}
                     workspaceId={workspaceId}
                 />
@@ -130,7 +162,7 @@ const ByteChefAppPublishSource = ({
                 <div className="flex items-center gap-2">
                     <Checkbox
                         checked={confirmation.checked}
-                        disabled={!sourceShown}
+                        disabled={!shown}
                         id={checkboxId}
                         onCheckedChange={(checked) => confirmation.onCheckedChange(checked === true)}
                     />

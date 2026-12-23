@@ -1,4 +1,5 @@
-import {render} from '@/shared/util/test-utils';
+import {ensureMonacoConfigured, isMonacoConfigured} from '@/shared/components/monacoSetup';
+import {render, waitFor} from '@/shared/util/test-utils';
 import {useEffect} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -60,6 +61,19 @@ describe('MonacoDiffEditorWrapper', () => {
         unmount();
 
         expect(hoisted.calls).toEqual(['setModel(null)', 'original.dispose', 'modified.dispose']);
+    });
+
+    it('reports that the editor could not be loaded', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        vi.mocked(isMonacoConfigured).mockReturnValueOnce(false);
+        vi.mocked(ensureMonacoConfigured).mockRejectedValueOnce(new Error('No chunk'));
+
+        const onLoadError = vi.fn();
+
+        render(<MonacoDiffEditorWrapper language="json" modified="{}" onLoadError={onLoadError} original="{}" />);
+
+        await waitFor(() => expect(onLoadError).toHaveBeenCalledTimes(1));
     });
 
     it('uses the default options when none are given', () => {

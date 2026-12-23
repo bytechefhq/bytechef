@@ -2,6 +2,7 @@ import {type ToolApprovalArtifactI, toToolApproval} from '@/ee/pages/automation/
 import {type ToolApprovalResponse} from '@assistant-ui/react';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useState} from 'react';
 import {type Mock, describe, expect, it, vi} from 'vitest';
 
 import AiHubToolApprovalCard from '../AiHubToolApprovalCard';
@@ -18,6 +19,24 @@ vi.mock('../toolApprovalBodies', () => ({
                 <button onClick={() => onBlockedChange(true)}>Find a problem</button>
             </div>
         ),
+        updateByteChefAppPlan: function FailingBody({onBlockedChange, resolved}: ToolApprovalBodyProps) {
+            const [failed, setFailed] = useState(resolved);
+
+            if (failed) {
+                throw new Error('No chunk');
+            }
+
+            return (
+                <button
+                    onClick={() => {
+                        onBlockedChange(false);
+                        setFailed(true);
+                    }}
+                >
+                    Unblock and fail
+                </button>
+            );
+        },
     },
 }));
 
@@ -184,6 +203,34 @@ describe('AiHubToolApprovalCard', () => {
 
             expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
             expect(screen.getByRole('button', {name: 'Deny'})).toBeEnabled();
+        });
+
+        it('keeps Allow off with a reason and Deny working when the body fails', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            const respondToApproval = renderCard({toolName: 'updateByteChefAppPlan'});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Unblock and fail'}));
+
+            const allowButton = screen.getByRole('button', {name: 'Allow'});
+
+            expect(allowButton).toBeDisabled();
+            expect(allowButton).toHaveAccessibleDescription(
+                'This request could not be shown, so it cannot be allowed. Reload the page.'
+            );
+
+            await userEvent.click(screen.getByRole('button', {name: 'Deny'}));
+
+            expect(respondToApproval).toHaveBeenCalledWith({approved: false, reason: undefined});
+        });
+
+        it('still shows the decision when the body of a resolved card fails', () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            renderCard({artifactOverrides: {resolvedStatus: 'REJECTED'}, toolName: 'updateByteChefAppPlan'});
+
+            expect(screen.getByText('Rejected.')).toBeInTheDocument();
+            expect(screen.getByText('This request could not be shown.')).toBeInTheDocument();
         });
 
         it('tells the body that the card is resolved', () => {

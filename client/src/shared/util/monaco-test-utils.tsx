@@ -6,9 +6,13 @@ interface StubbedMonacoDiffEditorProps {
     original: string;
 }
 
-export const monacoDiffEditorStub = {mounts: true};
+export const monacoDiffEditorStub = {fails: false, mounts: true};
 
 const StubbedMonacoDiffEditor = ({modified, onMount, original}: StubbedMonacoDiffEditorProps) => {
+    if (monacoDiffEditorStub.fails) {
+        throw new Error('The editor could not be loaded');
+    }
+
     useEffect(() => {
         if (monacoDiffEditorStub.mounts) {
             onMount?.();

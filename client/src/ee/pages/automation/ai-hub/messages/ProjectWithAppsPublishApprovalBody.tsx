@@ -1,17 +1,21 @@
 import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
+import {SOURCE_NOT_SHOWN} from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
 import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useAppManagePermission from '@/pages/automation/apps/hooks/useAppManagePermission';
 import useByteChefAppPublishSources from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
+import useShownPublishSources from '@/pages/automation/apps/hooks/useShownPublishSources';
+import useShownRevisionChanges, {formatChangeCount} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
 import ProjectWorkflowVersionChangeDialog from '@/pages/automation/project/components/ProjectWorkflowVersionChangeDialog';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import VersionWorkflowChangesList from '@/shared/components/version-workflow-changes/VersionWorkflowChangesList';
 import {
     AppPublishReviewState,
+    useMyWorkspaceScopesQuery,
     useProjectAppPublishReviewQuery,
     useProjectVersionWorkflowChangesQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 
 import {ToolApprovalFieldList} from './ByteChefAppPlanDetails';
 import ToolApprovalBlockedReason, {
@@ -27,6 +31,16 @@ import {type ToolApprovalBodyProps} from './toolApprovalBodies';
 const CHANGED_AFTER_CARD: ToolApprovalBlockI = {
     reason: 'The project changed after this card was made. Ask the assistant to publish again.',
 };
+
+const PUBLISHES_CURRENT_WORKFLOWS =
+    'Allowing this publishes the workflows as they are at that moment, also changes made after this list was loaded.';
+
+const CHECKING_PROJECT: ToolApprovalBlockI = {pending: true, reason: 'Checking the project.'};
+
+const REQUIRED_RIGHTS = [
+    {right: 'to view workflows', scope: 'WORKFLOW_VIEW'},
+    {right: 'to publish projects', scope: 'PROJECT_PUBLISH'},
+];
 
 const hasSameKeys = (firstKeys: string[], secondKeys: string[]) => {
     const firstKeySet = new Set(firstKeys);
@@ -66,7 +80,6 @@ interface PendingPublishProps extends Omit<ToolApprovalBodyProps, 'args' | 'reso
 
 const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: PendingPublishProps) => {
     const [selectedWorkflowUuid, setSelectedWorkflowUuid] = useState<string | undefined>();
-    const [shownAppIds, setShownAppIds] = useState<string[]>([]);
 
     const {contentKeys, projectId, unreadKeys} = publishArguments;
 
@@ -77,6 +90,11 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
     const {canManage} = permission;
 
     const projectQuery = useGetProjectQuery(Number(projectId), undefined, canManage);
+
+    const {data: projectScopesData} = useMyWorkspaceScopesQuery(
+        {workspaceId: String(currentWorkspaceId)},
+        {enabled: canManage}
+    );
 
     const project = projectQuery.data;
     const projectVersion = project?.lastProjectVersion;
@@ -99,6 +117,11 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
         canManage
     );
 
+    const {failedAppIds, onOpenChange, onShowFailed, onShown, openAppId, shownAppIds} =
+        useShownPublishSources(sourceStates);
+
+    const workflowListChangeCount = useShownRevisionChanges(workflowChanges && JSON.stringify(workflowChanges));
+
     const visibleWorkflowChanges = useMemo(
         () =>
             workflowChanges && {
@@ -111,13 +134,12 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
         [workflowChanges]
     );
 
-    const handleSourceShown = useCallback(
-        (appId: string) => setShownAppIds((previousAppIds) => [...new Set([...previousAppIds, appId])]),
-        []
-    );
-
     const failedQueries = [projectQuery, workflowChangesQuery, reviewQuery].filter((query) => query.isError);
     const failedSourceStates = [...sourceStates.values()].filter((sourceState) => sourceState.failed);
+
+    const missingRights = REQUIRED_RIGHTS.filter(
+        ({scope}) => projectScopesData && !projectScopesData.myWorkspaceScopes.includes(scope)
+    ).map(({right, scope}) => `${right} (${scope})`);
 
     const getBlock = (): ToolApprovalBlockI | undefined => {
         if (permission.permissionFailed) {
@@ -132,6 +154,10 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
             return MISSING_PERMISSION;
         }
 
+        if (failedQueries.length > 0 && missingRights.length > 0) {
+            return {reason: `You do not have the right ${missingRights.join(' and ')}.`};
+        }
+
         if (failedQueries.length > 0 || failedSourceStates.length > 0) {
             return {
                 reason: 'The project could not be checked.',
@@ -143,7 +169,7 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
         }
 
         if (!reviews) {
-            return {pending: true, reason: 'Checking the project.'};
+            return CHECKING_PROJECT;
         }
 
         const currentUnreadKeys = unreadReviews.map((review) => review.contentKey ?? '');
@@ -166,12 +192,28 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
             return CHANGED_AFTER_CARD;
         }
 
-        if (!project || !workflowChanges || unreadReviews.some(({appId}) => !sourceStates.get(appId)?.publishSource)) {
-            return {pending: true, reason: 'Checking the project.'};
+        if (
+            !project ||
+            !workflowChanges ||
+            projectQuery.isFetching ||
+            workflowChangesQuery.isFetching ||
+            unreadReviews.some(({appId}) => !sourceStates.get(appId)?.publishSource)
+        ) {
+            return CHECKING_PROJECT;
         }
 
-        return unreadReviews.some(({appId}) => !shownAppIds.includes(appId))
-            ? {pending: true, reason: 'Loading the source.'}
+        if (unreadReviews.some(({appId}) => failedAppIds.includes(appId))) {
+            return {reason: SOURCE_NOT_SHOWN};
+        }
+
+        const notShownReviews = unreadReviews.filter(({appId}) => !shownAppIds.includes(appId));
+
+        if (notShownReviews.some(({appId}) => appId === openAppId)) {
+            return {pending: true, reason: 'Loading the source.'};
+        }
+
+        return notShownReviews.length > 0
+            ? {reason: `Still to be opened: ${notShownReviews.map(({name}) => toVisibleName(name)).join(', ')}.`}
             : undefined;
     };
 
@@ -196,6 +238,15 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                         isLoading={workflowChangesQuery.isLoading}
                         onWorkflowClick={setSelectedWorkflowUuid}
                     />
+
+                    <p className="text-sm text-content-warning-primary" role="status">
+                        {workflowListChangeCount > 0 &&
+                            `The list of workflows changed while it was shown${formatChangeCount(workflowListChangeCount)}. Check it again.`}
+                    </p>
+
+                    <p className="text-sm">{PUBLISHES_CURRENT_WORKFLOWS}</p>
+
+                    <p className="text-sm">The version also includes the agents and data syncs of the project.</p>
                 </section>
             )}
 
@@ -204,7 +255,11 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                 reviews={reviews ?? []}
                 unreadSources={{
                     ...permission,
-                    onSourceShown: handleSourceShown,
+                    onOpenChange,
+                    onShowFailed,
+                    onShown,
+                    openAppId,
+                    shownAppIds,
                     sourceStates,
                     workspaceId: String(currentWorkspaceId),
                 }}

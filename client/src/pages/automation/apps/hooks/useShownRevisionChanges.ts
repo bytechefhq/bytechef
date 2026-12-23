@@ -2,13 +2,15 @@ import {useState} from 'react';
 
 export const formatChangeCount = (changeCount: number) => (changeCount > 1 ? ` (${changeCount} times)` : '');
 
-const useShownRevisionChanges = (revision: string | undefined) => {
-    const [shownRevision, setShownRevision] = useState({changeCount: 0, revision});
+const useShownRevisionChanges = (revision: string | undefined, subject?: string) => {
+    const [shownRevision, setShownRevision] = useState({changeCount: 0, revision, subject});
 
-    if (revision !== shownRevision.revision) {
-        const replaced = revision !== undefined && shownRevision.revision !== undefined;
+    if (subject !== shownRevision.subject) {
+        setShownRevision({changeCount: 0, revision, subject});
+    } else if (revision !== undefined && revision !== shownRevision.revision) {
+        const replaced = shownRevision.revision !== undefined;
 
-        setShownRevision({changeCount: replaced ? shownRevision.changeCount + 1 : 0, revision});
+        setShownRevision({changeCount: shownRevision.changeCount + (replaced ? 1 : 0), revision, subject});
     }
 
     return shownRevision.changeCount;

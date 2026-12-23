@@ -71,6 +71,8 @@ const COMMIT_SHA = 'a'.repeat(40);
 
 const byteChefApp = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
 
+const getConfirmation = () => screen.getByRole('checkbox', {name: 'I have reviewed the changed draft'});
+
 describe('AppDraftPanel', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -183,7 +185,9 @@ describe('AppDraftPanel', () => {
         expect(refusal).toHaveTextContent('The source changed.');
         expect(within(refusal).getByText('approve')).toBeInTheDocument();
         expect(within(refusal).getByText('Added')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
 
+        await userEvent.click(getConfirmation());
         await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
 
         expect(acceptMutation.mutate).toHaveBeenLastCalledWith({
@@ -214,6 +218,73 @@ describe('AppDraftPanel', () => {
         expect(screen.getByRole('status')).toHaveTextContent(
             'The draft changed while it was shown (2 times). Review it again before you accept it.'
         );
+    });
+
+    it('asks for one confirmation only after the shown draft was replaced, and again for every replacement', async () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+
+        await userEvent.click(getConfirmation());
+
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'f'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(getConfirmation()).not.toBeChecked();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+    });
+
+    it('asks again when a confirmed draft is refused', async () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(getConfirmation());
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        act(() => {
+            acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        expect(getConfirmation()).not.toBeChecked();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+
+        await userEvent.click(getConfirmation());
+
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+    });
+
+    it('asks for no confirmation of the draft that follows an accepted one or belongs to another app', () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.draft = {...changedDraft, accepted: true};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.draft = {...changedDraft, needsSha256: 'm'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+
+        hoisted.draft = {...changedDraft, appId: '6', needsSha256: 'k'.repeat(64)};
+
+        rerender(<AppDraftPanel app={{...(byteChefApp as object), id: '6'} as never} />);
+
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
     });
 
     it('announces nothing when the shown draft becomes the accepted one', () => {

@@ -63,7 +63,7 @@ const publishSource = {
 };
 
 const answers = {
-    MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']}),
+    MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_VIEW']}),
     byteChefAppPublishSource: () => ({byteChefAppPublishSource: publishSource}),
     projectAppPublishReview: () => ({projectAppPublishReview: reviews}),
     projectVersionWorkflowChanges: () => ({
@@ -101,6 +101,7 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
         queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
 
         hoisted.getProject.mockReset().mockResolvedValue({id: 3, lastProjectVersion: 2, name: 'Office'});
+        monacoDiffEditorStub.fails = false;
         monacoDiffEditorStub.mounts = true;
 
         useWorkspaceStore.setState({currentWorkspaceId: 7});
@@ -131,6 +132,14 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
             screen.getByText('Allowing this confirms that you have read every source shown here.')
         ).toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Allowing this publishes the workflows as they are at that moment, also changes made after this list was loaded.'
+            )
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText('The version also includes the agents and data syncs of the project.')
+        ).toBeInTheDocument();
         expect(getReason()).toBeNull();
     });
 
@@ -231,6 +240,176 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
             await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
         }
     );
+
+    it.each([
+        [['WORKFLOW_VIEW'], 'You do not have the right to publish projects (PROJECT_PUBLISH).'],
+        [['PROJECT_PUBLISH'], 'You do not have the right to view workflows (WORKFLOW_VIEW).'],
+        [[], 'You do not have the right to view workflows (WORKFLOW_VIEW) and to publish projects (PROJECT_PUBLISH).'],
+    ])('names the missing right when a check fails for the scopes %j', async (projectScopes, reason) => {
+        stubGraphQl({
+            ...answers,
+            MyWorkspaceScopes: ({environment}) => ({
+                myWorkspaceScopes: environment === undefined ? projectScopes : ['APP_MANAGE'],
+            }),
+            projectAppPublishReview: () => {
+                throw new Error('Forbidden');
+            },
+        });
+
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(getReason()).toHaveTextContent(reason));
+
+        expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('offers Retry when a check fails for another reason than a missing right', async () => {
+        stubGraphQl({
+            ...answers,
+            MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_VIEW']}),
+            projectAppPublishReview: () => {
+                throw new Error('down');
+            },
+        });
+
+        renderBody();
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('The project could not be checked.'));
+
+        expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+    });
+
+    it('blocks Allow while the project is pending', async () => {
+        hoisted.getProject.mockReturnValue(new Promise(() => {}));
+
+        const onBlockedChange = renderBody();
+
+        await screen.findByTestId('current-source');
+
+        expect(getReason()).toHaveTextContent('Checking the project.');
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it.each(['project', 'projectVersionWorkflowChanges'])(
+        'blocks Allow while the cached %s is loaded again',
+        async (queryName) => {
+            const onBlockedChange = renderBody();
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            hoisted.getProject.mockReturnValue(new Promise(() => {}));
+            stubGraphQl({...answers, projectVersionWorkflowChanges: neverAnswer});
+
+            act(() => void queryClient.refetchQueries({queryKey: [queryName]}));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+
+            expect(getReason()).toHaveTextContent('Checking the project.');
+            expect(screen.getByText('Notify<U+202E> team')).toBeInTheDocument();
+        }
+    );
+
+    it('announces a workflow list that replaces the shown one', async () => {
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.queryByText(/The list of workflows changed/)).not.toBeInTheDocument();
+
+        stubGraphQl({
+            ...answers,
+            projectVersionWorkflowChanges: () => ({
+                projectVersionWorkflowChanges: {baseProjectVersion: 1, projectVersion: 2, workflows: []},
+            }),
+        });
+
+        await act(async () => queryClient.refetchQueries({queryKey: ['projectVersionWorkflowChanges']}));
+
+        const announcement = await screen.findByText(
+            'The list of workflows changed while it was shown. Check it again.'
+        );
+
+        expect(announcement).toHaveAttribute('role', 'status');
+    });
+
+    it('blocks Allow when the source cannot be shown', async () => {
+        monacoDiffEditorStub.fails = true;
+
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('The source could not be shown. Reload the page.'));
+
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('counts the source as not shown after a failed refetch until its difference has loaded again', async () => {
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        stubGraphQl({
+            ...answers,
+            byteChefAppPublishSource: () => {
+                throw new Error('down');
+            },
+        });
+
+        await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppPublishSource']}));
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('The project could not be checked.'));
+
+        monacoDiffEditorStub.mounts = false;
+
+        stubGraphQl(answers);
+
+        await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppPublishSource']}));
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('Loading the source.'));
+
+        expect(onBlockedChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('mounts one difference at a time and names the sources that are still to be opened', async () => {
+        stubGraphQl({
+            ...answers,
+            byteChefAppPublishSource: ({appId}) => ({
+                byteChefAppPublishSource: {
+                    ...publishSource,
+                    acceptedSource: `const app = ${appId};`,
+                    appId,
+                    contentKey: appId === '5' ? UNREAD_KEY : 'app:u8:unread:1',
+                },
+            }),
+            projectAppPublishReview: () => ({
+                projectAppPublishReview: [
+                    ...reviews,
+                    {
+                        appId: '8',
+                        contentKey: 'app:u8:unread:1',
+                        details: null,
+                        name: 'Holidays',
+                        state: 'SOURCE_UNREAD',
+                    },
+                ],
+            }),
+        });
+
+        const onBlockedChange = renderBody({...args, unreadKeys: [UNREAD_KEY, 'app:u8:unread:1']});
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('Still to be opened: Holidays.'));
+
+        expect(screen.getAllByTestId('current-source')).toHaveLength(1);
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+
+        act(() => screen.getByRole('button', {name: 'Show the source of Holidays'}).click());
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.getByTestId('current-source')).toHaveTextContent('const app = 8;');
+    });
 
     it('blocks Allow when the project could not be loaded', async () => {
         hoisted.getProject.mockRejectedValue(new Error('down'));
