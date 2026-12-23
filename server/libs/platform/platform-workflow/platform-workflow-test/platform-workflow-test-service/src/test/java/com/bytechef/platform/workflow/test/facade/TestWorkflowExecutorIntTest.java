@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -2223,6 +2224,28 @@ class TestWorkflowExecutorIntTest {
 
         assertNestedApprovalPausesAndResumesTheRun(
             createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)));
+    }
+
+    @Test
+    void testWorkflowsCalledByAnAgentGetTheVariablesOfTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(
+            getApprovalChildWorkflowDefinition("Grandchild", "${vars.region}"));
+        String childWorkflowId = createWorkflow(getCallThenEchoWorkflowDefinition("subflow", grandchildWorkflowId));
+        String workflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId));
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("region", "eu-west-1"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getToolName(sseStreamBridge)).isEqualTo("eu-west-1");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
     }
 
     @Test

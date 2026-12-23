@@ -74,7 +74,8 @@ public class SyncChildJobPrincipalFactory implements ChildJobPrincipalFactory {
         if (childJobTargetOptional.isEmpty()) {
             JobFacade jobFacade = createJobFacade(jobService);
 
-            return jobFacade.createJob(jobParametersDTO);
+            return jobFacade.createJob(
+                ChildJobVariables.withParentVariables(jobService.getJob(parentJobId), jobParametersDTO));
         }
 
         ChildJobTarget childJobTarget = childJobTargetOptional.get();

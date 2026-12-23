@@ -37,6 +37,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
@@ -75,6 +76,7 @@ class SyncChildJobPrincipalFactoryTest {
         job.setId(CHILD_JOB_ID);
 
         when(jobService.create(any(), any())).thenReturn(job);
+        when(jobService.getJob(PARENT_JOB_ID)).thenReturn(new Job());
         when(principalJobFacade.createSyncJob(any(), anyLong(), any())).thenReturn(job);
 
         syncChildJobPrincipalFactory = new SyncChildJobPrincipalFactory(
@@ -129,6 +131,31 @@ class SyncChildJobPrincipalFactoryTest {
 
         verify(jobService).create(any(), any());
         verifyNoInteractions(childJobPrincipalFactory, principalJobFacade);
+    }
+
+    @Test
+    void testCreateChildJobInTheEditorPassesTheVariablesOfTheParent() {
+        Map<String, String> variables = Map.of("REGION", "eu");
+
+        Job parentJob = new Job();
+
+        parentJob.setInputs(Map.of(JobInputConstants.VARIABLES_INPUT, variables, "parentInput", "value"));
+
+        when(jobService.getJob(PARENT_JOB_ID)).thenReturn(parentJob);
+
+        syncChildJobPrincipalFactory.createChildJob(
+            PARENT_JOB_ID, createJobParameters(Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(jobService).create(jobParametersDTOArgumentCaptor.capture(), any());
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
+
+        assertThat(jobParametersDTO.getInputs())
+            .isEqualTo(Map.of("text", "hi", JobInputConstants.VARIABLES_INPUT, variables));
+        assertThat(jobParametersDTO.getParentTaskExecutionId()).isEqualTo(PARENT_TASK_EXECUTION_ID);
     }
 
     private static JobParametersDTO createJobParameters(Map<String, Object> metadata) {
