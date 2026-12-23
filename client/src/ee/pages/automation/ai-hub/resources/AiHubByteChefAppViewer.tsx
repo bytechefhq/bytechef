@@ -140,7 +140,7 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
 
     const canManage = development && !!scopesData?.myWorkspaceScopes?.includes(APP_MANAGE_SCOPE);
 
-    const {data, error, failureReason, isLoading} = useByteChefAppBuilderStateQuery(
+    const {data, error, failureReason, isFetching, isLoading, refetch} = useByteChefAppBuilderStateQuery(
         {appId: resourceId},
         {enabled: canManage}
     );
@@ -264,6 +264,23 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
                     <AiHubOpenInFullViewLink to={getAppPath({id: appId, projectId})} />
                 </div>
             </header>
+
+            {error != null && (
+                <div
+                    className="flex shrink-0 items-center justify-between gap-2 border-b border-stroke-neutral-secondary bg-surface-warning-secondary px-3 py-2 text-xs"
+                    role="alert"
+                >
+                    <p>The app could not be refreshed. What you see may be out of date.</p>
+
+                    <Button
+                        disabled={isFetching}
+                        label="Retry"
+                        onClick={() => void refetch()}
+                        size="xs"
+                        variant="outline"
+                    />
+                </div>
+            )}
 
             {missingNeeds.length > 0 && (
                 <p
