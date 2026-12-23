@@ -1,6 +1,6 @@
 import Badge from '@/components/Badge/Badge';
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import {APP_NEED_GROUP_LABELS, AppNeedChangeI, AppNeedChangeKindType} from '@/pages/automation/apps/utils/appNeeds';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 
 const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
     added: 'Added',

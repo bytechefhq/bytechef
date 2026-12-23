@@ -1,4 +1,4 @@
-import {toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
+import {toVisibleSource} from '@/shared/util/visible-text-utils';
 import {useEffect} from 'react';
 
 import ToolApprovalBlockedReason, {UNREADABLE_ARGUMENTS} from './ToolApprovalBlockedReason';

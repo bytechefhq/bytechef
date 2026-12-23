@@ -1,4 +1,3 @@
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import {SOURCE_NOT_SHOWN} from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
 import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useAppManagePermission from '@/pages/automation/apps/hooks/useAppManagePermission';
@@ -15,7 +14,8 @@ import {
     useProjectVersionWorkflowChangesQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
-import {useEffect, useMemo, useState} from 'react';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
+import {useEffect, useState} from 'react';
 
 import {ToolApprovalFieldList} from './ByteChefAppPlanDetails';
 import ToolApprovalBlockedReason, {
@@ -134,18 +134,6 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
         workflowChanges && JSON.stringify(workflowChanges)
     );
 
-    const visibleWorkflowChanges = useMemo(
-        () =>
-            workflowChanges && {
-                ...workflowChanges,
-                workflows: workflowChanges.workflows.map((workflow) => ({
-                    ...workflow,
-                    label: workflow.label && toVisibleName(workflow.label),
-                })),
-            },
-        [workflowChanges]
-    );
-
     const failedQueries = [projectQuery, workflowChangesQuery, reviewQuery].filter((query) => query.isError);
     const failedSourceStates = [...sourceStates.values()].filter((sourceState) => sourceState.failed);
 
@@ -247,10 +235,11 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                     <h4 className="text-sm font-medium">Workflows</h4>
 
                     <VersionWorkflowChangesList
-                        changes={visibleWorkflowChanges}
+                        changes={workflowChanges}
                         isError={workflowChangesQuery.isError}
                         isLoading={workflowChangesQuery.isLoading}
                         onWorkflowClick={setSelectedWorkflowUuid}
+                        showHiddenCharacters
                     />
 
                     <p className="text-sm text-content-warning-primary" role="status">
@@ -294,6 +283,7 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                     onClose={() => setSelectedWorkflowUuid(undefined)}
                     projectId={Number(projectId)}
                     projectVersion={projectVersion}
+                    showHiddenCharacters
                     workflowUuid={selectedWorkflowUuid}
                 />
             )}

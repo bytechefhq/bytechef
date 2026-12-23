@@ -1,6 +1,6 @@
-import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import ErrorBoundary from '@/shared/error/ErrorBoundary';
+import {describeHiddenCharacters, toVisibleSource} from '@/shared/util/visible-text-utils';
 import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import type {editor} from 'monaco-editor';

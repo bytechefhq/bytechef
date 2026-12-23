@@ -1,4 +1,3 @@
-import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import useAppManagePermission from '@/pages/automation/apps/hooks/useAppManagePermission';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
@@ -7,6 +6,7 @@ import {
     useByteChefAppBuilderStateQuery,
     useByteChefAppPlanReviewQuery,
 } from '@/shared/middleware/graphql';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useEffect} from 'react';
 
 import ByteChefAppPlanDetails from './ByteChefAppPlanDetails';

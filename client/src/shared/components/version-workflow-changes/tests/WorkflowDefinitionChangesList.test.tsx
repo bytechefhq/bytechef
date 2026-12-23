@@ -50,7 +50,42 @@ describe('WorkflowDefinitionChangesList', () => {
         expect(screen.getByText('"y" → —')).toBeInTheDocument();
     });
 
-    it('shows hidden characters of names, paths and values and keeps line breaks', () => {
+    it('shows the text as it is when nobody confirms it', () => {
+        const ordinaryText =
+            '\u26A0\uFE0F Done \u0645\u06CC\u200C\u0631\u0648\u0645 \u0915\u094D\u200D\u0937 10\u00A0km';
+
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[0],
+                        label: ordinaryText,
+                        parentPath: `parent ${ordinaryText}`,
+                        type: `type ${ordinaryText}`,
+                        valueChanges: [
+                            {newValue: ordinaryText, oldValue: null, path: `path ${ordinaryText}`},
+                            {newValue: ordinaryText.repeat(10), oldValue: null, path: 'long'},
+                        ],
+                    },
+                ]}
+            />
+        );
+
+        const getTexts = (selector: string) =>
+            [...document.querySelectorAll(selector)].map((element) => element.textContent);
+
+        expect(getTexts('section > div > span')).toEqual([
+            ordinaryText,
+            `type ${ordinaryText}`,
+            `in parent ${ordinaryText}`,
+        ]);
+        expect(getTexts('dt')).toEqual([`path ${ordinaryText}`, 'long']);
+        expect(getTexts('dd')[0]).toBe(`\u2014 \u2192 ${ordinaryText}`);
+        expect(document.body).not.toHaveTextContent('<U+');
+        expect(document.querySelector('dd')).not.toHaveClass('whitespace-pre-wrap');
+    });
+
+    it('shows hidden characters of names, paths and values and keeps line breaks in text to confirm', () => {
         render(
             <WorkflowDefinitionChangesList
                 changes={[
@@ -63,6 +98,7 @@ describe('WorkflowDefinitionChangesList', () => {
                     },
                     {...changes[1], name: 'http\u202E_1', valueChanges: []},
                 ]}
+                showHiddenCharacters
             />
         );
 
@@ -89,6 +125,7 @@ describe('WorkflowDefinitionChangesList', () => {
                         ],
                     },
                 ]}
+                showHiddenCharacters
             />
         );
 

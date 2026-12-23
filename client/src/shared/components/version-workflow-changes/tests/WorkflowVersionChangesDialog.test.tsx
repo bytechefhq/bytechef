@@ -67,11 +67,16 @@ describe('WorkflowVersionChangesDialog', () => {
         expect(screen.getByText('V1 → V2')).toBeInTheDocument();
     });
 
-    it('shows hidden characters of the workflow label', () => {
+    it('shows the text as it is when nobody confirms it', () => {
+        const [definitionChange] = change.changes;
+
         render(
             <WorkflowVersionChangesDialog
-                baseVersionLabel="V1"
-                change={{...change, label: 'My\u202E workflow'}}
+                change={{
+                    ...change,
+                    changes: [{...definitionChange, name: 'Step \u26A0\uFE0F'}],
+                    label: '\u26A0\uFE0F Done',
+                }}
                 isLoading={false}
                 onClose={vi.fn()}
                 open
@@ -79,7 +84,32 @@ describe('WorkflowVersionChangesDialog', () => {
             />
         );
 
+        expect(screen.getByRole('heading')).toHaveTextContent('\u26A0\uFE0F Done');
+        expect(screen.getByText('Step \u26A0\uFE0F')).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent('<U+');
+    });
+
+    it('shows hidden characters of the workflow label and the changes in text to confirm', () => {
+        const [definitionChange] = change.changes;
+
+        render(
+            <WorkflowVersionChangesDialog
+                baseVersionLabel="V1"
+                change={{
+                    ...change,
+                    changes: [{...definitionChange, name: 'http\u202E_1'}],
+                    label: 'My\u202E workflow',
+                }}
+                isLoading={false}
+                onClose={vi.fn()}
+                open
+                showHiddenCharacters
+                versionLabel="V2"
+            />
+        );
+
         expect(screen.getByText('My<U+202E> workflow')).toBeInTheDocument();
+        expect(screen.getByText('http<U+202E>_1')).toBeInTheDocument();
     });
 
     it('renders the structured changes on the Changes tab', () => {

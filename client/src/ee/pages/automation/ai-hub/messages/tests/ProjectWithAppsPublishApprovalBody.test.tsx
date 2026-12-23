@@ -2,7 +2,8 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {graphQlRequests, neverAnswer, stubGraphQl} from '@/shared/util/graphql-test-utils';
 import {monacoDiffEditorStub} from '@/shared/util/monaco-test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectWithAppsPublishApprovalBody from '../ProjectWithAppsPublishApprovalBody';
@@ -29,7 +30,10 @@ vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
     default: () => ({workflowItems: [], workflowLabel: () => 'Billing / Approve'}),
 }));
 
-vi.mock('@/pages/automation/project/components/ProjectWorkflowVersionChangeDialog', () => ({default: () => null}));
+vi.mock('@/shared/components/version-workflow-changes/WorkflowChangeCanvasTab', () => ({
+    WorkflowChangeCanvasToolbar: () => null,
+    default: () => null,
+}));
 
 vi.mock('@/shared/components/MonacoDiffEditorWrapper', () => import('@/shared/util/monaco-test-utils'));
 
@@ -66,6 +70,28 @@ const answers = {
     MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_EDIT', 'WORKFLOW_VIEW']}),
     byteChefAppPublishSource: () => ({byteChefAppPublishSource: publishSource}),
     projectAppPublishReview: () => ({projectAppPublishReview: reviews}),
+    projectVersionWorkflowChange: () => ({
+        projectVersionWorkflowChange: {
+            baseVersion: 1,
+            changeType: 'MODIFIED',
+            changes: [
+                {
+                    kind: 'MODIFIED',
+                    label: 'Send\u200B message',
+                    name: 'slack_1',
+                    parentPath: null,
+                    target: 'TASK',
+                    type: 'slack/v1/sendMessage',
+                    valueChanges: [{newValue: 'b\u2066', oldValue: 'a', path: 'parameters.text'}],
+                },
+            ],
+            label: 'Notify\u202E team',
+            newDefinition: '{}',
+            oldDefinition: '{}',
+            version: 2,
+            workflowUuid: 'w-1',
+        },
+    }),
     projectVersionWorkflowChanges: () => ({
         projectVersionWorkflowChanges: {
             baseProjectVersion: 1,
@@ -141,6 +167,18 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
             screen.getByText('The version also includes the agents and data syncs of the project.')
         ).toBeInTheDocument();
         expect(getReason()).toBeNull();
+    });
+
+    it('shows the hidden characters of a changed workflow in its dialog', async () => {
+        renderBody();
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Open changes of Notify<U+202E> team'}));
+
+        const dialog = await screen.findByRole('dialog');
+
+        expect(await within(dialog).findByText('Notify<U+202E> team')).toBeInTheDocument();
+        expect(within(dialog).getByText('Send<U+200B> message')).toBeInTheDocument();
+        expect(within(dialog).getByText('a \u2192 b<U+2066>')).toBeInTheDocument();
     });
 
     it('compares the keys as sets', async () => {
