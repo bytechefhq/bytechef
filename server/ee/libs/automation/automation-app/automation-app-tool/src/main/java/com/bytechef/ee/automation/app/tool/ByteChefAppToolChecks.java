@@ -18,6 +18,7 @@ import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
@@ -104,24 +105,32 @@ final class ByteChefAppToolChecks {
         }
     }
 
+    private static List<Throwable> getCauses(Throwable exception) {
+        List<Throwable> throwables = new ArrayList<>();
+        Throwable throwable = exception;
+
+        while (throwable != null && !throwables.contains(throwable)) {
+            throwables.add(throwable);
+
+            throwable = throwable.getCause();
+        }
+
+        return throwables.subList(1, throwables.size());
+    }
+
     private static boolean hasOwnMessage(Throwable exception) {
         String message = exception.getMessage();
 
-        if (message == null) {
+        if (message == null || message.isBlank()) {
             return false;
         }
 
-        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
-            if (message.equals(cause.toString())) {
-                return false;
-            }
+        List<Throwable> causes = getCauses(exception);
 
-            if (message.equals(cause.getMessage())) {
-                return isWrittenForTheCaller(cause) && hasOwnMessage(cause);
-            }
-        }
-
-        return true;
+        return causes.stream()
+            .noneMatch(
+                cause -> message.equals(cause.toString()) ||
+                    (message.equals(cause.getMessage()) && !isWrittenForTheCaller(cause)));
     }
 
     private static boolean isWrittenForTheCaller(Throwable exception) {
