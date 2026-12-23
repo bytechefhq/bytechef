@@ -68,15 +68,20 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
                     taskStartedApplicationEvent.getCreateDate());
             }
         } else if (applicationEvent instanceof TaskHeartbeatApplicationEvent taskHeartbeatApplicationEvent) {
+            Instant now = Instant.now();
+
+            // a late heartbeat says nothing about now: another coordinator may have seen the task finish since
+
             List<Long> finishedTaskExecutionIds = taskHeartbeatApplicationEvent.getFinishedTaskExecutionIds();
-            List<Long> runningTaskExecutionIds = taskHeartbeatApplicationEvent.getRunningTaskExecutionIds();
+            List<Long> runningTaskExecutionIds = isDelayed(taskHeartbeatApplicationEvent.getCreateDate(), now)
+                ? List.of() : taskHeartbeatApplicationEvent.getRunningTaskExecutionIds();
 
             if (!finishedTaskExecutionIds.isEmpty() || !runningTaskExecutionIds.isEmpty()) {
                 taskExecutionService.saveHeartbeats(
                     runningTaskExecutionIds, finishedTaskExecutionIds, taskHeartbeatApplicationEvent.getCreateDate());
             }
 
-            registerHeartbeat(taskHeartbeatApplicationEvent.getCreateDate(), Instant.now());
+            registerHeartbeat(taskHeartbeatApplicationEvent.getCreateDate(), now);
         }
     }
 
@@ -91,8 +96,12 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
 
         lastHeartbeatDate = now;
 
-        if (createDate.isBefore(now.minus(MAX_DELAY))) {
+        if (isDelayed(createDate, now)) {
             lastDelayedHeartbeatDate = now;
         }
+    }
+
+    private static boolean isDelayed(Instant createDate, Instant now) {
+        return createDate.isBefore(now.minus(MAX_DELAY));
     }
 }

@@ -504,6 +504,11 @@ bytechef:
         max-parallel-agent-subflows: 10
       approval-expiry:
         enabled: true
+      data-cleanup:
+        # Delete the Current Execution values in Data Storage of runs that failed or were stopped default: true
+        enabled: true
+        # Days after which they are deleted; until then a restarted run goes on from them default: 30
+        retention-days: 30
       lost-task:
         # Fail a task, or run it again if it has retries left, when its worker has sent no heartbeat for 5 minutes
         # default: true

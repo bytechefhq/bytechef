@@ -24,8 +24,10 @@ import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -71,6 +73,13 @@ class JdbcDataStorageUpdatesTest {
 
         private ConflictingJdbcDataStorageService(int conflicts) {
             this.conflicts = conflicts;
+        }
+
+        @Override
+        public Set<String> getScopeIds(
+            DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+
+            throw new UnsupportedOperationException();
         }
 
         @Override

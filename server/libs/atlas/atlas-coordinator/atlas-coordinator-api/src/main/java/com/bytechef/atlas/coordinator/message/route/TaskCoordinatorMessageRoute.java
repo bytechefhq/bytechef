@@ -27,6 +27,12 @@ public class TaskCoordinatorMessageRoute implements MessageRoute {
         Exchange.MESSAGE, "task.application_events");
     public static final TaskCoordinatorMessageRoute ERROR_EVENTS = new TaskCoordinatorMessageRoute(
         Exchange.MESSAGE, "task.error_events");
+
+    /**
+     * Reaches every coordinator, so each of them can tell on its own whether a worker has stopped responding.
+     */
+    public static final TaskCoordinatorMessageRoute HEARTBEAT_EVENTS = new TaskCoordinatorMessageRoute(
+        Exchange.CONTROL, "task.heartbeat_events");
     public static final TaskCoordinatorMessageRoute JOB_RESUME_EVENTS =
         new TaskCoordinatorMessageRoute(Exchange.MESSAGE, "task.resume_job_events");
     public static final TaskCoordinatorMessageRoute JOB_START_EVENTS =

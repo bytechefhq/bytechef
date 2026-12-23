@@ -14,9 +14,11 @@ import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 
@@ -79,6 +81,17 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
     public <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(DATA_STORAGE_SERVICE + "/get-scope-ids/{scope}/{type}")
+                .queryParam("lastModifiedDateBefore", lastModifiedDateBefore)
+                .build(scope, type),
+            new ParameterizedTypeReference<>() {});
     }
 
     @Override

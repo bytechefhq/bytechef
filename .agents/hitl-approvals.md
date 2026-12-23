@@ -233,8 +233,8 @@ Tasks inbox section). Load-bearing pieces:
   | `bytechef.automation.approval-task.reconciliation.enabled` | `true` |
   | `bytechef.workflow.execution.agent.max-subflow-depth` | `10` |
 
-- **Only approval-scoped sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run timeout
-  and no retention monitor. A run that never resolves its approval ends only through expiry or stop.
+- **Few sweeps exist.** Besides the approval sweep there are `LostTaskMonitor` (worker heartbeats) and
+  `ExecutionDataMonitor` (old Data Storage values). There is no per-run timeout. A run that never resolves its approval ends only through expiry or stop.
 
 ## AI-agent approval gate
 
@@ -289,6 +289,14 @@ Tasks inbox section). Load-bearing pieces:
     retry and a restart keep), the input and the agents, because the task execution id changes. An agent that failed
     starts from its beginning: it asks for its approvals again and repeats its tool calls. The checkpoint stays until
     the job completes, and that of a Spring Agent called as a tool is removed when the call succeeds.
+    `ExecutionDataMonitor` deletes the Current Execution values of runs that failed or were stopped more than
+    `bytechef.workflow.execution.data-cleanup.retention-days` (30) ago; it skips paused runs.
+  - In the task path a child of a Map or a Fork/Join is counted by the index in its parameters
+    (`WorkflowConstants.ITERATION_INDEX`, `BRANCH_INDEX`), because the order of creation differs in every run. A new
+    dispatcher that runs its rounds in parallel must do the same.
+  - Heartbeats go to every coordinator (`TaskCoordinatorMessageRoute.HEARTBEAT_EVENTS`, a control route), so the one
+    that runs `LostTaskMonitor` does not depend on another that falls behind. AWS SQS without Redis has no broadcast:
+    there each heartbeat reaches one coordinator.
   - A restart runs a subflow as a new job, so the coordinator also sends the ids of the jobs that ran the same subflow
     before (`TaskPathTaskDispatcherPreSendProcessor`, `JobFacade.getEarlierJobIds`), and the worker reads the
     checkpoint of the latest one that has any (`ActionContextAware.fetchEarlierJobData`).

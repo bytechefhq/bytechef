@@ -23,9 +23,12 @@ import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.repository.DataStorageRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.NonNull;
@@ -114,6 +117,12 @@ public class JdbcDataStorageServiceImpl implements JdbcDataStorageService {
             .stream()
             .collect(Collectors.toMap(
                 dataEntry -> String.valueOf(dataEntry.getKey()), dataEntry -> (T) dataEntry.getValue()));
+    }
+
+    @Override
+    public Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        return new HashSet<>(
+            dataStorageRepository.findAllScopeIds(scope.ordinal(), type.ordinal(), lastModifiedDateBefore));
     }
 
     @Override

@@ -15,9 +15,11 @@ import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -82,6 +84,16 @@ public class RemoteJdbcDataStorageServiceController {
                 "value",
                 OptionalUtils.orElse(
                     dataStorageService.fetch(componentName, scope, scopeId, key, environment.intValue(), type), null)));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/get-scope-ids/{scope}/{type}")
+    public ResponseEntity<Set<String>> getScopeIds(
+        @PathVariable DataStorageScope scope, @PathVariable PlatformType type,
+        @RequestParam Instant lastModifiedDateBefore) {
+
+        return ResponseEntity.ok(dataStorageService.getScopeIds(scope, type, lastModifiedDateBefore));
     }
 
     @RequestMapping(

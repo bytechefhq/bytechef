@@ -9,6 +9,7 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bytechef.atlas.execution.domain.Job;
@@ -30,6 +31,32 @@ import org.springframework.web.client.RestClient;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class RemoteJobServiceClientTest {
+
+    @Test
+    void testFetchJobs() {
+        RestClient.Builder restClientBuilder = RestClient.builder()
+            .baseUrl("http://localhost");
+
+        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
+            .build();
+
+        RemoteJobServiceClient remoteJobServiceClient = new RemoteJobServiceClient(
+            new LoadBalancedRestClient(restClientBuilder));
+
+        mockRestServiceServer.expect(requestTo("http://execution-app/remote/job-service/fetch-job/7"))
+            .andRespond(withSuccess(JsonUtils.write(new Job(7L)), MediaType.APPLICATION_JSON));
+        mockRestServiceServer.expect(requestTo("http://execution-app/remote/job-service/fetch-job/8"))
+            .andRespond(withNoContent());
+        mockRestServiceServer
+            .expect(requestTo("http://execution-app/remote/job-service/fetch-task-execution-job/9"))
+            .andRespond(withSuccess(JsonUtils.write(new Job(7L)), MediaType.APPLICATION_JSON));
+
+        assertThat(remoteJobServiceClient.fetchJob(7L)).map(Job::getId)
+            .contains(7L);
+        assertThat(remoteJobServiceClient.fetchJob(8L)).isEmpty();
+        assertThat(remoteJobServiceClient.fetchTaskExecutionJob(9)).map(Job::getId)
+            .contains(7L);
+    }
 
     @Test
     void testGetJobKeepsWhoStartedTheRunAndItsParent() {

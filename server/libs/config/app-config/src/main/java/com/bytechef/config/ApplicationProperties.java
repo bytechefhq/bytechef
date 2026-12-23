@@ -7094,6 +7094,11 @@ public class ApplicationProperties {
             private ApprovalExpiry approvalExpiry = new ApprovalExpiry();
 
             /**
+             * Deletion of the values that ended runs keep in Data Storage
+             */
+            private DataCleanup dataCleanup = new DataCleanup();
+
+            /**
              * Detection of tasks whose worker stopped responding
              */
             private LostTask lostTask = new LostTask();
@@ -7106,6 +7111,10 @@ public class ApplicationProperties {
                 return approvalExpiry;
             }
 
+            public DataCleanup getDataCleanup() {
+                return dataCleanup;
+            }
+
             public LostTask getLostTask() {
                 return lostTask;
             }
@@ -7116,6 +7125,10 @@ public class ApplicationProperties {
 
             public void setApprovalExpiry(ApprovalExpiry approvalExpiry) {
                 this.approvalExpiry = approvalExpiry;
+            }
+
+            public void setDataCleanup(DataCleanup dataCleanup) {
+                this.dataCleanup = dataCleanup;
             }
 
             public void setLostTask(LostTask lostTask) {
@@ -7165,6 +7178,38 @@ public class ApplicationProperties {
 
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
+                }
+            }
+
+            /**
+             * Deletion of the values that ended runs keep in Data Storage.
+             */
+            public static class DataCleanup {
+
+                /**
+                 * Whether the Current Execution values of a run that failed or was stopped are deleted after a while
+                 */
+                private boolean enabled;
+
+                /**
+                 * Days after which they are deleted. Until then a restart goes on from them.
+                 */
+                private int retentionDays;
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public int getRetentionDays() {
+                    return retentionDays;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
+
+                public void setRetentionDays(int retentionDays) {
+                    this.retentionDays = retentionDays;
                 }
             }
 

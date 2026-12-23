@@ -20,7 +20,8 @@ import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import java.util.List;
 
 /**
- * Sent by a worker at a fixed interval, also when it runs no task, so the coordinator notices when a worker dies.
+ * Sent by a worker at a fixed interval, also when it runs no task, so the coordinator notices when a worker dies. Every
+ * coordinator receives it.
  *
  * @author Ivica Cardic
  */
@@ -33,7 +34,7 @@ public class TaskHeartbeatApplicationEvent extends AbstractEvent implements Appl
     }
 
     public TaskHeartbeatApplicationEvent(List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds) {
-        super(TaskCoordinatorMessageRoute.APPLICATION_EVENTS);
+        super(TaskCoordinatorMessageRoute.HEARTBEAT_EVENTS);
 
         this.finishedTaskExecutionIds = List.copyOf(finishedTaskExecutionIds);
         this.runningTaskExecutionIds = List.copyOf(runningTaskExecutionIds);

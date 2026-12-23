@@ -16,8 +16,10 @@
 
 package com.bytechef.atlas.execution.service;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
+import com.bytechef.commons.util.MapUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -31,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +47,7 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
 
     // a task has at most a few retries
     private static final int ATTEMPTS_PAGE_SIZE = 20;
+    private static final int PARALLEL_ATTEMPTS_PAGE_SIZE = 200;
 
     private static final Logger log = LoggerFactory.getLogger(TaskExecutionServiceImpl.class);
 
@@ -465,6 +469,10 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
     private List<TaskExecution> getAttempts(long parentId, TaskExecution taskExecution, long round) {
         int taskNumber = taskExecution.getTaskNumber();
 
+        if (getParallelIndex(taskExecution) != null) {
+            return getParallelAttempts(parentId, taskExecution);
+        }
+
         // without retries it is the place of the first attempt, and every retry before it moves it by one
 
         long offset = round - 1;
@@ -500,7 +508,55 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
         }
     }
 
+    /**
+     * Returns the attempts of a task that runs in parallel with the same task of other rounds. Their attempts are
+     * mixed, so all of them are read.
+     */
+    private List<TaskExecution> getParallelAttempts(long parentId, TaskExecution taskExecution) {
+        List<TaskExecution> attempts = new ArrayList<>();
+        List<TaskExecution> taskExecutions;
+        long offset = 0;
+
+        do {
+            taskExecutions = taskExecutionRepository.findAllByParentIdAndTaskNumberOrderByCreatedDate(
+                parentId, taskExecution.getTaskNumber(), PARALLEL_ATTEMPTS_PAGE_SIZE, offset);
+
+            for (TaskExecution curTaskExecution : taskExecutions) {
+                if (isSameTask(curTaskExecution, taskExecution) &&
+                    Objects.equals(getParallelIndex(curTaskExecution), getParallelIndex(taskExecution))) {
+
+                    attempts.add(curTaskExecution);
+                }
+            }
+
+            offset += taskExecutions.size();
+        } while (taskExecutions.size() == PARALLEL_ATTEMPTS_PAGE_SIZE);
+
+        return attempts;
+    }
+
+    /**
+     * Returns the index of the Map item or the Fork/Join branch the task runs for, or null when the rounds of its
+     * parent run one after another.
+     */
+    private static @Nullable Integer getParallelIndex(TaskExecution taskExecution) {
+        Map<String, ?> parameters = taskExecution.getParameters();
+
+        Integer iterationIndex = MapUtils.getInteger(parameters, WorkflowConstants.ITERATION_INDEX);
+
+        return iterationIndex == null
+            ? MapUtils.getInteger(parameters, WorkflowConstants.BRANCH_INDEX) : iterationIndex;
+    }
+
     private long getRound(TaskExecution taskExecution, long parentId) {
+        Integer parallelIndex = getParallelIndex(taskExecution);
+
+        // parallel rounds create their tasks in a different order in every run
+
+        if (parallelIndex != null) {
+            return parallelIndex + 1L;
+        }
+
         return taskExecutionRepository.countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
             parentId, taskExecution.getTaskNumber(), Validate.notNull(taskExecution.getCreatedDate(), "createdDate"),
             Validate.notNull(taskExecution.getId(), "id"));

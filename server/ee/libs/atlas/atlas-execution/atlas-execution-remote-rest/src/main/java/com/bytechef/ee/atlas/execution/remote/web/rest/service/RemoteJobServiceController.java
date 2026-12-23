@@ -65,6 +65,30 @@ public class RemoteJobServiceController {
 
     @RequestMapping(
         method = RequestMethod.GET,
+        value = "/fetch-job/{id}")
+    public ResponseEntity<Job> fetchJob(@PathVariable long id) {
+        return OptionalUtils.mapOrElse(
+            jobService.fetchJob(id),
+            ResponseEntity::ok,
+            ResponseEntity
+                .noContent()
+                .build());
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/fetch-task-execution-job/{taskExecutionId}")
+    public ResponseEntity<Job> fetchTaskExecutionJob(@PathVariable long taskExecutionId) {
+        return OptionalUtils.mapOrElse(
+            jobService.fetchTaskExecutionJob(taskExecutionId),
+            ResponseEntity::ok,
+            ResponseEntity
+                .noContent()
+                .build());
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
         value = "/get-child-job-ids/{parentJobId}",
         produces = {
             "application/json"

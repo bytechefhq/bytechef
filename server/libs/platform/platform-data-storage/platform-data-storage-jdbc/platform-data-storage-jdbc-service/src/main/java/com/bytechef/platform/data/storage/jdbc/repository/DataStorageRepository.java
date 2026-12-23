@@ -17,12 +17,15 @@
 package com.bytechef.platform.data.storage.jdbc.repository;
 
 import com.bytechef.platform.data.storage.jdbc.domain.DataEntry;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.relational.core.sql.LockMode;
 import org.springframework.data.relational.repository.Lock;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.ListPagingAndSortingRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -33,6 +36,14 @@ public interface DataStorageRepository
     extends ListPagingAndSortingRepository<DataEntry, Long>, ListCrudRepository<DataEntry, Long> {
 
     void deleteAllByScopeAndScopeIdAndType(int scope, String scopeId, int type);
+
+    @Query("""
+        SELECT DISTINCT scope_id FROM data_entry
+        WHERE scope = :scope AND type = :type AND scope_id IS NOT NULL AND last_modified_date < :lastModifiedDateBefore
+        """)
+    List<String> findAllScopeIds(
+        @Param("scope") int scope, @Param("type") int type,
+        @Param("lastModifiedDateBefore") Instant lastModifiedDateBefore);
 
     @Lock(LockMode.PESSIMISTIC_WRITE)
     Optional<DataEntry> findByComponentNameAndScopeAndScopeIdAndKeyAndEnvironmentAndType(

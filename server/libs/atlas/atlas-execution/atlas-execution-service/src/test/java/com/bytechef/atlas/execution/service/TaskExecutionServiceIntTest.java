@@ -19,6 +19,7 @@ package com.bytechef.atlas.execution.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.config.AtlasExecutionServiceIntTestConfiguration;
 import com.bytechef.atlas.execution.domain.Job;
@@ -29,6 +30,7 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +42,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -155,6 +159,64 @@ public class TaskExecutionServiceIntTest {
 
         assertThat(taskPaths).containsExactly("1:task1/0:child0:1/1:child1:1", "1:task1/0:child0:2/1:child1:1");
         assertThat(saveLoopAndGetTaskPaths(jobId)).isEqualTo(taskPaths);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        WorkflowConstants.BRANCH_INDEX, WorkflowConstants.ITERATION_INDEX
+    })
+    public void testAParallelRoundIsTheSameAfterARestartWhateverItsOrder(String indexParameter) {
+        long jobId = saveJob();
+
+        Map<Integer, Long> firstRunIds = saveParallelRounds(jobId, indexParameter, 0, 1, 2);
+        Map<Integer, Long> secondRunIds = saveParallelRounds(jobId, indexParameter, 2, 0, 1);
+
+        for (int index = 0; index < 3; index++) {
+            String taskPath = taskExecutionService.getTaskPath(firstRunIds.get(index));
+
+            assertThat(taskPath).isEqualTo("1:task1/2:child2:" + (index + 1));
+            assertThat(taskExecutionService.getTaskPath(secondRunIds.get(index))).isEqualTo(taskPath);
+            assertThat(getEarlierTaskExecutionIds(secondRunIds.get(index), jobId))
+                .containsExactly(firstRunIds.get(index));
+        }
+    }
+
+    @Test
+    public void testGetEarlierTaskExecutionIdsReturnsTheRetriesOfAParallelRound() {
+        long jobId = saveJob();
+        long mapId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+
+        long firstAttemptId = saveParallelChild(jobId, mapId, WorkflowConstants.ITERATION_INDEX, 0, 0);
+
+        // more than one page of other rounds between the attempts
+
+        for (int index = 1; index <= 250; index++) {
+            saveParallelChild(jobId, mapId, WorkflowConstants.ITERATION_INDEX, index, 0);
+        }
+
+        long secondAttemptId = saveParallelChild(jobId, mapId, WorkflowConstants.ITERATION_INDEX, 0, 1);
+
+        assertThat(taskExecutionService.getTaskPath(secondAttemptId))
+            .isEqualTo(taskExecutionService.getTaskPath(firstAttemptId));
+
+        long restartedId = saveParallelRounds(jobId, WorkflowConstants.ITERATION_INDEX, 1, 0).get(0);
+
+        assertThat(getEarlierTaskExecutionIds(restartedId, jobId)).containsExactly(secondAttemptId, firstAttemptId);
+    }
+
+    @Test
+    public void testSaveHeartbeatsKeepsTheLatestHeartbeat() {
+        long taskExecutionId = getId(saveTaskExecution(saveJob(), TaskExecution.Status.STARTED));
+
+        taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(10));
+
+        // a coordinator that falls behind saves an older one
+
+        taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(600));
+
+        assertThat(taskExecutionService.claimLostTaskExecutions(NOW.minusSeconds(300)))
+            .extracting(TaskExecution::getId)
+            .doesNotContain(taskExecutionId);
     }
 
     @Test
@@ -673,6 +735,37 @@ public class TaskExecutionServiceIntTest {
         }
 
         return ids;
+    }
+
+    /**
+     * Saves the second task of the rounds of a Map or a Fork/Join, in the order in which their first task ended.
+     */
+    private Map<Integer, Long> saveParallelRounds(long jobId, String indexParameter, int... indexes) {
+        long parentId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        Map<Integer, Long> ids = new HashMap<>();
+
+        for (int index : indexes) {
+            ids.put(index, saveParallelChild(jobId, parentId, indexParameter, index, 0));
+        }
+
+        return ids;
+    }
+
+    private long saveParallelChild(
+        long jobId, long parentId, String indexParameter, int index, int retryAttempts) {
+
+        TaskExecution taskExecution = TaskExecution.builder()
+            .jobId(jobId)
+            .parentId(parentId)
+            .retryAttempts(retryAttempts)
+            .status(TaskExecution.Status.FAILED)
+            .taskNumber(2)
+            .workflowTask(
+                new WorkflowTask(
+                    Map.of("name", "child2", "parameters", Map.of(indexParameter, index), "type", "test/v1/noop")))
+            .build();
+
+        return getId(taskExecutionRepository.save(taskExecution));
     }
 
     private List<String> saveLoopAndGetTaskPaths(long jobId) {

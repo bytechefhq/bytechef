@@ -24,11 +24,14 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import org.apache.commons.lang3.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -148,6 +151,24 @@ public class FileDataStorageFacadeImpl implements FileDataStorageFacade {
         }
 
         return values;
+    }
+
+    @Override
+    public Set<String> getScopeIds(DataStorageScope scope, PlatformType type) {
+        String rootDirectoryPath = getScopeDirectoryPath(type, scope, "");
+        Set<String> scopeIds = new HashSet<>();
+
+        for (FileEntry fileEntry : fileStorageService.getFileEntries(StringUtils.stripEnd(rootDirectoryPath, "/"))) {
+            String url = StringUtils.replaceChars(fileEntry.getUrl(), '\\', '/');
+
+            String scopeId = StringUtils.substringBefore(StringUtils.substringAfter(url, rootDirectoryPath), "/");
+
+            if (!scopeId.isEmpty()) {
+                scopeIds.add(scopeId);
+            }
+        }
+
+        return scopeIds;
     }
 
     @Override

@@ -15,8 +15,10 @@ import com.bytechef.platform.data.storage.annotation.ConditionalOnDataStoragePro
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageUpdates;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,6 +76,13 @@ public class RemoteJdbcDataStorageClientConfiguration {
             PlatformType type) {
 
             return jdbcDataStorageService.getAll(componentName, scope, scopeId, environmentId, type);
+        }
+
+        @Override
+        public Set<String> getScopeIds(
+            DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+
+            return jdbcDataStorageService.getScopeIds(scope, type, lastModifiedDateBefore);
         }
 
         @Override

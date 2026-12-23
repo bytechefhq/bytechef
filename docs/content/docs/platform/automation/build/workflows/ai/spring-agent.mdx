@@ -198,9 +198,11 @@ The same goes for the **Ask User Question** tool. A tool with a rule that requir
 
 ## Retries and restarts
 
-When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop or a Condition step or in a subflow. Inside a Map or Fork/Join step, a restart may run some agents again. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
+When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop, Map, Fork/Join or Condition step or in a subflow. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
 
 When the worker that runs the agents stops, for example because its server was restarted, the run goes on with another worker after about 5 minutes. This happens at most 3 times, in addition to the retries of the step.
+
+The progress of a run that failed or was stopped is kept for 30 days. A restart after that runs all agents again. On a self-hosted server you can [change the number of days](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-of-ended-runs).
 
 ---
 

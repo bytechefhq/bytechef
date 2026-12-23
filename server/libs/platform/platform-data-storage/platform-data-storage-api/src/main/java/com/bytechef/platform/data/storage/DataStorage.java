@@ -18,8 +18,10 @@ package com.bytechef.platform.data.storage;
 
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -43,6 +45,16 @@ public interface DataStorage {
 
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
+
+    /**
+     * Returns the scope ids that have a value last changed before the date. A provider that does not know when a value
+     * was changed returns all of them.
+     *
+     * @throws UnsupportedOperationException if the provider cannot list its values
+     */
+    default Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        throw new UnsupportedOperationException();
+    }
 
     void put(
         String componentName, DataStorageScope scope, String scopeId, String key, Object value, long environmentId,
