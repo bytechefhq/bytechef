@@ -34,6 +34,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApprovalForm"
+        "401":
+          description: "The request can only be read by the people on its list, and nobody is signed in."
+        "403":
+          description: "The signed-in person is not on the list of the request."
+  /approval-form/{id}/responses:
+    post:
+      description: "Answer a request that has a list of people who can answer, as the signed-in person."
+      summary: "Answer a request as the signed-in person"
+      tags:
+        - "approval-form"
+      operationId: "submitApprovalFormResponse"
+      parameters:
+        - name: "id"
+          description: "The id of an approval form."
+          required: true
+          in: "path"
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+        required: true
+      responses:
+        "204":
+          description: "Successful operation."
+        "400":
+          description: "The id is invalid, the request has no list, or the response is not valid."
+        "401":
+          description: "Nobody is signed in."
+        "403":
+          description: "The signed-in person cannot answer the request, which stays open."
+        "409":
+          description: "The request is not waiting for a response yet."
+        "410":
+          description: "The request was already answered or has expired."
+        "422":
+          description: "The workflow failed."
   /jobs:
     get:
       description: "Get a page of jobs."
@@ -204,6 +244,10 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/ApprovalFormInput"
+        requestKind:
+          type: "string"
+        respondentsRestricted:
+          type: "boolean"
     FieldOption:
       type: "object"
       properties:

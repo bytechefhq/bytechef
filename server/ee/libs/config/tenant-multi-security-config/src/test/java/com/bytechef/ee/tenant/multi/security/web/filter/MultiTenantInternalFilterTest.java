@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -39,6 +40,25 @@ class MultiTenantInternalFilterTest {
 
         assertThat(tenantId.get()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
         assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void testApprovalFormRequestRunsAsTheSessionTenant() throws Exception {
+        for (String path : List.of("", "/responses")) {
+            MockHttpServletRequest request = new MockHttpServletRequest(
+                "POST", "/api/platform/internal/approval-form/v1.1792298229.payload.signature" + path);
+
+            request.getSession()
+                .setAttribute(TenantConstants.CURRENT_TENANT_ID, "000042");
+
+            AtomicReference<String> tenantId = new AtomicReference<>();
+
+            multiTenantInternalFilter.doFilter(
+                request, new MockHttpServletResponse(),
+                (servletRequest, servletResponse) -> tenantId.set(TenantContext.getCurrentTenantId()));
+
+            assertThat(tenantId.get()).isEqualTo("000042");
+        }
     }
 
     @Test

@@ -184,6 +184,53 @@ class JobSuspendsTest {
         assertThat(JobSuspends.fetchRunningSubflowJobIds(job(Job.Status.WAITING, Map.of()))).isEmpty();
     }
 
+    @Test
+    void testAWaitingJobSuspendedForAQuestionIsAwaitingTheQuestionOnly() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(JobSuspends.isSuspendedForQuestion(job)).isTrue();
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isTrue();
+        assertThat(JobSuspends.isSuspendedForApproval(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+    }
+
+    @Test
+    void testAWaitingJobSuspendedForAnApprovalIsNotAwaitingAQuestion() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.APPROVAL_RESUME, true,
+                MetadataConstants.QUESTION_RESUME, false));
+
+        assertThat(JobSuspends.isSuspendedForQuestion(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isFalse();
+    }
+
+    @Test
+    void testAnApprovalBesideAnOutdatedQuestionMarkerIsNotAQuestion() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.APPROVAL_RESUME, true,
+                MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(JobSuspends.isSuspendedForQuestion(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isTrue();
+    }
+
+    @Test
+    void testARunningJobIsNotAwaitingAQuestion() {
+        Job job = job(
+            Job.Status.STARTED,
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(JobSuspends.isSuspendedForQuestion(job)).isTrue();
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isFalse();
+    }
+
     private static Job job(Job.Status status, Map<String, ?> metadata) {
         Job job = new Job();
 

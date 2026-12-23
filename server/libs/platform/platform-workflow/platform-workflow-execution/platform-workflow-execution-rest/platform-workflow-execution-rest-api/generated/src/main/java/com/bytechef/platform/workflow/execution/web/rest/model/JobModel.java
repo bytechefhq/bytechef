@@ -33,7 +33,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "Job", description = "Represents an execution of a workflow.")
 @JsonTypeName("Job")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T07:40:56.184455486Z[Etc/UTC]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-17T00:28:06.179581+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class JobModel {
 
   private @Nullable String createdBy;
