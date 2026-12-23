@@ -24,6 +24,10 @@ export interface PublishProjectRequest {
      */
     acknowledgedContentKeys?: Array<string>;
     /**
+     * The keys of the content whose source the publisher has read: source that was accepted without anyone reading it.
+     */
+    acknowledgedUnreadKeys?: Array<string>;
+    /**
      * The description of a project version.
      */
     description?: string;
@@ -47,6 +51,7 @@ export function PublishProjectRequestFromJSONTyped(json: any, ignoreDiscriminato
     return {
         
         'acknowledgedContentKeys': json['acknowledgedContentKeys'] == null ? undefined : json['acknowledgedContentKeys'],
+        'acknowledgedUnreadKeys': json['acknowledgedUnreadKeys'] == null ? undefined : json['acknowledgedUnreadKeys'],
         'description': json['description'] == null ? undefined : json['description'],
     };
 }
@@ -63,6 +68,7 @@ export function PublishProjectRequestToJSONTyped(value?: PublishProjectRequest |
     return {
         
         'acknowledgedContentKeys': value['acknowledgedContentKeys'],
+        'acknowledgedUnreadKeys': value['acknowledgedUnreadKeys'],
         'description': value['description'],
     };
 }
