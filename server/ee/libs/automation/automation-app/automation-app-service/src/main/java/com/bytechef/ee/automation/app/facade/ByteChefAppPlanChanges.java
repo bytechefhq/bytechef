@@ -76,7 +76,9 @@ final class ByteChefAppPlanChanges {
 
             if (currentColumnType == null) {
                 if (operations.contains(AppDataTableOperation.READ)) {
-                    differences.add("the app can now also read '%s'".formatted(column));
+                    differences.add(
+                        "the app can now also read '%s'".formatted(column) +
+                            toRowsText(tableNeed.ownerColumn(), " of all people"));
                 }
             } else if (currentColumnType != columnType) {
                 differences.add(
@@ -230,9 +232,13 @@ final class ByteChefAppPlanChanges {
             currentWritableColumns.add(AppDataTableBindingRules.toColumnKey(writableColumn));
         }
 
+        Set<AppDataTableOperation> operations = tableNeed.operations();
+        String rowsText = operations.contains(AppDataTableOperation.UPDATE)
+            ? toRowsText(tableNeed.ownerColumn(), " in the rows of all people") : "";
+
         for (String writableColumn : tableNeed.writableColumns()) {
             if (!currentWritableColumns.contains(AppDataTableBindingRules.toColumnKey(writableColumn))) {
-                differences.add("the app can now also write '%s'".formatted(writableColumn));
+                differences.add("the app can now also write '%s'".formatted(writableColumn) + rowsText);
             }
         }
     }
@@ -314,6 +320,10 @@ final class ByteChefAppPlanChanges {
         }
 
         return valuesByColumnKey;
+    }
+
+    private static String toRowsText(@Nullable String ownerColumn, String allPeopleText) {
+        return ownerColumn == null ? allPeopleText : ", each person only in their own rows";
     }
 
     private static TableNeed toTableNeed(AppServerSetValue serverSetValue) {

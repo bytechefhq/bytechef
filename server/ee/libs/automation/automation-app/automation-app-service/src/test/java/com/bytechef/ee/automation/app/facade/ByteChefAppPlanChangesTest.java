@@ -45,6 +45,7 @@ class ByteChefAppPlanChangesTest {
     private static final Set<AppDataTableOperation> READ = Set.of(AppDataTableOperation.READ);
     private static final Set<AppDataTableOperation> READ_AND_DELETE = Set.of(
         AppDataTableOperation.READ, AppDataTableOperation.DELETE);
+    private static final Set<AppDataTableOperation> UPDATE = Set.of(AppDataTableOperation.UPDATE);
     private static final String ANY_VALUE = "any value";
     private static final String NO_VALUE = "no value";
 
@@ -118,6 +119,39 @@ class ByteChefAppPlanChangesTest {
     }
 
     @Test
+    void testColumnOfTheRowsOfAllPeopleIsNamed() {
+        Map<String, ColumnType> item = Map.of("item", ColumnType.STRING);
+        Map<String, ColumnType> itemAndSalary = Map.of("item", ColumnType.STRING, "salary", ColumnType.NUMBER);
+        Entry mine = new Entry(
+            "mine", 5L, new TableNeed("requests", itemAndSalary, READ, "requester", List.of(), Map.of()));
+        Entry overview = new Entry("overview", 5L, new TableNeed("requests", item, READ, null, List.of(), Map.of()));
+        Entry all = new Entry("all", 5L, new TableNeed("requests", itemAndSalary, READ, null, List.of(), Map.of()));
+
+        assertThat(getChanges(newCurrentPlan(List.of(overview, mine)), List.of(overview, mine, all))).containsExactly(
+            "Data table 'all': the app can now also read 'salary' of all people");
+        assertThat(getChanges(newCurrentPlan(List.of(mine, overview)), List.of(mine, overview, all))).containsExactly(
+            "Data table 'all': people are no longer limited to their own rows (owner column 'requester')");
+    }
+
+    @Test
+    void testNewColumnsSayWhoseRowsTheyReach() {
+        assertThat(getColumnChanges(READ, null)).containsExactly(
+            "Data table 'requests': the app can now also read 'salary' of all people",
+            "Data table 'requests': the app can now also write 'salary'");
+        assertThat(getColumnChanges(READ, "requester")).containsExactly(
+            "Data table 'requests': the app can now also read 'salary', each person only in their own rows",
+            "Data table 'requests': the app can now also write 'salary'");
+        assertThat(getColumnChanges(UPDATE, null)).containsExactly(
+            "Data table 'requests': the app can now also write 'salary' in the rows of all people");
+        assertThat(getColumnChanges(UPDATE, "requester")).containsExactly(
+            "Data table 'requests': the app can now also write 'salary', each person only in their own rows");
+        assertThat(getColumnChanges(CREATE, null)).containsExactly(
+            "Data table 'requests': the app can now also write 'salary'");
+        assertThat(getColumnChanges(CREATE, "requester")).containsExactly(
+            "Data table 'requests': the app can now also write 'salary'");
+    }
+
+    @Test
     void testNewOperationsSayWhoseRowsTheyReach() {
         Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.values());
         Entry entry = newEntry("requests", 5L, CREATE, null, List.of(), 1);
@@ -136,12 +170,11 @@ class ByteChefAppPlanChangesTest {
 
     @Test
     void testFirstWritableColumnOfAnUpdateNamesTheRowsItReaches() {
-        Set<AppDataTableOperation> update = Set.of(AppDataTableOperation.UPDATE);
-        Entry entry = newEntry("requests", 5L, update, null, List.of(), 1);
+        Entry entry = newEntry("requests", 5L, UPDATE, null, List.of(), 1);
 
-        assertThat(getChanges(entry, newEntry("requests", 5L, update, null, List.of("item"), 1))).containsExactly(
+        assertThat(getChanges(entry, newEntry("requests", 5L, UPDATE, null, List.of("item"), 1))).containsExactly(
             "Data table 'requests': the app can now also change the rows of all people",
-            "Data table 'requests': the app can now also write 'item'");
+            "Data table 'requests': the app can now also write 'item' in the rows of all people");
     }
 
     @Test
@@ -166,7 +199,7 @@ class ByteChefAppPlanChangesTest {
         assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
             .containsExactly(
                 "Data table 'requests': the column 'price' is now of type NUMBER instead of STRING",
-                "Data table 'requests': the app can now also read 'salary'");
+                "Data table 'requests': the app can now also read 'salary' of all people");
     }
 
     @Test
@@ -257,8 +290,10 @@ class ByteChefAppPlanChangesTest {
             Restriction.NOTHING_WRITTEN, Restriction.ITEM_WRITABLE, Restriction.STATUS_SET
         };
 
-        List<Entry> firstEntries = getEntries("first", ownerColumns, operationSets, List.of(true), restrictions);
-        List<Entry> secondEntries = getEntries("second", ownerColumns, operationSets, List.of(true), restrictions);
+        List<Entry> firstEntries = getEntries(
+            "first", ownerColumns, operationSets, List.of(false, true), restrictions);
+        List<Entry> secondEntries = getEntries(
+            "second", ownerColumns, operationSets, List.of(false, true), restrictions);
         List<Entry> newEntries = getEntries("third", ownerColumns, operationSets, List.of(true), restrictions);
 
         List<String> failures = new ArrayList<>();
@@ -455,26 +490,52 @@ class ByteChefAppPlanChangesTest {
         return true;
     }
 
-    private static Set<AppDataTableOperation> getOperationsOnRowsOfOtherPeople(Set<Capability> capabilities) {
-        Set<AppDataTableOperation> operations = EnumSet.noneOf(AppDataTableOperation.class);
+    private static List<String> getColumnChanges(
+        Set<AppDataTableOperation> operations, @Nullable String ownerColumn) {
+
+        Map<String, ColumnType> columns = Map.of("item", ColumnType.STRING);
+        Map<String, ColumnType> changedColumns = Map.of("item", ColumnType.STRING, "salary", ColumnType.NUMBER);
+
+        return getChanges(
+            new Entry(
+                "requests", 5L,
+                new TableNeed("requests", columns, operations, ownerColumn, List.of("item"), Map.of())),
+            new Entry(
+                "requests", 5L,
+                new TableNeed(
+                    "requests", changedColumns, operations, ownerColumn, List.of("item", "salary"), Map.of())));
+    }
+
+    private static Set<Capability> getCapabilitiesOnRowsOfOtherPeople(Set<Capability> capabilities) {
+        Set<Capability> capabilitiesOnRowsOfOtherPeople = new HashSet<>();
 
         for (Capability capability : capabilities) {
             if (capability.row() == Row.OF_NOBODY) {
-                operations.add(capability.operation());
+                capabilitiesOnRowsOfOtherPeople.add(capability);
             }
         }
 
-        return operations;
+        return capabilitiesOnRowsOfOtherPeople;
     }
 
     private static boolean isAccessToOtherPeopleNamed(
         List<String> changes, Set<Capability> currentCapabilities, Set<Capability> capabilities) {
 
-        Set<AppDataTableOperation> gainedOperations = getOperationsOnRowsOfOtherPeople(capabilities);
+        Set<Capability> currentCapabilitiesOnRows = getCapabilitiesOnRowsOfOtherPeople(currentCapabilities);
+        Set<AppDataTableOperation> currentOperations = EnumSet.noneOf(AppDataTableOperation.class);
 
-        gainedOperations.removeAll(getOperationsOnRowsOfOtherPeople(currentCapabilities));
+        for (Capability capability : currentCapabilitiesOnRows) {
+            currentOperations.add(capability.operation());
+        }
 
-        for (AppDataTableOperation operation : gainedOperations) {
+        Set<Capability> gainedCapabilities = getCapabilitiesOnRowsOfOtherPeople(capabilities);
+
+        gainedCapabilities.removeAll(currentCapabilitiesOnRows);
+
+        for (Capability capability : gainedCapabilities) {
+            AppDataTableOperation operation = capability.operation();
+            Map<String, String> columns = capability.columns();
+
             String text = switch (operation) {
                 case READ -> "can now also read the rows of all people";
                 case UPDATE -> "can now also change the rows of all people";
@@ -482,8 +543,19 @@ class ByteChefAppPlanChangesTest {
                 case CREATE -> throw new IllegalStateException("Adding a row reaches no existing row");
             };
 
-            if (!isMentioned(changes, text)
-                && !isMentioned(changes, "people are no longer limited to their own rows")) {
+            boolean named = isMentioned(changes, text) ||
+                isMentioned(changes, "people are no longer limited to their own rows");
+
+            if (currentOperations.contains(operation)) {
+                for (String column : columns.keySet()) {
+                    named = named || isMentioned(
+                        changes, operation == AppDataTableOperation.READ
+                            ? "can now also read '%s' of all people".formatted(column)
+                            : "can now also write '%s' in the rows of all people".formatted(column));
+                }
+            }
+
+            if (!named) {
                 return false;
             }
         }
