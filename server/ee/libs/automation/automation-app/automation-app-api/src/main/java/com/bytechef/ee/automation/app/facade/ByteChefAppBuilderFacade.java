@@ -30,9 +30,10 @@ public interface ByteChefAppBuilderFacade {
 
     ByteChefAppBuilderStateDTO getState(long appId);
 
-    ByteChefAppPlanReviewDTO reviewChangedPlan(long workspaceId, long appId, ByteChefAppPlanDTO plan);
+    ByteChefAppPlanReviewDTO reviewChangedPlan(
+        long workspaceId, long appId, ByteChefAppPlanDTO plan, String expectedPlanSha256);
 
     ByteChefAppPlanReviewDTO reviewNewPlan(long workspaceId, ByteChefAppPlanDTO plan);
 
-    ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan);
+    ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan, String expectedPlanSha256);
 }

@@ -31,6 +31,6 @@ public interface AppDraftFacade {
     AppDraftDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance);
 
     enum NeedsAcceptance {
-        ACCEPT, LEAVE_UNACCEPTED
+        ACCEPT, ACCEPT_KEEPING_REMOVED_WORKFLOWS, LEAVE_UNACCEPTED
     }
 }

@@ -15,7 +15,7 @@
             <column name="project_created" type="BOOLEAN">
                 <constraints nullable="false"/>
             </column>
-            <column name="workflows_deployed" type="BOOLEAN" defaultValueBoolean="false">
+            <column name="plan_deployment_done" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
             <column name="plan" type="TEXT">

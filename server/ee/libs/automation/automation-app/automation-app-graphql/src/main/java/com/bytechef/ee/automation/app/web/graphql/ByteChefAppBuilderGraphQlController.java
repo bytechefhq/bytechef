@@ -67,13 +67,15 @@ class ByteChefAppBuilderGraphQlController {
 
     @QueryMapping
     public ByteChefAppPlanReviewDTO byteChefAppPlanReview(
-        @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan) {
+        @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan,
+        @Argument @Nullable String expectedPlanSha256) {
 
         ByteChefAppPlanDTO byteChefAppPlan = ByteChefAppPlans.parse(plan);
 
         return appId == null
             ? byteChefAppBuilderFacade.reviewNewPlan(workspaceId, byteChefAppPlan)
-            : byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, byteChefAppPlan);
+            : byteChefAppBuilderFacade.reviewChangedPlan(
+                workspaceId, appId, byteChefAppPlan, expectedPlanSha256);
     }
 
     @QueryMapping
@@ -97,7 +99,7 @@ class ByteChefAppBuilderGraphQlController {
         return new ByteChefAppBuilderStateResponse(
             state.appId(), state.previewInstanceId(), state.projectId(), state.name(),
             ConvertUtils.convertValue(state.plan(), new TypeReference<>() {}),
-            state.pendingWorkflowKeys(),
+            state.planSha256(), state.pendingWorkflowKeys(),
             tables.stream()
                 .map(ByteChefAppBuilderGraphQlController::toResponse)
                 .toList(),
@@ -127,7 +129,7 @@ class ByteChefAppBuilderGraphQlController {
     @SuppressFBWarnings("EI")
     public record ByteChefAppBuilderStateResponse(
         long appId, long previewInstanceId, long projectId, String name, Map<String, Object> plan,
-        List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
+        String planSha256, List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
         List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted,
         @Nullable String acceptedSourceSha256, boolean sourceUnread, @Nullable Boolean workflowsDeployed) {
     }

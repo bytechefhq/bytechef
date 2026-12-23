@@ -22,7 +22,9 @@ extend type Query {
     apps(workspaceId: ID!): [App!]!
     appsLeavingDraftCount(projectId: ID!, projectVersion: Int!): Int!
     byteChefAppBuilderState(appId: ID!): ByteChefAppBuilderState!
-    byteChefAppPlanReview(workspaceId: ID!, appId: ID, plan: Map!): ByteChefAppPlanReview!
+    byteChefAppPlanReview(
+        workspaceId: ID!, appId: ID, plan: Map!, expectedPlanSha256: String
+    ): ByteChefAppPlanReview!
     byteChefAppPublishSource(appId: ID!): ByteChefAppPublishSource!
     byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
     byteChefApps(workspaceId: ID!): [ByteChefAppSummary!]!
@@ -377,6 +379,7 @@ type ByteChefAppBuilderState {
     projectId: ID!
     name: String!
     plan: Map!
+    planSha256: String!
     pendingWorkflowKeys: [String!]!
     tables: [ByteChefAppNeededTable!]!
     workflows: [ByteChefAppNeededWorkflow!]!
@@ -410,7 +413,7 @@ type ByteChefAppPlanReview {
     tableNames: Map!
     workflowNames: Map!
     triggeredWorkflowNames: Map!
-    removals: [String!]!
+    changes: [String!]!
 }
 
 type ByteChefAppPublishSource {

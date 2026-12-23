@@ -664,6 +664,7 @@ class AppApiControllerIntTest {
             Arguments.of(AppErrorType.APP_VERSION_NOT_FOUND, 404, "APP_VERSION_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_NOT_FOUND, 404, "APP_DEPLOYMENT_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DRAFT_NOT_ACCEPTED, 409, "APP_DRAFT_NOT_ACCEPTED"),
+            Arguments.of(AppErrorType.APP_PLAN_CHANGED, 409, "APP_PLAN_CHANGED"),
             Arguments.of(AppErrorType.APP_SOURCE_UNREAD, 409, "APP_SOURCE_UNREAD"),
             Arguments.of(AppErrorType.APP_VERSION_IN_USE, 409, "APP_VERSION_IN_USE"),
             Arguments.of(AppErrorType.APP_FILE_INVALID, 400, "APP_FILE_INVALID"),

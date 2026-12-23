@@ -149,7 +149,8 @@ class ByteChefAppUiSourceToolsTest {
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
                 APP_ID, 9, 7, "Requests",
-                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(neededTable),
+                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
+                List.of(neededTable),
                 List.of(), List.of(), true, SHA_256,
                 false, null));
 
@@ -168,7 +169,8 @@ class ByteChefAppUiSourceToolsTest {
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
                 APP_ID, 9, 7, "Requests",
-                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(neededTable),
+                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
+                List.of(neededTable),
                 List.of(), List.of(), true, SHA_256,
                 false, null));
 
@@ -363,7 +365,7 @@ class ByteChefAppUiSourceToolsTest {
                 new PlannedWorkflow("notify", "Notify the requester", null, null)));
 
         return new ByteChefAppBuilderStateDTO(
-            APP_ID, 9, 7, "Requests", plan, List.of("notify"),
+            APP_ID, 9, 7, "Requests", plan, "plan-hash", List.of("notify"),
             List.of(
                 new NeededTable(
                     "audit", "audit", Map.of("note", ColumnType.STRING), Set.of(AppDataTableOperation.CREATE), null,

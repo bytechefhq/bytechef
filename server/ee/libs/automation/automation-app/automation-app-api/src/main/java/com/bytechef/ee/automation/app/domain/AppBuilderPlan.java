@@ -57,14 +57,14 @@ public class AppBuilderPlan {
     @Column
     private String plan;
 
+    @Column("plan_deployment_done")
+    private boolean planDeploymentDone;
+
     @Column("project_created")
     private boolean projectCreated;
 
     @Version
     private int version;
-
-    @Column("workflows_deployed")
-    private boolean workflowsDeployed;
 
     public AppBuilderPlan() {
     }
@@ -124,6 +124,14 @@ public class AppBuilderPlan {
         this.plan = plan;
     }
 
+    public boolean isPlanDeploymentDone() {
+        return planDeploymentDone;
+    }
+
+    public void setPlanDeploymentDone(boolean planDeploymentDone) {
+        this.planDeploymentDone = planDeploymentDone;
+    }
+
     public boolean isProjectCreated() {
         return projectCreated;
     }
@@ -134,14 +142,6 @@ public class AppBuilderPlan {
 
     public int getVersion() {
         return version;
-    }
-
-    public boolean isWorkflowsDeployed() {
-        return workflowsDeployed;
-    }
-
-    public void setWorkflowsDeployed(boolean workflowsDeployed) {
-        this.workflowsDeployed = workflowsDeployed;
     }
 
     @Override
@@ -165,6 +165,6 @@ public class AppBuilderPlan {
     @Override
     public String toString() {
         return "AppBuilderPlan{id=" + id + ", appId=" + (appId == null ? null : appId.getId()) + ", projectCreated=" +
-            projectCreated + ", workflowsDeployed=" + workflowsDeployed + '}';
+            projectCreated + ", planDeploymentDone=" + planDeploymentDone + '}';
     }
 }

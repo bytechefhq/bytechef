@@ -37,6 +37,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
@@ -88,7 +89,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 })
 class ByteChefAppPublishApprovalIntTest {
 
-    private static final String TOOL_NAME = "publishProjectWithApps";
+    private static final String PUBLISH_TOOL_NAME = "publishProjectWithApps";
+    private static final String UPDATE_PLAN_TOOL_NAME = "updateByteChefAppPlan";
 
     @Autowired
     private AiHubAgents aiHubAgents;
@@ -104,6 +106,9 @@ class ByteChefAppPublishApprovalIntTest {
 
     @Autowired
     private AiHubToolApprovalService aiHubToolApprovalService;
+
+    @Autowired
+    private AppFacade appFacade;
 
     @Autowired
     private AppPublishReviewFacade appPublishReviewFacade;
@@ -190,17 +195,50 @@ class ByteChefAppPublishApprovalIntTest {
         assertThat(isSourceUnread()).isFalse();
     }
 
+    @Test
+    void testApprovalOfAPlanThatStartedFromAnOlderOneIsRefused() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        ByteChefAppPlanDTO plan = state.plan();
+
+        String arguments = JsonUtils.write(
+            Map.of(
+                "appId", appId, "expectedPlanSha256", state.planSha256(), "plan",
+                Map.of("name", plan.name(), "screens", List.of("Another greeting"))));
+
+        AiHubToolApproval aiHubToolApproval = approve(
+            admin, UPDATE_PLAN_TOOL_NAME, arguments,
+            () -> appFacade.updateApp(appId, null, "Changed by a person", null, null));
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.getState(appId);
+
+        ByteChefAppPlanDTO changedPlan = changedState.plan();
+
+        assertThat(aiHubToolApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(aiHubToolApproval.getExecutionError()).contains(
+            "The app was changed since its plan was read", "getByteChefApp");
+        assertThat(changedPlan.description()).isEqualTo("Changed by a person");
+        assertThat(changedPlan.screens()).containsExactly("A greeting");
+    }
+
     private AiHubToolApproval approvePublish(User user) {
-        String threadId = "thread-" + UUID.randomUUID();
         String arguments = JsonUtils.write(
             Map.of("projectId", projectId, "contentKeys", List.of(), "unreadKeys", List.of(unreadKey)));
+
+        return approve(user, PUBLISH_TOOL_NAME, arguments, () -> assertThat(getDraftProjectVersion()).isEqualTo(1));
+    }
+
+    private AiHubToolApproval approve(
+        User user, String toolName, String arguments, Runnable whilePendingRunnable) {
+
+        String threadId = "thread-" + UUID.randomUUID();
 
         AiHubChat aiHubChat = aiHubChatFacade.createChat(
             Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), threadId);
 
         long chatId = Objects.requireNonNull(aiHubChat.getId());
 
-        ToolCallback toolCallback = getToolCallback();
+        ToolCallback toolCallback = getToolCallback(toolName);
 
         assertThat(toolCallback.call(arguments, createToolContext(user, threadId)))
             .contains(AiHubApprovalGateToolCallback.ENVELOPE_KIND);
@@ -210,14 +248,15 @@ class ByteChefAppPublishApprovalIntTest {
         assertThat(aiHubToolApprovals).singleElement()
             .satisfies(
                 pendingApproval -> assertThat(pendingApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.PENDING));
-        assertThat(getDraftProjectVersion()).isEqualTo(1);
+
+        whilePendingRunnable.run();
 
         AiHubToolApproval pendingApproval = aiHubToolApprovals.getFirst();
 
         long approvalId = Objects.requireNonNull(pendingApproval.getId());
 
-        recordToolCall(threadId, arguments);
-        aiHubToolApprovalService.recordToolCallId(chatId, approvalId, "call-publish");
+        recordToolCall(threadId, toolName, arguments);
+        aiHubToolApprovalService.recordToolCallId(chatId, approvalId, "call-tool");
 
         Resolution resolution = aiHubToolApprovalFacade.resolve(
             Workspace.DEFAULT_WORKSPACE_ID, approvalId, true, null);
@@ -288,13 +327,13 @@ class ByteChefAppPublishApprovalIntTest {
         return project.lastProjectVersion();
     }
 
-    private ToolCallback getToolCallback() {
+    private ToolCallback getToolCallback(String toolName) {
         AiHubSpringAIAgent aiHubSpringAIAgent = aiHubAgents.get(Mode.BUILD);
 
         return aiHubSpringAIAgent.getToolCallbacks()
             .stream()
             .filter(
-                toolCallback -> TOOL_NAME.equals(
+                toolCallback -> toolName.equals(
                     toolCallback.getToolDefinition()
                         .name()))
             .findFirst()
@@ -307,7 +346,7 @@ class ByteChefAppPublishApprovalIntTest {
         return state.sourceUnread();
     }
 
-    private void recordToolCall(String threadId, String arguments) {
+    private void recordToolCall(String threadId, String toolName, String arguments) {
         SessionService sessionService = aiHubSessionMemory.sessionService();
 
         sessionService.create(
@@ -318,7 +357,7 @@ class ByteChefAppPublishApprovalIntTest {
 
         AssistantMessage assistantMessage = AssistantMessage.builder()
             .content("")
-            .toolCalls(List.of(new ToolCall("call-publish", "function", TOOL_NAME, arguments)))
+            .toolCalls(List.of(new ToolCall("call-tool", "function", toolName, arguments)))
             .build();
 
         sessionService.appendEvent(

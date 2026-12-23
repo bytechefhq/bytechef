@@ -631,7 +631,9 @@ class ByteChefAppUiAgentToolCallbackTest {
     private static ByteChefAppBuilderStateDTO newState(@Nullable String acceptedSourceSha256) {
         return new ByteChefAppBuilderStateDTO(
             APP_ID, 9, 7, "Requests",
-            new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(), List.of(), List.of(),
+            new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(), List.of(),
+            List.of(),
+            List.of(),
             acceptedSourceSha256 != null,
             acceptedSourceSha256, false, null);
     }

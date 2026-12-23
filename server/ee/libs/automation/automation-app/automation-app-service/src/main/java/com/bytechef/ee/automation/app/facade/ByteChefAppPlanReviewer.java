@@ -26,7 +26,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -67,7 +67,6 @@ class ByteChefAppPlanReviewer {
     private static final int MAX_WORKFLOWS = 20;
     private static final String PROJECT_CREATE = "PROJECT_CREATE";
     private static final String WORKFLOW = "Workflow";
-    private static final String WORKFLOW_KEY = "workflow";
 
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppNeedFillings appNeedFillings;
@@ -135,18 +134,18 @@ class ByteChefAppPlanReviewer {
         Map<String, String> tableNames = new LinkedHashMap<>();
         Map<String, List<String>> triggeredWorkflowNames = new LinkedHashMap<>();
 
-        byteChefAppPlanTableReviewer.review(
+        Map<String, TableNeed> tableNeeds = byteChefAppPlanTableReviewer.review(
             appInstance, currentPlan, plan.tables(), tableNames, triggeredWorkflowNames, problems);
 
         Map<String, String> workflowNames = reviewWorkflows(
             app, appInstance, currentPlan, project, plan, problems);
 
-        List<String> removals = problems.isEmpty()
-            ? getRemovals(appInstance, currentPlan, project, plan) : List.of();
+        List<String> changes = problems.isEmpty()
+            ? getChanges(appInstance, currentPlan, project, plan, tableNeeds) : List.of();
 
         return new ByteChefAppPlanReviewDTO(
             problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames,
-            removals);
+            changes);
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {
@@ -192,12 +191,12 @@ class ByteChefAppPlanReviewer {
         return project;
     }
 
-    private List<String> getRemovals(
+    private List<String> getChanges(
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
-        ByteChefAppPlanDTO plan) {
+        ByteChefAppPlanDTO plan, Map<String, TableNeed> tableNeeds) {
 
-        return ByteChefAppPlanRemovals.getRemovals(
-            currentPlan.plan(), plan, table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
+        return ByteChefAppPlanChanges.getChanges(
+            currentPlan, plan, tableNeeds, table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
             workflow -> getWorkflowName(appInstance, project, workflow));
     }
 
@@ -225,6 +224,13 @@ class ByteChefAppPlanReviewer {
         }
 
         return false;
+    }
+
+    private boolean isInDraft(Project project, String workflowUuid) {
+        Optional<ProjectWorkflow> projectWorkflow = projectWorkflowService.fetchProjectWorkflow(
+            project.getId(), project.getLastProjectVersion(), workflowUuid);
+
+        return projectWorkflow.isPresent();
     }
 
     private static boolean isNew(@Nullable PlannedWorkflow workflow) {
@@ -460,8 +466,9 @@ class ByteChefAppPlanReviewer {
                     workflow.workflowUuid());
             }
 
-            appNeedNormalizer.normalize(
-                app, new AppNeeds(Map.of(WORKFLOW_KEY, workflowNeed), Map.of(), Map.of(), Map.of()));
+            if (!currentPlan.isUnchangedWorkflow(workflow) || isInDraft(project, workflow.workflowUuid())) {
+                appNeedNormalizer.checkWorkflow(app, workflowNeed);
+            }
 
             return fetchProjectWorkflow(project, workflow.workflowUuid());
         }

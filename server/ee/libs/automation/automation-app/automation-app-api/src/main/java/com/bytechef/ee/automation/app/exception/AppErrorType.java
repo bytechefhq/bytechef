@@ -106,6 +106,7 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_PREVIEW_NOT_SUPPORTED = new AppErrorType(189);
     public static final AppErrorType APP_PLAN_INVALID = new AppErrorType(190);
     public static final AppErrorType APP_SOURCE_UNREAD = new AppErrorType(191);
+    public static final AppErrorType APP_PLAN_CHANGED = new AppErrorType(192);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -188,7 +189,8 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_FILE_INVALID.getErrorKey(), "APP_FILE_INVALID"),
         Map.entry(APP_PREVIEW_NOT_SUPPORTED.getErrorKey(), "APP_PREVIEW_NOT_SUPPORTED"),
         Map.entry(APP_PLAN_INVALID.getErrorKey(), "APP_PLAN_INVALID"),
-        Map.entry(APP_SOURCE_UNREAD.getErrorKey(), "APP_SOURCE_UNREAD"));
+        Map.entry(APP_SOURCE_UNREAD.getErrorKey(), "APP_SOURCE_UNREAD"),
+        Map.entry(APP_PLAN_CHANGED.getErrorKey(), "APP_PLAN_CHANGED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

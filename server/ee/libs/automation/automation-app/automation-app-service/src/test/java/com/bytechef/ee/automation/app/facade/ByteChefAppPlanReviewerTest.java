@@ -121,7 +121,7 @@ class ByteChefAppPlanReviewerTest {
             WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(), newPlan());
 
         assertThat(review.problems()).isEmpty();
-        assertThat(review.removals()).isEmpty();
+        assertThat(review.changes()).isEmpty();
         assertThat(review.tableNames()).isEqualTo(Map.of("requests", "equipment"));
         assertThat(review.triggeredWorkflowNames()).isEmpty();
     }

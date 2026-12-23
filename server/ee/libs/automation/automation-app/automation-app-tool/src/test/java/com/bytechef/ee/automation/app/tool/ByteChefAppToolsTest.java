@@ -103,6 +103,7 @@ class ByteChefAppToolsTest {
             Map.of(
                 "key", "requests", "newTableName", "requests",
                 "newColumns", List.of(Map.of("name", "item", "type", "STRING")), "operations", List.of("READ"))));
+    private static final String PLAN_SHA_256 = "plan-hash";
     private static final long PROJECT_ID = 7;
     private static final String SOURCE_SHA_256 = "a".repeat(64);
     private static final String THREAD_ID = "thread-1";
@@ -178,13 +179,13 @@ class ByteChefAppToolsTest {
                 .hasMessage("App 6 not found in the current workspace");
         }
 
-        assertThatThrownBy(() -> byteChefAppTools.reviewByteChefAppPlan(PLAN, OTHER_APP_ID, toolContext))
+        assertThatThrownBy(() -> byteChefAppTools.reviewByteChefAppPlan(PLAN, OTHER_APP_ID, PLAN_SHA_256, toolContext))
             .hasMessage("App 6 not found in the current workspace");
 
         verify(byteChefAppBuilderFacade, never()).deployWorkflows(anyLong(), anyMap());
         verify(byteChefAppBuilderFacade, never()).getState(anyLong());
-        verify(byteChefAppBuilderFacade, never()).reviewChangedPlan(anyLong(), anyLong(), any());
-        verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any());
+        verify(byteChefAppBuilderFacade, never()).reviewChangedPlan(anyLong(), anyLong(), any(), any());
+        verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any(), any());
         verifyNoInteractions(byteChefAppPreviewReportFacade);
     }
 
@@ -220,7 +221,7 @@ class ByteChefAppToolsTest {
 
         when(byteChefAppBuilderFacade.reviewNewPlan(anyLong(), any())).thenReturn(review);
 
-        assertThat(byteChefAppTools.reviewByteChefAppPlan(PLAN, null, newToolContext())).isEqualTo(review);
+        assertThat(byteChefAppTools.reviewByteChefAppPlan(PLAN, null, null, newToolContext())).isEqualTo(review);
 
         ArgumentCaptor<ByteChefAppPlanDTO> planArgumentCaptor = ArgumentCaptor.forClass(ByteChefAppPlanDTO.class);
 
@@ -247,10 +248,11 @@ class ByteChefAppToolsTest {
 
         when(
             byteChefAppBuilderFacade.reviewChangedPlan(
-                eq(WORKSPACE_ID), eq(APP_ID), any()))
+                eq(WORKSPACE_ID), eq(APP_ID), any(), eq(PLAN_SHA_256)))
                     .thenReturn(review);
 
-        assertThat(byteChefAppTools.reviewByteChefAppPlan(PLAN, APP_ID, newToolContext())).isEqualTo(review);
+        assertThat(byteChefAppTools.reviewByteChefAppPlan(PLAN, APP_ID, PLAN_SHA_256, newToolContext()))
+            .isEqualTo(review);
 
         verify(byteChefAppBuilderFacade, never()).reviewNewPlan(anyLong(), any());
     }
@@ -298,16 +300,16 @@ class ByteChefAppToolsTest {
             Map<String, Object> plan = entry.getValue();
             String message = "The plan has an unknown field at " + entry.getKey();
 
-            assertThatThrownBy(() -> byteChefAppTools.reviewByteChefAppPlan(plan, null, toolContext))
+            assertThatThrownBy(() -> byteChefAppTools.reviewByteChefAppPlan(plan, null, null, toolContext))
                 .hasMessage(message);
             assertThatThrownBy(() -> byteChefAppTools.createByteChefApp(plan, toolContext)).hasMessage(message);
-            assertThatThrownBy(() -> byteChefAppTools.updateByteChefAppPlan(APP_ID, plan, toolContext))
+            assertThatThrownBy(() -> byteChefAppTools.updateByteChefAppPlan(APP_ID, plan, PLAN_SHA_256, toolContext))
                 .hasMessage(message);
         }
 
         verify(byteChefAppBuilderFacade, never()).createApp(anyLong(), any());
         verify(byteChefAppBuilderFacade, never()).reviewNewPlan(anyLong(), any());
-        verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any());
+        verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any(), any());
     }
 
     @Test
@@ -351,6 +353,26 @@ class ByteChefAppToolsTest {
             .doesNotContain("newColumns");
         assertThat(getInputSchema("updateByteChefAppPlan")).contains("reviewByteChefAppPlan")
             .doesNotContain("newColumns");
+    }
+
+    @Test
+    void testChangedPlanNeedsTheHashOfTheReadPlan() {
+        Map<String, ?> updateSchema = JsonUtils.readMap(getInputSchema("updateByteChefAppPlan"));
+        Map<String, ?> reviewSchema = JsonUtils.readMap(getInputSchema("reviewByteChefAppPlan"));
+
+        assertThat(updateSchema.get("required")).isEqualTo(List.of("appId", "plan", "expectedPlanSha256"));
+        assertThat(reviewSchema.get("required")).isEqualTo(List.of("plan"));
+        assertThat(getInputSchema("reviewByteChefAppPlan")).contains("expectedPlanSha256", "Required with an appId");
+    }
+
+    @Test
+    void testPlanThatStartedFromAnOlderOneIsRefusedReadably() {
+        when(byteChefAppBuilderFacade.updatePlan(eq(APP_ID), any(), eq(PLAN_SHA_256))).thenThrow(
+            new ConfigurationException("The app was changed since its plan was read", AppErrorType.APP_PLAN_CHANGED));
+
+        assertThatThrownBy(
+            () -> byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
+                .hasMessage("The app was changed since its plan was read");
     }
 
     @Test
@@ -499,9 +521,10 @@ class ByteChefAppToolsTest {
     void testUpdateByteChefAppPlan() {
         ByteChefAppBuilderStateDTO state = newState();
 
-        when(byteChefAppBuilderFacade.updatePlan(eq(APP_ID), any())).thenReturn(state);
+        when(byteChefAppBuilderFacade.updatePlan(eq(APP_ID), any(), eq(PLAN_SHA_256))).thenReturn(state);
 
-        assertThat(byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, newToolContext())).isEqualTo(state);
+        assertThat(byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
+            .isEqualTo(state);
     }
 
     @Test
@@ -802,7 +825,8 @@ class ByteChefAppToolsTest {
     private static String getArguments(String toolName, long appId) {
         Map<String, Object> arguments = switch (toolName) {
             case "createByteChefApp", "reviewByteChefAppPlan" -> Map.of("plan", PLAN);
-            case "updateByteChefAppPlan" -> Map.of("appId", appId, "plan", PLAN);
+            case "updateByteChefAppPlan" -> Map.of(
+                "appId", appId, "plan", PLAN, "expectedPlanSha256", PLAN_SHA_256);
             case "deployByteChefAppWorkflows", "getByteChefApp" -> Map.of("appId", appId);
             case "getByteChefAppPreviewErrors" -> Map.of("appId", appId, "sourceSha256", SOURCE_SHA_256);
             case "getProjectPublishReview" -> Map.of("projectId", PROJECT_ID);
@@ -882,7 +906,8 @@ class ByteChefAppToolsTest {
     private static ByteChefAppBuilderStateDTO newState() {
         return new ByteChefAppBuilderStateDTO(
             APP_ID, 9, PROJECT_ID, "Requests",
-            new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, null, null, null), List.of(), List.of(), List.of(),
+            new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, null, null, null), PLAN_SHA_256, List.of(), List.of(),
+            List.of(),
             List.of(), true, null, false,
             null);
     }

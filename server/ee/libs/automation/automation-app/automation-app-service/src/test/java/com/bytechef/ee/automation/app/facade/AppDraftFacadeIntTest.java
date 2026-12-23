@@ -690,6 +690,32 @@ class AppDraftFacadeIntTest {
     }
 
     @Test
+    void testStoredWorkflowThatLeftTheDraftIsKeptOnlyWhenAskedFor() {
+        NeedsAcceptance keepRemoved = NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS;
+        AppNeeds needs = workflowNeeds(PROJECT_UUID);
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        stubWorkflow("manual", CLOSED_SCHEMA);
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, needs, keepRemoved), AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+
+        when(projectWorkflowService.fetchProjectWorkflow(anyLong(), anyInt(), anyString()))
+            .thenReturn(Optional.empty());
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, needs, keepRemoved);
+
+        assertThat(appDraft.needs()).isEqualTo(needs);
+        assertThat(appDraft.needsAccepted()).isTrue();
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, needs, keepRemoved), AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+    }
+
+    @Test
     void testWorkflowOfAnotherProjectIsRecordedOnly() {
         when(projectWorkflowService.fetchProjectWorkflow(anyLong(), anyInt(), anyString()))
             .thenReturn(Optional.empty());
