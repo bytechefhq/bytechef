@@ -789,6 +789,10 @@ review and the publish `PROJECT_PUBLISH`.
   `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
   preview's deployment is on and runs every needed workflow of the project, each switched on;
   `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
+  `planDeploymentOpen` in the state and in the review of a changed plan says whether that deployment would go without a
+  card now. `ByteChefAppWorkflowDeployer.isPlanDeploymentOpen` decides it with the reasons that `deploy` uses, so add a
+  new reason there and nowhere else. The card of `updateByteChefAppPlan` reads the review, which looks at the changed
+  plan; the card of `requestByteChefAppChange` reads the state.
   `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
   `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
@@ -801,6 +805,13 @@ review and the publish `PROJECT_PUBLISH`.
   summary starts with the server's sentence: nothing was saved, or the last save holds the same source as before. The
   reason of the last failed save is quoted as the specialist's, without the hints for its own tools; what the calling
   assistant can do next follows "Your next step:".
+- **Other writers.** `updateAssetFileContent` is the only asset file tool that changes an existing file. It asks every
+  `AssetFileToolChangeGuard` (asset file API, CE) after it found the file and before it writes, and
+  `ByteChefAppSourceToolChangeGuard` refuses the source of an app in the draft, also in a chat that may change the app,
+  and names `buildByteChefAppUi`. A lookup that fails refuses too. The refusal holds wherever the tool is offered: AI
+  Hub, the Files assistant and the Management MCP server. The facades have no such check, so a person edits the file in
+  Files as before. The actions of the Asset File component need a workflow, so a chat cannot run them directly; a
+  workflow run can still change the file, and its text then needs an acceptance.
 - **Undo.** `ByteChefAppSourceFacade.undo` puts the source accepted before the current one back, as a new version of the
   draft file. It fails with `SOURCE_FILE_NOT_FOUND` when there is none or its file version is no longer stored.
   `sourceUndoable` in the state is true when the draft is accepted and an earlier accepted source is recorded; it does not
