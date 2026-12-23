@@ -54,7 +54,7 @@ const VersionWorkflowChangesList = ({
                         onClick={() => onWorkflowClick(workflow.workflowUuid)}
                         type="button"
                     >
-                        <span className="truncate">{workflowName}</span>
+                        <span className="min-w-0 break-words">{workflowName}</span>
 
                         <span className="flex shrink-0 items-center gap-2">
                             {workflow.changeType === WorkflowChangeType.Modified && (

@@ -1,0 +1,212 @@
+import {APP_DATA_TABLE_OPERATION_LABELS, APP_SERVER_SET_VALUE_TYPE_LABELS} from '@/pages/automation/apps/constants';
+import {AppServerSetValueType} from '@/shared/middleware/graphql';
+
+import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
+
+export type PlanChangeType = 'added' | 'removed';
+
+export interface PlanItemI {
+    change?: PlanChangeType;
+    id: string;
+    text: string;
+}
+
+export interface PlanFieldI {
+    compared: boolean;
+    emptyText?: string;
+    items: PlanItemI[];
+    label: string;
+}
+
+export interface PlanEntryI {
+    change?: PlanChangeType;
+    fields: PlanFieldI[];
+    key: string;
+    planned: boolean;
+}
+
+export interface PlanDescriptionI {
+    fields: PlanFieldI[];
+    tables: PlanEntryI[];
+    workflows: PlanEntryI[];
+}
+
+export interface PlanNamesI {
+    tableNames?: Record<string, string>;
+    triggeredWorkflowNames?: Record<string, string[]>;
+    workflowNames?: Record<string, string>;
+}
+
+const toItems = (texts: Array<string | null | undefined>): PlanItemI[] =>
+    texts.flatMap((text) => (text == null ? [] : [{id: text, text}]));
+
+const toField = (label: string, items: PlanItemI[], emptyText?: string): PlanFieldI => ({
+    compared: true,
+    emptyText,
+    items,
+    label,
+});
+
+const getName = (names: Record<string, string> | undefined, key: string) =>
+    names && Object.hasOwn(names, key) ? names[key] : undefined;
+
+export const isPlannedWorkflow = ({projectDeploymentId, workflowUuid}: PlannedWorkflowType) =>
+    workflowUuid == null && projectDeploymentId == null;
+
+const describeTableName = ({dataTableId, key, newTableName}: PlannedTableType, names: PlanNamesI): PlanItemI[] => {
+    const items = toItems([newTableName]);
+
+    if (dataTableId == null) {
+        return items;
+    }
+
+    const tableName = getName(names.tableNames, key);
+
+    return [
+        {
+            id: `id:${dataTableId}`,
+            text: tableName ? `${tableName} (data table ${dataTableId})` : `Data table ${dataTableId}`,
+        },
+        ...items,
+    ];
+};
+
+const describeServerSetValues = ({serverSetValues}: PlannedTableType) =>
+    toItems(
+        Object.entries(serverSetValues).map(([column, {type, value}]) => {
+            const typeLabel = APP_SERVER_SET_VALUE_TYPE_LABELS[type].toLowerCase();
+
+            if (type === AppServerSetValueType.Constant) {
+                return `${column}: ${value == null ? 'no value' : JSON.stringify(value)}`;
+            }
+
+            return value == null ? `${column}: ${typeLabel}` : `${column}: ${typeLabel} ${JSON.stringify(value)}`;
+        })
+    );
+
+const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI => {
+    const triggeredWorkflowNames =
+        names.triggeredWorkflowNames && Object.hasOwn(names.triggeredWorkflowNames, table.key)
+            ? names.triggeredWorkflowNames[table.key]
+            : [];
+
+    const newColumns = toItems(table.newColumns.map(({name, type}) => `${name} (${type})`));
+
+    return {
+        fields: [
+            toField('Table', describeTableName(table, names), 'No name'),
+            toField(
+                'Operations',
+                toItems(table.operations.map((operation) => APP_DATA_TABLE_OPERATION_LABELS[operation])),
+                'None'
+            ),
+            ...(table.dataTableId == null || newColumns.length > 0
+                ? [toField('New columns, all readable', newColumns, 'None')]
+                : []),
+            ...(table.dataTableId != null || table.columns.length > 0
+                ? [toField('Readable columns', toItems(table.columns), 'None')]
+                : []),
+            toField(
+                'Owner column',
+                toItems([table.ownerColumn]),
+                'None, so the operations reach the rows of all people'
+            ),
+            toField('Writable columns', toItems(table.writableColumns), 'None'),
+            toField('Set by the server', describeServerSetValues(table), 'None'),
+            ...(triggeredWorkflowNames.length > 0
+                ? [{...toField('A write starts', toItems(triggeredWorkflowNames)), compared: false}]
+                : []),
+        ],
+        key: table.key,
+        planned: table.dataTableId == null,
+    };
+};
+
+const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): PlanEntryI => {
+    const {key, projectDeploymentId, purpose, workflowUuid} = workflow;
+
+    const workflowName = getName(names.workflowNames, key);
+
+    return {
+        fields: [
+            toField('Purpose', toItems([purpose]), 'Not given'),
+            ...(isPlannedWorkflow(workflow)
+                ? []
+                : [
+                      toField(
+                          'Workflow',
+                          workflowUuid == null
+                              ? []
+                              : [
+                                    {
+                                        id: workflowUuid,
+                                        text: workflowName ? `${workflowName} (${workflowUuid})` : workflowUuid,
+                                    },
+                                ],
+                          'Not given'
+                      ),
+                  ]),
+            ...(projectDeploymentId == null ? [] : [toField('Project deployment', toItems([projectDeploymentId]))]),
+        ],
+        key,
+        planned: isPlannedWorkflow(workflow),
+    };
+};
+
+export const describePlan = (plan: ByteChefAppPlanType, names: PlanNamesI = {}): PlanDescriptionI => ({
+    fields: [
+        toField('Name', toItems([plan.name])),
+        toField('Description', toItems([plan.description]), 'None'),
+        toField('Screens', toItems(plan.screens), 'None'),
+    ],
+    tables: plan.tables.map((table) => describeTable(table, names)),
+    workflows: plan.workflows.map((workflow) => describeWorkflow(workflow, names)),
+});
+
+const compareFields = (before: PlanFieldI[], after: PlanFieldI[]): PlanFieldI[] => {
+    const labels = [...new Set([...after, ...before].map((field) => field.label))];
+
+    return labels.map((label) => {
+        const beforeField = before.find((field) => field.label === label);
+        const afterField = after.find((field) => field.label === label);
+        const field = (afterField ?? beforeField)!;
+
+        if (!field.compared) {
+            return field;
+        }
+
+        const beforeIds = new Set(beforeField?.items.map((item) => item.id));
+        const afterIds = new Set(afterField?.items.map((item) => item.id));
+
+        return {
+            ...field,
+            items: [
+                ...(afterField?.items ?? []).map((item) =>
+                    beforeIds.has(item.id) ? item : {...item, change: 'added' as const}
+                ),
+                ...(beforeField?.items ?? [])
+                    .filter((item) => !afterIds.has(item.id))
+                    .map((item) => ({...item, change: 'removed' as const})),
+            ],
+        };
+    });
+};
+
+const compareEntries = (before: PlanEntryI[], after: PlanEntryI[]): PlanEntryI[] => [
+    ...after.map((entry) => {
+        const beforeEntry = before.find((currentEntry) => currentEntry.key === entry.key);
+
+        return beforeEntry
+            ? {...entry, fields: compareFields(beforeEntry.fields, entry.fields)}
+            : {...entry, change: 'added' as const};
+    }),
+    ...before
+        .filter((entry) => !after.some((currentEntry) => currentEntry.key === entry.key))
+        .map((entry) => ({...entry, change: 'removed' as const})),
+];
+
+export const comparePlans = (before: PlanDescriptionI, after: PlanDescriptionI): PlanDescriptionI => ({
+    fields: compareFields(before.fields, after.fields),
+    tables: compareEntries(before.tables, after.tables),
+    workflows: compareEntries(before.workflows, after.workflows),
+});
