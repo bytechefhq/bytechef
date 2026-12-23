@@ -26,10 +26,15 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 /**
  * @author Ivica Cardic
  */
-public record ContributedToolCallback(ToolCallback toolCallback, boolean pinned, boolean approvalRequired) {
+public record ContributedToolCallback(
+    ToolCallback toolCallback, boolean pinned, boolean approvalRequired, boolean approvalExemptible) {
 
     public ContributedToolCallback {
         Objects.requireNonNull(toolCallback, "toolCallback");
+    }
+
+    public ContributedToolCallback(ToolCallback toolCallback, boolean pinned, boolean approvalRequired) {
+        this(toolCallback, pinned, approvalRequired, true);
     }
 
     public static ContributedToolCallback of(ToolCallback toolCallback) {
@@ -59,5 +64,13 @@ public record ContributedToolCallback(ToolCallback toolCallback, boolean pinned,
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
         return toolDefinition.name();
+    }
+
+    public ContributedToolCallback withApprovalNotExemptible(Set<String> toolNames) {
+        if (!toolNames.contains(name())) {
+            return this;
+        }
+
+        return new ContributedToolCallback(toolCallback, pinned, approvalRequired, false);
     }
 }
