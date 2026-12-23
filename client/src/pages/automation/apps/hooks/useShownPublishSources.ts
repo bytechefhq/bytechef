@@ -2,10 +2,11 @@ import {
     ByteChefAppPublishSourceStateI,
     toPublishSourceRevision,
 } from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
-import {useCallback, useState} from 'react';
+import {useState} from 'react';
 
 interface ShownSourceI {
     confirmed: boolean;
+    failed: boolean;
     revision: string;
 }
 
@@ -16,7 +17,6 @@ const getRevision = (sourceStates: Map<string, ByteChefAppPublishSourceStateI>, 
 };
 
 const useShownPublishSources = (sourceStates: Map<string, ByteChefAppPublishSourceStateI>) => {
-    const [failedAppIds, setFailedAppIds] = useState<string[]>([]);
     const [selectedAppId, setSelectedAppId] = useState<string | null | undefined>();
     const [shownSources, setShownSources] = useState<Record<string, ShownSourceI>>({});
 
@@ -28,7 +28,8 @@ const useShownPublishSources = (sourceStates: Map<string, ByteChefAppPublishSour
         setShownSources(Object.fromEntries(currentEntries));
     }
 
-    const shownEntries = currentEntries.filter(([appId]) => !failedAppIds.includes(appId));
+    const failedAppIds = currentEntries.filter(([, {failed}]) => failed).map(([appId]) => appId);
+    const shownEntries = currentEntries.filter(([, {failed}]) => !failed);
 
     const [firstAppId] = sourceStates.keys();
 
@@ -44,24 +45,42 @@ const useShownPublishSources = (sourceStates: Map<string, ByteChefAppPublishSour
         }
 
         setShownSources((previousSources) =>
-            previousSources[appId]?.revision === revision
+            previousSources[appId]?.revision === revision && !previousSources[appId].failed
                 ? previousSources
-                : {...previousSources, [appId]: {confirmed: false, revision}}
+                : {...previousSources, [appId]: {confirmed: false, failed: false, revision}}
         );
     };
 
-    const handleShowFailed = useCallback(
-        (appId: string) => setFailedAppIds((previousAppIds) => [...new Set([...previousAppIds, appId])]),
-        []
-    );
+    const handleShowFailed = (appId: string) => {
+        const revision = getRevision(sourceStates, appId);
 
-    const handleOpenChange = useCallback((appId: string, open: boolean) => setSelectedAppId(open ? appId : null), []);
+        if (revision !== undefined) {
+            setShownSources((previousSources) => ({
+                ...previousSources,
+                [appId]: {confirmed: false, failed: true, revision},
+            }));
+        }
+    };
+
+    const handleOpenChange = (appId: string, open: boolean) => {
+        setSelectedAppId(open ? appId : null);
+
+        if (open) {
+            setShownSources((previousSources) =>
+                Object.fromEntries(
+                    Object.entries(previousSources).filter(
+                        ([previousAppId, {failed}]) => previousAppId !== appId || !failed
+                    )
+                )
+            );
+        }
+    };
 
     const handleConfirmedChange = (appId: string, confirmed: boolean) => {
         const revision = getRevision(sourceStates, appId);
 
         setShownSources((previousSources) =>
-            previousSources[appId] && previousSources[appId].revision === revision
+            previousSources[appId] && !previousSources[appId].failed && previousSources[appId].revision === revision
                 ? {...previousSources, [appId]: {...previousSources[appId], confirmed}}
                 : previousSources
         );

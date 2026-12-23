@@ -446,6 +446,22 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         });
     });
 
+    it('does not say that a built workflow is gone when the review has problems', async () => {
+        stubGraphQl({
+            ...answer({builtWorkflowKeys: ['escalate'], problems: ['The app needs a name'], projectName: 'Office'}),
+            byteChefAppBuilderState: () => builderState(),
+        });
+
+        renderUpdate({...args, plan: {...plan, workflows: [{key: 'escalate', purpose: 'Reminds the manager'}]}});
+
+        await screen.findByText('The app needs a name');
+
+        const escalate = screen.getByRole('listitem', {name: 'Workflow escalate'});
+
+        expect(escalate).toHaveTextContent('Existing');
+        expect(escalate).not.toHaveTextContent('No longer in the project');
+    });
+
     describe('when the app has another plan than the card', () => {
         const CHANGED = 'The app was changed after this card was made. Ask the assistant to change the plan again.';
 

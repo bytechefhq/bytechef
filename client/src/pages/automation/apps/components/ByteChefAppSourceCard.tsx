@@ -5,6 +5,7 @@ import PageLoader from '@/components/PageLoader';
 import {Label} from '@/components/ui/label';
 import ByteChefAppSourceDifference from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
+import {toSourceDifferenceRevision} from '@/pages/automation/apps/utils/sourceDifferenceRevision';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     ByteChefAppSourceDiffQuery,
@@ -40,11 +41,20 @@ const getSourceStatus = (sourceDiff: ByteChefAppSourceDiffType | null | undefine
 interface ByteChefAppSourceCardProps {
     appId: string;
     canManage: boolean;
+    onSourceShowFailed?: (revision: string) => void;
+    onSourceShown?: (revision: string) => void;
     previewAppInstanceId?: string;
     workspaceId: string;
 }
 
-const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspaceId}: ByteChefAppSourceCardProps) => {
+const ByteChefAppSourceCard = ({
+    appId,
+    canManage,
+    onSourceShowFailed,
+    onSourceShown,
+    previewAppInstanceId,
+    workspaceId,
+}: ByteChefAppSourceCardProps) => {
     const [replacementAssetFileId, setReplacementAssetFileId] = useState<string | undefined>();
 
     const queryClient = useQueryClient();
@@ -71,6 +81,8 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
     const sourceDiff = sourceDiffData?.byteChefAppSourceDiff;
 
     const accepted = !!sourceDiff?.accepted;
+
+    const differenceRevision = sourceDiff ? toSourceDifferenceRevision(sourceDiff) : '';
 
     const assetFileItems = useMemo(
         () => (assetFilesData?.assetFiles ?? []).map((assetFile) => ({label: assetFile.name, value: assetFile.id})),
@@ -146,6 +158,9 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
                     {sourceDiff && !accepted && (
                         <ByteChefAppSourceDifference
                             currentSource={sourceDiff.currentSource}
+                            key={differenceRevision}
+                            onShowFailed={() => onSourceShowFailed?.(differenceRevision)}
+                            onShown={() => onSourceShown?.(differenceRevision)}
                             previousSource={sourceDiff.acceptedSourceAvailable ? sourceDiff.acceptedSource : undefined}
                         />
                     )}

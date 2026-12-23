@@ -33,15 +33,20 @@ const changedDraft = {
 };
 
 const hoisted = vi.hoisted(() => ({
+    difference: 'shown' as 'failed' | 'loading' | 'shown',
     draft: undefined as Record<string, unknown> | undefined,
     sourceDiff: undefined as Record<string, unknown> | null | undefined,
+    sourceDiffFetching: false,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAcceptAppDraftMutation: vi.fn(),
     useAppDraftQuery: vi.fn(() => ({data: {appDraft: hoisted.draft}, error: null, isLoading: false})),
-    useByteChefAppSourceDiffQuery: vi.fn(() => ({data: {byteChefAppSourceDiff: hoisted.sourceDiff}})),
+    useByteChefAppSourceDiffQuery: vi.fn(() => ({
+        data: {byteChefAppSourceDiff: hoisted.sourceDiff},
+        isFetching: hoisted.sourceDiffFetching,
+    })),
     useSetAppCommitMutation: vi.fn(),
 }));
 
@@ -52,9 +57,33 @@ vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
     }),
 }));
 
-vi.mock('@/pages/automation/apps/components/ByteChefAppSourceCard', () => ({
-    default: () => <section aria-label="Source">Source of the app</section>,
-}));
+vi.mock('@/pages/automation/apps/components/ByteChefAppSourceCard', async () => {
+    const {useEffect} = await import('react');
+    const {toSourceDifferenceRevision} = await import('@/pages/automation/apps/utils/sourceDifferenceRevision');
+
+    return {
+        default: function SourceCard({
+            onSourceShowFailed,
+            onSourceShown,
+        }: {
+            onSourceShowFailed: (revision: string) => void;
+            onSourceShown: (revision: string) => void;
+        }) {
+            const revision = hoisted.sourceDiff && toSourceDifferenceRevision(hoisted.sourceDiff as never);
+
+            useEffect(() => {
+                if (!revision || hoisted.difference === 'loading') {
+                    return;
+                }
+
+                (hoisted.difference === 'shown' ? onSourceShown : onSourceShowFailed)?.(revision);
+                // eslint-disable-next-line react-hooks/exhaustive-deps
+            }, [revision]);
+
+            return <section aria-label="Source">Source of the app</section>;
+        },
+    };
+});
 
 const {useAcceptAppDraftMutation, useSetAppCommitMutation} = await import('@/shared/middleware/graphql');
 
@@ -77,7 +106,9 @@ describe('AppDraftPanel', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.difference = 'shown';
         hoisted.draft = changedDraft;
+        hoisted.sourceDiffFetching = false;
         hoisted.sourceDiff = {
             accepted: false,
             acceptedSha256: ACCEPTED_SOURCE_SHA256,
@@ -285,6 +316,85 @@ describe('AppDraftPanel', () => {
 
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+    });
+
+    it.each([
+        ['failed', 'The source could not be shown, so the draft cannot be accepted. Reload the page.'],
+        ['loading', 'Loading the source.'],
+    ] as const)('keeps Accept off with a reason while the difference is %s', (difference, reason) => {
+        hoisted.difference = difference;
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        const acceptButton = screen.getByRole('button', {name: 'Accept'});
+
+        expect(acceptButton).toBeDisabled();
+        expect(acceptButton).toHaveAccessibleDescription(reason);
+    });
+
+    it('keeps the confirmation of a replaced draft off while its difference cannot be shown', () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.difference = 'failed';
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(getConfirmation()).toBeDisabled();
+        expect(getConfirmation()).toHaveAccessibleDescription(
+            'The source could not be shown, so the draft cannot be accepted. Reload the page.'
+        );
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+
+        hoisted.difference = 'shown';
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'f'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(getConfirmation()).toBeEnabled();
+    });
+
+    it('accepts changed needs alone, without a difference of the source', async () => {
+        hoisted.difference = 'loading';
+        hoisted.sourceDiff = {...hoisted.sourceDiff, accepted: true, acceptedSha256: SOURCE_SHA256};
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a draft and its difference that arrive one after the other for one draft', () => {
+        const acceptedSourceDiff = {...hoisted.sourceDiff, accepted: true, acceptedSha256: SOURCE_SHA256};
+
+        hoisted.draft = {...changedDraft, accepted: true};
+        hoisted.sourceDiff = acceptedSourceDiff;
+
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.draft = {...changedDraft, sourceSha256: 'd'.repeat(64)};
+        hoisted.sourceDiffFetching = true;
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Accept'})).toHaveAccessibleDescription('Loading the source.');
+
+        hoisted.sourceDiff = {...acceptedSourceDiff, accepted: false, currentSha256: 'd'.repeat(64)};
+        hoisted.sourceDiffFetching = false;
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'f'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(getConfirmation()).toBeInTheDocument();
     });
 
     it('announces nothing when the shown draft becomes the accepted one', () => {

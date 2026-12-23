@@ -36,6 +36,7 @@ export interface PlanDescriptionI {
 export interface PlanNamesI {
     builtWorkflowKeys?: string[];
     builtWorkflowUuids?: Record<string, string>;
+    problems?: string[];
     tableNames?: Record<string, string>;
     triggeredWorkflowNames?: Record<string, string[]>;
     workflowNames?: Record<string, string>;
@@ -126,16 +127,12 @@ const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI =
     };
 };
 
-const getWorkflowState = (
-    workflow: PlannedWorkflowType,
-    built: boolean,
-    workflowName: string | undefined
-): PlanEntryStateType => {
+const getWorkflowState = (workflow: PlannedWorkflowType, built: boolean, missing: boolean): PlanEntryStateType => {
     if (!built) {
         return isPlannedWorkflow(workflow) ? 'new' : 'existing';
     }
 
-    return workflowName === undefined ? 'missing' : 'existing';
+    return missing ? 'missing' : 'existing';
 };
 
 const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): PlanEntryI => {
@@ -147,7 +144,7 @@ const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): Pla
 
     const workflowUuid = built ? getName(names.builtWorkflowUuids, key) : workflow.workflowUuid;
 
-    const state = getWorkflowState(workflow, built, workflowName);
+    const state = getWorkflowState(workflow, built, workflowName === undefined && !names.problems?.length);
 
     return {
         fields: [
