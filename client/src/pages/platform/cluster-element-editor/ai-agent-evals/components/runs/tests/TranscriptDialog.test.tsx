@@ -88,5 +88,28 @@ describe('TranscriptDialog', () => {
             expect(screen.getByText('{"orderId":7}')).toBeInTheDocument();
             expect(screen.getByText('shipped')).toBeInTheDocument();
         });
+
+        it('should name the agents of a container', async () => {
+            hoisted.state.groupedTurns = [
+                {
+                    assistantMessage: {
+                        agentReplies: [{agentName: 'Triage', reply: 'billing'}],
+                        content: 'It costs 5',
+                        role: 'assistant',
+                        toolCalls: [{agentName: 'Billing', output: '5', toolName: 'getPrice'}],
+                    },
+                    turnIndex: 1,
+                    userMessage: {content: 'What does it cost?', role: 'user'},
+                },
+            ];
+            hoisted.state.transcriptData = {messages: []};
+
+            render(<TranscriptDialog {...defaultProps} />);
+
+            await userEvent.click(screen.getByText('Agent: Triage'));
+
+            expect(screen.getByText('billing')).toBeInTheDocument();
+            expect(screen.getByText('Tool: getPrice (Billing)')).toBeInTheDocument();
+        });
     });
 });

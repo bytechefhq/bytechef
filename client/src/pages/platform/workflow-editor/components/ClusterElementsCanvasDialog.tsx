@@ -79,6 +79,7 @@ const ClusterElementsCanvasDialog = ({
         isAiAgentClusterRoot,
         isDataStreamClusterRoot,
         isDataStreamSimpleModeAvailable,
+        isTestableAgentClusterRoot,
     } = useClusterElementsCanvasDialog({
         onOpenChange,
     });
@@ -191,12 +192,12 @@ const ClusterElementsCanvasDialog = ({
                                 copilotEnabled={copilotEnabled}
                                 onCopilotClick={handleCopilotClick}
                                 onEvalsClick={
-                                    ff_4553 && isAiAgentClusterRoot ? () => setEvalsPanelOpen(true) : undefined
+                                    ff_4553 && isTestableAgentClusterRoot ? () => setEvalsPanelOpen(true) : undefined
                                 }
                                 onTestClick={handleTestClick}
                                 onToggleEditor={handleToggleEditor}
                                 showSkills={isAiAgentClusterRoot}
-                                showTestButton={isAiAgentClusterRoot}
+                                showTestButton={isTestableAgentClusterRoot}
                                 showToggleEditor={
                                     isAiAgentClusterRoot || (isDataStreamClusterRoot && isDataStreamSimpleModeAvailable)
                                 }

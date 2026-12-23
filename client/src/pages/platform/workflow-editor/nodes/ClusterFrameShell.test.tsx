@@ -270,6 +270,19 @@ describe('ClusterFrameShell', () => {
         expect(useWorkflowEditorStore.getState().rootClusterElementNodeData?.workflowNodeName).toBe('aiAgent_1');
     });
 
+    it('offers the playground on a Spring Agent, without the AI Agent skills', () => {
+        render(
+            <TooltipProvider>
+                <ClusterFrameShell data={{...AI_AGENT_ROOT_DATA, componentName: 'springAgent'}} nodeId="springAgent_1">
+                    <div />
+                </ClusterFrameShell>
+            </TooltipProvider>
+        );
+
+        expect(screen.getByLabelText('Test agent')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Manage AI Skills')).not.toBeInTheDocument();
+    });
+
     it('starts a fresh conversation when the playground moves to another agent', async () => {
         const user = userEvent.setup();
 
