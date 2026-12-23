@@ -84,7 +84,11 @@ describe('WorkflowTestChatRuntimeProvider', () => {
 
         environmentStore.setState({currentEnvironmentId: 1});
         useWorkflowDataStore.setState({workflow: {id: 'workflow-1', nodeNames: []}});
-        useWorkflowEditorStore.setState({setWorkflowIsRunning: hoisted.setWorkflowIsRunning});
+        useWorkflowEditorStore.setState({
+            setWorkflowIsRunning: hoisted.setWorkflowIsRunning,
+            workflowTestExecution: undefined,
+            workflowTestIsPaused: false,
+        });
         useWorkflowTestChatStore.setState({messages: []});
     });
 
@@ -453,6 +457,62 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
             expect(hoisted.setWorkflowIsRunning).toHaveBeenLastCalledWith(false);
             expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        });
+
+        it('marks the run as paused and clears the result of an earlier run', async () => {
+            useWorkflowEditorStore.setState({
+                workflowTestExecution: {job: {id: '1', status: 'COMPLETED'}} as unknown as WorkflowTestExecution,
+            });
+
+            await startPausedRun();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(true);
+            expect(useWorkflowEditorStore.getState().workflowTestExecution).toBeUndefined();
+        });
+
+        it('is no longer paused once the decision is accepted', async () => {
+            await startPausedRun();
+            await clickApprove();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('stays paused when the decision is refused and can be sent again', async () => {
+            await startPausedRun();
+
+            server.refuseNextStream(403);
+
+            await clickApprove();
+            await screen.findByRole('alert');
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(true);
+        });
+
+        it('is no longer paused when the run has expired', async () => {
+            await startPausedRun();
+
+            server.refuseNextStream(410);
+
+            await clickApprove();
+            await screen.findByRole('alert');
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('is no longer paused when the chat is reset', async () => {
+            const {providerRef} = await startPausedRun();
+
+            act(() => providerRef.current!.reset());
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('is no longer paused when the chat is closed', async () => {
+            const {unmount} = await startPausedRun();
+
+            unmount();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
         });
 
         it('resumes the run and shows its reply in a new message', async () => {
