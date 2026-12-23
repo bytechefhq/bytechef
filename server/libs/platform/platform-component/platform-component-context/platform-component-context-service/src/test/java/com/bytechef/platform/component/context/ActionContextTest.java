@@ -143,13 +143,15 @@ class ActionContextTest {
     }
 
     @Test
-    void testPausableTestRunFlagReachesTheActionContext() {
+    void testPausableTestRunFlagAndTaskKeyReachTheActionContext() {
         ContextFactory contextFactory = createContextFactory();
 
         ActionContext actionContext = contextFactory.createActionContext(
-            "approval", 1, "requestApproval", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
+            "approval", 1, "requestApproval", null, null, 200L, 10L, "workflow1", null, null, null, true, true,
+            "null/-1/approval_1");
 
         assertTrue(((ActionContextAware) actionContext).isPausableTestRun());
+        assertEquals("null/-1/approval_1", ((ActionContextAware) actionContext).getTaskKey());
     }
 
     @Test
@@ -167,7 +169,7 @@ class ActionContextTest {
         ContextFactory contextFactory = createContextFactory();
 
         ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true, null);
 
         ClusterElementContextAware clusterElementContext =
             (ClusterElementContextAware) actionContext.toClusterElementContext("approval", 1, "requestApproval", null);

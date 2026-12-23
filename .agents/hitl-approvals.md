@@ -284,6 +284,11 @@ Tasks inbox section). Load-bearing pieces:
     conversation of the AI Agent.
   - An agent in a parallel group that uses the first result cannot pause: a gate or `requestApproval` there fails the
     run before the agent starts.
+  - A retry of the task and a restart of the failed job go on from `AgentRunCheckpoint`, which saves the journal in Data
+    Storage each time an agent finishes. Its key is made from `ActionContextAware.getTaskKey` (parent, task number, task
+    name), the input and the agents, because a retry has a new task execution id. An agent that failed starts from its
+    beginning: it asks for its approvals again and repeats its tool calls. The checkpoint is removed when the run
+    succeeds. A child of a dispatcher is not found again after a restart, because its parent is a new task execution.
 - **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
   Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
   `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.

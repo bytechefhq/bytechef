@@ -106,7 +106,7 @@ public class ActionDefinitionFacadeImpl implements ActionDefinitionFacade {
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
             taskExecutionId, workflowId, inputParameters, connectionIds, extensions, environmentId, type,
-            editorEnvironment, continueParameters, resumeData, suspendExpiresAt, false);
+            editorEnvironment, continueParameters, resumeData, suspendExpiresAt, false, null);
     }
 
     @Override
@@ -115,13 +115,13 @@ public class ActionDefinitionFacadeImpl implements ActionDefinitionFacade {
         Long jobId, Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
         Map<String, Long> connectionIds, Map<String, ?> extensions, Long environmentId, PlatformType type,
         boolean editorEnvironment, Map<String, ?> continueParameters, Map<String, ?> resumeData,
-        Instant suspendExpiresAt, boolean pausableTestRun) {
+        Instant suspendExpiresAt, boolean pausableTestRun, String taskKey) {
 
         return actionDefinitionService.executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
             taskExecutionId, workflowId, inputParameters, getComponentConnections(connectionIds), extensions,
             environmentId, editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt,
-            pausableTestRun);
+            pausableTestRun, taskKey);
     }
 
     private ComponentConnection getComponentConnection(Long connectionId) {

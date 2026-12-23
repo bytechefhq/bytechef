@@ -18,9 +18,12 @@ package com.bytechef.platform.component.task.handler;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -62,6 +65,34 @@ public class ComponentTaskHandlerTest {
 
         verify(actionDefinitionFacade).executePerform(
             eq("example"), eq(1), eq("perform"), any(), any(), eq(1L), any(), any(), any(), any(), any(), any(),
-            any(), anyBoolean(), any(), any(), any(), eq(true));
+            any(), anyBoolean(), any(), any(), any(), eq(true), any());
+    }
+
+    @Test
+    void testARetryHasTheTaskKeyOfTheFirstTry() throws TaskExecutionException {
+        ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+
+        ComponentTaskHandler componentTaskHandler = new ComponentTaskHandler(
+            "example", 1, "perform", actionDefinitionFacade);
+
+        for (long id = 10; id < 12; id++) {
+            WorkflowTask workflowTask = mock(WorkflowTask.class);
+
+            when(workflowTask.getName()).thenReturn("example_1");
+
+            TaskExecution taskExecution = TaskExecution.builder()
+                .id(id)
+                .jobId(1L)
+                .parentId(5L)
+                .taskNumber(2)
+                .workflowTask(workflowTask)
+                .build();
+
+            componentTaskHandler.handle(taskExecution);
+        }
+
+        verify(actionDefinitionFacade, times(2)).executePerform(
+            any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            anyBoolean(), any(), any(), any(), anyBoolean(), eq("5/2/example_1"));
     }
 }

@@ -66,6 +66,17 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
     }
 
     /**
+     * Tells the tasks of a job apart, and stays the same when the task is tried again or the failed job is restarted,
+     * while the task execution id changes. The children of a {@code map} have the same key, but not the same
+     * parameters.
+     *
+     * @return the key, or {@code null} when the action does not run as a task of a job
+     */
+    default @Nullable String getTaskKey() {
+        return null;
+    }
+
+    /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *
      * @return the {@link Suspend} instance if the action requested suspension, or {@code null} if no suspension was

@@ -83,6 +83,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable PlatformType type;
     private final @Nullable String publicUrl;
     private final long taskExecutionId;
+    private final @Nullable String taskKey;
     private final TempFileStorage tempFileStorage;
     private final String tenantId;
     private final @Nullable Tracer tracer;
@@ -110,6 +111,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.parentContext = builder.parentContext;
         this.pausableTestRun = builder.pausableTestRun;
         this.taskExecutionId = builder.taskExecutionId;
+        this.taskKey = builder.taskKey;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
         this.tracer = builder.tracer;
@@ -164,6 +166,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .type(type)
                 .workflowId(workflowId)
                 .build();
@@ -184,6 +187,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .pausableTestRun(pausableTestRun)
                 .publicUrl(publicUrl)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .tracer(tracer)
                 .type(type)
                 .workflowId(workflowId)
@@ -248,6 +252,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
+        private @Nullable String taskKey;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
@@ -340,6 +345,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder taskExecutionId(long taskExecutionId) {
             this.taskExecutionId = taskExecutionId;
+
+            return this;
+        }
+
+        Builder taskKey(@Nullable String taskKey) {
+            this.taskKey = taskKey;
 
             return this;
         }
@@ -546,6 +557,11 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Nullable
     public Long getTaskExecutionId() {
         return taskExecutionId == 0 ? null : taskExecutionId;
+    }
+
+    @Override
+    public @Nullable String getTaskKey() {
+        return taskKey;
     }
 
     @Override
