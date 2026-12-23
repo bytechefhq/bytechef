@@ -81,6 +81,10 @@ export default function useFetchInterceptor() {
             response: function (response: any) {
                 const {clearAuthentication, clearCurrentEnvironmentId, clearCurrentWorkspaceId} = callbacksRef.current;
 
+                if (response.status >= 400 && String(response.url).includes('/approval-form/')) {
+                    return response;
+                }
+
                 if (response.status === 401) {
                     clearAuthentication();
                     clearCurrentEnvironmentId();
