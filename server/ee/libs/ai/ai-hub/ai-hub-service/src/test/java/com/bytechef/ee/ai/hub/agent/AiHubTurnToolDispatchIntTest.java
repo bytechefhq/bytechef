@@ -45,6 +45,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolverImpl;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatModel;
@@ -64,7 +65,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -327,6 +333,60 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     @Test
+    public void testAStopInterruptsTheWaitForAReportOfThePreview() throws InterruptedException {
+        activateDefaultProvider();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
+        when(aiHubAgentFixtures.byteChefAppBuilderFacade.getApps(WORKSPACE_ID))
+            .thenReturn(List.of(new ByteChefAppSummaryDTO(5L, 6L, "Orders", List.of())));
+
+        CountDownLatch waitStartedLatch = new CountDownLatch(1);
+        AtomicInteger reportReadCount = new AtomicInteger();
+        AtomicReference<Thread> toolThreadReference = new AtomicReference<>();
+
+        when(aiHubAgentFixtures.byteChefAppPreviewReportFacade.getReport(5L, "abc")).thenAnswer(invocation -> {
+            toolThreadReference.set(Thread.currentThread());
+            reportReadCount.incrementAndGet();
+            waitStartedLatch.countDown();
+
+            return Optional.empty();
+        });
+
+        AssistantMessage toolCallMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(
+                List.of(
+                    new AssistantMessage.ToolCall(
+                        "call-errors", "function", "getByteChefAppPreviewErrors",
+                        "{\"appId\":5,\"sourceSha256\":\"abc\"}")))
+            .build();
+
+        providerChatModel.streamOverride = Flux.just(new ChatResponse(List.of(new Generation(toolCallMessage))));
+
+        startTurn("BUILD", null);
+
+        assertThat(waitStartedLatch.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(isInToolWait(toolThreadReference.get())).isTrue();
+
+        inFlightAiHubRunRegistry.cancel(THREAD_ID, null);
+
+        for (int attempt = 0; attempt < 60 && isInToolWait(toolThreadReference.get()); attempt++) {
+            Thread.sleep(50);
+        }
+
+        assertThat(isInToolWait(toolThreadReference.get())).isFalse();
+
+        int reportReadCountAfterStop = reportReadCount.get();
+
+        Thread.sleep(2500);
+
+        assertThat(reportReadCount).hasValue(reportReadCountAfterStop);
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(providerChatModel.prompts).hasSize(1);
+    }
+
+    @Test
     public void testATurnEndingOnAnApprovalRequestRecordsTheApprovalsToolCallForItsOwnThread() {
         activateDefaultProvider();
 
@@ -393,6 +453,12 @@ public class AiHubTurnToolDispatchIntTest {
 
     private static ChatResponse textChunk(String text) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private static boolean isInToolWait(Thread thread) {
+        return Stream.of(thread.getStackTrace())
+            .map(StackTraceElement::getMethodName)
+            .anyMatch("waitForReport"::equals);
     }
 
     private void activateDefaultProvider() {

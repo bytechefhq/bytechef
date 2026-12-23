@@ -80,6 +80,7 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -240,8 +241,9 @@ public final class AiHubAgentFixtures {
     public final OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory =
         new OpenResourceTabToolCallbacksFactory(
             availableProvider(mock(A2aServerFacade.class)), availableProvider(mock(ApiCollectionFacade.class)),
-            availableProvider(mock(ApiConnectorFacade.class)), availableProvider(mock(AssetFileFacade.class)),
-            availableProvider(mock(ComponentRuleFacade.class)), availableProvider(mock(DataSyncFacade.class)),
+            availableProvider(mock(ApiConnectorFacade.class)), availableProvider(mock(AppFacade.class)),
+            availableProvider(mock(AssetFileFacade.class)), availableProvider(mock(ComponentRuleFacade.class)),
+            availableProvider(mock(DataSyncFacade.class)),
             availableProvider(projectDeploymentFacade), availableProvider(projectFacade),
             availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
             availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)),
