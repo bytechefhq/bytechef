@@ -24,6 +24,24 @@ const DEPLOYMENT_QUERY_KEYS = [
     ['projectDeploymentApps'],
 ];
 
+const BYTECHEF_APP_QUERY_KEYS = [
+    ['appDraft'],
+    ['appPreview'],
+    ['appVersions'],
+    ['byteChefAppBuilderState'],
+    ['byteChefAppPublishSource'],
+    ['byteChefAppSourceDiff'],
+    ['projectAppPublishReview'],
+    ['app'],
+    ['apps'],
+    ['byteChefAppPlanReview'],
+    ['byteChefApps'],
+    ['projectApps'],
+    ['workspaceApps'],
+];
+
+const DATA_TABLE_QUERY_KEYS = [['dataTables'], ['dataTableRowsPage']];
+
 const getInvalidatedKeys = (toolName: string) => {
     const queryClient = new QueryClient();
     const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
@@ -67,6 +85,26 @@ describe('aiHubResources', () => {
         ['updateScriptComponentCode', [['projects']]],
         ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments'], ['projects'], ['projectVersions']]],
         ['buildCodeWorkflow', [['projects']]],
+        ['buildByteChefAppUi', BYTECHEF_APP_QUERY_KEYS],
+        ...['createByteChefApp', 'updateByteChefAppPlan'].map((toolName): [string, string[][]] => [
+            toolName,
+            [...BYTECHEF_APP_QUERY_KEYS, ['projects'], ...DATA_TABLE_QUERY_KEYS],
+        ]),
+        [
+            'deployByteChefAppWorkflows',
+            [...BYTECHEF_APP_QUERY_KEYS, ['projects'], ...DEPLOYMENT_QUERY_KEYS, ['projectVersions']],
+        ],
+        [
+            'publishProjectWithApps',
+            [
+                ...BYTECHEF_APP_QUERY_KEYS,
+                ['dataSyncs'],
+                ['dataSync'],
+                ['dataSyncDeployments'],
+                ['projects'],
+                ['projectVersions'],
+            ],
+        ],
         ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(
             (toolName): [string, string[][]] => [toolName, [['projects'], ...DEPLOYMENT_QUERY_KEYS]]
         ),
@@ -99,6 +137,13 @@ describe('aiHubResources', () => {
         ],
     ])('refreshes the queries %s affects', (toolName, queryKeys) => {
         expect(getInvalidatedKeys(toolName)).toEqual(queryKeys);
+    });
+
+    it('opens an app run by ByteChef from its artifact and its tool, and keeps only its tab running', () => {
+        expect(findResourceKindByArtifactType('APP')).toBe('byteChefApp');
+        expect(findResourceKindByOpenToolName('openByteChefAppTab')).toBe('byteChefApp');
+        expect(AI_HUB_RESOURCES.byteChefApp.idArgument).toBe('appId');
+        expect(AI_HUB_RESOURCE_KINDS.filter((kind) => AI_HUB_RESOURCES[kind].keepMounted)).toEqual(['byteChefApp']);
     });
 
     it('refreshes nothing after a tool that only reads', () => {

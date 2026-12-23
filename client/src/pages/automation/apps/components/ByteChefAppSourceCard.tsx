@@ -4,6 +4,7 @@ import ComboBox from '@/components/ComboBox/ComboBox';
 import PageLoader from '@/components/PageLoader';
 import {Label} from '@/components/ui/label';
 import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
@@ -73,8 +74,7 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
 
     const setByteChefAppSourceDraftMutation = useSetByteChefAppSourceDraftMutation({
         onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
-            void queryClient.invalidateQueries({queryKey: ['appDraft']});
+            void invalidateAppDraftQueries(queryClient);
 
             setReplacementAssetFileId(undefined);
         },

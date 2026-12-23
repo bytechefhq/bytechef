@@ -24,6 +24,7 @@ import {
     toAppNeedsInput,
     validateAppNeeds,
 } from '@/pages/automation/apps/utils/appNeeds';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     AppKind,
@@ -489,9 +490,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         onSuccess: () => {
             setEditedNeeds(undefined);
 
-            void queryClient.invalidateQueries({queryKey: ['appDraft']});
-            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
-            void queryClient.invalidateQueries({queryKey: ['appPreview']});
+            void invalidateAppDraftQueries(queryClient);
         },
     });
 
