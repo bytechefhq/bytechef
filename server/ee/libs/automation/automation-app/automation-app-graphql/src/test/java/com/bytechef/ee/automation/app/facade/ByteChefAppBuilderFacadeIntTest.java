@@ -139,6 +139,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -1473,7 +1474,25 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThatThrownBy(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan()))
             .hasMessage("The plan cannot be stored");
 
-        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
+        verify(appAuditPublisher, never()).publishAfterCommit(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
+    }
+
+    @Test
+    void testPlanThatIsRolledBackIsNotAudited() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newRequestsTable()));
+
+        assertThat(getAuditEvents(AppAuditEvent.APP_PLAN_SAVED)).hasSize(1);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(transactionStatus -> {
+            byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan());
+
+            throw new IllegalStateException("The caller fails");
+        })).hasMessage("The caller fails");
+
+        assertThat(getAuditEvents(AppAuditEvent.APP_PLAN_SAVED)).hasSize(1);
     }
 
     @Test
@@ -2006,8 +2025,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             jdbcTemplate.queryForObject(
                 "SELECT plan FROM app_builder_plan WHERE app_id = ?", String.class, state.appId()));
 
-        verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
-        verify(appAuditPublisher).publish(
+        verify(appAuditPublisher, times(1)).publishAfterCommit(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
+        verify(appAuditPublisher).publishAfterCommit(
             AppAuditEvent.APP_PLAN_SAVED, state.appId(),
             Map.of(
                 "pendingWorkflowKeys", pendingWorkflowKeys, "projectId", state.projectId(), "sha256",

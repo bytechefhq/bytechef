@@ -8,12 +8,14 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
+import com.bytechef.ee.automation.app.audit.AppAuditPublisherImpl;
 import com.bytechef.ee.automation.app.contributor.AppProjectContentChangeChecker;
 import com.bytechef.ee.automation.app.contributor.AppProjectContentContributor;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentStatusJob;
@@ -49,6 +51,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.util.List;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ComponentScan.Filter;
@@ -105,8 +108,8 @@ public class AppProjectIntTestConfiguration {
     }
 
     @Bean
-    AppAuditPublisher appAuditPublisher() {
-        return mock(AppAuditPublisher.class);
+    AppAuditPublisher appAuditPublisher(ApplicationEventPublisher applicationEventPublisher) {
+        return spy(new AppAuditPublisherImpl(applicationEventPublisher));
     }
 
     @Bean

@@ -786,7 +786,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         String plan = savedAppBuilderPlan.getPlan();
 
-        appAuditPublisher.publish(
+        appAuditPublisher.publishAfterCommit(
             AppAuditEvent.APP_PLAN_SAVED, app.getId(),
             Map.of(
                 "pendingWorkflowKeys", getPendingWorkflowKeys(app, savedAppBuilderPlan),

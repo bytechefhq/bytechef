@@ -1341,7 +1341,9 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (33 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (37 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`APP_PLAN_SAVED`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE` and `APP_SOURCE_ACKNOWLEDGED` are recorded only after
+the commit (`publishAfterCommit`, never called from an `afterCommit` callback).
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
 `AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl`, `ByteChefAppBuilderFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
@@ -1379,10 +1381,10 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `projectId`.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
-  walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose
-  name contains `secret`, `hash`, `hint`, `token`, `password`, `credential`, `authorization`, `parameters`, `settings`
-  or `configuration`, on a value containing a forbidden string the test supplied, and on any string shaped like an app
-  key, a SHA-256 hash or a JWT. It runs in `@AfterEach` of `AppFacadeTest`, `AppInstanceFacadeTest`,
+  walks every `publish` and `publishAfterCommit` call recorded on the mocked publisher, recursively, and fails on a key
+  whose name contains `secret`, `hash`, `hint`, `token`, `password`, `credential`, `authorization`, `parameters`,
+  `settings` or `configuration`, on a value containing a forbidden string the test supplied, and on any string shaped
+  like an app key, a SHA-256 hash or a JWT. It runs in `@AfterEach` of `AppFacadeTest`, `AppInstanceFacadeTest`,
   `AppDeploymentFacadeTest` and `AppDeploymentStatusJobTest`, so every operation those classes drive is checked;
   `AppAuditDataSecretsTest` proves the helper itself rejects each case. A new event or payload key needs no change to
   pass it, but a new secret-bearing value does.

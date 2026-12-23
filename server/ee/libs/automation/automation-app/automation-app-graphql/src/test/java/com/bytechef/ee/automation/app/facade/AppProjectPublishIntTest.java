@@ -75,6 +75,7 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,6 +89,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
@@ -442,8 +444,6 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
     @Test
     void testAcknowledgingTwoAppsNeedsAppManageOnBoth() {
-        clearInvocations(appAuditPublisher);
-
         long managedAppId = createAcceptedByteChefApp("Managed");
         long otherAppId = createAcceptedByteChefApp("Other");
 
@@ -486,9 +486,8 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
     void testEachAcknowledgedSourceIsAudited() {
         long firstAppId = createAcceptedByteChefApp("First");
         long secondAppId = createAcceptedByteChefApp("Second");
-        long readAppId = createAcceptedByteChefApp("Read");
 
-        clearInvocations(appAuditPublisher);
+        createAcceptedByteChefApp("Read");
 
         saveSource(firstAppId, OTHER_SOURCE);
         saveSource(secondAppId, "saved second");
@@ -498,19 +497,11 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
         publishUnread(Set.of(unreadKey(firstAppId), unreadKey(secondAppId)));
 
-        for (long appId : List.of(firstAppId, secondAppId)) {
-            verify(appAuditPublisher).publish(
-                AppAuditEvent.APP_SOURCE_ACKNOWLEDGED, appId,
-                Map.of("projectId", projectId, "sha256", getAcceptedSourceHash(appId)));
-        }
+        assertThatSourcesAreAcknowledged(firstAppId, secondAppId);
 
-        verify(appAuditPublisher, never()).publish(
-            eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), eq(readAppId), any());
-
-        clearInvocations(appAuditPublisher);
         publishProject();
 
-        assertThatNoSourceIsAcknowledged();
+        assertThatSourcesAreAcknowledged(firstAppId, secondAppId);
     }
 
     @Test
@@ -612,6 +603,7 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
         verify(appService).acknowledgeSource(appId, acceptedSourceHash);
 
+        assertThatNoSourceIsAcknowledged();
         assertThatNothingIsPublished(appId);
     }
 
@@ -1188,8 +1180,20 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
     }
 
     private void assertThatNoSourceIsAcknowledged() {
-        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), anyLong(), any());
-        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), anyLong());
+        assertThat(getAuditEvents(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED)).isEmpty();
+    }
+
+    private void assertThatSourcesAreAcknowledged(long... appIds) {
+        List<Map<String, Object>> expectedData = Arrays.stream(appIds)
+            .mapToObj(
+                appId -> Map.<String, Object>of(
+                    "appId", String.valueOf(appId), "projectId", projectId, "sha256", getAcceptedSourceHash(appId)))
+            .toList();
+
+        assertThat(getAuditEvents(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED))
+            .allSatisfy(auditEvent -> assertThat(auditEvent.getPrincipal()).isEqualTo("admin@localhost.com"))
+            .map(AuditEvent::getData)
+            .containsExactlyInAnyOrderElementsOf(expectedData);
     }
 
     private void assertThatNothingIsPublished(long appId) {

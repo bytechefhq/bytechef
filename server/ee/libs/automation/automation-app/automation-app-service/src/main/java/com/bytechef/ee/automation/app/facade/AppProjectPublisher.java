@@ -112,7 +112,7 @@ public class AppProjectPublisher {
 
             appService.acknowledgeSource(appId, sourceSha256);
 
-            appAuditPublisher.publish(
+            appAuditPublisher.publishAfterCommit(
                 AppAuditEvent.APP_SOURCE_ACKNOWLEDGED, appId, Map.of("projectId", projectId, "sha256", sourceSha256));
         }
     }
