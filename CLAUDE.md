@@ -419,12 +419,19 @@ cyclic pair would corrupt dagre's and ELK's ranking, so both engines strip them,
 
 ### Agent HITL approvals (chat cards + tool gate)
 
-Two separate primitives: **Approval** (a decision with a boolean `approved`; a comment is valid on BOTH outcomes) and
-**AskUserQuestion** (clarification for the LLM). Typing in chat NEVER resolves an approval. Delivery goes out
-best-effort over 15 `APPROVAL_CHANNELS` elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
-Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, and approval task. The step fails
-only when every configured channel fails. Besides the chat card, five resolve in place through a signed interactivity
-callback: Slack, Discord, Telegram, WhatsApp (Meta) and Mattermost.
+Separate primitives: **Approval** (a decision with a boolean `approved`; a comment is valid on BOTH outcomes), and
+**AskUserQuestion** (clarification for the LLM) plus **Ask and Wait** (`wait/v1`, a form), which never carry
+`approved` and never resolve an approval, nor the other way round. Typing in chat NEVER resolves an approval. Delivery
+goes out best-effort over 17 `APPROVAL_CHANNELS` elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat,
+Gmail, Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, approval task, Microsoft
+Teams (link only) and Microsoft Teams Bot. The step fails only when every configured channel fails. Besides the chat
+card, six resolve in place through an interactivity callback: Slack, Discord, Telegram, WhatsApp (Meta), Mattermost
+(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `MicrosoftTeamsBotGuard`).
+
+**Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
+`Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
+(`/approval-form/{id}/responses`, 401/403). A restricted request cannot be answered on the page or decided through
+`decideApprovalTask` on a distributed EE deployment.
 
 The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
@@ -442,8 +449,12 @@ step that could pause it, an approval gate included, is rejected before it start
 `pausable: true` and an AI agent Playground turn are the exceptions: they pause in memory and are resumed through
 `POST /internal/workflow-tests/{jobId}/resume` (`POST /internal/ai-agent-tests/{testId}/resume` for the AI agent
 Playground) by the user who started the run, without a signed token; no channel runs and the self-approval rule does
-not apply. Expiry runs a 15-minute platform-coordinator sweep, acting only on approval
-suspends. There are no approval reminders or escalation.
+not apply. Expiry runs a 15-minute platform-coordinator sweep, which fails expired approval suspends and continues runs
+whose question expired. There are no approval reminders or escalation.
+
+A question never counts as an approval: it sets `QUESTION_RESUME`, not `APPROVAL_RESUME`, has no `approved`, and an
+expired question lets the run continue where an expired approval fails it. Outside a streamed chat the Ask User Question
+tool delivers over its own channels (a schedule's `questionChannel`); see `.agents/hitl-approvals.md`.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
 
@@ -466,7 +477,7 @@ denies there. A rule-raised approval always becomes an approval task (the call f
 announced on the rule's own `approvalChannels`, never on the agent node's channels. An approval that names no reviewer
 (chat card, form, link, MCP client, Mattermost) is refused with `REVIEWER_REQUIRED` and the request stays open;
 discarding works anywhere. The user who started the run, or who last restarted it, cannot approve it
-(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord or WhatsApp channel
+(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord, WhatsApp or Teams Bot channel
 can approve, admin or not; that is intended. Admins decide through the
 `decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`, and self-approval is
 recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
