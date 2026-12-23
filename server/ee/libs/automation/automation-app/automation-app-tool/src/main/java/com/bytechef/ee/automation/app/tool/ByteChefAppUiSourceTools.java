@@ -126,10 +126,12 @@ public class ByteChefAppUiSourceTools {
         ByteChefAppUiRun run = getRun(toolContext);
 
         if (source == null || source.isBlank()) {
-            throw recordFailure(
-                ByteChefAppToolChecks.newRefusal(
-                    "source is required and must be the complete content of App.tsx. Nothing was saved"),
-                run);
+            AbstractException refusal = ByteChefAppToolChecks.newRefusal(
+                "source is required and must be the complete content of App.tsx. Nothing was saved");
+
+            run.recordSaveFailure(refusal.getMessage());
+
+            throw refusal;
         }
 
         try {
@@ -144,8 +146,11 @@ public class ByteChefAppUiSourceTools {
                 run.recordUnconfirmedSave(AppHashes.toSha256(source.getBytes(StandardCharsets.UTF_8)));
             }
 
-            throw recordFailure(
-                toSaveFailure(ByteChefAppToolChecks.toFailure(log, "save the source", exception), run), run);
+            AbstractException failure = ByteChefAppToolChecks.toFailure(log, "save the source", exception);
+
+            run.recordSaveFailure(failure.getMessage());
+
+            throw toSaveFailure(failure, run);
         }
     }
 
@@ -218,12 +223,6 @@ public class ByteChefAppUiSourceTools {
         }
 
         return workflows;
-    }
-
-    private static AbstractException recordFailure(AbstractException exception, ByteChefAppUiRun run) {
-        run.recordSaveFailure(exception.getMessage());
-
-        return exception;
     }
 
     private static AbstractException toSaveFailure(AbstractException exception, ByteChefAppUiRun run) {
