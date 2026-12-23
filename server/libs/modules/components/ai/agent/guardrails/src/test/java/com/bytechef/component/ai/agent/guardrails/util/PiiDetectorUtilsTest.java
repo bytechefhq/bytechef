@@ -180,6 +180,23 @@ class PiiDetectorUtilsTest {
     }
 
     @Test
+    void detectsNanoAddress() {
+        assertDetectsType(
+            "Pay to nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3 in XNO", "CRYPTO");
+    }
+
+    @Test
+    void doesNotDetectTruncatedNanoAddress() {
+        List<PiiMatch> matches = PiiDetectorUtils.detect(
+            "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr",
+            PiiDetectorUtils.DEFAULT_PII_PATTERNS);
+
+        assertThat(matches)
+            .extracting(PiiMatch::type)
+            .doesNotContain("CRYPTO");
+    }
+
+    @Test
     void detectsDateTime() {
         assertDetectsType("Appointment 2024-01-15T13:45:00Z scheduled", "DATE_TIME");
     }
