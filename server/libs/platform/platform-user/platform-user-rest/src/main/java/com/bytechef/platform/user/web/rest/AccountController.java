@@ -52,6 +52,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -319,7 +320,7 @@ public class AccountController {
             .orElseThrow(() -> new AccountResourceException(
                 "User could not be found", AccountErrorType.USER_NOT_FOUND));
 
-        verifyTotpCode(user, mfaVerifyRequest.code());
+        verifyTotpCode(() -> userService.verifyTotpCode(user.getLogin(), mfaVerifyRequest.code()));
 
         userService.enableTotp(user.getLogin());
     }
@@ -335,7 +336,7 @@ public class AccountController {
             throw new AccountResourceException("Invalid password", AccountErrorType.INVALID_PASSWORD);
         }
 
-        verifyTotpCode(user, mfaDisableRequest.code());
+        verifyTotpCode(() -> userService.verifyTotpCode(user.getLogin(), mfaDisableRequest.code()));
 
         userService.disableTotp(user.getLogin());
     }
@@ -511,11 +512,11 @@ public class AccountController {
         }
     }
 
-    private void verifyTotpCode(User user, String code) {
+    private static void verifyTotpCode(BooleanSupplier totpCodeVerifier) {
         boolean valid;
 
         try {
-            valid = userService.verifyTotpCode(user.getLogin(), code);
+            valid = totpCodeVerifier.getAsBoolean();
         } catch (TotpLockedException totpLockedException) {
             throw new AccountResourceException(totpLockedException.getMessage(), AccountErrorType.TOTP_LOCKED);
         }
