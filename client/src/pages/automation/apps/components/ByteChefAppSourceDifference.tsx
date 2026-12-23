@@ -14,7 +14,7 @@ const REVIEW_DIFF_OPTIONS: editor.IDiffEditorConstructionOptions = {
     folding: false,
     glyphMargin: false,
     ignoreTrimWhitespace: false,
-    lineDecorationsWidth: 0,
+    lineDecorationsWidth: 12,
     lineNumbersMinChars: 3,
     renderGutterMenu: false,
     renderMarginRevertIcon: false,
