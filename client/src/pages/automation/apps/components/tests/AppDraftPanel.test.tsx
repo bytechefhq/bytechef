@@ -5,6 +5,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppDraftPanel from '../AppDraftPanel';
 
+const ACCEPTED_SOURCE_SHA256 = 'b'.repeat(64);
 const SOURCE_SHA256 = 'c'.repeat(64);
 
 const tableNeed = {
@@ -75,10 +76,15 @@ describe('AppDraftPanel', () => {
         vi.clearAllMocks();
 
         hoisted.draft = changedDraft;
-        hoisted.sourceDiff = {accepted: false, assetFileId: '61', currentSha256: SOURCE_SHA256};
+        hoisted.sourceDiff = {
+            accepted: false,
+            acceptedSha256: ACCEPTED_SOURCE_SHA256,
+            assetFileId: '61',
+            currentSha256: SOURCE_SHA256,
+        };
     });
 
-    it('shows the source and the changed needs together before Accept and sends both hashes', async () => {
+    it('shows the source and the changed needs together before Accept and sends the hashes of what it shows', async () => {
         render(<AppDraftPanel app={byteChefApp} />);
 
         expect(screen.getByRole('region', {name: 'Source'})).toBeInTheDocument();
@@ -92,10 +98,50 @@ describe('AppDraftPanel', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
 
         expect(acceptMutation.mutate).toHaveBeenCalledWith({
+            acceptedSourceSha256: ACCEPTED_SOURCE_SHA256,
             appId: '5',
             needsSha256: 'n'.repeat(64),
             sourceSha256: SOURCE_SHA256,
         });
+    });
+
+    it('sends the accepted source of the shown difference, not the one of the draft', async () => {
+        hoisted.draft = {...changedDraft, acceptedSourceSha256: 'e'.repeat(64)};
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenCalledWith(
+            expect.objectContaining({acceptedSourceSha256: ACCEPTED_SOURCE_SHA256})
+        );
+    });
+
+    it('says that nothing was accepted yet when it accepts the first source', async () => {
+        hoisted.sourceDiff = {...hoisted.sourceDiff, acceptedSha256: null};
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({acceptedSourceSha256: null}));
+    });
+
+    it('after a refused accept says that the accepted source changed', async () => {
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, acceptedSha256: 'e'.repeat(64)};
+
+        act(() => {
+            acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        const refusal = screen.getByRole('alert');
+
+        expect(refusal).toHaveTextContent('The accepted source that the draft is compared with changed.');
+        expect(refusal).not.toHaveTextContent('The source changed.');
     });
 
     it('accepts the needs of a standalone app without a source hash', async () => {
@@ -125,7 +171,7 @@ describe('AppDraftPanel', () => {
             },
             needsSha256: 'm'.repeat(64),
         };
-        hoisted.sourceDiff = {accepted: false, assetFileId: '61', currentSha256: 'd'.repeat(64)};
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
 
         act(() => {
             acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
@@ -141,6 +187,7 @@ describe('AppDraftPanel', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
 
         expect(acceptMutation.mutate).toHaveBeenLastCalledWith({
+            acceptedSourceSha256: ACCEPTED_SOURCE_SHA256,
             appId: '5',
             needsSha256: 'm'.repeat(64),
             sourceSha256: 'd'.repeat(64),
