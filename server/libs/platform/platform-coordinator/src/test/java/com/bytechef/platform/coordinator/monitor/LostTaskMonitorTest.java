@@ -27,10 +27,12 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.tenant.service.TenantService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -45,11 +47,13 @@ class LostTaskMonitorTest {
         TaskHeartbeatApplicationEventListener.class);
     private final TenantService tenantService = mock(TenantService.class);
 
-    private final LostTaskMonitor lostTaskMonitor = new LostTaskMonitor(
-        events::add, taskExecutionService, taskHeartbeatApplicationEventListener, tenantService);
+    private LostTaskMonitor lostTaskMonitor;
 
     @BeforeEach
     void beforeEach() {
+        lostTaskMonitor = new LostTaskMonitor(
+            events::add, taskExecutionService, taskHeartbeatApplicationEventListener, tenantService);
+
         when(taskHeartbeatApplicationEventListener.isReceivingHeartbeats(any())).thenReturn(true);
         when(tenantService.getTenantIds()).thenReturn(List.of("public"));
     }
@@ -69,8 +73,9 @@ class LostTaskMonitorTest {
     void testALostTaskFailsWithItsOwnRetries() {
         TaskExecution taskExecution = failLostTask("httpClient/v1/get", 0);
 
-        assertThat(taskExecution.getError()
-            .getMessage()).isEqualTo("The worker that ran the task stopped responding");
+        ExecutionError executionError = Objects.requireNonNull(taskExecution.getError());
+
+        assertThat(executionError.getMessage()).isEqualTo("The worker that ran the task stopped responding");
         assertThat(taskExecution.getMaxRetries()).isZero();
     }
 

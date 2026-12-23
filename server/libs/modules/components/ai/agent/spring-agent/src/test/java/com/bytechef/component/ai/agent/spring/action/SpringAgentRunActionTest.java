@@ -1772,8 +1772,9 @@ class SpringAgentRunActionTest {
             Prompt prompt = chatClientRequest.prompt();
 
             Prompt cleanedPrompt = prompt.augmentUserMessage(
-                userMessage -> new UserMessage(userMessage.getText()
-                    .replace(removedWord, "***")));
+                userMessage -> new UserMessage(
+                    Objects.requireNonNull(userMessage.getText())
+                        .replace(removedWord, "***")));
 
             return callAdvisorChain.nextCall(
                 chatClientRequest.mutate()

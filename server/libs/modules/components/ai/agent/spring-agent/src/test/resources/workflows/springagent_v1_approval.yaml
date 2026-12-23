@@ -1,0 +1,55 @@
+---
+label: "Spring Agent asks for approvals"
+outputs:
+- name: "answer"
+  value: "${springAgent_1}"
+tasks:
+- name: "springAgent_1"
+  type: "springAgent/v1/run"
+  parameters:
+    userPrompt: "Refund order 42"
+    maxAgentRuns: 10
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    agents:
+    - name: "team"
+      type: "springAgent/v1/parallel"
+      parameters:
+        selection: "ALL"
+      clusterElements:
+        agents:
+        - name: "refund"
+          type: "springAgent/v1/agent"
+          parameters:
+            systemPrompt: "refund"
+            conversation: "ISOLATED"
+            userPrompt: "Refund"
+          clusterElements:
+            tools:
+            - name: "requestApproval_1"
+              type: "approval/v1/requestApproval"
+              parameters:
+                formTitle: "Approve the refund"
+                toolName: "requestApproval"
+        - name: "fees"
+          type: "springAgent/v1/agent"
+          parameters:
+            systemPrompt: "fees"
+            conversation: "ISOLATED"
+            userPrompt: "Fees"
+          clusterElements:
+            tools:
+            - name: "requestApproval_2"
+              type: "approval/v1/requestApproval"
+              parameters:
+                formTitle: "Approve the fees"
+                toolName: "requestApproval"
+    - name: "reply"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "reply"
+        conversation: "ISOLATED"
+        userPrompt: "${team.refund} and ${team.fees}"

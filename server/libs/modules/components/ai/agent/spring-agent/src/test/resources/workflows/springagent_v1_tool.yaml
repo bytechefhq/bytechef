@@ -1,0 +1,53 @@
+---
+label: "Spring Agent as a tool"
+inputs:
+- name: "customer"
+  type: "string"
+outputs:
+- name: "answer"
+  value: "${springAgent_1}"
+tasks:
+- name: "springAgent_1"
+  type: "springAgent/v1/run"
+  parameters:
+    userPrompt: "Ask the experts"
+    maxAgentRuns: 10
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    agents:
+    - name: "boss"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "boss"
+        conversation: "ISOLATED"
+        userPrompt: "Ask the experts"
+      clusterElements:
+        tools:
+        - name: "experts"
+          type: "springAgent/v1/springAgent"
+          parameters:
+            toolName: "experts"
+            toolDescription: "Asks the experts"
+            userPrompt: "What does the customer need?"
+            maxAgentRuns: 10
+          clusterElements:
+            model:
+              name: "model_2"
+              type: "testModel/v1/model"
+              parameters: {}
+            agents:
+            - name: "reader"
+              type: "springAgent/v1/agent"
+              parameters:
+                systemPrompt: "reader"
+                conversation: "ISOLATED"
+                userPrompt: "Read"
+            - name: "expert"
+              type: "springAgent/v1/agent"
+              parameters:
+                systemPrompt: "expert"
+                conversation: "ISOLATED"
+                userPrompt: "${reader} for ${customer}"
