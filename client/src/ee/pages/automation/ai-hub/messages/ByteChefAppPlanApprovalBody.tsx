@@ -150,6 +150,7 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
     const {
         data: planReviewData,
         isError: planReviewFailed,
+        isFetching: planReviewFetching,
         refetch: refetchPlanReview,
     } = useByteChefAppPlanReviewQuery(
         {
@@ -201,8 +202,12 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
             };
         }
 
+        if (planReviewFetching || builderStateFetching) {
+            return CHECKING_PLAN;
+        }
+
         if (planReplaced) {
-            return builderStateFetching ? CHECKING_PLAN : CHANGED_AFTER_CARD;
+            return CHANGED_AFTER_CARD;
         }
 
         if (!planReview || (appId && !builderState)) {
