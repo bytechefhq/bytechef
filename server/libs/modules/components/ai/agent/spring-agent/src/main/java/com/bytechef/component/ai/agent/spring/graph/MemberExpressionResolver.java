@@ -33,7 +33,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Evaluates the expressions that refer to the output of a member, once that output is known. Only the expressions that
- * the author of the workflow wrote are evaluated, never a value that they produce.
+ * the author of the workflow wrote are evaluated, never a value that they produce. An expression that refers to a
+ * member of a Spring Agent that is a tool is kept for that Spring Agent.
  *
  * @author Ivica Cardic
  */
@@ -52,15 +53,27 @@ public class MemberExpressionResolver {
     }
 
     public @Nullable Object resolve(@Nullable Object value, MemberOutputs memberOutputs) {
+        return resolve(value, memberOutputs, Set.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> resolveMap(Map<String, ?> map, MemberOutputs memberOutputs) {
+        return (Map<String, Object>) Objects.requireNonNull(resolve(map, memberOutputs));
+    }
+
+    private @Nullable Object resolve(
+        @Nullable Object value, MemberOutputs memberOutputs, Set<String> toolMemberNames) {
+
         if (value instanceof Map<?, ?> map) {
             if (MemberExpressions.isMemberExpression(map)) {
-                return evaluate(map, memberOutputs);
+                return evaluate(map, memberOutputs, toolMemberNames);
             }
 
             Map<Object, @Nullable Object> resolvedMap = new LinkedHashMap<>();
+            Set<String> visibleToolMemberNames = addToolMemberNames(map, toolMemberNames);
 
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                resolvedMap.put(entry.getKey(), resolve(entry.getValue(), memberOutputs));
+                resolvedMap.put(entry.getKey(), resolve(entry.getValue(), memberOutputs, visibleToolMemberNames));
             }
 
             return resolvedMap;
@@ -70,7 +83,7 @@ public class MemberExpressionResolver {
             List<@Nullable Object> resolvedList = new ArrayList<>(list.size());
 
             for (Object item : list) {
-                resolvedList.add(resolve(item, memberOutputs));
+                resolvedList.add(resolve(item, memberOutputs, toolMemberNames));
             }
 
             return resolvedList;
@@ -79,12 +92,18 @@ public class MemberExpressionResolver {
         return value;
     }
 
-    @SuppressWarnings("unchecked")
-    public Map<String, Object> resolveMap(Map<String, ?> map, MemberOutputs memberOutputs) {
-        return (Map<String, Object>) Objects.requireNonNull(resolve(map, memberOutputs));
+    private Set<String> addToolMemberNames(Map<?, ?> map, Set<String> toolMemberNames) {
+        Set<String> allToolMemberNames = MemberExpressions.getMemberNames(map);
+
+        allToolMemberNames.removeAll(memberNames);
+        allToolMemberNames.addAll(toolMemberNames);
+
+        return allToolMemberNames;
     }
 
-    private @Nullable Object evaluate(Map<?, ?> memberExpression, MemberOutputs memberOutputs) {
+    private @Nullable Object evaluate(
+        Map<?, ?> memberExpression, MemberOutputs memberOutputs, Set<String> toolMemberNames) {
+
         String expression = String.valueOf(memberExpression.get(MemberExpressions.EXPRESSION));
 
         Map<String, Object> context = new HashMap<>();
@@ -108,6 +127,13 @@ public class MemberExpressionResolver {
         }
 
         context.put(Evaluator.DISABLED_TASK_NAMES, namesWithoutOutput);
+
+        boolean toolMemberReferenced = toolMemberNames.stream()
+            .anyMatch(name -> MemberExpressions.isReferenced(expression, name));
+
+        if (toolMemberReferenced) {
+            return Map.of(MemberExpressions.EXPRESSION, expression, MemberExpressions.CONTEXT, context);
+        }
 
         Map<String, @Nullable Object> evaluated = evaluator.evaluate(
             Map.of(VALUE, removeAccessorsWithoutOutput(expression, namesWithoutOutput)), context);

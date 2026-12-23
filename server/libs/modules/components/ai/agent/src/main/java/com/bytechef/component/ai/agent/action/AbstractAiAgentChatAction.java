@@ -118,8 +118,12 @@ import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
@@ -348,6 +352,34 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return chatClientBuilder.build();
+    }
+
+    /**
+     * Runs guardrails over a text that is not sent to a model. A model that repeats its prompt stands in for it, so the
+     * result is the text that the guardrails let through, or their blocked message.
+     */
+    protected ModelUtils.ChatActionResult applyGuardrails(
+        String text, Map<String, ComponentConnection> connectionParameters, ClusterElementMap clusterElementMap,
+        ActionContext context) {
+
+        List<Advisor> advisors = clusterElementMap.getClusterElements(GUARDRAILS)
+            .stream()
+            .map(clusterElement -> getGuardrailsAdvisor(connectionParameters, clusterElement, context, List.of()))
+            .toList();
+
+        ChatModel echoChatModel = prompt -> new ChatResponse(
+            List.of(new Generation(new AssistantMessage(prompt.getUserMessage()
+                .getText()))));
+
+        ChatClient chatClient = ChatClient.builder(echoChatModel)
+            .defaultAdvisors(advisors)
+            .build();
+
+        return ModelUtils.getChatActionResult(
+            chatClient.prompt()
+                .messages(new UserMessage(text))
+                .call(),
+            ParametersFactory.create(Map.of()), false, context);
     }
 
     /**

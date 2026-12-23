@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.spring;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.SPRING_AGENT;
 import static com.bytechef.component.definition.ComponentDsl.component;
 
+import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.spring.action.SpringAgentRunAction;
 import com.bytechef.component.ai.agent.spring.cluster.SpringAgentMembers;
@@ -62,7 +63,12 @@ public class SpringAgentComponentHandler implements ComponentHandler {
                     SpringAgentRunAction.streamOf(
                         aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
                         componentRuleEnforcers, evaluator))
-                .clusterElements(SpringAgentMembers.all()));
+                .clusterElements(
+                    CollectionUtils.concat(
+                        SpringAgentMembers.all(),
+                        SpringAgentRunAction.toolOf(
+                            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
+                            componentRuleEnforcers, evaluator))));
     }
 
     @Override

@@ -39,6 +39,11 @@ public interface MemberAgentFactory {
         MemberPosition memberPosition, List<Media> media);
 
     /**
+     * Runs the guardrails of a member over a text. All expressions in the extensions are already evaluated.
+     */
+    GuardrailResult checkText(ClusterElement member, Map<String, ?> extensions, String text);
+
+    /**
      * Adds the files that are attached to the agent itself to its prompt.
      */
     UserMessage createPrompt(Parameters parameters, String prompt);
