@@ -7,6 +7,7 @@ import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAp
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import {isAppDraftChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {AppNeedsType, diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {
     AppKind,
     useAcceptAppDraftMutation,
@@ -159,13 +160,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
     const {workflowLabel} = useAppWorkflowNames(app.workspaceId);
 
-    const invalidateDraft = () => {
-        void queryClient.invalidateQueries({queryKey: ['appDraft']});
-        void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
-        void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
-        void queryClient.invalidateQueries({queryKey: ['appPreview']});
-        void queryClient.invalidateQueries({queryKey: ['appVersions']});
-    };
+    const invalidateDraft = () => void invalidateAppDraftQueries(queryClient);
 
     const acceptAppDraftMutation = useAcceptAppDraftMutation({
         onError: (acceptError) => {

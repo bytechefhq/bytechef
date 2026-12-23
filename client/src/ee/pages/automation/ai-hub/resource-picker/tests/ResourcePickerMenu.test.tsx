@@ -31,6 +31,7 @@ vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
 const resourceQueries = vi.hoisted(() => ({
     useA2aServersQuery: vi.fn(),
     useApiConnectorsQuery: vi.fn(),
+    useByteChefAppsQuery: vi.fn(),
     useComponentRulesQuery: vi.fn(),
     useCustomComponentsQuery: vi.fn(),
     useDataSyncsQuery: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     useA2aServersQuery: resourceQueries.useA2aServersQuery,
     useAiAgentsQuery: vi.fn(),
     useApiConnectorsQuery: resourceQueries.useApiConnectorsQuery,
+    useByteChefAppsQuery: resourceQueries.useByteChefAppsQuery,
     useComponentRulesQuery: resourceQueries.useComponentRulesQuery,
     useCustomComponentsQuery: resourceQueries.useCustomComponentsQuery,
     useDataSyncsQuery: resourceQueries.useDataSyncsQuery,
@@ -72,6 +74,10 @@ vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
     useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery:
         resourceQueries.useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery,
 }));
+
+const appScope = vi.hoisted(() => ({canCreateApps: true}));
+
+vi.mock('@/pages/automation/apps/hooks/useCanCreateApps', () => ({default: () => appScope.canCreateApps}));
 
 const environment = vi.hoisted(() => ({currentEnvironmentId: 0}));
 
@@ -118,6 +124,9 @@ const signIn = (authority: string) =>
     authenticationStore.setState({account: {authorities: [authority]} as never, authenticated: true});
 
 const setupMocks = () => {
+    resourceQueries.useByteChefAppsQuery.mockReturnValue(
+        mockQuerySuccess({byteChefApps: [{appId: '15', name: 'Order Desk', projectId: '10'}]})
+    );
     resourceQueries.useApiConnectorsQuery.mockReturnValue(
         mockQuerySuccess({apiConnectors: [{id: '11', name: 'petstore', title: 'Petstore'}]})
     );
@@ -223,6 +232,7 @@ describe('ResourcePickerMenu', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        appScope.canCreateApps = true;
         environment.currentEnvironmentId = 0;
 
         setupMocks();
@@ -260,6 +270,7 @@ describe('ResourcePickerMenu', () => {
         for (const label of [
             'A2A Servers',
             'API Collections',
+            'Apps',
             'Data Syncs',
             'Data Tables',
             'Executions',
@@ -307,6 +318,7 @@ describe('ResourcePickerMenu', () => {
             expect(screen.queryByText('Workflows')).not.toBeInTheDocument();
             expect(screen.queryByText('AI Agents')).not.toBeInTheDocument();
             expect(screen.queryByText('Code Workflows')).not.toBeInTheDocument();
+            expect(screen.queryByText('Apps')).not.toBeInTheDocument();
             expect(screen.queryByText('Data Syncs')).not.toBeInTheDocument();
 
             await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
@@ -314,6 +326,7 @@ describe('ResourcePickerMenu', () => {
             expect(await screen.findByText('Orders Deployment')).toBeInTheDocument();
             expect(screen.queryByText('Sales Agent')).not.toBeInTheDocument();
             expect(screen.queryByText('Contacts Sync')).not.toBeInTheDocument();
+            expect(screen.queryByText('Order Desk')).not.toBeInTheDocument();
             expect(screen.queryByText('Alpha Project')).not.toBeInTheDocument();
             expect(screen.queryByText('Workflows (pick a project)')).not.toBeInTheDocument();
             expect(mockUseGetWorkspaceProjectsQuery).not.toHaveBeenCalledWith({id: 1}, true);
@@ -322,6 +335,7 @@ describe('ResourcePickerMenu', () => {
 
     it.each([
         ['A2A Servers', 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
+        ['Apps', 'Order Desk', {id: '15', kind: 'byteChefApp', name: 'Order Desk'}],
         ['API Collections', 'Orders API', {id: '2', kind: 'apiCollection', name: 'Orders API'}],
         ['API Connectors', 'Petstore', {id: '11', kind: 'apiConnector', name: 'Petstore'}],
         ['Agent Rules', 'Slack sendMessage', {id: '12', kind: 'componentRule', name: 'Slack sendMessage'}],
@@ -352,6 +366,17 @@ describe('ResourcePickerMenu', () => {
         await userEvent.click(await screen.findByText(resourceName));
 
         expect(onSelect).toHaveBeenCalledWith(selection);
+    });
+
+    it('leaves out apps for a person who cannot manage them, without asking for them', async () => {
+        appScope.canCreateApps = false;
+
+        await renderMenu();
+        await openMenu();
+
+        expect(await screen.findByText('Projects')).toBeInTheDocument();
+        expect(screen.queryByText('Apps')).not.toBeInTheDocument();
+        expect(resourceQueries.useByteChefAppsQuery).toHaveBeenLastCalledWith({workspaceId: '1'}, {enabled: false});
     });
 
     it('leaves out servers of other environments and executions that never became a job', async () => {

@@ -49,6 +49,7 @@ export type AiHubResourceTabKindType =
     | 'a2aServer'
     | 'apiCollection'
     | 'apiConnector'
+    | 'byteChefApp'
     | 'componentRule'
     | 'dataSync'
     | 'file'

@@ -262,6 +262,7 @@ describe('AppDraftPanel', () => {
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['appPreview']});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['appVersions']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['byteChefAppBuilderState']});
     });
 
     describe('the commit of a standalone app', () => {

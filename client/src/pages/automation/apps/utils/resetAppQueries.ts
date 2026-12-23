@@ -1,12 +1,19 @@
 import {type QueryClient, type QueryKey} from '@tanstack/react-query';
 
-const APP_DRAFT_QUERY_KEYS: QueryKey[] = [['app'], ['appDraft'], ['byteChefAppSourceDiff']];
+const APP_DRAFT_QUERY_KEYS: QueryKey[] = [
+    ['app'],
+    ['appDraft'],
+    ['byteChefAppPublishSource'],
+    ['byteChefAppSourceDiff'],
+];
 
 const APP_LIST_QUERY_KEYS: QueryKey[] = [
     ['appPreview'],
     ['apps'],
     ['appsLeavingDraftCount'],
     ['appVersions'],
+    ['byteChefAppBuilderState'],
+    ['byteChefApps'],
     ['projectAppPublishReview'],
     ['projectApps'],
     ['workspaceApps'],

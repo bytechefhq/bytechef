@@ -10,6 +10,7 @@ describe('resetAppQueries', () => {
         const draftQueryKeys = [
             ['app', {id: '5'}],
             ['appDraft', {appId: '5'}],
+            ['byteChefAppPublishSource', {appId: '5'}],
             ['byteChefAppSourceDiff', {appId: '5'}],
         ];
         const listQueryKeys = [
@@ -17,6 +18,8 @@ describe('resetAppQueries', () => {
             ['apps', {workspaceId: '7'}],
             ['appsLeavingDraftCount', {projectId: '3', projectVersion: 1}],
             ['appVersions', {appId: '5'}],
+            ['byteChefAppBuilderState', {appId: '5'}],
+            ['byteChefApps', {workspaceId: '7'}],
             ['projectAppPublishReview', {projectId: '3'}],
             ['projectApps', {projectId: '3'}],
             ['workspaceApps', {workspaceId: '7'}],

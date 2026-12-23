@@ -291,7 +291,12 @@ describe('AppNeedsEditor', () => {
             updateNeedsMutation.triggerOnSuccess(undefined, {appId: '5', needs: emptyNeeds});
         });
 
-        for (const queryKey of [['appDraft'], ['projectAppPublishReview'], ['appPreview']]) {
+        for (const queryKey of [
+            ['appDraft'],
+            ['projectAppPublishReview'],
+            ['appPreview'],
+            ['byteChefAppBuilderState'],
+        ]) {
             expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey});
         }
     });

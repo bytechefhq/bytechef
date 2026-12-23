@@ -19,6 +19,7 @@ import {
 import CustomComponentDetail from '@/ee/pages/settings/platform/custom-components/CustomComponentDetail';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ProjectCodeWorkflowDetail from '@/pages/platform/code-workflow/ProjectCodeWorkflowDetail';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {BlocksIcon, BotIcon, CodeIcon, PanelRightIcon, PlusIcon, TableIcon, XIcon} from 'lucide-react';
 import {ReactNode, useEffect, useRef, useState} from 'react';
@@ -85,6 +86,26 @@ const AiHubResourcePanelTabContent = ({tab}: {tab: AiHubTabType}) => {
     }
 };
 
+const isKeptMountedTab = (tab: AiHubTabType) => isResourceTab(tab) && !!AI_HUB_RESOURCES[tab.kind].keepMounted;
+
+const AiHubKeptMountedTab = ({active, tab}: {active: boolean; tab: AiHubTabType}) => {
+    const [shown, setShown] = useState(active);
+
+    if (active && !shown) {
+        setShown(true);
+    }
+
+    if (!shown) {
+        return null;
+    }
+
+    return (
+        <div className={twMerge('min-h-0 flex-1', !active && 'hidden')}>
+            <AiHubResourcePanelTabContent tab={tab} />
+        </div>
+    );
+};
+
 const AiHubResourcePanel = () => {
     const [unsavedTabIdToClose, setUnsavedTabIdToClose] = useState<string>();
 
@@ -100,11 +121,13 @@ const AiHubResourcePanel = () => {
         }))
     );
 
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const activeTab = openTabs.find((tab) => tab.id === activeTabId);
     const unsavedTabToClose = openTabs.find((tab) => tab.id === unsavedTabIdToClose);
     const editorTabs = openTabs.filter(isEditorTab);
+    const keptMountedTabs = openTabs.filter(isKeptMountedTab);
 
     const handleTabClose = (tab: AiHubTabType) => {
         const draftKey = getTabDraftKey(tab);
@@ -228,7 +251,15 @@ const AiHubResourcePanel = () => {
                     </div>
                 ))}
 
-                {activeTab && !isEditorTab(activeTab) && (
+                {keptMountedTabs.map((tab) => (
+                    <AiHubKeptMountedTab
+                        active={tab.id === activeTabId}
+                        key={`${currentWorkspaceId}:${currentEnvironmentId}:${tab.id}`}
+                        tab={tab}
+                    />
+                ))}
+
+                {activeTab && !isEditorTab(activeTab) && !isKeptMountedTab(activeTab) && (
                     <div className="min-h-0 flex-1">
                         <AiHubResourcePanelTabContent tab={activeTab} />
                     </div>

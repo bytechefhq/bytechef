@@ -91,7 +91,10 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const {userAuthAvailable} = useAppUserAuthAvailability(app.workspaceId, app.kind === AppKind.Standalone);
 
-    const invalidatePreview = () => void queryClient.invalidateQueries({queryKey: ['appPreview']});
+    const invalidatePreview = () => {
+        void queryClient.invalidateQueries({queryKey: ['appPreview']});
+        void queryClient.invalidateQueries({queryKey: ['byteChefAppBuilderState']});
+    };
 
     const setAppPreviewChoicesMutation = useSetAppPreviewChoicesMutation({
         onSuccess: () => {

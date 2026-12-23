@@ -10,6 +10,7 @@ import {WorkflowExecutionFromJSON} from '@/shared/middleware/automation/workflow
 import {
     useA2aServersQuery,
     useApiConnectorsQuery,
+    useByteChefAppsQuery,
     useComponentRulesQuery,
     useCustomComponentsQuery,
     useDataSyncsQuery,
@@ -70,6 +71,10 @@ export default function useAiHubResourcePickerItems(
         isKindEnabled('apiCollection')
     );
     const apiConnectorsQuery = useApiConnectorsQuery(undefined, {enabled: isKindEnabled('apiConnector')});
+    const byteChefAppsQuery = useByteChefAppsQuery(
+        {workspaceId: String(workspaceId)},
+        {enabled: isKindEnabled('byteChefApp')}
+    );
     const componentRulesQuery = useComponentRulesQuery(
         {componentName: undefined, workspaceId: String(workspaceId)},
         {enabled: isKindEnabled('componentRule')}
@@ -137,6 +142,10 @@ export default function useAiHubResourcePickerItems(
                 id: apiConnector.id,
                 name: getApiConnectorTitle(apiConnector),
             }))
+        ),
+        byteChefApp: toSection(
+            byteChefAppsQuery,
+            toItems(byteChefAppsQuery.data?.byteChefApps?.map(({appId, name}) => ({id: appId, name})))
         ),
         codeWorkflow: toSection(
             projectsQuery,
