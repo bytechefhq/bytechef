@@ -11,6 +11,7 @@ import {describe, expect, it} from 'vitest';
 import {
     addElementToClusterRoot,
     calculateNodeWidth,
+    calculateParentNodeWidth,
     convertNameToCamelCase,
     convertNameToSnakeCase,
     extractClusterElementIcons,
@@ -59,6 +60,15 @@ describe('calculateNodeWidth', () => {
 
     it('should return base width for 0 or falsy handle count', () => {
         expect(calculateNodeWidth(0)).toBe(ROOT_CLUSTER_WIDTH);
+    });
+});
+
+describe('calculateParentNodeWidth', () => {
+    it('should be narrower for an agent step only', () => {
+        expect(calculateParentNodeWidth(1, 'agents')).toBe(AGENT_GROUP_WIDTH);
+        expect(calculateParentNodeWidth(1, 'guardrails')).toBe(AGENT_GROUP_WIDTH);
+        expect(calculateParentNodeWidth(1, 'tools')).toBe(ROOT_CLUSTER_WIDTH);
+        expect(calculateParentNodeWidth(4, 'guardrails')).toBe(calculateNodeWidth(4));
     });
 });
 

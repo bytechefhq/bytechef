@@ -28,7 +28,7 @@ export default function AgentTransitionPopover({agentTransition, onClose}: Agent
     const conditionFieldId = useId();
 
     const saveCondition = () => {
-        const trimmedCondition = conditionText.trim();
+        const trimmedCondition = toConditionLabel(conditionText);
         const condition = trimmedCondition ? `=${trimmedCondition}` : undefined;
 
         if (trimmedCondition === toConditionLabel(savedConditionRef.current)) {

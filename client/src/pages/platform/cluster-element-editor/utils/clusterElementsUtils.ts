@@ -353,8 +353,17 @@ export function getFilteredClusterElementTypes({
 }
 
 /**
- * A group of agents, such as a conditional, has a single handle and a short text, so its box is narrower. It is told by
- * its element type, or by the type of its members when a parent is measured.
+ * The width of the box that holds elements of this type. Only an agent step holds nothing but agents or guardrails.
+ */
+export function calculateParentNodeWidth(handleCount: number, childClusterElementType?: string): number {
+    const isAgentStep = childClusterElementType === 'agents' || childClusterElementType === 'guardrails';
+
+    return calculateNodeWidth(handleCount, isAgentStep ? 'agents' : undefined);
+}
+
+/**
+ * A group of agents, such as a conditional, and the guardrail step have a single handle and a short text, so their box
+ * is narrower.
  */
 export function calculateNodeWidth(handleCount: number, clusterElementType?: string): number {
     if (handleCount === 1 && clusterElementType === 'agents') {
