@@ -564,10 +564,33 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
             await act(async () => queryClient.refetchQueries({queryKey: ['byteChefAppBuilderState']}));
 
-            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+            await waitFor(() => expect(getReason()).toHaveTextContent(CHANGED));
 
-            expect(getReason()).toHaveTextContent(CHANGED);
+            expect(onBlockedChange).toHaveBeenLastCalledWith(true);
         });
+
+        it.each(['byteChefAppBuilderState', 'byteChefAppPlanReview'])(
+            'blocks Allow while %s is fetched again',
+            async (operationName) => {
+                const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+                const onBlockedChange = renderWithClient(queryClient);
+
+                await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+                stubGraphQl({
+                    ...answer({projectName: 'Office'}),
+                    byteChefAppBuilderState: builderState,
+                    [operationName]: neverAnswer,
+                });
+
+                act(() => void queryClient.refetchQueries({queryKey: [operationName]}));
+
+                await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+
+                expect(getReason()).toHaveTextContent('Checking the plan.');
+            }
+        );
     });
 
     it('blocks Allow while the plan it is compared with cannot be loaded', async () => {
