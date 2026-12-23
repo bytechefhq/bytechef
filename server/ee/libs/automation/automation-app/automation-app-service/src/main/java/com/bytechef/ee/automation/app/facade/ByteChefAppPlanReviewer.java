@@ -387,9 +387,10 @@ class ByteChefAppPlanReviewer {
         App app, AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
         ByteChefAppPlanDTO plan, List<String> problems) {
 
+        ByteChefAppPlanDTO currentAppPlan = currentPlan.plan();
         List<PlannedWorkflow> workflows = plan.workflows();
-        List<PlannedWorkflow> currentWorkflows = currentPlan.plan()
-            .workflows();
+
+        List<PlannedWorkflow> currentWorkflows = currentAppPlan.workflows();
 
         if (workflows.size() > Math.max(MAX_WORKFLOWS, currentWorkflows.size())) {
             problems.add("The plan can have at most %s workflows".formatted(MAX_WORKFLOWS));

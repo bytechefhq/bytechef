@@ -121,7 +121,7 @@ record ByteChefAppCurrentPlan(
         List<PlannedWorkflow> workflows = new ArrayList<>();
 
         for (PlannedWorkflow workflow : plan.workflows()) {
-            if (workflow != null && isNew(workflow) && keys.contains(workflow.key())) {
+            if (isNewWithKeyOf(workflow, keys)) {
                 WorkflowNeed workflowNeed = workflowNeeds.get(workflow.key());
 
                 workflows.add(
@@ -145,7 +145,7 @@ record ByteChefAppCurrentPlan(
     List<String> getKeptWorkflowKeys(ByteChefAppPlanDTO changedPlan) {
         return changedPlan.workflows()
             .stream()
-            .filter(workflow -> workflow != null && isNew(workflow) && builtWorkflowKeys.contains(workflow.key()))
+            .filter(workflow -> isNewWithKeyOf(workflow, builtWorkflowKeys))
             .map(PlannedWorkflow::key)
             .distinct()
             .toList();
@@ -158,7 +158,7 @@ record ByteChefAppCurrentPlan(
     boolean isBuiltWorkflow(PlannedWorkflow workflow) {
         String key = workflow.key();
 
-        if (!builtWorkflowKeys.contains(key)) {
+        if (key == null || !builtWorkflowKeys.contains(key)) {
             return false;
         }
 
@@ -249,10 +249,9 @@ record ByteChefAppCurrentPlan(
 
     private static List<String> getColumns(TableNeed tableNeed, @Nullable PlannedTable storedTable) {
         Map<String, String> columns = new LinkedHashMap<>();
+        Map<String, ColumnType> neededColumns = tableNeed.columns();
 
-        for (String column : new TreeSet<>(tableNeed.columns()
-            .keySet())) {
-
+        for (String column : new TreeSet<>(neededColumns.keySet())) {
             columns.put(AppDataTableBindingRules.toColumnKey(column), column);
         }
 
@@ -404,5 +403,9 @@ record ByteChefAppCurrentPlan(
 
     private static boolean isNew(PlannedWorkflow workflow) {
         return workflow.workflowUuid() == null && workflow.projectDeploymentId() == null;
+    }
+
+    private static boolean isNewWithKeyOf(@Nullable PlannedWorkflow workflow, Collection<String> keys) {
+        return workflow != null && isNew(workflow) && workflow.key() != null && keys.contains(workflow.key());
     }
 }
