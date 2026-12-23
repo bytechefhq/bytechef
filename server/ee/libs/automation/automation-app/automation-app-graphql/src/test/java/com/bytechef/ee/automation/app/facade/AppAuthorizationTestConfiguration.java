@@ -46,6 +46,7 @@ import com.bytechef.ee.automation.app.security.AppOwnershipResolver;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
+import com.bytechef.ee.automation.app.security.ByteChefAppSourceToolChangeGuard;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -135,7 +136,7 @@ import org.springframework.transaction.PlatformTransactionManager;
     AppVisibilityProvider.class,
     AppWorkflowFacadeImpl.class, ByteChefAppBuilderFacadeImpl.class,
     ByteChefAppPreviewReportFacadeImpl.class, ByteChefAppPublishFacadeImpl.class,
-    ByteChefAppSourceFacadeImpl.class,
+    ByteChefAppSourceFacadeImpl.class, ByteChefAppSourceToolChangeGuard.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, ResourceVisibilityResolverImpl.class,

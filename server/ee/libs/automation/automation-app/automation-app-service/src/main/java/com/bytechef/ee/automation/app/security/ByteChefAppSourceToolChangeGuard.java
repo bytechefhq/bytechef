@@ -23,20 +23,28 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ByteChefAppSourceToolChangeGuard implements AssetFileToolChangeGuard {
 
+    private final AppProjectAccess appProjectAccess;
     private final AppService appService;
 
     @SuppressFBWarnings("EI")
-    public ByteChefAppSourceToolChangeGuard(AppService appService) {
+    public ByteChefAppSourceToolChangeGuard(AppProjectAccess appProjectAccess, AppService appService) {
+        this.appProjectAccess = appProjectAccess;
         this.appService = appService;
     }
 
     @Override
     public Optional<String> fetchRefusal(long assetFileId) {
         return appService.fetchSourceAppId(assetFileId)
-            .map(
-                appId -> ("Asset file %s is the source of app %s, and this tool never changes it. Call " +
-                    "buildByteChefAppUi with appId %s instead. Without that tool, ask the person to change the app in "
-                    +
-                    "AI Hub or to edit the file themselves.").formatted(assetFileId, appId, appId));
+            .map(appId -> getRefusal(assetFileId, appId));
+    }
+
+    private String getRefusal(long assetFileId, long appId) {
+        if (!appProjectAccess.isAppAccessible(appId)) {
+            return "Asset file %s is the source of an app, and this tool never changes it.".formatted(assetFileId);
+        }
+
+        return ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi with " +
+            "appId %s instead. Without that tool, ask the person to change the app in AI Hub or to edit the file " +
+            "themselves.").formatted(assetFileId, appId, appId);
     }
 }
