@@ -859,6 +859,11 @@ review and the publish `PROJECT_PUBLISH`.
   A model sometimes sends a list or an object as JSON text. Before the card is raised, `ToolArgumentNormalizer` replaces
   such a text by its value where the input schema of the tool declares exactly that type, so the card, the stored call and
   the execution use the same arguments. Any other text stays as sent.
+  The contributor also attaches a `ToolArgumentCheck` to these four tools (`ByteChefAppToolArgumentChecks`). The gate runs
+  it on the normalized arguments: what the card could not read is answered to the model with the place and the expected
+  form, and no approval is stored. The check and the schemas of the card (`toolApprovalArguments.ts`) must agree; both
+  are tested with `toolApprovalArguments.json`, so change all three together. Only an id the tool cannot read as a number
+  (too large, or `7.0` in a plan) is refused by the server alone.
   A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted and read source
   with accepted needs, leaves out apps that were never accepted, and deploys nothing.
 
