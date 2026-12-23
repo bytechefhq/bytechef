@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import AgentScheduleDialog, {
     AgentSchedulePropertiesI,
 } from '@/pages/automation/agents/components/detail/AgentScheduleDialog';
+import {QuestionChannelI} from '@/pages/automation/agents/components/detail/AgentScheduleQuestionChannelField';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
 import {
     CADENCE_PARAMETER_KEYS,
@@ -51,18 +52,48 @@ const AgentScheduleCard = ({agentId, channels}: AgentScheduleCardProps) => {
         setEditingChannel(null);
     };
 
-    const handleSubmit = (values: AgentSchedulePropertiesI) => {
+    const handleSubmit = (values: AgentSchedulePropertiesI, questionChannel: QuestionChannelI | null) => {
+        const {connectionId, ...questionChannelParameters} = questionChannel ?? {};
+
+        const parameters = questionChannel ? {...values, questionChannel: questionChannelParameters} : values;
+
+        const hadQuestionChannel = !!editingChannel && toQuestionChannel(editingChannel) !== null;
+
+        const connectionInput = questionChannel
+            ? {connectionId: connectionId ?? null}
+            : hadQuestionChannel
+              ? {connectionId: null}
+              : {};
+
         if (editingChannel) {
             updateAgentChannelMutation.mutate(
-                {input: {id: editingChannel.id, parameters: values}},
+                {input: {id: editingChannel.id, parameters, ...connectionInput}},
                 {onSuccess: closeDialog}
             );
         } else {
             addAgentChannelMutation.mutate(
-                {input: {agentId, channelType: CHANNEL_TYPE, parameters: values}},
+                {input: {agentId, channelType: CHANNEL_TYPE, parameters, ...connectionInput}},
                 {onSuccess: closeDialog}
             );
         }
+    };
+
+    const toQuestionChannel = (channel: AiAgentChannel): QuestionChannelI | null => {
+        const parameters = (channel.parameters ?? {}) as Record<string, unknown>;
+
+        const stored = parameters.questionChannel as Partial<QuestionChannelI> | null | undefined;
+
+        if (!stored?.componentName || !stored.clusterElementName) {
+            return null;
+        }
+
+        return {
+            clusterElementName: stored.clusterElementName,
+            componentName: stored.componentName,
+            componentVersion: stored.componentVersion ?? 1,
+            connectionId: channel.connectionId ?? null,
+            parameters: (stored.parameters ?? {}) as Record<string, unknown>,
+        };
     };
 
     const toScheduleProperties = (channel: AiAgentChannel): AgentSchedulePropertiesI => {
@@ -164,6 +195,7 @@ const AgentScheduleCard = ({agentId, channels}: AgentScheduleCardProps) => {
                     onSubmit={handleSubmit}
                     open
                     pending={addAgentChannelMutation.isPending || updateAgentChannelMutation.isPending}
+                    questionChannel={editingChannel ? toQuestionChannel(editingChannel) : null}
                     schedule={editingChannel ? toScheduleProperties(editingChannel) : null}
                 />
             )}

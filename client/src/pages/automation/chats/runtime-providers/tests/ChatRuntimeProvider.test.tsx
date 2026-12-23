@@ -1173,6 +1173,27 @@ describe('ChatRuntimeProvider approval resolution', () => {
         expect(useChatsStore.getState().messages).toEqual([APPROVAL_CARD_MESSAGE, {content: '', role: 'assistant'}]);
     });
 
+    it('says to open the form when the person is not allowed to decide', async () => {
+        renderProvider();
+
+        let decision: Promise<void> | undefined;
+
+        act(() => {
+            decision = approvalResolution!.resolveApproval!('first', {approved: true});
+        });
+
+        const [request, sseOptions] = getLastSseCall();
+
+        act(() => {
+            sseOptions.onRequestError?.(403, request, {title: 'Not allowed'});
+        });
+
+        await expect(decision).rejects.toMatchObject({
+            message: "You can't answer this here. Open the form and sign in to answer.",
+            status: 403,
+        });
+    });
+
     it('leaves the chat untouched when a decision is refused, however often it is retried', async () => {
         const rerenderProvider = renderProvider();
 

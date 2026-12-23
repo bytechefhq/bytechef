@@ -31,6 +31,7 @@ interface PropertyFormulaEditorPopoverProps {
     expressionEnabled?: boolean;
     onEditorFocus: (editor: Editor) => void;
     onValueChange?: (value: string | number) => void;
+    onValueClear?: () => void;
     path?: string;
     placeholder?: string;
     setIsFormulaMode?: (isFormulaMode: boolean) => void;
@@ -68,6 +69,7 @@ const PropertyFormulaEditorPopover = ({
     expressionEnabled,
     onEditorFocus,
     onValueChange,
+    onValueClear,
     path,
     placeholder,
     setIsFormulaMode,
@@ -235,6 +237,7 @@ const PropertyFormulaEditorPopover = ({
                         isFormulaMode
                         onFocus={handleEditorFocus}
                         onValueChange={onValueChange}
+                        onValueClear={onValueClear}
                         path={path}
                         placeholder={placeholder}
                         ref={editorRef}

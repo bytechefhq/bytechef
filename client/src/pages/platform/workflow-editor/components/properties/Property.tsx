@@ -20,6 +20,10 @@ import PropertyFormulaSwitch from '@/pages/platform/workflow-editor/components/p
 import PropertyMultiSelect from '@/pages/platform/workflow-editor/components/properties/components/PropertyMultiSelect';
 import PropertySelect from '@/pages/platform/workflow-editor/components/properties/components/PropertySelect';
 import PropertyTextArea from '@/pages/platform/workflow-editor/components/properties/components/PropertyTextArea';
+import RespondentsField, {
+    ANYONE_CAN_ANSWER_TEXT,
+    SAVED_LIST_STAYS_TEXT,
+} from '@/pages/platform/workflow-editor/components/properties/components/RespondentsField';
 import PropertyCopilotButton from '@/pages/platform/workflow-editor/components/properties/components/property-copilot/PropertyCopilotButton';
 import PropertyInput from '@/pages/platform/workflow-editor/components/properties/components/property-input/PropertyInput';
 import PropertyJsonSchemaBuilder from '@/pages/platform/workflow-editor/components/properties/components/property-json-schema-builder/PropertyJsonSchemaBuilder';
@@ -43,6 +47,7 @@ import {
     isStringSelect,
     parseJsonSchema,
 } from '@/pages/platform/workflow-editor/components/properties/propertyInputMode';
+import {isRespondentsProperty} from '@/pages/platform/workflow-editor/components/properties/respondentsProperty';
 import useOpenDataPillPanel from '@/pages/platform/workflow-editor/hooks/useOpenDataPillPanel';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {encodeParameters, encodePath, safeResolvePath} from '@/pages/platform/workflow-editor/utils/encodingUtils';
@@ -148,6 +153,7 @@ const Property = ({
         handleSelectChange,
         handleSelectKeyDown,
         handleSinglePillAbandoned,
+        handleValueClear,
         hasDynamicSwitch,
         hasError,
         hidden,
@@ -316,6 +322,14 @@ const Property = ({
         !containerHasLocalEntries &&
         isPillContainerEmpty();
 
+    const showRespondentsField =
+        !control && controlType === 'ARRAY_BUILDER' && !!calculatedPath && isRespondentsProperty(property);
+
+    const storedRespondents =
+        showRespondentsField && calculatedPath ? safeResolvePath(currentNode?.parameters, calculatedPath) : undefined;
+
+    const respondentsListStored = storedRespondents !== undefined && typeof storedRespondents !== 'string';
+
     const showDynamicSwitch = hasDynamicSwitch && !isFromAi && !isFormulaMode;
 
     const containerHasEntries = () =>
@@ -362,6 +376,12 @@ const Property = ({
     const replacedEntriesNoun =
         controlType === 'ARRAY_BUILDER' ? 'items' : controlType === 'OBJECT_BUILDER' ? 'properties' : 'fields';
 
+    const propertyTitle = label || name;
+
+    const respondentsReplaceDescription = respondentsListStored
+        ? `The saved list in ${propertyTitle} stays in use until you enter an expression, which then replaces it. People who are not saved yet are removed.`
+        : `People in ${propertyTitle} who are not saved yet are removed.`;
+
     // An array item's object has no label row to hold a Dynamic switch, so it keeps the hint.
     const containerPillHint =
         showContainerPillHint && !hasDynamicSwitch ? (
@@ -379,6 +399,8 @@ const Property = ({
     const requiredRule = required ? ERROR_MESSAGES.PROPERTY.FIELD_REQUIRED : false;
 
     const offersFromAi = !!isToolsClusterElement && expressionEnabled !== false;
+
+    const editorOffersFromAi = isToolsClusterElement && (!showRespondentsField || isFromAi);
 
     const nativeFromAiButton =
         !control && offersFromAi && handleFromAiClick ? (
@@ -519,7 +541,7 @@ const Property = ({
                     errorMessage={errorMessage}
                     expressionEnabled={expressionEnabled}
                     focusRequest={editorFocusRequest}
-                    handleFromAiClick={handleFromAiClick}
+                    handleFromAiClick={editorOffersFromAi ? handleFromAiClick : undefined}
                     handleInputTypeSwitchButtonClick={handleFormulaSwitch}
                     isFormulaMode={isFormulaMode}
                     isFromAi={isFromAi}
@@ -528,6 +550,7 @@ const Property = ({
                     legacyMixed={inputMode.legacyMixed}
                     onSinglePillAbandoned={handleSinglePillAbandoned}
                     onValueChange={handleMentionInputValueChange}
+                    onValueClear={handleValueClear}
                     path={calculatedPath}
                     pillRequired={isStringSelect(controlType, type) && !isFormulaMode}
                     placeholder={placeholder}
@@ -536,11 +559,17 @@ const Property = ({
                     setIsFormulaMode={setIsFormulaMode}
                     showInputTypeSwitchButton={showFormulaSwitch}
                     singlePill={inputMode.singlePill}
-                    toolProperty={isToolsClusterElement}
+                    toolProperty={editorOffersFromAi}
                     type={type}
                     validateBeforeSave={validateMentionInputValue}
                     value={mentionInputValue}
                 />
+            )}
+
+            {mentionInput && showRespondentsField && typeof storedRespondents !== 'string' && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {respondentsListStored ? SAVED_LIST_STAYS_TEXT : ANYONE_CAN_ANSWER_TEXT}
+                </p>
             )}
 
             {!mentionInput && (
@@ -617,7 +646,16 @@ const Property = ({
 
                     {containerPillHint}
 
-                    {!control && controlType === 'ARRAY_BUILDER' && calculatedPath && (
+                    {showRespondentsField && (
+                        <RespondentsField
+                            key={currentNode?.workflowNodeName}
+                            onHasItemsChange={handleContainerLocalEntriesChange}
+                            path={calculatedPath}
+                            property={property}
+                        />
+                    )}
+
+                    {!control && controlType === 'ARRAY_BUILDER' && calculatedPath && !showRespondentsField && (
                         <ArrayProperty
                             onDeleteClick={handleDeleteCustomPropertyClick}
                             onHasItemsChange={handleContainerLocalEntriesChange}
@@ -1470,7 +1508,11 @@ const Property = ({
             {replaceEntriesTarget && (
                 <AlertDialog
                     confirmLabel="Replace"
-                    description={`The ${replacedEntriesNoun} in ${label || name} will be removed.`}
+                    description={
+                        showRespondentsField
+                            ? respondentsReplaceDescription
+                            : `The ${replacedEntriesNoun} in ${propertyTitle} will be removed.`
+                    }
                     onCancel={() => setReplaceEntriesTarget(undefined)}
                     onConfirm={handleReplaceEntriesConfirm}
                     open

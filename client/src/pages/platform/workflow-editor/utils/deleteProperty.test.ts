@@ -128,4 +128,31 @@ describe('deleteProperty', () => {
         expect(save).toHaveBeenCalledWith(undefined);
         expect(mutateAsync).not.toHaveBeenCalled();
     });
+
+    test.each([
+        {currentNode: {componentName: 'test', workflowNodeName: 'test_1'}, kind: 'node'},
+        {
+            currentNode: {clusterElementType: 'tools', componentName: 'test', workflowNodeName: 'test_1'},
+            kind: 'cluster element',
+        },
+    ])('tells the caller when changing the parameter of a $kind failed', ({currentNode}) => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errorCallback = vi.fn();
+
+        const mutation = createMockMutation(
+            vi.fn((_request, {onError}) => {
+                onError(new Error('refused'));
+
+                return Promise.resolve();
+            })
+        );
+
+        useWorkflowNodeDetailsPanelStore.setState({currentNode: currentNode as never});
+
+        deleteProperty('workflow-1', 'field', mutation, mutation, errorCallback);
+
+        expect(errorCallback).toHaveBeenCalledTimes(1);
+
+        consoleError.mockRestore();
+    });
 });
