@@ -24,11 +24,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -94,20 +90,20 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
         try {
             SearchAiAgentToolsInput input = jsonMapper.readValue(toolInput, SearchAiAgentToolsInput.class);
 
-            List<String> queryWords = queryWords(input.query());
-
             List<ClusterElementDefinition> toolDefinitions =
                 clusterElementDefinitionService.getRootClusterElementDefinitions(
                     AI_AGENT_COMPONENT_NAME, AI_AGENT_COMPONENT_VERSION, TOOLS_CLUSTER_ELEMENT_TYPE);
 
-            List<AiAgentToolOption> toolOptions = toolDefinitions.stream()
+            List<ClusterElementDefinition> selectableToolDefinitions = toolDefinitions.stream()
                 .filter(toolDefinition -> !SKILLS_TOOL_NAME.equals(toolDefinition.getName()))
-                .map(toolDefinition -> new ScoredToolDefinition(toolDefinition, score(toolDefinition, queryWords)))
-                .filter(scoredToolDefinition -> queryWords.isEmpty() || scoredToolDefinition.score() > 0)
-                .sorted(Comparator.comparingInt(ScoredToolDefinition::score)
-                    .reversed())
+                .toList();
+
+            List<ClusterElementDefinition> matchingToolDefinitions = AiAgentToolMatcher.match(
+                selectableToolDefinitions, input.query());
+
+            List<AiAgentToolOption> toolOptions = matchingToolDefinitions.stream()
                 .limit(MAX_RESULTS)
-                .map(scoredToolDefinition -> toToolOption(scoredToolDefinition.toolDefinition()))
+                .map(SearchAiAgentToolsToolCallback::toToolOption)
                 .toList();
 
             return writeResult(toolOptions);
@@ -117,34 +113,6 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
             return ToolErrors.runtimeFailure(
                 jsonMapper, SearchAiAgentToolsToolCallback.class, TOOL_NAME, exception);
         }
-    }
-
-    private static List<String> queryWords(@Nullable String query) {
-        if (query == null) {
-            return List.of();
-        }
-
-        return Arrays.stream(query.toLowerCase(Locale.ROOT)
-            .split("[^a-z0-9]+"))
-            .filter(word -> word.length() > 1)
-            .toList();
-    }
-
-    private static int score(ClusterElementDefinition toolDefinition, List<String> queryWords) {
-        String searchableText = String.join(
-            " ", toolDefinition.getComponentName(), toolDefinition.getName(),
-            Objects.toString(toolDefinition.getTitle(), ""), Objects.toString(toolDefinition.getDescription(), ""))
-            .toLowerCase(Locale.ROOT);
-
-        int score = 0;
-
-        for (String queryWord : queryWords) {
-            if (searchableText.contains(queryWord)) {
-                score++;
-            }
-        }
-
-        return score;
     }
 
     private static AiAgentToolOption toToolOption(ClusterElementDefinition toolDefinition) {
@@ -169,9 +137,6 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
         return new AiAgentToolInput(
             property.getName(), String.valueOf(property.getType()), AiAgentToolInputUtils.getDescription(property),
             optionValues.isEmpty() ? null : optionValues, modelCanFill);
-    }
-
-    private record ScoredToolDefinition(ClusterElementDefinition toolDefinition, int score) {
     }
 
     @SuppressFBWarnings({
