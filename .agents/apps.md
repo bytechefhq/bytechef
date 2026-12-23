@@ -791,10 +791,11 @@ review and the publish `PROJECT_PUBLISH`.
   `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
   `planPublishOpen` and `planDeploymentOpen` in the state and in the review of a changed plan say which of the two steps
   can still go without another card, and the card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps`
-  decides both with the reasons that `deploy` uses, so add a new reason there and nowhere else. A connection, a required
-  input or a trigger of its own closes only the deployment, and only for a workflow that is linked to the app; one that
-  is still being built closes nothing. Connections that cannot be determined, for example of an unknown component, close
-  nothing either and never fail the read. The card of `updateByteChefAppPlan` reads the review, which looks at the
+  decides both with the reasons that `deploy` uses, so add a new reason there and nowhere else. The open choices of a
+  workflow (a connection, a required input, a trigger of its own) are the exception: `deploy` asks because of them, but
+  they close neither flag, because the assistant can edit them away and then deploy without a card. The card says that
+  the deployment asks again if a workflow still needs a connection or a value. Neither read looks at connections, so an
+  unknown component cannot fail them. The card of `updateByteChefAppPlan` reads the review, which looks at the
   changed plan; the card of `requestByteChefAppChange` reads the state.
   `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
   `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
