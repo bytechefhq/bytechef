@@ -65,6 +65,7 @@ describe('useClusterElementsCanvasDialogStore', () => {
         expect(persisted.state).toEqual({
             aiAgentSimpleEditorPreferred: false,
             dataStreamSimpleEditorPreferred: true,
+            springAgentSimpleEditorPreferred: false,
         });
     });
 });
