@@ -36,7 +36,8 @@ class DisabledPlatformTypeFilterTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "/api/automation/v1/projects", "/api/automation/a2a/secret", "/api/automation/secret/mcp",
-        "/api/o/collection/endpoint"
+        "/api/o/collection/endpoint", "/api/o/collection/\u0085",
+        "/.well-known/oauth-protected-resource/api/automation/secret/mcp"
     })
     void testAutomationPublicApiIsNotFoundWhenAutomationIsDisabled(String path) throws ServletException, IOException {
         assertThat(isNotFound(path, false, true)).isTrue();
@@ -45,8 +46,9 @@ class DisabledPlatformTypeFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "/api/automation/internal/projects", "/api/embedded/v1/integrations", "/api/platform/internal/connections",
-        "/api/other", "/graphql", "/webhooks/1"
+        "/api/automation/internal/projects", "/api/automation/asset-files/public/token",
+        "/api/embedded/v1/integrations", "/api/platform/internal/connections", "/api/other", "/graphql", "/webhooks/1",
+        "/.well-known/oauth-protected-resource/api/management/mcp"
     })
     void testOtherPathsAreServedWhenAutomationIsDisabled(String path) throws ServletException, IOException {
         assertThat(isNotFound(path, false, true)).isFalse();
@@ -55,11 +57,21 @@ class DisabledPlatformTypeFilterTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "/api/embedded", "/api/embedded/internal/integrations", "/api/embedded/v1/integrations",
-        "/api/embedded/secret/mcp"
+        "/api/embedded/secret/mcp", "/api/embedded/v1/\u0085user/integrations",
+        "/.well-known/oauth-protected-resource/api/embedded/secret/mcp"
     })
     void testEmbeddedApiIsNotFoundWhenEmbeddedIsDisabled(String path) throws ServletException, IOException {
         assertThat(isNotFound(path, true, false)).isTrue();
         assertThat(isNotFound(path, false, true)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/api/automation/internal/projects", "/api/embedded-other", "/api/platform/internal/connections", "/graphql",
+        "/webhooks/1"
+    })
+    void testOtherPathsAreServedWhenEmbeddedIsDisabled(String path) throws ServletException, IOException {
+        assertThat(isNotFound(path, true, false)).isFalse();
     }
 
     @Test

@@ -183,8 +183,8 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
     }
 
     /**
-     * A connected user's workflows are deployed as automation projects but belong to Embedded, so they follow the
-     * Embedded setting.
+     * A connected user's workflows and trigger subscriptions are deployed as automation projects but belong to
+     * Embedded, so they follow the Embedded setting.
      */
     private boolean isPlatformTypeEnabled(long projectDeploymentId) {
         if (automationEnabled == embeddedEnabled) {
@@ -198,13 +198,7 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
         ConnectedUserProjectDeploymentResolver connectedUserProjectDeploymentResolver =
             connectedUserProjectDeploymentResolverProvider.getIfAvailable();
 
-        if (connectedUserProjectDeploymentResolver == null) {
-            return false;
-        }
-
-        Map<Long, Long> connectedUserIds = connectedUserProjectDeploymentResolver.getConnectedUserIds(
-            List.of(projectDeploymentId));
-
-        return connectedUserIds.containsKey(projectDeploymentId);
+        return connectedUserProjectDeploymentResolver != null &&
+            connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(projectDeploymentId);
     }
 }

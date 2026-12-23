@@ -73,9 +73,6 @@ info:
       orgId: ${command-bar.org-id:}
   mcpServerCatalog:
     enabled: ${bytechef.mcp-server-catalog.enabled:true}
-  platformType:
-    automationEnabled: ${bytechef.automation.enabled:true}
-    embeddedEnabled: ${bytechef.embedded.enabled:true}
   script:
     injectConnections: ${bytechef.script.inject-connections:false}
   signUp:
@@ -397,8 +394,8 @@ bytechef:
     retention-cron: 0 0 2 * * *
     retention-days: 365
   automation:
-    # Whether Automation is available. When disabled, its pages are hidden, its public API and MCP servers answer 404
-    # and its workflows do not start. Automation and Embedded cannot both be disabled
+    # Whether Automation is available. When disabled (EE only), its pages are hidden, its public API, API Platform, MCP
+    # and A2A endpoints answer 404 and its triggers start no workflows. Automation and Embedded cannot both be disabled
     enabled: true
     project-import:
       # Maximum number of entries in an imported project or template archive
@@ -474,7 +471,7 @@ bytechef:
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
     # Whether Embedded is available (EE). When disabled, its pages are hidden, its API and MCP servers answer 404 and
-    # its workflows, including the ones of connected users, do not start
+    # its triggers, including the ones of connected users, start no workflows
     enabled: true
     pages:
       enabled: false

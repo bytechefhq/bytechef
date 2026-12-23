@@ -74,9 +74,6 @@ info:
       orgId: ${command-bar.org-id:}
   mcpServerCatalog:
     enabled: ${bytechef.mcp-server-catalog.enabled:true}
-  platformType:
-    automationEnabled: ${bytechef.automation.enabled:true}
-    embeddedEnabled: ${bytechef.embedded.enabled:true}
   signUp:
     activationRequired: ${bytechef.sign-up.activation-required}
     enabled: ${bytechef.sign-up.enabled}
