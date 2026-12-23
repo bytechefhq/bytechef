@@ -9,8 +9,10 @@ package com.bytechef.ee.tenant.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
+import com.bytechef.tenant.domain.Tenant;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -229,6 +231,46 @@ class TenantRepositoryIntTest {
             .hasMessageContaining("Invalid tenant ID");
 
         assertSchemasAndTablesUnchanged();
+    }
+
+    @Test
+    void testUserLookupsSkipATenantWhoseMigrationsHaveNotCreatedTheUserTable() {
+        createMigratedTenant();
+
+        assertThat(tenantRepository.findTenantIdsByUserEmail("ADMIN@example.com")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdsByUserLogin("admin")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdByUserActivationKey("activation")).isEqualTo("000002");
+        assertThat(tenantRepository.findTenantIdByUserResetKey("reset")).isEqualTo("000002");
+    }
+
+    @Test
+    void testOrganizationAndCompanyLookupsSkipATenantWhoseMigrationsHaveNotCreatedTheirTables() {
+        createMigratedTenant();
+
+        assertThat(tenantRepository.findTenantIdByOrganizationName("acme")).isEqualTo("000002");
+        assertThat(tenantRepository.findTenants())
+            .extracting(Tenant::getTenantId, Tenant::getCompanyName)
+            .containsExactly(tuple("000002", "Acme"));
+    }
+
+    @Test
+    void testFindTenantIdsStillListsATenantWhoseMigrationsAreRunning() {
+        createMigratedTenant();
+
+        assertThat(tenantRepository.findTenantIds()).containsExactlyInAnyOrder("000001", "000002");
+    }
+
+    private void createMigratedTenant() {
+        jdbcTemplate.execute("CREATE SCHEMA bytechef_000002");
+        jdbcTemplate.execute(
+            "CREATE TABLE bytechef_000002.\"user\" (email VARCHAR, login VARCHAR, activation_key VARCHAR, " +
+                "reset_key VARCHAR)");
+        jdbcTemplate.execute(
+            "INSERT INTO bytechef_000002.\"user\" VALUES ('admin@example.com', 'admin', 'activation', 'reset')");
+        jdbcTemplate.execute("CREATE TABLE bytechef_000002.organization (name VARCHAR)");
+        jdbcTemplate.execute("INSERT INTO bytechef_000002.organization VALUES ('Acme')");
+        jdbcTemplate.execute("CREATE TABLE bytechef_000002.company (id VARCHAR, name VARCHAR)");
+        jdbcTemplate.execute("INSERT INTO bytechef_000002.company VALUES ('1', 'Acme')");
     }
 
     private void assertSchemasAndTablesUnchanged() {
