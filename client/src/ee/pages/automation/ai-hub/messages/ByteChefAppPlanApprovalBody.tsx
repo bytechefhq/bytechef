@@ -129,7 +129,7 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
 
             {buildsWorkflow && !appId && plan.projectId == null && <p className="text-sm">{DEPLOYS_SENTENCE}</p>}
 
-            {builderState?.planDeploymentOpen && <p className="text-sm">{DEPLOYMENT_OPEN_SENTENCE}</p>}
+            {appId && planReview?.planDeploymentOpen && <p className="text-sm">{DEPLOYMENT_OPEN_SENTENCE}</p>}
         </>
     );
 };

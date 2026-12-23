@@ -52,6 +52,7 @@ const plan = {
 const review = {
     builtWorkflowKeys: [] as string[],
     changes: [] as string[],
+    planDeploymentOpen: false,
     problems: [] as string[],
     projectName: null as string | null,
     tableNames: {requests: 'equipment_requests'},
@@ -311,7 +312,6 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         byteChefAppBuilderState: {
             name: 'Equipment requests',
             plan: currentPlan,
-            planDeploymentOpen: false,
             planSha256: 'f'.repeat(64),
             projectId: '3',
             tables: [{key: 'requests', tableName: 'equipment_requests'}],
@@ -394,8 +394,8 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         ['without a new workflow', {...plan, workflows: [plan.workflows[1]]}],
     ])('says that the one covered deployment is still open, for a plan %s', async (_case, changedPlan) => {
         stubGraphQl({
-            ...answer({projectName: 'Office'}),
-            byteChefAppBuilderState: () => builderState({planDeploymentOpen: true}),
+            ...answer({planDeploymentOpen: true, projectName: 'Office'}),
+            byteChefAppBuilderState: () => builderState(),
         });
 
         const onBlockedChange = renderUpdate({...args, plan: changedPlan});
@@ -412,7 +412,12 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         expect(screen.getByText(CHANGE_ALLOWED_SENTENCE)).toBeInTheDocument();
     });
 
-    it('says nothing about a deployment once the covered one is done', async () => {
+    it('says nothing about a deployment when the changed plan would ask for it', async () => {
+        stubGraphQl({
+            ...answer({planDeploymentOpen: false, projectName: 'Office'}),
+            byteChefAppBuilderState: () => builderState({planDeploymentOpen: true}),
+        });
+
         const onBlockedChange = renderUpdate(args);
 
         await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
