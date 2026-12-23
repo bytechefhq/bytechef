@@ -1322,34 +1322,57 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
-    void testOnlyThePublishOfThePlanIsOpenWithAConnection() {
+    void testPlanStepsStayOpenWhenTheLinkedWorkflowHasAConnection() {
         ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
         ProjectWorkflow projectWorkflow = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
 
         when(componentConnectionFacade.getWorkflowComponentConnections(anyString()))
             .thenReturn(List.of(ComponentConnection.of("slack_1", "slack", 1, true)));
 
-        assertOnlyThePublishIsOpen(state, projectWorkflow);
+        assertPlanStepsStayOpenWithLinkedWorkflow(state, projectWorkflow);
     }
 
     @Test
-    void testOnlyThePublishOfThePlanIsOpenWithARequiredInput() {
+    void testPlanStepsStayOpenWhenTheLinkedWorkflowHasARequiredInput() {
         ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
 
         ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
             state.projectId(), newDefinitionWithRequiredInput());
 
-        assertOnlyThePublishIsOpen(state, projectWorkflow);
+        assertPlanStepsStayOpenWithLinkedWorkflow(state, projectWorkflow);
     }
 
     @Test
-    void testOnlyThePublishOfThePlanIsOpenWithAnotherTrigger() {
+    void testPlanStepsStayOpenWhenTheLinkedWorkflowHasAnotherTrigger() {
         ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
 
         ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
             state.projectId(), newDefinition(newCallTrigger(), newScheduleTrigger("trigger_2", false)));
 
-        assertOnlyThePublishIsOpen(state, projectWorkflow);
+        assertPlanStepsStayOpenWithLinkedWorkflow(state, projectWorkflow);
+    }
+
+    @Test
+    void testPlanIsDeployedAsAnnouncedWhenTheConnectionOfTheLinkedWorkflowIsRemoved() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
+
+        when(componentConnectionFacade.getWorkflowComponentConnections(anyString()))
+            .thenReturn(List.of(ComponentConnection.of("slack_1", "slack", 1, true)));
+
+        linkWithoutPublishing(state, projectWorkflow);
+
+        assertOpenPlanSteps(state.appId(), true, true);
+
+        when(componentConnectionFacade.getWorkflowComponentConnections(anyString())).thenReturn(List.of());
+
+        changeWorkflow(state.projectId(), projectWorkflow.getUuidAsString(), "Approve everything");
+
+        ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(
+            state.appId(), Map.of());
+
+        assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYED);
+        assertOpenPlanSteps(state.appId(), false, false);
     }
 
     @Test
@@ -2775,19 +2798,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(deployment.message()).contains(messageParts);
     }
 
-    private void assertOnlyThePublishIsOpen(ByteChefAppBuilderStateDTO state, ProjectWorkflow projectWorkflow) {
-        linkWithoutPublishing(state, projectWorkflow);
-
-        assertOpenPlanSteps(state.appId(), true, false);
-
-        ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(
-            state.appId(), Map.of("approve", projectWorkflow.getUuidAsString()));
-
-        assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
-        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
-        assertOpenPlanSteps(state.appId(), false, false);
-    }
-
     private void assertOpenPlanSteps(long appId, boolean planPublishOpen, boolean planDeploymentOpen) {
         ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
 
@@ -2809,6 +2819,25 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         projectWorkflowFacade.addWorkflow(state.projectId(), definition);
 
         assertOpenPlanSteps(state.appId(), true, true);
+    }
+
+    private void assertPlanStepsStayOpenWithLinkedWorkflow(
+        ByteChefAppBuilderStateDTO state, ProjectWorkflow projectWorkflow) {
+
+        linkWithoutPublishing(state, projectWorkflow);
+
+        assertOpenPlanSteps(state.appId(), true, true);
+
+        ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(
+            state.appId(), Map.of("approve", projectWorkflow.getUuidAsString()));
+
+        assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
+        assertOpenPlanSteps(state.appId(), false, true);
+
+        deployVersion(state.projectId(), 1);
+
+        assertOpenPlanSteps(state.appId(), false, false);
     }
 
     private void assertPlanInvalid(ByteChefAppPlanDTO plan, String... messageParts) {

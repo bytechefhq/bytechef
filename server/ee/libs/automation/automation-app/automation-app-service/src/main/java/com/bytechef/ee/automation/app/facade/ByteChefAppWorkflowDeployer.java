@@ -49,11 +49,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -65,8 +62,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnEEVersion
 class ByteChefAppWorkflowDeployer {
-
-    private static final Logger log = LoggerFactory.getLogger(ByteChefAppWorkflowDeployer.class);
 
     private final AppService appService;
     private final AppVersionService appVersionService;
@@ -175,12 +170,8 @@ class ByteChefAppWorkflowDeployer {
         }
 
         reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
-        ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
-
-        reasons.addAll(
-            getDeploymentReasons(
-                projectDeployments, getPublishedProjectWorkflows(project),
-                componentConnectionFacade::getWorkflowComponentConnections));
+        reasons.addAll(getExistingDeploymentReasons(projectDeployments));
+        reasons.addAll(getOpenChoices(getPublishedProjectWorkflows(project)));
 
         if (!reasons.isEmpty()) {
             return newDeploymentNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
@@ -201,7 +192,7 @@ class ByteChefAppWorkflowDeployer {
 
     OpenPlanSteps getOpenPlanSteps(
         App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids,
-        Set<String> unlinkedWorkflowUuids, boolean workflowPending) {
+        boolean workflowPending) {
 
         List<String> planReasons = getApprovalReasons(app, appBuilderPlan, Set.of());
 
@@ -222,27 +213,14 @@ class ByteChefAppWorkflowDeployer {
             isPublishNeeded(project, getDefinitions(project, project.getLastProjectVersion()));
 
         List<String> publishReasons = List.of();
-        List<ProjectWorkflow> deployedProjectWorkflows;
 
         if (publishNeeded) {
             publishReasons = getPublishReasons(project, plannedWorkflowUuids, otherContents);
-
-            deployedProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-                project.getId(), project.getLastProjectVersion());
         } else {
             reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
-
-            deployedProjectWorkflows = getPublishedProjectWorkflows(project);
         }
 
-        List<ProjectWorkflow> linkedProjectWorkflows = deployedProjectWorkflows.stream()
-            .filter(projectWorkflow -> !unlinkedWorkflowUuids.contains(projectWorkflow.getUuidAsString()))
-            .toList();
-
-        reasons.addAll(
-            getDeploymentReasons(
-                getDevelopmentProjectDeployments(project), linkedProjectWorkflows,
-                this::getKnownComponentConnections));
+        reasons.addAll(getExistingDeploymentReasons(getDevelopmentProjectDeployments(project)));
 
         return new OpenPlanSteps(publishNeeded && publishReasons.isEmpty(), reasons.isEmpty());
     }
@@ -350,21 +328,6 @@ class ByteChefAppWorkflowDeployer {
             .toList();
     }
 
-    private List<String> getDeploymentReasons(
-        List<ProjectDeployment> projectDeployments, List<ProjectWorkflow> projectWorkflows,
-        Function<String, List<ComponentConnection>> componentConnectionsFunction) {
-
-        List<String> reasons = new ArrayList<>();
-
-        if (!projectDeployments.isEmpty()) {
-            reasons.add("the project already has a Development deployment");
-        }
-
-        reasons.addAll(getOpenChoices(projectWorkflows, componentConnectionsFunction));
-
-        return reasons;
-    }
-
     private List<String> getDisabledWorkflowIds(long projectDeploymentId, Set<String> workflowUuids) {
         List<String> disabledWorkflowIds = new ArrayList<>();
 
@@ -386,32 +349,24 @@ class ByteChefAppWorkflowDeployer {
         return disabledWorkflowIds;
     }
 
-    private List<ComponentConnection> getKnownComponentConnections(String workflowId) {
-        ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
-
-        try {
-            return componentConnectionFacade.getWorkflowComponentConnections(workflowId);
-        } catch (RuntimeException exception) {
-            log.warn("The connections of workflow {} cannot be determined", workflowId, exception);
-
-            return List.of();
-        }
+    private static List<String> getExistingDeploymentReasons(List<ProjectDeployment> projectDeployments) {
+        return projectDeployments.isEmpty()
+            ? List.of() : List.of("the project already has a Development deployment");
     }
 
-    private List<String> getOpenChoices(
-        List<ProjectWorkflow> projectWorkflows,
-        Function<String, List<ComponentConnection>> componentConnectionsFunction) {
-
+    private List<String> getOpenChoices(List<ProjectWorkflow> projectWorkflows) {
+        ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
         List<String> openChoices = new ArrayList<>();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-
             Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
 
             String label = getLabel(projectWorkflow, workflow);
 
-            for (ComponentConnection componentConnection : componentConnectionsFunction.apply(
-                projectWorkflow.getWorkflowId())) {
+            List<ComponentConnection> componentConnections =
+                componentConnectionFacade.getWorkflowComponentConnections(projectWorkflow.getWorkflowId());
+
+            for (ComponentConnection componentConnection : componentConnections) {
 
                 openChoices.add(
                     "%s uses a %s connection in the step '%s'".formatted(
