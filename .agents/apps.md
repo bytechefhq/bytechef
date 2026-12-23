@@ -793,6 +793,8 @@ review and the publish `PROJECT_PUBLISH`.
   contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`; `AiHubToolApprovalPolicy` ignores an
   `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the rights of the person who started the
   chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
+  A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted and read source
+  with accepted needs, leaves out apps that were never accepted, and deploys nothing.
 
 ## Publishing apps with their project
 
@@ -824,10 +826,11 @@ project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has r
   `AppProjectPublisher`, the only place that creates an app version, refuses it with 409 `APP_SOURCE_UNREAD` on every
   path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it, and only for a caller
   with `APP_MANAGE` on the app in Development. The internal REST API of Studio and the AI Hub tool
-  `publishProjectWithApps`, after its approval, fill that set, never the public API, the CLI, Git or `ProjectTools`; an unread key among the `acknowledgedContentKeys` does not count, and the public review
-  shows the state without a key. An app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys. The hash in the
-  unread key also covers the schemas of the workflow needs (`AppNeedRules.hashWithSchemas`), because the person confirms
-  those too; the other keys leave them out.
+  `publishProjectWithApps`, after its approval, fill that set, never the public API, the CLI, Git or `ProjectTools`; an
+  unread key among the `acknowledgedContentKeys` does not count, and the public review shows the state without a key. An
+  app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys. The hash in the unread key also covers the schemas of
+  the workflow needs (`AppNeedRules.hashWithSchemas`), because the person confirms those too; the other keys leave them
+  out.
 - **Refusing unread source.** The error names the apps. For an app the caller cannot manage it says that this permission
   is missing, whether a key was sent or not. A caller who cannot access the project, such as a connected user, reads "an
   app you cannot access".
