@@ -80,12 +80,15 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     let checkAttributes = createAttributeCheck(budgets.work);
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
+    let hasReported = false;
     let hasTextChanges = false;
     let scrolledNode: ElementNodeI | undefined;
 
     function apply(message: UiMessageI) {
+        hasReported = false;
+
         if (budgets.isExceeded() || !budgets.startMessage()) {
-            return;
+            return false;
         }
 
         checkedAt = performance.now();
@@ -93,7 +96,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (!isRecord(message) || message.kind !== 'ui' || message.version !== PROTOCOL_VERSION) {
             report('ui', 'The message is not valid.');
 
-            return;
+            return false;
         }
 
         const operations: unknown = message.operations;
@@ -101,11 +104,11 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (!Array.isArray(operations)) {
             report('ui', 'The message has no list of operations.');
 
-            return;
+            return false;
         }
 
         if (!budgets.takeOperations(operations.length)) {
-            return;
+            return false;
         }
 
         if (Number.isSafeInteger(message.acknowledgedSequence)) {
@@ -130,6 +133,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             takeTime();
         }
+
+        return !hasReported && !budgets.isExceeded() && rootNode.children.size > 0;
     }
 
     function applyOperation(operation: unknown) {
@@ -473,6 +478,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     }
 
     function report(operationName: string, message: string) {
+        hasReported = true;
+
         const shortMessage = cutText(message, MAXIMUM_REPORT_LENGTH);
 
         if (shouldReport(`${operationName} ${shortMessage}`)) {

@@ -26,6 +26,11 @@ export interface ReadyMessageI {
     version: number;
 }
 
+export interface RenderedMessageI {
+    kind: 'rendered';
+    version: number;
+}
+
 export interface RenderErrorMessageI {
     kind: 'renderError';
     message: string;
@@ -41,7 +46,8 @@ export interface StartMessageI {
 
 export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 
-export type FrameMessageType = CallMessageI | ErrorMessageI | PongMessageI | ReadyMessageI | RendererMessageType;
+export type FrameMessageType =
+    CallMessageI | ErrorMessageI | PongMessageI | ReadyMessageI | RenderedMessageI | RendererMessageType;
 
 export type ViewerMessageType = PingMessageI | ResultMessageI | StartMessageI;
 

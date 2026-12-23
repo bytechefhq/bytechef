@@ -1,5 +1,5 @@
 import Button from '@/components/Button/Button';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {createWorkerSource} from '../worker/workerSource';
 import {ViewerBar} from './ViewerBar';
@@ -8,6 +8,7 @@ import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
+import {createPreviewReports} from './previewReports';
 
 export interface ViewerPageProps {
     frameDocument: string;
@@ -44,6 +45,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const requestRef = useRef(0);
     const sessionRef = useRef<AppSessionI | null>(null);
 
+    const previewReports = useMemo(
+        () => (mode === 'preview' ? createPreviewReports(instanceId) : undefined),
+        [instanceId, mode]
+    );
+
     const abandonRequest = useCallback(() => {
         requestRef.current++;
     }, []);
@@ -56,7 +62,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 return;
             }
 
+            previewReports?.open(app.sha256);
+
             if ('error' in result) {
+                previewReports?.reportCompileError(result);
+
                 const place = result.line ? `Line ${result.line}, column ${result.column}: ` : '';
 
                 setState({
@@ -71,7 +81,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             setReports(NO_REPORTS);
             setState({app, type: 'running', workerCode: createWorkerSource(runtimeScript, app.user, result.code)});
         },
-        [runtimeScript]
+        [previewReports, runtimeScript]
     );
 
     const attempt = useCallback(async (action: (request: number) => Promise<void>) => {
@@ -161,16 +171,23 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         const session = startAppSession({
             container: containerRef.current,
             frameDocument,
+            onCallError: (error) => previewReports?.reportCallError(error),
             onEnd: (end) => {
+                previewReports?.reportEnd(end);
+
                 run.finish(end.type === 'unresponsive' ? 'unresponsive' : 'clean');
 
                 setState({app, end, type: 'ended'});
             },
-            onReport: (report) =>
+            onRendered: () => previewReports?.reportRendered(),
+            onReport: (report) => {
+                previewReports?.reportError(report);
+
                 setReports(({count, latest}) => ({
                     count: count + 1,
                     latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
-                })),
+                }));
+            },
             sendCall: async (call, signal) => {
                 try {
                     return await sendCall(call, signal);
@@ -195,7 +212,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
             run.finish('clean');
         };
-    }, [frameDocument, instanceId, state]);
+    }, [frameDocument, instanceId, previewReports, state]);
 
     const isStopped = state.type === 'ended' || state.type === 'failed';
 
