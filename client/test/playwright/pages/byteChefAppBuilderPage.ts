@@ -102,6 +102,23 @@ export class ByteChefAppBuilderPage {
         await expect(this.allowButton).toBeVisible();
     }
 
+    async openUnreadSources(): Promise<void> {
+        const loadingSource = this.approvalCard.getByText('Loading the source.');
+        const unopenedSource = this.approvalCard.getByRole('listitem').filter({hasText: 'Not opened yet.'});
+
+        await expect(async () => {
+            if ((await unopenedSource.count()) > 0) {
+                const showButton = unopenedSource.first().getByRole('button', {name: /^Show the source of /});
+
+                await showButton.click({timeout: 5000});
+            }
+
+            await expect(loadingSource).toHaveCount(0, {timeout: 30000});
+
+            await expect(this.allowButton).toBeEnabled({timeout: 2000});
+        }).toPass({timeout: 90000});
+    }
+
     async allow(toolName: string): Promise<string> {
         await expect(this.allowButton).toBeEnabled({timeout: 30000});
 
