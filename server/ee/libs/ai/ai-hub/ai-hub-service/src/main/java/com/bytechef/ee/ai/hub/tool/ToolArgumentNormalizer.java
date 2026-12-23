@@ -140,7 +140,7 @@ final class ToolArgumentNormalizer {
         }
 
         try {
-            return JsonUtils.readTree(json);
+            return JsonUtils.readTreeWithExactDecimals(json);
         } catch (JacksonException exception) {
             return null;
         }
