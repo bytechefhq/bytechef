@@ -236,6 +236,15 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         assertInvalidPlan(
             Map.of("name", "Requests", "projectId", "forty"), "The plan is not valid at projectId");
 
+        for (Object projectId : List.of("", "null", 40.7)) {
+            assertInvalidPlan(
+                Map.of("name", "Requests", "projectId", projectId), "The plan is not valid at projectId");
+        }
+
+        assertInvalidPlan(
+            Map.of("name", "Requests", "tables", List.of(Map.of("operations", List.of(3)))),
+            "The plan is not valid at tables[0].operations[0]");
+
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
     }
 

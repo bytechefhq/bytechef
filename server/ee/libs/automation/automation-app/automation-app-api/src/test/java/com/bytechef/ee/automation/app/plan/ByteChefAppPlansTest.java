@@ -78,6 +78,40 @@ class ByteChefAppPlansTest {
     }
 
     @Test
+    void testParseRefusesValuesItWouldChange() {
+        for (Object projectId : List.of("", "null", 40.7)) {
+            assertRefused(Map.of("projectId", projectId), "The plan is not valid at projectId");
+        }
+
+        assertRefused(
+            Map.of("tables", List.of(Map.of("dataTableId", ""))), "The plan is not valid at tables[0].dataTableId");
+        assertRefused(
+            Map.of("workflows", List.of(Map.of("projectDeploymentId", "null"))),
+            "The plan is not valid at workflows[0].projectDeploymentId");
+
+        for (Object operation : List.of(3, "3", "")) {
+            assertRefused(
+                Map.of("tables", List.of(Map.of("operations", List.of(operation)))),
+                "The plan is not valid at tables[0].operations[0]");
+        }
+
+        assertRefused(
+            Map.of("tables", List.of(Map.of("newColumns", List.of(Map.of("name", "item", "type", 1))))),
+            "The plan is not valid at tables[0].newColumns[0].type");
+        assertRefused(
+            Map.of("tables", List.of(Map.of("serverSetValues", Map.of("status", Map.of("type", 0))))),
+            "The plan is not valid at tables[0].serverSetValues.status.type");
+    }
+
+    @Test
+    void testParseAcceptsNumbersAsTextAndTextsAsNumber() {
+        ByteChefAppPlanDTO plan = ByteChefAppPlans.parse(Map.of("name", 7, "projectId", "40"));
+
+        assertThat(plan.name()).isEqualTo("7");
+        assertThat(plan.projectId()).isEqualTo(40L);
+    }
+
+    @Test
     void testParseRefusesMissingPlan() {
         assertRefused(null, "Give the plan");
     }
