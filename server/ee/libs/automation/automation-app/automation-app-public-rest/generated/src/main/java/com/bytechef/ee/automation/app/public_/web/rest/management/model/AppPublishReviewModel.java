@@ -24,7 +24,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppPublishReview", description = "What a project publish does with one app.")
 @JsonTypeName("AppPublishReview")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-23T02:42:40.323155+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppPublishReviewModel {
 
   private @Nullable Long appId;
@@ -150,11 +150,11 @@ public class AppPublishReviewModel {
   }
 
   /**
-   * The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only.
+   * The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only. SOURCE_UNREAD has none, because only a person in Studio or the chat can confirm that the source was read.
    * @return contentKey
    */
   
-  @Schema(name = "contentKey", description = "The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "contentKey", description = "The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only. SOURCE_UNREAD has none, because only a person in Studio or the chat can confirm that the source was read.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("contentKey")
   public @Nullable String getContentKey() {
     return contentKey;

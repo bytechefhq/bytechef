@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * Gets or Sets AppPublishReviewState
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-23T02:42:40.323155+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppPublishReviewStateModel {
   
   PUBLISHED("PUBLISHED"),
@@ -28,6 +28,8 @@ public enum AppPublishReviewStateModel {
   LEFT_OUT("LEFT_OUT"),
   
   CHANGED("CHANGED"),
+  
+  SOURCE_UNREAD("SOURCE_UNREAD"),
   
   WORKFLOW_MISSING("WORKFLOW_MISSING");
 

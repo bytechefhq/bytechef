@@ -33,6 +33,8 @@ public enum AppPublishReviewStateModel {
   
   CHANGED("CHANGED"),
   
+  SOURCE_UNREAD("SOURCE_UNREAD"),
+  
   WORKFLOW_MISSING("WORKFLOW_MISSING");
 
   private String value;
