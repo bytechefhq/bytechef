@@ -68,6 +68,7 @@ import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
@@ -78,6 +79,7 @@ import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
@@ -675,7 +677,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) &&
+        return SuspendedJobs.isSuspended(job) && !JobSuspends.isSuspendedForSubflow(job) &&
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
@@ -1040,6 +1042,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             storeWebhookResponse(job, webhookResponse);
         }
 
+        if (job.getStatus() == Job.Status.CANCELLED && JobSuspends.isSuspendedForSubflow(job)) {
+            job.setStatus(Job.Status.STOPPED);
+        }
+
         return new JobDTO(job, getOutputs(job), getJobTaskExecutions(Validate.notNull(job.getId(), "id")));
     }
 
@@ -1051,6 +1057,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         List<Long> childJobIds = jobService.getChildJobIds(jobId);
         Map<Long, Job> childJobMap = jobService.getJobs(childJobIds)
             .stream()
+            .filter(childJob -> !isCalledByAgent(childJob))
             .collect(Collectors.toMap(Job::getParentTaskExecutionId, Function.identity()));
 
         List<TaskExecutionDTO> taskExecutionDTOs = CollectionUtils.map(
@@ -1068,6 +1075,12 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             });
 
         return buildHierarchy(taskExecutionDTOs);
+    }
+
+    private static boolean isCalledByAgent(Job job) {
+        Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
+
+        return agentSubflowLinkOptional.isPresent();
     }
 
     private Map<String, ?> getParameters(TaskExecution taskExecution, boolean inProgress) {

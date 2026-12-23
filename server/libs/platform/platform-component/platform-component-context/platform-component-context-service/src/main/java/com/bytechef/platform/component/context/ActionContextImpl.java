@@ -59,6 +59,9 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private @Nullable Approval approval;
     private final @Nullable ApprovalTokens approvalTokens;
     private final CacheManager cacheManager;
+    private final @Nullable ComponentConnection componentConnection;
+    private final String componentName;
+    private final int componentVersion;
     private final Data data;
     private final DataStorage dataStorage;
     private final boolean editorEnvironment;
@@ -78,6 +81,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final long taskExecutionId;
     private final TempFileStorage tempFileStorage;
     private final String tenantId;
+    private final boolean testRunPauseDisabled;
     private final @Nullable Tracer tracer;
     private final @Nullable String workflowId;
     private final @Nullable Long environmentId;
@@ -92,6 +96,9 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.actionName = builder.actionName;
         this.approvalTokens = builder.approvalTokens;
         this.cacheManager = builder.cacheManager;
+        this.componentConnection = builder.componentConnection;
+        this.componentName = builder.componentName;
+        this.componentVersion = builder.componentVersion;
         this.dataStorage = builder.dataStorage;
         this.editorEnvironment = builder.editorEnvironment;
         this.eventPublisher = builder.eventPublisher;
@@ -101,6 +108,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.taskExecutionId = builder.taskExecutionId;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
+        this.testRunPauseDisabled = builder.testRunPauseDisabled;
         this.tracer = builder.tracer;
 
         if (builder.jobId != null && builder.publicUrl != null) {
@@ -203,6 +211,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable String publicUrl;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
+        private boolean testRunPauseDisabled;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
@@ -288,6 +297,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder taskExecutionId(long taskExecutionId) {
             this.taskExecutionId = taskExecutionId;
+
+            return this;
+        }
+
+        Builder testRunPauseDisabled(boolean testRunPauseDisabled) {
+            this.testRunPauseDisabled = testRunPauseDisabled;
 
             return this;
         }
@@ -507,11 +522,40 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
     @Override
     public boolean isPausableTestRun() {
+        if (testRunPauseDisabled) {
+            return false;
+        }
+
         if (suspendTarget != null) {
             return suspendTarget.isPausableTestRun();
         }
 
         return pausableTestRun;
+    }
+
+    @Override
+    public ActionContextAware withoutTestRunPause() {
+        if (!isPausableTestRun()) {
+            return this;
+        }
+
+        return builder(
+            componentName, componentVersion, actionName, editorEnvironment, cacheManager, dataStorage, eventPublisher,
+            httpClientExecutor, tempFileStorage, approvalTokens)
+                .componentConnection(componentConnection)
+                .environmentId(environmentId)
+                .jobId(jobId)
+                .jobPrincipalId(jobPrincipalId)
+                .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
+                .logFileStorageWriter(logFileStorageWriter)
+                .publicUrl(publicUrl)
+                .suspendTarget(suspendTarget == null ? this : suspendTarget)
+                .taskExecutionId(taskExecutionId)
+                .testRunPauseDisabled(true)
+                .tracer(tracer)
+                .type(type)
+                .workflowId(workflowId)
+                .build();
     }
 
     @Override
@@ -531,7 +575,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
             .logFileStorageWriter(logFileStorageWriter)
             .publicUrl(publicUrl)
-            .suspendTarget(suspendTarget == null ? this : suspendTarget)
+            .suspendTarget(suspendTarget == null || testRunPauseDisabled ? this : suspendTarget)
             .taskExecutionId(taskExecutionId)
             .type(type)
             .workflowId(workflowId)
