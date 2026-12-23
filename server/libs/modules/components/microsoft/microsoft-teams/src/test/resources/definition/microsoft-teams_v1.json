@@ -5623,6 +5623,128 @@
     "workflowNodeDescription": null
   } ],
   "clusterElements": [ {
+    "name": "microsoftTeams",
+    "description": "Sends an approval request, a question or a form to a Microsoft Teams channel or chat as links.",
+    "element": { },
+    "help": null,
+    "outputDefinition": null,
+    "processErrorResponse": { },
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": "CHANNEL",
+      "description": "Where to send the message.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Destination",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "destination",
+      "options": [ {
+        "description": null,
+        "label": "Channel",
+        "value": "CHANNEL"
+      }, {
+        "description": null,
+        "label": "Chat",
+        "value": "CHAT"
+      } ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "ID of the team where the channel is located.",
+      "displayCondition": "destination == 'CHANNEL'",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Team ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "teamId",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Channel to send the message to.",
+      "displayCondition": "destination == 'CHANNEL'",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Channel ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "channelId",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ "teamId" ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Chat to send the message to.",
+      "displayCondition": "destination == 'CHAT'",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Chat ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "chatId",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    } ],
+    "title": "Microsoft Teams",
+    "type": {
+      "name": "APPROVAL_CHANNELS",
+      "key": "approvalChannels",
+      "label": "Channels",
+      "multipleElements": true,
+      "required": false
+    },
+    "workflowNodeDescription": null
+  }, {
     "name": "createChannel",
     "description": "Creates a new channel within a team.",
     "element": { },

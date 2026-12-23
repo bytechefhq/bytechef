@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.infobip.constant.InfobipConstants.CONTENT;
 import static com.bytechef.component.infobip.constant.InfobipConstants.DESTINATIONS;
 import static com.bytechef.component.infobip.constant.InfobipConstants.MESSAGES;
@@ -86,8 +87,11 @@ public class InfobipSmsApprovalChannel {
     private static String buildMessageText(Parameters inputParameters, String formUrl) {
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
+        boolean inputsRequired = !inputs.isEmpty() || ApprovalMessageUtils.isRestricted(inputParameters);
+
         return ApprovalMessageUtils.buildText(
             inputParameters.getString(FORM_TITLE), inputParameters.getString(FORM_DESCRIPTION),
-            inputParameters.getString(EXPIRES_AT), formUrl, !inputs.isEmpty(), MAX_TEXT_LENGTH);
+            inputParameters.getString(EXPIRES_AT), formUrl, inputsRequired, MAX_TEXT_LENGTH,
+            inputParameters.getString(REQUEST_KIND));
     }
 }

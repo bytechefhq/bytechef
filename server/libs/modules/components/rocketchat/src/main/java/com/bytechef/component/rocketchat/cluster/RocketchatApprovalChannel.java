@@ -22,6 +22,8 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESPONDENTS_RESTRICTED;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROCKETCHAT;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROOM_ID;
 
@@ -100,15 +102,19 @@ public class RocketchatApprovalChannel {
         }
 
         if (formUrl == null || formUrl.isBlank()) {
-            builder.append("\nThe approval form link is unavailable because no public URL is configured.");
-        } else if (inputs.isEmpty()) {
+            builder.append("\n")
+                .append(ApprovalMessageUtils.unavailableLinkText(inputParameters.getString(REQUEST_KIND)));
+        } else if (inputs.isEmpty() && !inputParameters.getBoolean(RESPONDENTS_RESTRICTED, false)
+            && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
             builder.append("\n[Approve](")
                 .append(formUrl)
                 .append("?approved=true) | [Discard](")
                 .append(formUrl)
                 .append("?approved=false)");
         } else {
-            builder.append("\n[Open Approval Form](")
+            builder.append("\n[")
+                .append(ApprovalMessageUtils.formLinkLabel(inputParameters.getString(REQUEST_KIND)))
+                .append("](")
                 .append(formUrl)
                 .append(")");
         }
