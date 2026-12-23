@@ -1699,6 +1699,7 @@ export type ByteChefAppBuilderState = {
   name: Scalars['String']['output'];
   pendingWorkflowKeys: Array<Scalars['String']['output']>;
   plan: Scalars['Map']['output'];
+  planSha256: Scalars['String']['output'];
   previewInstanceId: Scalars['ID']['output'];
   projectId: Scalars['ID']['output'];
   sourceUnread: Scalars['Boolean']['output'];
@@ -1728,9 +1729,9 @@ export type ByteChefAppNeededWorkflow = {
 
 export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
+  changes: Array<Scalars['String']['output']>;
   problems: Array<Scalars['String']['output']>;
   projectName?: Maybe<Scalars['String']['output']>;
-  removals: Array<Scalars['String']['output']>;
   tableNames: Scalars['Map']['output'];
   triggeredWorkflowNames: Scalars['Map']['output'];
   workflowNames: Scalars['Map']['output'];
@@ -7600,6 +7601,7 @@ export type QueryByteChefAppBuilderStateArgs = {
 
 export type QueryByteChefAppPlanReviewArgs = {
   appId?: InputMaybe<Scalars['ID']['input']>;
+  expectedPlanSha256?: InputMaybe<Scalars['String']['input']>;
   plan: Scalars['Map']['input'];
   workspaceId: Scalars['ID']['input'];
 };
