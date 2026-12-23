@@ -64,7 +64,7 @@ class VariableServiceIntTest {
         assertThat(variableService.getVariables(VariableScope.workspace(1049L), 0L)).extracting(Variable::name)
             .containsExactly("API_URL");
         assertThat(variableService.getVariables(VariableScope.workspace(1049L), 1L)).isEmpty();
-        assertThat(variableService.getVariables(VariableScope.workspace(1050L), 0L)).isEmpty();
+        assertThat(variableService.getVariables(VariableScope.embedded(), 0L)).isEmpty();
 
         variableService.update(VariableScope.workspace(1049L), 0L, created.id(), "BASE_URL", "https://b");
 
@@ -82,15 +82,23 @@ class VariableServiceIntTest {
     }
 
     @Test
-    void testDuplicateNameIsRejected() {
-        variableService.create(VariableScope.workspace(1049L), 1L, "DUP", "1");
+    void testEmbeddedScopeStoresNullScopeId() {
+        variableService.create(VariableScope.embedded(), 2L, "REGION", "eu");
 
-        assertThatThrownBy(() -> variableService.create(VariableScope.workspace(1049L), 1L, "DUP", "2"))
+        assertThat(variableService.getVariableMap(VariableScope.embedded(), 2L)).containsEntry("REGION", "eu");
+        assertThat(variableService.getVariableMap(VariableScope.workspace(1049L), 2L)).doesNotContainKey("REGION");
+    }
+
+    @Test
+    void testDuplicateNameIsRejected() {
+        variableService.create(VariableScope.embedded(), 1L, "DUP", "1");
+
+        assertThatThrownBy(() -> variableService.create(VariableScope.embedded(), 1L, "DUP", "2"))
             .isInstanceOf(ConfigurationException.class);
     }
 
     @Test
-    void testConcurrentCreateOfSameNameRejectsOneSide() throws Exception {
+    void testConcurrentEmbeddedCreateOfSameNameRejectsOneSide() throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executorService = Executors.newFixedThreadPool(2);
 
@@ -99,7 +107,7 @@ class VariableServiceIntTest {
                 start.await();
 
                 try {
-                    variableService.create(VariableScope.workspace(1049L), 1L, "RACE", "value");
+                    variableService.create(VariableScope.embedded(), 1L, "RACE", "value");
 
                     return Optional.empty();
                 } catch (ConfigurationException configurationException) {
@@ -125,7 +133,7 @@ class VariableServiceIntTest {
             assertThat(rejections.getFirst()
                 .getErrorKey()).isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
 
-            assertThat(variableService.getVariables(VariableScope.workspace(1049L), 1L)).extracting(Variable::name)
+            assertThat(variableService.getVariables(VariableScope.embedded(), 1L)).extracting(Variable::name)
                 .containsExactly("RACE");
         } finally {
             executorService.shutdownNow();

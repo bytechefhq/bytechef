@@ -4,7 +4,7 @@ import {getVariablesApi, registerVariablesApi} from './variablesApi';
 
 describe('variablesApi', () => {
     it('defaults to a no-op query that reports no data', () => {
-        const {data} = getVariablesApi().useWorkflowVariablesQuery({type: 'WORKSPACE', workspaceId: 1}, 0);
+        const {data} = getVariablesApi().useWorkflowVariablesQuery({type: 'EMBEDDED'}, 0);
 
         expect(data).toBeUndefined();
     });

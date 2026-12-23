@@ -12,5 +12,5 @@ package com.bytechef.ee.platform.variable.domain;
  */
 public enum VariableScopeType {
 
-    WORKSPACE
+    WORKSPACE, EMBEDDED
 }

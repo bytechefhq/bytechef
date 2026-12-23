@@ -125,7 +125,7 @@ class WorkflowVariablesResolverTest {
         when(embeddedProvider.getType()).thenReturn(PlatformType.EMBEDDED);
         when(automationProvider.getVariableScopeByWorkflowId("wf"))
             .thenReturn(Optional.of(VariableScope.workspace(7L)));
-        when(embeddedProvider.getVariableScopeByWorkflowId("wf")).thenReturn(Optional.of(VariableScope.workspace(8L)));
+        when(embeddedProvider.getVariableScopeByWorkflowId("wf")).thenReturn(Optional.of(VariableScope.embedded()));
         when(variableService.getVariableMap(VariableScope.workspace(7L), 0L)).thenReturn(Map.of("A", "1"));
 
         WorkflowVariablesResolverImpl orderedResolver = new WorkflowVariablesResolverImpl(
