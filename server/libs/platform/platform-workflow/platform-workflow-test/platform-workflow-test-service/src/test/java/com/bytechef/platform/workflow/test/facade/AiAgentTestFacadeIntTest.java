@@ -25,9 +25,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,6 +58,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AiAgentCalls;
@@ -152,6 +156,9 @@ class AiAgentTestFacadeIntTest {
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
+
     @AfterEach
     void afterEach() {
         evictPausedTestRuns();
@@ -214,6 +221,26 @@ class AiAgentTestFacadeIntTest {
             .containsEntry("model", "gpt-4")
             .containsEntry("systemPrompt", "Good morning");
         assertThat(executePerformArguments.connectionIds()).isEqualTo(Map.of("apiKey", 42L));
+    }
+
+    @Test
+    void testExecuteAiAgentActionResolvesWorkflowVariables() {
+        String workflowId = createWorkflow(
+            getAiAgentWorkflowDefinition("{\"systemPrompt\": \"${vars.PROMPT}\"}", ""));
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("PROMPT", "Be brief"));
+        when(
+            actionDefinitionFacade.executePerform(
+                anyString(), anyInt(), anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), anyBoolean(), any(), any(), any())).thenReturn("result");
+
+        aiAgentTestFacade.executeAiAgentAction(
+            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of());
+
+        ExecutePerformArguments executePerformArguments = captureExecutePerform(workflowId);
+
+        assertThat(executePerformArguments.parameters()).containsEntry("systemPrompt", "Be brief");
     }
 
     @Test
@@ -394,6 +421,21 @@ class AiAgentTestFacadeIntTest {
         assertThat(getOnlyAiAgentCall().parameters())
             .containsEntry("model", "gpt-4")
             .containsEntry("systemPrompt", "Good morning");
+    }
+
+    @Test
+    void testPlaygroundRunResolvesTheVariablesOfTheSavedWorkflow() throws Exception {
+        String workflowId = createWorkflow(getPlaygroundWorkflowDefinition("{\"systemPrompt\": \"${vars.PROMPT}\"}"));
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("PROMPT", "Be brief"));
+
+        getFinishedJob(startPlaygroundRun(workflowId, MESSAGE));
+
+        assertThat(getOnlyAiAgentCall().parameters()).containsEntry("systemPrompt", "Be brief");
+
+        verify(workflowVariablesResolver, never()).resolveForWorkflow(
+            argThat(TransientTestWorkflows::isTransientId), anyLong());
     }
 
     @Test

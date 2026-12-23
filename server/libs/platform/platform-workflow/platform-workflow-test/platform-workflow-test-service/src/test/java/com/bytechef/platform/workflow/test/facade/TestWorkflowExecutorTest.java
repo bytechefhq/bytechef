@@ -65,6 +65,7 @@ import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -107,6 +108,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
@@ -164,6 +166,9 @@ class TestWorkflowExecutorTest {
 
     @Mock
     private WorkflowTestConfigurationService workflowTestConfigurationService;
+
+    @Mock
+    private ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
 
     private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
     private final TransientTestWorkflows transientTestWorkflows = new TransientTestWorkflows();
@@ -1410,7 +1415,7 @@ class TestWorkflowExecutorTest {
             componentDefinitionService, contextService, mock(EditorTempFileStorage.class), evaluator, jobService,
             jobSyncExecutor, taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
-            transientTestWorkflows);
+            transientTestWorkflows, workflowVariablesResolverObjectProvider);
     }
 
     private PausedTestRuns getPausedTestRuns() {

@@ -133,6 +133,19 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     @Override
+    public List<Property> getPropertiesByKeyPrefix(
+        String keyPrefix, Property.Scope scope, @Nullable Long scopeId, Long environmentId) {
+
+        if (scopeId == null) {
+            return propertyRepository.findAllByKeyStartingWithAndScopeAndScopeIdIsNullAndEnvironment(
+                keyPrefix, scope.ordinal(), environmentId.intValue());
+        }
+
+        return propertyRepository.findAllByKeyStartingWithAndScopeAndScopeIdAndEnvironment(
+            keyPrefix, scope.ordinal(), scopeId, environmentId.intValue());
+    }
+
+    @Override
     public void save(String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId) {
         save(key, value, scope, scopeId, null);
     }
@@ -142,6 +155,38 @@ public class PropertyServiceImpl implements PropertyService {
         String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
         saveProperty(key, scope, scopeId, environmentId, property -> property.setValue(value));
+    }
+
+    @Override
+    public Optional<Property> tryCreateProperty(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
+
+        Optional<Property> propertyOptional = fetchProperty(key, scope, scopeId, environmentId);
+
+        if (propertyOptional.isPresent()) {
+            return Optional.empty();
+        }
+
+        Property property = createProperty(key, scope, scopeId, environmentId);
+
+        return insertProperty(property, newProperty -> newProperty.setValue(value));
+    }
+
+    @Override
+    public void deleteProperty(Property property) {
+        propertyRepository.delete(property);
+    }
+
+    @Override
+    public Optional<Property> tryUpdateProperty(Property property, String key, Map<String, ?> value) {
+        property.setKey(key);
+        property.setValue(value);
+
+        try {
+            return Optional.ofNullable(nestedTransactionTemplate.execute(status -> propertyRepository.save(property)));
+        } catch (DuplicateKeyException duplicateKeyException) {
+            return Optional.empty();
+        }
     }
 
     @Override

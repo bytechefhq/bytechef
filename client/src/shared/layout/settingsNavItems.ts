@@ -31,6 +31,11 @@ const automationSectionNavItems: SettingsNavItemI[] = [
     },
     {
         badge: 'Beta',
+        href: `${AUTOMATION_SETTINGS_PATH}/variables`,
+        title: 'Variables',
+    },
+    {
+        badge: 'Beta',
         items: [
             {
                 badge: 'Beta',

@@ -78,6 +78,13 @@ public class RemotePropertyServiceClient implements PropertyService {
     }
 
     @Override
+    public List<Property> getPropertiesByKeyPrefix(
+        String keyPrefix, Property.Scope scope, @Nullable Long scopeId, Long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void save(String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId) {
         throw new UnsupportedOperationException();
     }
@@ -86,6 +93,23 @@ public class RemotePropertyServiceClient implements PropertyService {
     public void save(
         String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<Property> tryCreateProperty(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void deleteProperty(Property property) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<Property> tryUpdateProperty(Property property, String key, Map<String, ?> value) {
         throw new UnsupportedOperationException();
     }
 

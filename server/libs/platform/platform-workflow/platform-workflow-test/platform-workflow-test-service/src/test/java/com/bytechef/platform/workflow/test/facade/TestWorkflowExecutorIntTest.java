@@ -58,12 +58,14 @@ import com.bytechef.platform.configuration.repository.WorkflowNodeTestOutputRepo
 import com.bytechef.platform.configuration.repository.WorkflowTestConfigurationRepository;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
@@ -111,6 +113,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -168,6 +171,9 @@ class TestWorkflowExecutorIntTest {
 
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
+
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
 
     @AfterEach
     void afterEach() {
@@ -246,6 +252,49 @@ class TestWorkflowExecutorIntTest {
             });
 
         assertThat(result.triggerExecution()).isNull();
+    }
+
+    @Test
+    void executeSyncSeedsWorkflowVariablesUnderVarsInput() {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "echo",
+                            "type": "testComponent/v1/echo",
+                            "parameters": {"inValue": "${vars.region}"}
+                        }
+                    ]
+                }
+                """);
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("region", "eu-west-1"));
+
+        WorkflowTestExecutionDTO result =
+            testWorkflowExecutor.executeSync(workflowId, new HashMap<>(), null, ENVIRONMENT_ID);
+
+        JobDTO jobDTO = result.job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(toObjectMap(jobDTO.inputs()))
+            .containsEntry(JobInputConstants.VARIABLES_INPUT, Map.of("region", "eu-west-1"));
+        assertThat(jobDTO.taskExecutions())
+            .singleElement()
+            .satisfies(taskExecutionDTO -> assertThat(taskExecutionDTO.output())
+                .isEqualTo(Map.of("inValue", "eu-west-1")));
+    }
+
+    @Test
+    void executeSyncFailsWhenTheWorkflowVariablesCannotBeResolved() {
+        String workflowId = createWorkflow("{\"tasks\": []}");
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenThrow(new IllegalStateException("unreadable"));
+
+        assertThatThrownBy(() -> testWorkflowExecutor.executeSync(workflowId, new HashMap<>(), null, ENVIRONMENT_ID))
+            .hasMessage("unreadable");
     }
 
     @Test
@@ -2120,6 +2169,28 @@ class TestWorkflowExecutorIntTest {
 
         assertNestedApprovalPausesAndResumesTheRun(
             createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)));
+    }
+
+    @Test
+    void testWorkflowsCalledByAnAgentGetTheVariablesOfTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(
+            getApprovalChildWorkflowDefinition("Grandchild", "${vars.region}"));
+        String childWorkflowId = createWorkflow(getCallThenEchoWorkflowDefinition("subflow", grandchildWorkflowId));
+        String workflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId));
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("region", "eu-west-1"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getToolName(sseStreamBridge)).isEqualTo("eu-west-1");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
     }
 
     @Test
