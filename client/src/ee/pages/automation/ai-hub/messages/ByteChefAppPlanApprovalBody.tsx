@@ -17,9 +17,9 @@ import ToolApprovalBlockedReason, {
 } from './ToolApprovalBlockedReason';
 import ToolApprovalUnreadableArguments from './ToolApprovalUnreadableArguments';
 import {
-    DEPLOYMENT_OPEN_SENTENCE,
     comparePlans,
     describePlan,
+    getOpenPlanStepsSentence,
     isPlannedWorkflow,
     toContextField,
 } from './byteChefAppPlanDescription';
@@ -37,7 +37,7 @@ type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 type PlanReviewType = ByteChefAppPlanReviewQuery['byteChefAppPlanReview'];
 
 const DEPLOYS_SENTENCE =
-    'Allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
+    'Allowing this also publishes the project and deploys it in Development once. If a workflow needs a connection, only the deployment asks again.';
 
 const CHANGE_ALLOWED_SENTENCE = "Allowing this also lets the assistant change the app's screen in this chat.";
 
@@ -97,6 +97,7 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
     ];
 
     const buildsWorkflow = plan.workflows.some(isPlannedWorkflow);
+    const openPlanStepsSentence = appId && planReview && getOpenPlanStepsSentence(planReview);
 
     return (
         <>
@@ -129,7 +130,7 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
 
             {buildsWorkflow && !appId && plan.projectId == null && <p className="text-sm">{DEPLOYS_SENTENCE}</p>}
 
-            {appId && planReview?.planDeploymentOpen && <p className="text-sm">{DEPLOYMENT_OPEN_SENTENCE}</p>}
+            {openPlanStepsSentence && <p className="text-sm">{openPlanStepsSentence}</p>}
         </>
     );
 };

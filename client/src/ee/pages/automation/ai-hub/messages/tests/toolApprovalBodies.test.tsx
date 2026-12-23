@@ -58,6 +58,7 @@ describe('TOOL_APPROVAL_BODIES', () => {
                 builtWorkflowKeys: [],
                 changes: [],
                 planDeploymentOpen: false,
+                planPublishOpen: false,
                 problems: [],
                 projectName: null,
                 tableNames: {},

@@ -15,10 +15,28 @@ vi.mock('@/shared/middleware/graphqlFetcher', async () => ({
 const EVERYONE_SENTENCE = 'Everyone who can open the app can use these operations with any input.';
 
 const DEPLOY_SENTENCE =
-    'Allowing this also publishes the project and deploys it in Development once. Workflows that need a connection ask again.';
+    'Allowing this also publishes the project and deploys it in Development once. If a workflow needs a connection, only the deployment asks again.';
 
-const DEPLOYMENT_OPEN_SENTENCE =
-    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+const OPEN_STEPS_CASES = [
+    {
+        planDeploymentOpen: true,
+        planPublishOpen: true,
+        sentence:
+            'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, only the deployment asks again.',
+    },
+    {
+        planDeploymentOpen: false,
+        planPublishOpen: true,
+        sentence:
+            'The assistant may still publish this project once without asking again, as long as the project holds only the planned workflows. The deployment in Development asks again.',
+    },
+    {
+        planDeploymentOpen: true,
+        planPublishOpen: false,
+        sentence:
+            'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, the deployment asks again.',
+    },
+];
 
 const CHANGE_ALLOWED_SENTENCE = "Allowing this also lets the assistant change the app's screen in this chat.";
 
@@ -53,6 +71,7 @@ const review = {
     builtWorkflowKeys: [] as string[],
     changes: [] as string[],
     planDeploymentOpen: false,
+    planPublishOpen: false,
     problems: [] as string[],
     projectName: null as string | null,
     tableNames: {requests: 'equipment_requests'},
@@ -390,11 +409,11 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
     });
 
     it.each([
-        ['with a new workflow', plan],
-        ['without a new workflow', {...plan, workflows: [plan.workflows[1]]}],
-    ])('says that the one covered deployment is still open, for a plan %s', async (_case, changedPlan) => {
+        {...OPEN_STEPS_CASES[0], changedPlan: {...plan, workflows: [plan.workflows[1]]}},
+        ...OPEN_STEPS_CASES.map((openStepsCase) => ({...openStepsCase, changedPlan: plan})),
+    ])('says only what goes without another card: $sentence', async ({changedPlan, sentence, ...openSteps}) => {
         stubGraphQl({
-            ...answer({planDeploymentOpen: true, projectName: 'Office'}),
+            ...answer({...openSteps, projectName: 'Office'}),
             byteChefAppBuilderState: () => builderState(),
         });
 
@@ -402,7 +421,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
         await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
 
-        expect(screen.getByText(DEPLOYMENT_OPEN_SENTENCE)).toBeInTheDocument();
+        expect(screen.getByText(/The assistant may still/)).toHaveTextContent(sentence);
         expect(screen.queryByText(DEPLOY_SENTENCE)).not.toBeInTheDocument();
     });
 
@@ -412,17 +431,17 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         expect(screen.getByText(CHANGE_ALLOWED_SENTENCE)).toBeInTheDocument();
     });
 
-    it('says nothing about a deployment when the changed plan would ask for it', async () => {
+    it('says nothing about publishing or deploying when the changed plan would ask for both', async () => {
         stubGraphQl({
-            ...answer({planDeploymentOpen: false, projectName: 'Office'}),
-            byteChefAppBuilderState: () => builderState({planDeploymentOpen: true}),
+            ...answer({projectName: 'Office'}),
+            byteChefAppBuilderState: () => builderState({planDeploymentOpen: true, planPublishOpen: true}),
         });
 
         const onBlockedChange = renderUpdate(args);
 
         await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
 
-        expect(screen.queryByText(/deploys? it in Development once/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/without asking again|deploys it in Development/)).not.toBeInTheDocument();
     });
 
     describe('with a built workflow that the plan names without its uuid', () => {
