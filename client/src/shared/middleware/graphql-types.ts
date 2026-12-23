@@ -1677,6 +1677,7 @@ export type ByteChefAppPublishSource = {
   publishedNeeds?: Maybe<AppNeeds>;
   publishedProjectVersion?: Maybe<Scalars['Int']['output']>;
   publishedSource?: Maybe<Scalars['String']['output']>;
+  publishedSourceMissing: Scalars['Boolean']['output'];
 };
 
 export type ByteChefAppSourceDiff = {
