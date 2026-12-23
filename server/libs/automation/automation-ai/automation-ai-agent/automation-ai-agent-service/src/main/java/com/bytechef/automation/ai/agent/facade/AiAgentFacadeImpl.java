@@ -67,6 +67,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -79,6 +80,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -119,6 +121,7 @@ import java.util.UUID;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -148,6 +151,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final int MCP_CLIENT_COMPONENT_VERSION = 1;
 
     private static final String MANUAL_TRIGGER_NAME = "manual";
+
+    private static final String CHAT_COMPONENT_NAME = "chat";
 
     private static final String DEFAULT_NAME = "agent";
 
@@ -197,6 +202,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
+    private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final EnvironmentService environmentService;
@@ -224,6 +230,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
+        ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         EnvironmentService environmentService, PlatformTransactionManager platformTransactionManager,
         ProjectOwnershipService projectOwnershipService,
@@ -246,6 +253,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
+        this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.environmentService = environmentService;
@@ -937,6 +945,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
                 channel.setParameters(parameters);
 
+                if (AiAgentChannelType.SCHEDULE.equals(channelType)) {
+                    channel.setConnectionId(
+                        resolveScheduleConnectionId(parameters, null, channel.getConnectionId()));
+                }
+
                 agentChannelService.update(channel);
             }
         }
@@ -1183,6 +1196,15 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("isAuthenticated()")
+    public boolean isAgentChannelConnectionRequired(
+        String componentName, int componentVersion, String clusterElementName) {
+
+        return clusterElementDefinitionService.clusterElementDefinesConnection(
+            componentName, componentVersion, clusterElementName);
+    }
+
+    @Override
+    @PreAuthorize("isAuthenticated()")
     public List<ResolvedAgentChannel> getAgentChannelDefinitions() {
         return agentChannelResolver.resolveAll();
     }
@@ -1362,6 +1384,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         validateChannelType(channelType);
         validateConnectionInAgentWorkspace(agent, connectionId);
         validateSchedule(agent, channelType, parameters);
+        validateQuestionChannel(getAgentLabel(agent), channelType, parameters);
 
         List<AiAgentChannel> existingChannels = agentChannelService.getByAgentId(agentId);
 
@@ -1384,7 +1407,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             channel.setParameters(parameters);
         }
 
-        channel.setConnectionId(connectionId);
+        if (AiAgentChannelType.SCHEDULE.equals(channelType)) {
+            channel.setConnectionId(resolveScheduleConnectionId(channel.getParameters(), connectionId, null));
+        } else {
+            channel.setConnectionId(connectionId);
+        }
 
         AiAgentChannel savedChannel = agentChannelService.create(channel);
 
@@ -1405,12 +1432,16 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateConnectionInAgentWorkspace(agent, connectionId);
         validateSchedule(agent, channel.getChannelType(), parameters);
+        validateQuestionChannel(getAgentLabel(agent), channel.getChannelType(), parameters);
 
         if (parameters != null) {
             channel.setParameters(parameters);
         }
 
-        if (connectionId != null) {
+        if (AiAgentChannelType.SCHEDULE.equals(channel.getChannelType())) {
+            channel.setConnectionId(
+                resolveScheduleConnectionId(channel.getParameters(), connectionId, channel.getConnectionId()));
+        } else if (connectionId != null) {
             channel.setConnectionId(connectionId);
         }
 
@@ -1941,6 +1972,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
             validateRequiredChannelParameters(agent, channel, resolvedAgentChannel);
             validateSchedule(agent, channel.getChannelType(), channel.getParameters());
+            validateQuestionChannelForPublish(agent, channel);
         }
 
         for (AiAgentElement element : elements) {
@@ -2039,6 +2071,178 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
     }
 
+    private ComponentDefinition validateQuestionChannel(String agentLabel, Map<String, ?> questionChannel) {
+        Object parameters = questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_PARAMETERS);
+
+        if (!(questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_COMPONENT_NAME) instanceof String componentName)
+            || componentName.isBlank()
+            || !(questionChannel.get(
+                AiAgentConstants.QUESTION_CHANNEL_CLUSTER_ELEMENT_NAME) instanceof String clusterElementName)
+            || clusterElementName.isBlank()
+            || !(questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_COMPONENT_VERSION) instanceof Number number)
+            || (parameters != null && !(parameters instanceof Map))) {
+
+            throw new ConfigurationException(
+                ("Agent '%s' has a schedule whose questionChannel is incomplete; it needs componentName, " +
+                    "componentVersion and clusterElementName, and parameters as an object.").formatted(agentLabel),
+                AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        }
+
+        if (CHAT_COMPONENT_NAME.equals(componentName)) {
+            throw new ConfigurationException(
+                ("Agent '%s' has a schedule that asks its questions in the chat, but nobody chats with a " +
+                    "scheduled run; choose another channel.").formatted(agentLabel),
+                AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        }
+
+        int componentVersion = number.intValue();
+
+        Optional<ComponentDefinition> componentDefinitionOptional =
+            componentDefinitionService.fetchComponentDefinition(componentName, componentVersion);
+
+        Optional<ClusterElementDefinition> approvalChannelOptional = componentDefinitionOptional.flatMap(
+            componentDefinition -> fetchApprovalChannel(componentDefinition, clusterElementName));
+
+        if (approvalChannelOptional.isEmpty()) {
+            throw new ConfigurationException(
+                "Agent '%s' has a schedule that asks its questions in '%s' of component '%s' v%d, which is no channel."
+                    .formatted(agentLabel, clusterElementName, componentName, componentVersion),
+                AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        }
+
+        return componentDefinitionOptional.get();
+    }
+
+    private static Optional<ClusterElementDefinition> fetchApprovalChannel(
+        ComponentDefinition componentDefinition, String clusterElementName) {
+
+        List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
+
+        return clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> clusterElementName.equals(clusterElementDefinition.getName()))
+            .filter(clusterElementDefinition -> ApprovalChannelFunction.APPROVAL_CHANNELS.equals(
+                clusterElementDefinition.getType()))
+            .findFirst();
+    }
+
+    private void validateQuestionChannel(String agentLabel, String channelType, @Nullable Map<String, ?> parameters) {
+        Map<String, ?> questionChannel = getQuestionChannel(channelType, parameters);
+
+        if (questionChannel != null) {
+            validateQuestionChannel(agentLabel, questionChannel);
+        }
+    }
+
+    private void validateQuestionChannelForPublish(AiAgent agent, AiAgentChannel channel) {
+        if (!AiAgentSettingsUtils.isAskUserQuestionEnabled(agent.getSettings())) {
+            return;
+        }
+
+        Map<String, ?> questionChannel = getQuestionChannel(channel.getChannelType(), channel.getParameters());
+
+        if (questionChannel == null) {
+            return;
+        }
+
+        ComponentDefinition componentDefinition = validateQuestionChannel(getAgentLabel(agent), questionChannel);
+
+        if (componentDefinition.getConnection() != null && channel.getConnectionId() == null) {
+            throw new ConfigurationException(
+                "Agent '%s' has a schedule that asks its questions in '%s', but no connection is selected.".formatted(
+                    getAgentLabel(agent), componentDefinition.getName()),
+                AiAgentErrorType.CHANNEL_CONNECTION_MISSING);
+        }
+
+        validateRequiredQuestionChannelParameters(agent, questionChannel, componentDefinition);
+    }
+
+    private static void validateRequiredQuestionChannelParameters(
+        AiAgent agent, Map<String, ?> questionChannel, ComponentDefinition componentDefinition) {
+
+        Map<String, ?> parameters = MapUtils.getMap(
+            questionChannel, AiAgentConstants.QUESTION_CHANNEL_PARAMETERS, Map.of());
+        String clusterElementName = MapUtils.getRequiredString(
+            questionChannel, AiAgentConstants.QUESTION_CHANNEL_CLUSTER_ELEMENT_NAME);
+
+        List<? extends Property> properties = fetchApprovalChannel(componentDefinition, clusterElementName)
+            .map(ClusterElementDefinition::getProperties)
+            .orElse(List.of());
+
+        for (Property property : properties) {
+            if (!property.getRequired() || StringUtils.isNotBlank(property.getDisplayCondition())) {
+                continue;
+            }
+
+            if (ObjectUtils.isEmpty(parameters.get(property.getName()))) {
+                throw createChannelParameterMissingException(
+                    agent, "schedule that asks its questions in '" + componentDefinition.getName() + "'",
+                    property.getName(), "the channel requires");
+            }
+        }
+    }
+
+    private @Nullable Long resolveScheduleConnectionId(
+        Map<String, ?> parameters, @Nullable Long connectionId, @Nullable Long storedConnectionId) {
+
+        Map<String, ?> questionChannel = getQuestionChannel(AiAgentChannelType.SCHEDULE, parameters);
+        String componentName = questionChannel == null
+            ? null : (String) questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_COMPONENT_NAME);
+
+        if (connectionId == null) {
+            if (storedConnectionId == null || componentName == null) {
+                return null;
+            }
+
+            return connectionService.fetchConnection(storedConnectionId)
+                .filter(connection -> componentName.equals(connection.getComponentName()))
+                .map(connection -> storedConnectionId)
+                .orElse(null);
+        }
+
+        if (componentName == null) {
+            throw new ConfigurationException(
+                "A schedule uses a connection only to ask its questions; set parameters.questionChannel or leave " +
+                    "connectionId out.",
+                AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        }
+
+        Connection connection = connectionService.getConnection(connectionId);
+
+        String connectionComponentName = connection.getComponentName();
+
+        if (!componentName.equals(connectionComponentName)) {
+            throw new ConfigurationException(
+                ("Connection %d is a '%s' connection, but the schedule asks its questions in '%s'. Use a connection " +
+                    "to '%s'; find one with listConnections (listConnectionsForComponent in the Copilot) or create " +
+                    "it first.").formatted(connectionId, connectionComponentName, componentName, componentName),
+                AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
+        }
+
+        return connectionId;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static @Nullable Map<String, ?> getQuestionChannel(
+        String channelType, @Nullable Map<String, ?> parameters) {
+
+        if (parameters == null || !AiAgentChannelType.SCHEDULE.equals(channelType)) {
+            return null;
+        }
+
+        Object questionChannel = parameters.get(AiAgentConstants.SCHEDULE_QUESTION_CHANNEL_PARAM);
+
+        if (questionChannel == null) {
+            return null;
+        }
+
+        if (!(questionChannel instanceof Map<?, ?> map)) {
+            throw new ConfigurationException(
+                "A schedule's questionChannel must be an object", AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        }
+
+        return (Map<String, ?>) map;
+    }
+
     private static void validateRequiredChannelParameters(
         AiAgent agent, AiAgentChannel channel, ResolvedAgentChannel resolvedAgentChannel) {
 
@@ -2058,13 +2262,20 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             }
 
             if (parameters.get(entry.getKey()) == null) {
-                throw new ConfigurationException(
-                    "Agent '" + getAgentLabel(agent) + "' has a '" + channel.getChannelType()
-                        + "' channel without parameter '" + entry.getKey()
-                        + "' set, which supplies the reply action's required property '" + entry.getValue() + "'.",
-                    AiAgentErrorType.CHANNEL_PARAMETER_MISSING);
+                throw createChannelParameterMissingException(
+                    agent, "'" + channel.getChannelType() + "' channel", entry.getKey(),
+                    "supplies the reply action's required property '" + entry.getValue() + "'");
             }
         }
+    }
+
+    private static ConfigurationException createChannelParameterMissingException(
+        AiAgent agent, String channelLabel, String parameterName, String parameterUse) {
+
+        return new ConfigurationException(
+            "Agent '%s' has a %s without parameter '%s' set, which %s.".formatted(
+                getAgentLabel(agent), channelLabel, parameterName, parameterUse),
+            AiAgentErrorType.CHANNEL_PARAMETER_MISSING);
     }
 
     private void regenerateAndSaveWorkflow(AiAgent agent) {
@@ -2482,7 +2693,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             String channelType = exportedString(exportedChannel, EXPORT_CHANNEL_TYPE);
 
             if (channelType != null) {
-                validateSchedule(agentLabel, channelType, exportedMap(exportedChannel.get(EXPORT_PARAMETERS)));
+                Map<String, Object> parameters = exportedMap(exportedChannel.get(EXPORT_PARAMETERS));
+
+                validateSchedule(agentLabel, channelType, parameters);
+                validateQuestionChannel(agentLabel, channelType, parameters);
             }
         }
     }

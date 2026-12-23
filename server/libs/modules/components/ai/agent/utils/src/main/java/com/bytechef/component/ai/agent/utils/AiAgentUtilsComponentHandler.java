@@ -79,6 +79,7 @@ import org.springframework.util.unit.DataSize;
 public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
     private static final String APPROVAL_TOOL_GATE = "approvalToolGate";
+    private static final String ASK_USER_QUESTION_TOOL = "askUserQuestionTool";
     private static final String SMART_WEB_FETCH_TOOL = "smartWebFetchTool";
     private static final String SUBAGENT_TOOL = "subagentTool";
     private static final String TASK_TOOL = "taskTool";
@@ -112,7 +113,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
         List<ClusterElementDefinition<?>> clusterElements = new ArrayList<>(List.of(
             agentUtilsApprovalToolGate.clusterElementDefinition,
-            AiAgentUtilsAskUserQuestionTool.of(jobService)));
+            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService)));
 
         ApplicationProperties.Ai.AgentUtils.FileSystem fileSystem = agentUtils.getFileSystem();
 
@@ -232,6 +233,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         clusterElementClusterElementTypes.put(SUBAGENT_TOOL, List.of(MODEL.name(), TOOLS.name()));
         clusterElementClusterElementTypes.put(SMART_WEB_FETCH_TOOL, List.of(MODEL.name()));
         clusterElementClusterElementTypes.put(APPROVAL_TOOL_GATE, List.of(TOOLS.name(), APPROVAL_CHANNELS.name()));
+        clusterElementClusterElementTypes.put(ASK_USER_QUESTION_TOOL, List.of(APPROVAL_CHANNELS.name()));
 
         return clusterElementClusterElementTypes;
     }

@@ -24,11 +24,14 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +50,13 @@ class ListAiAgentsToolCallbackTest {
 
         assertThat(definition.name()).isEqualTo("listAiAgents");
         assertThat(definition.description()).isNotBlank();
+    }
+
+    @Test
+    void testPromptsNameTheMicrosoftTeamsBotChannel() throws IOException {
+        assertThat(readPrompt("prompt_ai_agent_ask.txt")).contains("microsoftTeamsBot");
+        assertThat(readPrompt("prompt_ai_agent_build.txt"))
+            .contains("microsoftTeamsBot", "One Microsoft Teams bot serves one agent or workflow");
     }
 
     @Test
@@ -109,5 +119,13 @@ class ListAiAgentsToolCallbackTest {
         JsonNode node = jsonMapper.readTree(result);
 
         assertThat(node.has("error")).isTrue();
+    }
+
+    private static String readPrompt(String name) throws IOException {
+        ClassPathResource resource = new ClassPathResource(name);
+
+        String prompt = resource.getContentAsString(StandardCharsets.UTF_8);
+
+        return prompt.replaceAll("\\s+", " ");
     }
 }

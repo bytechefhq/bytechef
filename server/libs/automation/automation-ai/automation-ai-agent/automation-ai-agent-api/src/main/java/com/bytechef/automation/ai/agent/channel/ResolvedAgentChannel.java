@@ -56,7 +56,13 @@ public record ResolvedAgentChannel(
         }
     }
 
-    public record ApprovalDelivery(String componentName, String elementName, boolean connectionRequired) {
+    @SuppressFBWarnings("EI")
+    public record ApprovalDelivery(
+        String componentName, String elementName, boolean connectionRequired, Set<String> propertyNames) {
+
+        public ApprovalDelivery {
+            propertyNames = Collections.unmodifiableSet(new LinkedHashSet<>(propertyNames));
+        }
     }
 
     @SuppressFBWarnings("EI")

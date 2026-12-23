@@ -84,6 +84,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -375,9 +376,10 @@ class AiAgentChatActionIntTest {
 
         ApprovalFormFacadeImpl approvalFormFacade = new ApprovalFormFacadeImpl(
             new StaticListableBeanFactory().getBeanProvider(ApprovalTokens.class), jobService, taskExecutionService,
-            taskStateFacade, TransactionOperations.withoutTransaction());
+            taskStateFacade, TransactionOperations.withoutTransaction(),
+            new StaticListableBeanFactory().getBeanProvider(UserService.class));
 
-        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob))
+        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob), null)
             .orElseThrow();
 
         assertThat(approvalForm)
@@ -408,6 +410,38 @@ class AiAgentChatActionIntTest {
 
         assertThat(prompts).hasSize(2);
         assertThat(getApprovalToolResponse(prompts.get(1))).contains("NO_RESPONSE");
+    }
+
+    @Test
+    void testExpiredQuestionDoesNotGetTheAnswerOfAnEarlierQuestion() {
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall("call_1", "function", APPROVAL_TOOL_NAME, "{}"),
+                new AssistantMessage.ToolCall("call_2", "function", APPROVAL_TOOL_NAME, "{}")));
+
+        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(QUESTION_WORKFLOW_ID, Map.of()), false);
+
+        long jobId = Objects.requireNonNull(suspendedJob.getId());
+
+        JobResumeOutcome answeredOutcome = jobResumeFacade.resumeJob(
+            getJobResumeId(suspendedJob), Map.of("message", "Blue"));
+
+        assertThat(answeredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        Job suspendedAgainJob = awaitJobStatus(jobId, Job.Status.STOPPED);
+
+        JobResumeOutcome expiredOutcome = jobResumeFacade.resumeExpiredJob(getJobResumeId(suspendedAgainJob));
+
+        assertThat(expiredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        awaitJobStatus(jobId, Job.Status.COMPLETED);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+        assertThat(getApprovalToolResponse(prompts.get(1)))
+            .contains("NO_RESPONSE")
+            .doesNotContain("Blue");
     }
 
     @Test

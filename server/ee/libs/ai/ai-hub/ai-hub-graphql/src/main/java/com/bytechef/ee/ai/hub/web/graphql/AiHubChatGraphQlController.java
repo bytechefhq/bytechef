@@ -101,8 +101,8 @@ public class AiHubChatGraphQlController {
 
     @MutationMapping
     public String decideAiHubWorkflowChatApproval(
-        @Argument long workspaceId, @Argument long id, @Argument String resumeId, @Argument boolean approved,
-        @Argument @Nullable Map<String, Object> data) {
+        @Argument long workspaceId, @Argument long id, @Argument String resumeId,
+        @Argument @Nullable Boolean approved, @Argument @Nullable Map<String, Object> data) {
 
         return aiHubChatFacade.decideWorkflowChatApproval(
             workspaceId, id, resumeId, approved, data == null ? Map.of() : data);

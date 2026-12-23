@@ -46,6 +46,7 @@ import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.ConversationState;
+import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
@@ -65,6 +66,7 @@ import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
+import com.bytechef.platform.ai.tool.QuestionSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.util.ToolCallHolder;
@@ -163,6 +165,8 @@ import org.springframework.ai.tool.function.FunctionToolCallback;
 class AbstractAiAgentChatActionTest {
 
     private static final String MCP_TOOL_NAME = "create_page";
+    private static final String QUESTION_TOOL_NAME = "askUserQuestion";
+    private static final String SEND_EMAIL_TOOL_NAME = "sendEmail";
     private static final long TOOL_CALL_JOB_ID = 6333L;
     private static final long TOOL_CALL_TASK_EXECUTION_ID = 63331L;
 
@@ -2232,6 +2236,213 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testAnsweredQuestionReachesTheModel() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        resumeQuestion(
+            createQuestionSuspension().toContinueParameters(), Map.of("question_0", "option_0"), prompts,
+            new ArrayList<>());
+
+        assertThat(prompts).hasSize(1);
+        assertThat(findToolResponses(prompts.getFirst())).contains(
+            new ToolResponseMessage.ToolResponse(
+                "call-1", QUESTION_TOOL_NAME, "{\"answers\":{\"Which customer?\":\"Acme Inc\"}}"));
+    }
+
+    @Test
+    void testExpiredQuestionTellsTheModelNobodyAnswered() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        resumeQuestion(createQuestionSuspension().toContinueParameters(), null, prompts, new ArrayList<>());
+
+        assertThat(prompts).hasSize(1);
+        assertThat(findToolResponses(prompts.getFirst())).containsExactly(
+            new ToolResponseMessage.ToolResponse(
+                "call-1", QUESTION_TOOL_NAME, AbstractAiAgentChatAction.NO_HUMAN_RESPONSE_TOOL_RESULT),
+            new ToolResponseMessage.ToolResponse(
+                "call-2", SEND_EMAIL_TOOL_NAME, SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT));
+    }
+
+    @Test
+    void testACallWaitingBehindAnAnsweredQuestionDoesNotRun() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+        List<String> sentEmails = new ArrayList<>();
+
+        resumeQuestion(
+            createQuestionSuspension().toContinueParameters(), Map.of("question_0", "option_0"), prompts, sentEmails);
+
+        assertThat(sentEmails).isEmpty();
+        assertThat(prompts).hasSize(1);
+        assertThat(findToolResponses(prompts.getFirst()))
+            .hasSize(2)
+            .contains(
+                new ToolResponseMessage.ToolResponse(
+                    "call-2", SEND_EMAIL_TOOL_NAME, SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT));
+    }
+
+    @Test
+    void testACallWaitingBehindAnExpiredQuestionDoesNotRun() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+        List<String> sentEmails = new ArrayList<>();
+
+        resumeQuestion(createQuestionSuspension().toContinueParameters(), null, prompts, sentEmails);
+
+        assertThat(sentEmails).isEmpty();
+        assertThat(prompts).hasSize(1);
+    }
+
+    @Test
+    void testACallWaitingBehindAStreamedChatQuestionStillRuns() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+        List<String> sentEmails = new ArrayList<>();
+
+        resumeQuestion(
+            Map.of(
+                "questions", List.of(Map.of("question", "Which customer?")), MetadataConstants.STREAMING_RESUME, true),
+            Map.of("message", "Acme Inc"), prompts, sentEmails);
+
+        assertThat(sentEmails).hasSize(1);
+        assertThat(prompts).hasSize(1);
+        assertThat(findToolResponses(prompts.getFirst())).containsExactly(
+            new ToolResponseMessage.ToolResponse("call-1", QUESTION_TOOL_NAME, "{\"message\":\"Acme Inc\"}"),
+            new ToolResponseMessage.ToolResponse(
+                "call-2", SEND_EMAIL_TOOL_NAME, DeferredToolCallReplay.DEFERRED_TOOL_RESULT),
+            new ToolResponseMessage.ToolResponse("call-2_deferred", SEND_EMAIL_TOOL_NAME, "sent"));
+    }
+
+    @Test
+    void testAnsweredQuestionIsRecordedAsTheModelReadsIt() throws Exception {
+        List<ClusterElementCallRecord> records;
+
+        try (AutoCloseable _ = ClusterElementCallRecorder.getInstance()
+            .addListener(TOOL_CALL_JOB_ID, event -> {})) {
+
+            records = resumeQuestion(
+                createQuestionSuspension().toContinueParameters(), Map.of("question_0", "option_0"), new ArrayList<>(),
+                new ArrayList<>());
+        }
+
+        assertThat(records)
+            .filteredOn(callRecord -> "id-1".equals(callRecord.id()))
+            .extracting(ClusterElementCallRecord::output)
+            .containsExactly("{\"answers\":{\"Which customer?\":\"Acme Inc\"}}");
+    }
+
+    private List<ClusterElementCallRecord> resumeQuestion(
+        Map<String, Object> questionContinueParameters, @Nullable Map<String, ?> data, List<Prompt> prompts,
+        List<String> sentEmails) throws Exception {
+
+        ChatModel chatModel = AiAgentResumeTestSupport.createChatModel(
+            prompts, callNumber -> AiAgentResumeTestSupport.textResponse("Done"));
+        ModelFunction modelFunction = mock(ModelFunction.class);
+
+        when(clusterElementDefinitionService.<ModelFunction>getClusterElement(
+            eq("testComponent"), eq(1), eq("testModel"))).thenReturn(modelFunction);
+        when(modelFunction.apply(any(), any(), anyBoolean())).thenAnswer(invocation -> chatModel);
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(
+                createSendEmailToolCallback(sentEmails));
+
+        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+            eq("testComponent"), eq(1), eq("testTools"))).thenReturn(toolCallbackProviderFunction);
+
+        Map<String, Object> continueParameters = new HashMap<>(questionContinueParameters);
+
+        continueParameters.put(AgentToolSuspension.CONTINUE_PARAMETER_KEY, createQuestionToolSuspension());
+
+        TestAiAgentChatAction action = new TestAiAgentChatAction(
+            aiAgentToolFacade, clusterElementDefinitionService, AiAgentResumeTestSupport.createToolCallingManager());
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+        List<ClusterElementCallRecord> records;
+
+        try {
+            action.resumeChat(
+                AiAgentResumeTestSupport.createInputParameters("TEXT"),
+                AiAgentResumeTestSupport.createConnectionParameters(),
+                AiAgentResumeTestSupport.createExtensions(false),
+                AiAgentResumeTestSupport.toPersistedContinueParameters(
+                    new ActionContext.Suspend(continueParameters, Instant.now())),
+                ParametersFactory.create(data), null, createToolCallActionContext());
+        } finally {
+            records = clusterElementCallRecorder.drain(TOOL_CALL_TASK_EXECUTION_ID)
+                .records();
+        }
+
+        return records;
+    }
+
+    private static QuestionSuspension createQuestionSuspension() {
+        return new QuestionSuspension(
+            List.of(
+                new QuestionSuspension.Question(
+                    "Which customer?",
+                    List.of(
+                        new QuestionSuspension.Option("Acme Inc", "The one in Paris"),
+                        new QuestionSuspension.Option("Acme Ltd", null)),
+                    false)));
+    }
+
+    private static AgentToolSuspension createQuestionToolSuspension() {
+        String marker = createSuspendedToolResult();
+
+        return new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("send the invoice"),
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(
+                            List.of(
+                                new AssistantMessage.ToolCall("call-1", "function", QUESTION_TOOL_NAME, "{}"),
+                                new AssistantMessage.ToolCall("call-2", "function", SEND_EMAIL_TOOL_NAME, "{}")))
+                        .build(),
+                    ToolResponseMessage.builder()
+                        .responses(
+                            List.of(
+                                new ToolResponseMessage.ToolResponse("call-1", QUESTION_TOOL_NAME, marker),
+                                new ToolResponseMessage.ToolResponse(
+                                    "call-2", SEND_EMAIL_TOOL_NAME,
+                                    SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT)))
+                        .build())),
+            List.of(new PendingToolCall("call-1", marker, null, "id-1", "askUserQuestionTool_1")));
+    }
+
+    private static ToolCallback createSendEmailToolCallback(List<String> sentEmails) {
+        ToolDefinition toolDefinition = DefaultToolDefinition.builder()
+            .name(SEND_EMAIL_TOOL_NAME)
+            .description("Sends an email")
+            .inputSchema("{\"type\":\"object\"}")
+            .build();
+
+        return new ToolCallback() {
+
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return toolDefinition;
+            }
+
+            @Override
+            public String call(String toolInput) {
+                sentEmails.add(toolInput);
+
+                return "sent";
+            }
+        };
+    }
+
+    private static List<ToolResponseMessage.ToolResponse> findToolResponses(Prompt prompt) {
+        return prompt.getInstructions()
+            .stream()
+            .filter(ToolResponseMessage.class::isInstance)
+            .map(ToolResponseMessage.class::cast)
+            .flatMap(toolResponseMessage -> toolResponseMessage.getResponses()
+                .stream())
+            .toList();
+    }
+
+    @Test
     void testBatchResumeBuildsOneToolResponsePerCallUnderItsToolCallId() throws Exception {
         stubModelLookup();
 
@@ -3845,8 +4056,8 @@ class AbstractAiAgentChatActionTest {
 
         @Test
         void testAnswerResumesTheTool() throws Exception {
-            ClusterElementDefinition<ToolCallbackProviderFunction> askUserQuestionToolDefinition =
-                AiAgentUtilsAskUserQuestionTool.of(mock(JobService.class));
+            ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> askUserQuestionToolDefinition =
+                AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, mock(JobService.class));
 
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "askUserQuestionTool"))
                 .thenReturn(askUserQuestionToolDefinition.getElement());

@@ -38,6 +38,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -54,6 +55,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
 import org.mockito.Mockito;
 import org.quartz.Scheduler;
@@ -85,7 +87,9 @@ public class AutomationAiAgentIntTestConfiguration {
 
     public static final Map<Long, String> CONNECTION_COMPONENT_NAMES = Map.of(
         42L, "openAi", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openAi", 100L, "telegram", 110L,
-        "mcpClient");
+        "mcpClient", 120L, "email");
+
+    public static final long DELETED_CONNECTION_ID = 404L;
 
     public static final List<Long> WORKSPACE_CONNECTION_IDS = List.copyOf(new TreeSet<>(
         CONNECTION_COMPONENT_NAMES.keySet()));
@@ -113,19 +117,21 @@ public class AutomationAiAgentIntTestConfiguration {
     }
 
     @Bean
+    ClusterElementDefinitionService clusterElementDefinitionService() {
+        return Mockito.mock(ClusterElementDefinitionService.class);
+    }
+
+    @Bean
     ConnectionService connectionService() {
         ConnectionService connectionService = Mockito.mock(ConnectionService.class);
 
+        Mockito.when(connectionService.fetchConnection(Mockito.anyLong()))
+            .thenAnswer(invocation -> fetchConnection(invocation.getArgument(0)));
         Mockito.when(connectionService.getConnection(Mockito.anyLong()))
             .thenAnswer(invocation -> {
-                long connectionId = invocation.getArgument(0);
+                Optional<Connection> connectionOptional = fetchConnection(invocation.getArgument(0));
 
-                Connection connection = new Connection();
-
-                connection.setId(connectionId);
-                connection.setComponentName(CONNECTION_COMPONENT_NAMES.get(connectionId));
-
-                return connection;
+                return connectionOptional.orElseThrow();
             });
 
         return connectionService;
@@ -204,6 +210,19 @@ public class AutomationAiAgentIntTestConfiguration {
     ObjectMapper objectMapper() {
         return JsonMapper.builder()
             .build();
+    }
+
+    private static Optional<Connection> fetchConnection(long connectionId) {
+        if (connectionId == DELETED_CONNECTION_ID) {
+            return Optional.empty();
+        }
+
+        Connection connection = new Connection();
+
+        connection.setId(connectionId);
+        connection.setComponentName(CONNECTION_COMPONENT_NAMES.get(connectionId));
+
+        return Optional.of(connection);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

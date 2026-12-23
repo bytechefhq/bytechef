@@ -159,6 +159,34 @@ class WebhookBridgeAgentApprovalTest {
     }
 
     @Test
+    void testAnsweringAFormSendsNoDecisionAndKeepsTheAnswer() {
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent("Noted.");
+            sseStreamBridge.onComplete();
+        });
+
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, null, Map.of("reason", "Late")));
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+        verify(webhookWorkflowExecutor).resumeStreaming(
+            eq(RESUME_ID), eq(Map.of("reason", "Late")), any(SseStreamBridge.class));
+
+        List<Message> messages = sessionMessages();
+
+        assertThat(decisionOf(messages.get(4)))
+            .isEqualTo(Map.of("answered", true, "kind", "approval-decision", "resumeId", RESUME_ID));
+        assertThat(messages.get(5)
+            .getText()).isEqualTo("Noted.");
+
+        AiHubChat aiHubChat = createChat();
+
+        assertThatThrownBy(
+            () -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, null, Map.of("reason", "Again")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This question has expired or was already answered.");
+    }
+
+    @Test
     void testTheDecisionFieldWinsOverAFormFieldOfTheSameName() {
         givenResume(JobResumeOutcome.OK, SseStreamBridge::onComplete);
 
