@@ -15,8 +15,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -30,7 +33,10 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
+import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
+import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacadeImpl;
@@ -170,6 +176,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @MockitoSpyBean
+    private ProjectOwnershipService projectOwnershipService;
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
@@ -830,15 +839,17 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
-    void testReviewPlanReportsMissingCreateScopes() {
+    void testReviewPlanReportsMissingDataTableCreate() {
         when(permissionService.hasWorkspaceScope(workspaceId, "DATA_TABLE_CREATE")).thenReturn(false);
 
         assertProblem(newPlan(newRequestsTable()), "data table", "DATA_TABLE_CREATE");
         assertThat(
             byteChefAppBuilderFacade.reviewNewPlan(workspaceId, newPlan())
                 .problems()).isEmpty();
+    }
 
-        when(permissionService.hasWorkspaceScope(workspaceId, "DATA_TABLE_CREATE")).thenReturn(true);
+    @Test
+    void testReviewPlanReportsMissingProjectCreate() {
         when(permissionService.hasWorkspaceScope(workspaceId, "PROJECT_CREATE")).thenReturn(false);
 
         assertProblem(newPlan(newRequestsTable()), "project", "PROJECT_CREATE");
@@ -1049,6 +1060,119 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             "already published");
         assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
         assertThat(getCount("project_deployment")).isZero();
+    }
+
+    @Test
+    void testWorkflowChangedToOpenSchemaIsRefused() {
+        assertChangedWorkflowRefused(
+            callableDefinition("Approve", OPEN_SCHEMA), "'approve'", "accepts undeclared properties");
+    }
+
+    @Test
+    void testWorkflowChangedToScheduleIsRefused() {
+        assertChangedWorkflowRefused(
+            newDefinition(newScheduleTrigger("trigger_1", false)), "'approve'", "no Call-workflow trigger");
+    }
+
+    @Test
+    void testDeployWorkflowsRefreshesSavedSchemas() {
+        long appId = createByteChefApp("By hand");
+        String workflowUuid = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA).getUuidAsString();
+        Map<String, Object> savedInputSchema = Map.of("type", "object", "additionalProperties", false);
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    "approve", new WorkflowNeed(getProjectUuid(projectId), workflowUuid, savedInputSchema, null)),
+                Map.of(), Map.of(), Map.of()));
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(appId, Map.of())
+                .outcome()).isEqualTo(Outcome.PUBLISH_NEEDS_APPROVAL);
+
+        App app = appService.getApp(appId);
+
+        AppNeeds acceptedNeeds = Objects.requireNonNull(app.getAcceptedNeeds());
+
+        assertThat(acceptedNeeds.workflows()
+            .get("approve")
+            .inputSchema()).isEqualTo(JsonUtils.readMap(CLOSED_SCHEMA));
+        assertThat(app.areNeedsAccepted()).isTrue();
+    }
+
+    @Test
+    void testExtraTriggerNeedsApproval() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = projectWorkflowFacade
+            .addWorkflow(
+                state.projectId(), newDefinition(newCallTrigger(), newScheduleTrigger("everyMinute", false)))
+            .getUuidAsString();
+
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
+            Outcome.DEPLOYMENT_NEEDS_APPROVAL, "'Approve'", "'everyMinute'", "createProjectDeployment");
+        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
+        assertThat(getCount("project_deployment")).isZero();
+        assertThat(getAppBuilderPlan(state.appId()).isWorkflowsDeployed()).isFalse();
+        verify(triggerLifecycleFacade, never())
+            .executeTriggerEnable(any(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    void testDisabledExtraTriggerNeedsNoApproval() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = projectWorkflowFacade
+            .addWorkflow(
+                state.projectId(), newDefinition(newCallTrigger(), newScheduleTrigger("everyMinute", true)))
+            .getUuidAsString();
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid))
+                .outcome()).isEqualTo(Outcome.DEPLOYED);
+    }
+
+    @Test
+    void testRemovedAppOfThePublishedVersionNeedsApproval() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        long neighbourAppId = appFacade
+            .createApp(state.projectId(), "Neighbour", null, AppKind.STANDALONE, null, false)
+            .id();
+
+        appDraftFacade.updateNeeds(neighbourAppId, connectionNeeds("sendMessage"));
+
+        projectFacade.publishProject(state.projectId(), null, false);
+
+        appFacade.deleteApp(neighbourAppId);
+
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
+            Outcome.DEPLOYMENT_NEEDS_APPROVAL, "published version", "app 'Neighbour'");
+        assertThat(getCount("project_deployment")).isZero();
+        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
+    }
+
+    @Test
+    void testDeploymentOwnedByAFeatureIsSkipped() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(projectId, List.of(), List.of(newWorkflow("approve"))));
+        String workflowUuid = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        long projectDeploymentId = deployProject(projectId);
+
+        doReturn(
+            Map.of(
+                projectDeploymentId,
+                new ProjectDeploymentOwnerReference(ProjectDeploymentOwner.API_COLLECTION, "Orders")))
+                    .when(projectOwnershipService)
+                    .getProjectDeploymentOwnerReferences(any());
+
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
+            Outcome.DEPLOYMENT_NEEDS_APPROVAL, "createProjectDeployment");
+        assertThat(getPreview(state.appId()).getWorkflowProjectDeploymentId()).isNull();
     }
 
     @Test
@@ -1416,6 +1540,23 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             dataTableWebhookType, DEVELOPMENT);
     }
 
+    private void assertChangedWorkflowRefused(String changedDefinition, String... messageParts) {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+        ProjectWorkflow unplannedWorkflow = addCallableWorkflow(state.projectId(), "Left behind", CLOSED_SCHEMA);
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid))
+                .outcome()).isEqualTo(Outcome.PUBLISH_NEEDS_APPROVAL);
+
+        projectWorkflowFacade.deleteWorkflow(unplannedWorkflow.getWorkflowId());
+
+        updateWorkflow(state.projectId(), workflowUuid, changedDefinition);
+
+        assertDeployRefused(state.appId(), Map.of(), messageParts);
+        assertThat(getCount("project_deployment")).isZero();
+    }
+
     private String assertDeployedAfterApproval(ByteChefAppBuilderStateDTO state) {
         ProjectWorkflow projectWorkflow = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
 
@@ -1489,17 +1630,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     private void changeWorkflow(long workflowProjectId, String workflowUuid, String label) {
-        Project project = projectService.getProject(workflowProjectId);
-
-        String workflowId = projectWorkflowService
-            .fetchProjectWorkflow(workflowProjectId, project.getLastProjectVersion(), workflowUuid)
-            .map(ProjectWorkflow::getWorkflowId)
-            .orElseThrow();
-
-        Workflow workflow = workflowService.getWorkflow(workflowId);
-
-        projectWorkflowFacade.updateWorkflow(
-            workflowId, callableDefinition(label, CLOSED_SCHEMA), workflow.getVersion());
+        updateWorkflow(workflowProjectId, workflowUuid, callableDefinition(label, CLOSED_SCHEMA));
     }
 
     private ByteChefAppBuilderStateDTO createAppWithNewWorkflow() {
@@ -1664,11 +1795,39 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             ResourceVisibility.PRIVATE.ordinal(), hiddenProjectId);
     }
 
+    private void updateWorkflow(long workflowProjectId, String workflowUuid, String definition) {
+        Project project = projectService.getProject(workflowProjectId);
+
+        String workflowId = projectWorkflowService
+            .fetchProjectWorkflow(workflowProjectId, project.getLastProjectVersion(), workflowUuid)
+            .map(ProjectWorkflow::getWorkflowId)
+            .orElseThrow();
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        projectWorkflowFacade.updateWorkflow(workflowId, definition, workflow.getVersion());
+    }
+
     private boolean isWorkflowEnabled(long projectDeploymentId) {
         return jdbcTemplate.queryForList(
             "SELECT enabled FROM project_deployment_workflow WHERE project_deployment_id = ?", Boolean.class,
             projectDeploymentId)
             .equals(List.of(true));
+    }
+
+    private static Map<String, Object> newCallTrigger() {
+        return Map.of(
+            "name", "trigger_1", "type", "workflow/v1/newWorkflowCall", "parameters",
+            Map.of("inputSchema", CLOSED_SCHEMA));
+    }
+
+    @SafeVarargs
+    private static String newDefinition(Map<String, Object>... triggers) {
+        return JsonUtils.write(Map.of("label", "Approve", "tasks", List.of(), "triggers", List.of(triggers)));
+    }
+
+    private static Map<String, Object> newScheduleTrigger(String name, boolean disabled) {
+        return Map.of("name", name, "type", "schedule/v1/interval", "disabled", disabled);
     }
 
     private static PlannedTable newCreatedRequestsTable(long dataTableId, Set<AppDataTableOperation> operations) {
