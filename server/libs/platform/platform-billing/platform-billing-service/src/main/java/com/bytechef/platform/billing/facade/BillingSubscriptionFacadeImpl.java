@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.billing.facade;
 
+import com.bytechef.platform.billing.client.StripeClient;
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import com.bytechef.platform.billing.domain.BillingSubscription.SubscriptionModel;
 import com.bytechef.platform.billing.dto.BillingSubscriptionDTO;
@@ -23,7 +24,11 @@ import com.bytechef.platform.billing.handler.SubscriptionModelHandlerRegistry;
 import com.bytechef.platform.billing.handler.prepaid.PrepaidSubscriptionModelHandler;
 import com.bytechef.platform.billing.service.BillingSubscriptionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -37,18 +42,22 @@ public class BillingSubscriptionFacadeImpl implements BillingSubscriptionFacade 
     private static final int MAX_PACKAGE_QUANTITY = 100;
     private static final int MIN_PACKAGE_QUANTITY = 1;
 
+    private static final Logger log = LoggerFactory.getLogger(BillingSubscriptionFacadeImpl.class);
+
     private final BillingSubscriptionService billingSubscriptionService;
     private final PrepaidSubscriptionModelHandler prepaidSubscriptionModelHandler;
+    private final StripeClient stripeClient;
     private final SubscriptionModelHandlerRegistry subscriptionModelHandlerRegistry;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public BillingSubscriptionFacadeImpl(
         BillingSubscriptionService billingSubscriptionService,
-        PrepaidSubscriptionModelHandler prepaidSubscriptionModelHandler,
+        PrepaidSubscriptionModelHandler prepaidSubscriptionModelHandler, StripeClient stripeClient,
         SubscriptionModelHandlerRegistry subscriptionModelHandlerRegistry) {
 
         this.billingSubscriptionService = billingSubscriptionService;
         this.prepaidSubscriptionModelHandler = prepaidSubscriptionModelHandler;
+        this.stripeClient = stripeClient;
         this.subscriptionModelHandlerRegistry = subscriptionModelHandlerRegistry;
     }
 
@@ -59,6 +68,27 @@ public class BillingSubscriptionFacadeImpl implements BillingSubscriptionFacade 
 
         subscriptionModelHandlerRegistry.getSubscriptionModelHandler(subscription.getSubscriptionModel())
             .cancelSubscription(subscription);
+    }
+
+    @Override
+    public List<String> cancelSubscriptionsImmediately() {
+        List<String> failures = new ArrayList<>();
+
+        for (BillingSubscription subscription : billingSubscriptionService.getUncanceledStripeSubscriptions()) {
+            String subscriptionId = subscription.getSubscriptionId();
+
+            try {
+                stripeClient.cancelImmediately(subscriptionId);
+
+                saveCanceled(subscriptionId);
+            } catch (RuntimeException runtimeException) {
+                log.error("Unable to cancel subscription {}", subscriptionId, runtimeException);
+
+                failures.add("subscription " + subscriptionId + ": " + runtimeException.getMessage());
+            }
+        }
+
+        return failures;
     }
 
     @Override
@@ -113,5 +143,17 @@ public class BillingSubscriptionFacadeImpl implements BillingSubscriptionFacade 
             .map(subscription -> subscriptionModelHandlerRegistry
                 .getSubscriptionModelHandler(subscription.getSubscriptionModel())
                 .toBillingSubscriptionDTO(subscription));
+    }
+
+    /**
+     * Reads the subscription again, because a Stripe event can have changed it during the call to Stripe.
+     */
+    private void saveCanceled(String subscriptionId) {
+        billingSubscriptionService.fetchSubscriptionBySubscriptionId(subscriptionId)
+            .ifPresent(subscription -> {
+                subscription.setStatus(BillingSubscription.Status.CANCELED);
+
+                billingSubscriptionService.save(subscription);
+            });
     }
 }

@@ -17,6 +17,7 @@
 package com.bytechef.platform.billing.facade;
 
 import com.bytechef.platform.billing.dto.BillingSubscriptionDTO;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -25,6 +26,14 @@ import java.util.Optional;
 public interface BillingSubscriptionFacade {
 
     void cancelSubscription();
+
+    /**
+     * Ends every Stripe subscription of the current tenant at once and records it, without waiting for the Stripe
+     * event. Usage since the last invoice is not billed. It is safe to repeat.
+     *
+     * @return one line for each subscription that could not be canceled
+     */
+    List<String> cancelSubscriptionsImmediately();
 
     String createCheckoutSession(String planName);
 
