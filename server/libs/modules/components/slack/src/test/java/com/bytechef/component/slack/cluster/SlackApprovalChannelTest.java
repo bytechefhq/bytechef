@@ -17,16 +17,27 @@
 package com.bytechef.component.slack.cluster;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
+import com.bytechef.component.definition.Option;
+import com.bytechef.component.definition.OptionsDataSource;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.Property.StringProperty;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -35,7 +46,66 @@ import org.mockito.ArgumentCaptor;
 /**
  * @author Ivica Cardic
  */
+@SuppressWarnings("unchecked")
 class SlackApprovalChannelTest {
+
+    private static final String FORM_URL = "https://example.com/approval/abc";
+    private static final List<Map<String, Object>> QUESTION_INPUTS = List.of(
+        Map.of(
+            "fieldName", "question_0", "fieldLabel", "Which one?", "fieldType", 11, "required", false,
+            "fieldOptions", List.of(Map.of("label", "Red", "value", "option_0"))),
+        Map.of("fieldName", "question_0_other", "fieldLabel", "Other", "fieldType", 6, "required", false));
+
+    @Test
+    void testRespondentSearchIsHiddenOptionalAndListsUsers() throws Exception {
+        Property respondentSearch = SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getProperties()
+            .stream()
+            .filter(property -> "respondentSearch".equals(property.getName()))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(respondentSearch.getHidden()).isTrue();
+        assertThat(respondentSearch.getRequired()).isFalse();
+        assertThat(respondentSearch).isInstanceOf(StringProperty.class);
+
+        OptionsDataSource<?> optionsDataSource = ((StringProperty) respondentSearch).getOptionsDataSource()
+            .orElseThrow();
+        ActionContext context = mock(ActionContext.class);
+        Http.Executor executor = mock(Http.Executor.class);
+        Http.Response response = mock(Http.Response.class);
+
+        when(context.http(any())).thenReturn(executor);
+        when(executor.queryParameters(any(Object[].class))).thenReturn(executor);
+        when(executor.configuration(any())).thenReturn(executor);
+        when(executor.execute()).thenReturn(response);
+        when(response.getBody(any(TypeReference.class))).thenReturn(
+            Map.of(
+                "ok", true, "members",
+                List.of(
+                    Map.of("name", "ana", "id", "U1", "real_name", "Ana Horvat"),
+                    Map.of("name", "robot", "id", "U2", "is_bot", true))));
+
+        OptionsFunction<String> optionsFunction = (OptionsFunction<String>) optionsDataSource.getOptions();
+
+        List<? extends Option<String>> options = optionsFunction.apply(
+            MockParametersFactory.create(Map.of("channel", "C1")), MockParametersFactory.create(Map.of()), Map.of(),
+            "an", context);
+
+        assertThat(options).extracting(Option::getLabel, Option::getValue)
+            .containsExactly(tuple("Ana Horvat (@ana)", "U1"));
+    }
+
+    @Test
+    void testRespondentSearchIsNotSentToSlack() throws Exception {
+        Map<String, Object> inputParameters = Map.of("channel", "C1", "inputs", List.of());
+        Map<String, Object> inputParametersWithSearch = new HashMap<>(inputParameters);
+
+        inputParametersWithSearch.put("respondentSearch", "U1");
+
+        Map<String, Object> connection = Map.of("signingSecret", "secret");
+
+        assertThat(send(inputParametersWithSearch, connection)).isEqualTo(send(inputParameters, connection));
+    }
 
     @Test
     void testEscapeMrkdwnNeutralizesLinkSyntax() {
@@ -83,12 +153,453 @@ class SlackApprovalChannelTest {
         Body body = bodyArgumentCaptor.getValue();
 
         Map<String, ?> content = (Map<String, ?>) body.getContent();
-        List<Map<String, ?>> blocks = (List<Map<String, ?>>) content.get("blocks");
+        List<Map<String, Object>> blocks = (List<Map<String, Object>>) content.get("blocks");
         Map<String, ?> section = blocks.getFirst();
         Map<String, String> text = (Map<String, String>) section.get("text");
 
         assertThat(text.get("text")).hasSizeLessThanOrEqualTo(3000)
             .contains(
                 "This request is shortened. Read all of it before you decide: https://example.com/approval/abc");
+    }
+
+    @Test
+    void testQuestionWithASigningSecretShowsTheChoices() throws Exception {
+        List<Map<String, Object>> blocks = send(
+            questionParameters("Which one?", QUESTION_INPUTS), Map.of("signingSecret", "secret"));
+
+        assertThat(blocks).hasSize(5);
+        assertThat(blocks.get(1)).containsEntry("block_id", "answer:question_0");
+        assertThat(blocks.get(2)).containsEntry("block_id", "answer:question_0_other");
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(3)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()).containsEntry("action_id", "question_submit")
+            .containsEntry("value", "abc");
+    }
+
+    @Test
+    void testQuestionWithoutASigningSecretShowsAnAnswerLink() throws Exception {
+        List<Map<String, Object>> blocks = send(questionParameters("Which one?", QUESTION_INPUTS), Map.of());
+
+        assertThat(blocks).hasSize(2);
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()).containsEntry("url", FORM_URL)
+            .doesNotContainKey("action_id");
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Answer"));
+    }
+
+    @Test
+    void testQuestionWithoutUsableInputsShowsAnAnswerLink() throws Exception {
+        List<Map<String, Object>> unusableInputs = List.of(
+            Map.of("fieldName", "question_0", "fieldLabel", "Which one?", "fieldType", 11, "fieldOptions", List.of()),
+            Map.of("fieldName", "question_1", "fieldLabel", "Which day?", "fieldType", 99));
+
+        for (List<Map<String, Object>> inputs : List.of(List.<Map<String, Object>>of(), unusableInputs)) {
+            for (Map<String, Object> connection : List.of(
+                Map.<String, Object>of(), Map.<String, Object>of("signingSecret", "secret"))) {
+
+                List<Map<String, Object>> blocks = send(questionParameters("Which one?", inputs), connection);
+
+                assertThat(blocks).hasSize(2);
+                assertThat(blocks.get(1)
+                    .get("elements")).isEqualTo(
+                        List.of(
+                            Map.of(
+                                "type", "button", "text", Map.of("type", "plain_text", "text", "Answer"), "style",
+                                "primary", "url", FORM_URL)));
+            }
+        }
+    }
+
+    @Test
+    void testApprovalWithoutInputsKeepsItsButtons() throws Exception {
+        Map<String, Object> parameters = Map.of("channel", "C1", "inputs", List.of());
+
+        assertThat(getButtonTexts(send(parameters, Map.of("signingSecret", "secret")))).containsExactly(
+            Map.of("type", "plain_text", "text", "Approve"), Map.of("type", "plain_text", "text", "Discard"));
+        assertThat(getButtonTexts(send(parameters, Map.of()))).containsExactly(
+            Map.of("type", "plain_text", "text", "Approve"), Map.of("type", "plain_text", "text", "Discard"));
+    }
+
+    @Test
+    void testQuestionTextCannotMentionTheChannel() throws Exception {
+        List<Map<String, Object>> blocks = send(questionParameters("<!channel> Which one?", QUESTION_INPUTS),
+            Map.of("signingSecret", "secret"));
+
+        Map<String, String> text = (Map<String, String>) blocks.getFirst()
+            .get("text");
+
+        assertThat(text.get("text")).contains("&lt;!channel&gt;")
+            .doesNotContain("<!channel>");
+    }
+
+    @Test
+    void testLongQuestionsFitTheSection() throws Exception {
+        List<Map<String, Object>> blocks = send(
+            questionParameters("&".repeat(20_000), QUESTION_INPUTS), Map.of("signingSecret", "secret"));
+
+        Map<String, String> text = (Map<String, String>) blocks.getFirst()
+            .get("text");
+
+        assertThat(text.get("text")).hasSizeLessThanOrEqualTo(3000)
+            .doesNotContainPattern("&(?!(amp|lt|gt);)");
+    }
+
+    @Test
+    void testApprovalWithInputsIsUnchanged() throws Exception {
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("channel", "C1");
+        parameters.put("inputs", QUESTION_INPUTS);
+        parameters.put(ApprovalChannelFunction.FORM_TITLE, "Approve?");
+
+        List<Map<String, Object>> blocks = send(parameters, Map.of("signingSecret", "secret"));
+
+        assertThat(blocks).hasSize(2);
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Open Approval Form"));
+    }
+
+    @Test
+    void testRestrictedWithoutTheSecretRefusesToDeliver() {
+        for (Map<String, Object> parameters : List.of(
+            restricted(Map.of("channel", "C1", "inputs", List.of())),
+            restricted(questionParameters("Which one?", QUESTION_INPUTS)))) {
+
+            for (Map<String, Object> connection : List.of(
+                Map.<String, Object>of(), Map.<String, Object>of("signingSecret", " "))) {
+
+                ClusterElementContext context = mock(ClusterElementContext.class);
+
+                ApprovalChannelFunction approvalChannelFunction =
+                    SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getElement();
+
+                assertThatThrownBy(
+                    () -> approvalChannelFunction.apply(
+                        MockParametersFactory.create(parameters), MockParametersFactory.create(connection), FORM_URL,
+                        context))
+                            .hasMessage(
+                                "Who Can Answer needs the Signing Secret on this connection, so the people on the " +
+                                    "list can be recognized.");
+
+                verifyNoInteractions(context);
+            }
+        }
+    }
+
+    @Test
+    void testRestrictedMessageCarriesThePageLink() throws Exception {
+        Map<String, Object> pageLinkBlock = Map.of(
+            "type", "context", "elements",
+            List.of(Map.of("type", "mrkdwn", "text", "<" + FORM_URL + "|Answer on a page instead>")));
+
+        Map<String, Object> parameters = Map.of("channel", "C1", "inputs", List.of());
+
+        List<Map<String, Object>> approvalBlocks = send(restricted(parameters), Map.of("signingSecret", "secret"));
+
+        assertThat(getButtonTexts(approvalBlocks)).containsExactly(
+            Map.of("type", "plain_text", "text", "Approve"), Map.of("type", "plain_text", "text", "Discard"));
+        assertThat(approvalBlocks).hasSize(3);
+        assertThat(approvalBlocks.getLast()).isEqualTo(pageLinkBlock);
+
+        List<Map<String, Object>> questionBlocks = send(
+            restricted(questionParameters("Which one?", QUESTION_INPUTS)), Map.of("signingSecret", "secret"));
+
+        assertThat(questionBlocks.getLast()).isEqualTo(pageLinkBlock);
+
+        assertThat(send(parameters, Map.of("signingSecret", "secret"))).hasSize(2);
+    }
+
+    @Test
+    void testRestrictedMessageThatCanOnlyCarryALinkNeedsAByteChefAccount() throws Exception {
+        Map<String, Object> approvalWithInputs = Map.of("channel", "C1", "inputs", QUESTION_INPUTS);
+        Map<String, Object> formWithADate = formParameters("FORM");
+
+        formWithADate.put("inputs", List.of(Map.of("fieldName", "day", "fieldLabel", "Day", "fieldType", 2)));
+
+        Map<String, Object> questionWithoutInputs = questionParameters("Which one?", List.of());
+        Map<String, Object> connection = Map.of("signingSecret", "secret");
+
+        for (Map<String, Object> parameters : List.of(approvalWithInputs, formWithADate, questionWithoutInputs)) {
+            assertThatThrownBy(() -> send(restricted(parameters, "SLACK", "TELEGRAM"), connection))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(
+                    "The people on the Who Can Answer list cannot answer this request in a Slack message. Add a " +
+                        "ByteChef account, which can answer on the page.");
+
+            assertOnlyTheFormLink(
+                send(restricted(parameters, "SLACK", "BYTECHEF"), connection),
+                parameters == approvalWithInputs ? "Open Approval Form" : "Answer");
+        }
+    }
+
+    @Test
+    void testRestrictedMessageForOtherPlacesHasOnlyThePageLinkAndNeedsNoSecret() throws Exception {
+        for (Map<String, Object> connection : List.of(
+            Map.<String, Object>of(), Map.<String, Object>of("signingSecret", "secret"))) {
+
+            for (String place : List.of("TELEGRAM", "BYTECHEF")) {
+                assertOnlyTheFormLink(
+                    send(restricted(Map.of("channel", "C1", "inputs", List.of()), place), connection),
+                    "Open Approval Form");
+                assertOnlyTheFormLink(
+                    send(restricted(questionParameters("Which one?", QUESTION_INPUTS), place), connection), "Answer");
+            }
+        }
+    }
+
+    private static void assertOnlyTheFormLink(List<Map<String, Object>> blocks, String label) {
+        assertThat(blocks).hasSize(2);
+        assertThat(blocks.get(1)
+            .get("elements")).isEqualTo(
+                List.of(
+                    Map.of(
+                        "type", "button", "text", Map.of("type", "plain_text", "text", label), "style", "primary",
+                        "url", FORM_URL)));
+    }
+
+    private static Map<String, Object> restricted(Map<String, Object> inputParameters) {
+        return restricted(inputParameters, "SLACK");
+    }
+
+    private static Map<String, Object> restricted(Map<String, Object> inputParameters, String... places) {
+        Map<String, Object> parameters = new HashMap<>(inputParameters);
+
+        parameters.put(ApprovalChannelFunction.RESPONDENTS_RESTRICTED, true);
+        parameters.put(ApprovalChannelFunction.RESPONDENT_PLACES, List.of(places));
+
+        return parameters;
+    }
+
+    private static List<Object> getButtonTexts(List<Map<String, Object>> blocks) {
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        return elements.stream()
+            .map(element -> element.get("text"))
+            .toList();
+    }
+
+    private static Map<String, Object> questionParameters(String description, List<Map<String, Object>> inputs) {
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("channel", "C1");
+        parameters.put("inputs", inputs);
+        parameters.put(ApprovalChannelFunction.FORM_DESCRIPTION, description);
+        parameters.put(ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_QUESTION);
+
+        return parameters;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> send(Map<String, Object> inputParameters, Map<String, Object> connection)
+        throws Exception {
+
+        ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
+        ClusterElementContext context = mock(ClusterElementContext.class);
+        Http.Executor executor = mock(Http.Executor.class);
+        Http.Response response = mock(Http.Response.class);
+
+        when(context.http(any())).thenReturn(executor);
+        when(executor.body(bodyArgumentCaptor.capture())).thenReturn(executor);
+        when(executor.configuration(any())).thenReturn(executor);
+        when(executor.execute()).thenReturn(response);
+        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of("ok", true));
+
+        ApprovalChannelFunction approvalChannelFunction = SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getElement();
+
+        approvalChannelFunction.apply(
+            MockParametersFactory.create(inputParameters), MockParametersFactory.create(connection), FORM_URL,
+            context);
+
+        Map<String, ?> content = (Map<String, ?>) bodyArgumentCaptor.getValue()
+            .getContent();
+
+        return (List<Map<String, Object>>) content.get("blocks");
+    }
+
+    @Test
+    void testFormLinkSaysAnswer() throws Exception {
+        List<Map<String, Object>> blocks = send(formParameters("FORM"), Map.of());
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Answer"));
+        assertThat(elements.getFirst()).containsEntry("url", FORM_URL);
+    }
+
+    @Test
+    void testApprovalWithInputsStillSaysOpenApprovalForm() throws Exception {
+        List<Map<String, Object>> blocks = send(formParameters(null), Map.of("signingSecret", "secret"));
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Open Approval Form"));
+    }
+
+    @Test
+    void testFormWithoutInputsHasTheAnswerLinkAndNoApprovalButtons() throws Exception {
+        Map<String, Object> parameters = formParameters("FORM");
+
+        parameters.put("inputs", List.of());
+
+        List<Map<String, Object>> blocks = send(parameters, Map.of("signingSecret", "secret"));
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(1)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Answer"));
+        assertThat(elements.getFirst()).containsEntry("url", FORM_URL)
+            .doesNotContainKey("action_id");
+    }
+
+    @Test
+    void testFormWithTextAndChoicesShowsTheFields() throws Exception {
+        Map<String, Object> parameters = formParameters("FORM");
+
+        parameters.put(
+            "inputs",
+            List.of(
+                Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 5, "required", true),
+                Map.of("fieldName", "name", "fieldLabel", "Name", "fieldType", 6),
+                Map.of(
+                    "fieldName", "size", "fieldLabel", "Size", "fieldType", 11, "fieldOptions",
+                    List.of(Map.of("label", "Small", "value", "s"), Map.of("label", "Large", "value", "l"))),
+                Map.of(
+                    "fieldName", "color", "fieldLabel", "Color", "fieldType", 7, "fieldOptions",
+                    List.of(Map.of("label", "Red", "value", "red")))));
+
+        List<Map<String, Object>> blocks = send(parameters, Map.of("signingSecret", "secret"));
+
+        assertThat(blocks).hasSize(7);
+        assertThat(blocks.subList(1, 5))
+            .extracting(block -> block.get("block_id"))
+            .containsExactly("answer:reason", "answer:name", "answer:size", "answer:color");
+
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) blocks.get(5)
+            .get("elements");
+
+        assertThat(elements).hasSize(1);
+        assertThat(elements.getFirst()).containsEntry("action_id", "form_submit")
+            .containsEntry("value", "abc");
+        assertThat(elements.getFirst()
+            .get("text")).isEqualTo(Map.of("type", "plain_text", "text", "Send answer"));
+    }
+
+    @Test
+    void testFormWithADateShowsOneAnswerLink() throws Exception {
+        Map<String, Object> parameters = formParameters("FORM");
+
+        parameters.put(
+            "inputs",
+            List.of(
+                Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6),
+                Map.of("fieldName", "due", "fieldLabel", "Due", "fieldType", 2)));
+
+        assertOneAnswerLink(send(parameters, Map.of("signingSecret", "secret")));
+    }
+
+    @Test
+    void testSelectWithElevenOptionsShowsOneAnswerLink() throws Exception {
+        List<Map<String, Object>> options = new ArrayList<>();
+
+        for (int index = 0; index < 11; index++) {
+            options.add(Map.of("label", "Option " + index, "value", "option_" + index));
+        }
+
+        Map<String, Object> parameters = formParameters("FORM");
+
+        parameters.put(
+            "inputs",
+            List.of(Map.of("fieldName", "pick", "fieldLabel", "Pick", "fieldType", 7, "fieldOptions", options)));
+
+        assertOneAnswerLink(send(parameters, Map.of("signingSecret", "secret")));
+    }
+
+    @Test
+    void testFormWithADefaultValueShowsOneAnswerLink() throws Exception {
+        Map<String, Object> parameters = formParameters("FORM");
+
+        parameters.put(
+            "inputs",
+            List.of(
+                Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6, "defaultValue", "Monthly")));
+
+        assertOneAnswerLink(send(parameters, Map.of("signingSecret", "secret")));
+    }
+
+    @Test
+    void testQuestionWithADefaultValueStillShowsTheChoices() throws Exception {
+        Map<String, Object> input = new HashMap<>(QUESTION_INPUTS.getFirst());
+
+        input.put("defaultValue", "option_0");
+
+        List<Map<String, Object>> blocks = send(
+            questionParameters("Which one?", List.of(input)), Map.of("signingSecret", "secret"));
+
+        assertThat(blocks.get(1)).containsEntry("block_id", "answer:question_0");
+    }
+
+    @Test
+    void testFormWithoutASigningSecretShowsOneAnswerLink() throws Exception {
+        assertOneAnswerLink(send(formParameters("FORM"), Map.of()));
+    }
+
+    @Test
+    void testFormWithAFieldOfEveryOtherTypeShowsOneAnswerLink() throws Exception {
+        for (int fieldType : List.of(1, 2, 3, 8, 9, 10, 12, 13)) {
+            Map<String, Object> parameters = formParameters("FORM");
+
+            parameters.put(
+                "inputs",
+                List.of(
+                    Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6),
+                    Map.of("fieldName", "other", "fieldLabel", "Other", "fieldType", fieldType)));
+
+            assertOneAnswerLink(send(parameters, Map.of("signingSecret", "secret")));
+        }
+    }
+
+    private static void assertOneAnswerLink(List<Map<String, Object>> blocks) {
+        assertThat(blocks).hasSize(2);
+        assertThat(blocks.get(1)
+            .get("elements")).isEqualTo(
+                List.of(
+                    Map.of(
+                        "type", "button", "text", Map.of("type", "plain_text", "text", "Answer"), "style",
+                        "primary", "url", FORM_URL)));
+    }
+
+    private static Map<String, Object> formParameters(String requestKind) {
+        Map<String, Object> parameters = new HashMap<>(
+            Map.of(
+                "channel", "C1", ApprovalChannelFunction.FORM_DESCRIPTION, "Send the report", "inputs",
+                List.of(
+                    Map.of("fieldName", "question_0", "fieldLabel", "Which one?", "fieldType", 6, "required", false))));
+
+        if (requestKind != null) {
+            parameters.put(ApprovalChannelFunction.REQUEST_KIND, requestKind);
+        }
+
+        return parameters;
     }
 }
