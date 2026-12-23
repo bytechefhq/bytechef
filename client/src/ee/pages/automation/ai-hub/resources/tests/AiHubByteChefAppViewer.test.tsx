@@ -413,6 +413,33 @@ describe('AiHubByteChefAppViewer', () => {
         expect(getFrame()).toBeInTheDocument();
     });
 
+    it('keeps the preview when a refresh fails, says so and offers Retry', async () => {
+        const refetch = vi.fn();
+
+        hoisted.useByteChefAppBuilderStateQuery.mockReturnValue({
+            data: {byteChefAppBuilderState: builderState},
+            error: new Error('no'),
+            failureReason: null,
+            isFetching: false,
+            isLoading: false,
+            refetch,
+        });
+
+        const rerender = renderViewer();
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The app could not be refreshed.');
+        expect(getFrame()).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+
+        setState({});
+        rerender();
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('says that nobody read the source yet', () => {
         setState({sourceUnread: true});
 
