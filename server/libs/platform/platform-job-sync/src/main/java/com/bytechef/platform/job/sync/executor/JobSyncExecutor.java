@@ -1001,6 +1001,13 @@ public class JobSyncExecutor {
             return;
         }
 
+        if (isUnfinished(job) && JobSuspends.isSuspendedForSubflow(job) && !isResumeIdSpent(job)) {
+            // Otherwise the end of a called workflow resumes the job once it is stopped.
+            JobSuspends.closeCancelledSubflowWait(job);
+
+            job = jobService.update(job);
+        }
+
         stopCalledWorkflows(job);
 
         if (isUnfinished(job)) {
@@ -1081,6 +1088,12 @@ public class JobSyncExecutor {
 
             stopUnfinishedJob(childJobId);
         }
+    }
+
+    private static boolean isResumeIdSpent(Job job) {
+        return Objects.equals(
+            job.getMetadata(MetadataConstants.JOB_RESUME_ID),
+            job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
     }
 
     private static boolean isUnfinished(Job job) {
