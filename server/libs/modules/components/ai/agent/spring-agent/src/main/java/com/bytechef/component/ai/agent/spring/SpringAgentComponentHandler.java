@@ -58,6 +58,9 @@ public class SpringAgentComponentHandler implements ComponentHandler {
                 .actions(
                     SpringAgentRunAction.of(
                         aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
+                        componentRuleEnforcers, evaluator),
+                    SpringAgentRunAction.streamOf(
+                        aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
                         componentRuleEnforcers, evaluator))
                 .clusterElements(SpringAgentMembers.all()));
     }

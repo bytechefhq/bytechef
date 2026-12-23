@@ -47,6 +47,7 @@ public interface SpringAgentComponentDefinition extends ClusterRootComponentDefi
     String PARALLEL = "parallel";
     String RUN = "run";
     String SEQUENCE = "sequence";
+    String STREAM_RUN = "streamRun";
 
     ClusterElementType AGENTS = new ClusterElementType("AGENTS", "agents", "Agents", true, false);
 
@@ -59,9 +60,10 @@ public interface SpringAgentComponentDefinition extends ClusterRootComponentDefi
 
     @Override
     default Map<String, List<String>> getActionClusterElementTypes() {
-        return Map.of(
-            RUN,
-            List.of(MODEL.name(), CHAT_MEMORY.name(), GUARDRAILS.name(), TYPING_INDICATORS.name(), AGENTS.name()));
+        List<String> clusterElementTypes = List.of(
+            MODEL.name(), CHAT_MEMORY.name(), GUARDRAILS.name(), TYPING_INDICATORS.name(), AGENTS.name());
+
+        return Map.of(RUN, clusterElementTypes, STREAM_RUN, clusterElementTypes);
     }
 
     @Override

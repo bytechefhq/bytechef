@@ -7,6 +7,8 @@ Agentic systems are usually composed from a small set of patterns instead of one
 
 The five patterns below follow the taxonomy from Anthropic's *Building Effective Agents*. Each section names the ByteChef building blocks for the pattern.
 
+To run such a pattern as one step instead, put the agents into a [Spring Agent](/platform/automation/build/workflows/ai/spring-agent).
+
 ## Prompt Chaining
 
 Split a task into a fixed sequence of steps where each step's output is the next step's input. Build it as a linear sequence of tasks on the canvas: AI Agent (or LLM) steps in order, passing data with [data pills](/platform/automation/build/workflows/data-pills). Add a [Condition](/reference/flow-controls/condition_v1) between steps as a gate when a stage should only run if the previous output passes a check.

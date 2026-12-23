@@ -279,6 +279,15 @@ public class ModelUtils {
                 .toList());
     }
 
+    /**
+     * Creates the message of a user. The content of text files is added to the text, and images are its media.
+     */
+    public static UserMessage createUserMessage(
+        String text, @Nullable List<FileEntry> attachments, ActionContext actionContext) {
+
+        return (UserMessage) createMessage(new ChatModel.Message(text, attachments, Role.USER), actionContext, true);
+    }
+
     public static @Nullable String getReasoningEffort(Parameters inputParameters) {
         if (inputParameters.getBoolean(THINKING, false)) {
             return inputParameters.getString(REASONING_EFFORT, "medium");

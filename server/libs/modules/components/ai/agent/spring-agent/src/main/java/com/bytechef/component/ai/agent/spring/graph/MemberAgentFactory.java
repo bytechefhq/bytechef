@@ -18,7 +18,10 @@ package com.bytechef.component.ai.agent.spring.graph;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import java.util.List;
 import java.util.Map;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.content.Media;
 
 /**
  * @author Ivica Cardic
@@ -28,9 +31,15 @@ public interface MemberAgentFactory {
     /**
      * Creates the agent of a member. All expressions in the parameters and in the extensions are already evaluated.
      *
-     * @param runId       names this run of the member
-     * @param suspendable whether the agent may pause the run
+     * @param runId names this run of the member
+     * @param media the images that the agent gets with its prompt
      */
     MemberAgent createAgent(
-        ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId, boolean suspendable);
+        ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId,
+        MemberPosition memberPosition, List<Media> media);
+
+    /**
+     * Adds the files that are attached to the agent itself to its prompt.
+     */
+    UserMessage createPrompt(Parameters parameters, String prompt);
 }

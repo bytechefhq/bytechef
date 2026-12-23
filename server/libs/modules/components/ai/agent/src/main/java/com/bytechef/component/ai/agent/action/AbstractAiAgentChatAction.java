@@ -107,6 +107,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -283,13 +284,15 @@ public abstract class AbstractAiAgentChatAction {
      * Creates the client of one agent that runs inside a container of agents. The container keeps the conversation, so
      * chat memory is not attached.
      *
-     * @param suspendable whether the tools may pause the run
-     * @param resumedTurn what the agent goes on with, {@code null} when it starts
+     * @param chatModelDecorator wraps the model that answers the agent
+     * @param suspendable        whether the tools may pause the run
+     * @param resumedTurn        what the agent goes on with, {@code null} when it starts
      */
     protected ChatClient createMemberChatClient(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         ClusterElementMap clusterElementMap, @Nullable ToolExecutionListener toolExecutionListener,
-        ActionContext context, boolean suspendable, @Nullable ResumedTurn resumedTurn) {
+        UnaryOperator<ChatModel> chatModelDecorator, ActionContext context, boolean suspendable,
+        @Nullable ResumedTurn resumedTurn) {
 
         ChatModel providerChatModel = resolveChatModel(
             inputParameters, connectionParameters, clusterElementMap, context);
@@ -311,8 +314,11 @@ public abstract class AbstractAiAgentChatAction {
         DeferredToolCallReplay deferredToolCallReplay = resumedTurn == null
             ? null : resumedTurn.deferredToolCallReplay();
 
+        ChatModel memberChatModel = chatModelDecorator.apply(chatModel);
+
         ChatClient.Builder chatClientBuilder = ChatClient.builder(
-            deferredToolCallReplay == null ? chatModel : deferredToolCallReplay.replayingChatModel(chatModel))
+            deferredToolCallReplay == null
+                ? memberChatModel : deferredToolCallReplay.replayingChatModel(memberChatModel))
             .defaultTemplateRenderer(new NoOpTemplateRenderer())
             .defaultAdvisors(
                 getAdvisors(

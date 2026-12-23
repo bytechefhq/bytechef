@@ -39,6 +39,8 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * Lets the chat memory and the guardrails of the container wrap a whole run of agents, by running the agents where a
@@ -52,19 +54,23 @@ public class AgentGraphChatModel implements ChatModel {
     private final AgentRunJournal agentRunJournal;
     private final Supplier<Graph<String, String>> graphSupplier;
     private final BooleanSupplier pausedSupplier;
+    private final ReplyStream replyStream;
+    private final ThreadBoundContext threadBoundContext = ThreadBoundContext.capture();
 
     /**
      * @param graphSupplier  creates the graph for one walk through it
      * @param pausedSupplier whether an agent has paused the task
+     * @param replyStream    what the last agent writes, when the run is streamed
      */
     @SuppressFBWarnings("EI2")
     public AgentGraphChatModel(
         AgentRunJournal agentRunJournal, Supplier<Graph<String, String>> graphSupplier,
-        BooleanSupplier pausedSupplier) {
+        BooleanSupplier pausedSupplier, ReplyStream replyStream) {
 
         this.agentRunJournal = agentRunJournal;
         this.graphSupplier = graphSupplier;
         this.pausedSupplier = pausedSupplier;
+        this.replyStream = replyStream;
     }
 
     @Override
@@ -99,6 +105,28 @@ public class AgentGraphChatModel implements ChatModel {
 
             // an agent waited for another one that did not pause the task in the end, so it can go on
         }
+    }
+
+    /**
+     * Streams the answer when it is known in advance which agent gives it. Otherwise it comes at once, after the last
+     * agent.
+     */
+    @Override
+    public Flux<ChatResponse> stream(Prompt prompt) {
+        return Flux.<ChatResponse>create(sink -> {
+            replyStream.open(sink::next);
+
+            ChatResponse chatResponse = threadBoundContext.call(() -> call(prompt));
+
+            sink.next(replyStream.isTextSent() ? removeText(chatResponse) : chatResponse);
+            sink.complete();
+        })
+            .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static ChatResponse removeText(ChatResponse chatResponse) {
+        return new ChatResponse(
+            List.of(new Generation(new AssistantMessage(""))), chatResponse.getMetadata());
     }
 
     private static Usage add(Usage usage, Usage walkUsage) {

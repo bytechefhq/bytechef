@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-final class ThreadBoundContext {
+public final class ThreadBoundContext {
 
     private final @Nullable AgentStopSignal agentStopSignal;
     private final @Nullable AiUsageContext aiUsageContext;
@@ -55,11 +55,11 @@ final class ThreadBoundContext {
         this.toolCallRecording = ToolCallHolder.fetchCurrent();
     }
 
-    static ThreadBoundContext capture() {
+    public static ThreadBoundContext capture() {
         return new ThreadBoundContext();
     }
 
-    <T> T call(Supplier<T> supplier) {
+    public <T> T call(Supplier<T> supplier) {
         if (thread.equals(Thread.currentThread())) {
             return supplier.get();
         }

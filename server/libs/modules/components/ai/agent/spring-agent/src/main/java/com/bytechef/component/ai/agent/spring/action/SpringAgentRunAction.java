@@ -18,18 +18,25 @@ package com.bytechef.component.ai.agent.spring.action;
 
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.DEFAULT_MAX_AGENT_RUNS;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.MAX_AGENT_RUNS;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.ATTACHMENTS;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.USER_PROMPT;
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.array;
+import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.AGENTS;
 import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.RUN;
+import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.STREAM_RUN;
+import static com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction.GUARDRAILS;
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 
 import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.component.ai.agent.action.AbstractAiAgentChatAction;
+import com.bytechef.component.ai.agent.action.AiAgentStreamChatAction;
+import com.bytechef.component.ai.agent.action.AiAgentStreamChatAction.TurnTextSeparator;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.spring.graph.AgentGraphChatModel;
@@ -37,11 +44,17 @@ import com.bytechef.component.ai.agent.spring.graph.AgentGraphFactory;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunCheckpoint;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunJournal;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState;
+import com.bytechef.component.ai.agent.spring.graph.MediaAttachingChatModel;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgent;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgentFactory;
 import com.bytechef.component.ai.agent.spring.graph.MemberExpressionResolver;
 import com.bytechef.component.ai.agent.spring.graph.MemberOutputs;
+import com.bytechef.component.ai.agent.spring.graph.MemberPosition;
 import com.bytechef.component.ai.agent.spring.graph.MemberRunObserver;
+import com.bytechef.component.ai.agent.spring.graph.ReplyStream;
+import com.bytechef.component.ai.agent.spring.graph.ReplyStreamingChatModel;
+import com.bytechef.component.ai.agent.spring.graph.RunFiles;
+import com.bytechef.component.ai.agent.spring.graph.ThreadBoundContext;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.ResumedTurn;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
@@ -50,15 +63,20 @@ import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
+import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
+import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -78,6 +96,8 @@ import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.model.tool.ToolCallingManager;
 
 /**
@@ -104,6 +124,17 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         return springAgentRunAction.build();
     }
 
+    public static ActionDefinition streamOf(
+        AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        Evaluator evaluator) {
+
+        SpringAgentRunAction springAgentRunAction = new SpringAgentRunAction(
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
+
+        return springAgentRunAction.buildStream();
+    }
+
     private SpringAgentRunAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
@@ -119,22 +150,46 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             action(RUN)
                 .title("Run")
                 .description("Runs the agents one after the other and returns the output of the last one.")
-                .properties(
-                    string(USER_PROMPT)
-                        .label("Prompt")
-                        .description("What the agents work on. The first agent gets it as its input.")
-                        .controlType(ControlType.TEXT_AREA)
-                        .required(true),
-                    integer(MAX_AGENT_RUNS)
-                        .label("Maximum Agent Runs")
-                        .description(
-                            "The run fails when its agents have run this many times in total. It stops a graph that " +
-                                "never ends.")
-                        .minValue(1)
-                        .defaultValue(DEFAULT_MAX_AGENT_RUNS)
-                        .advancedOption(true))
+                .properties(createProperties())
                 .output()
-                .resumePerform((MultipleConnectionsResumePerformFunction) this::resumePerform));
+                .resumePerform((MultipleConnectionsResumePerformFunction) this::resumePerform),
+            (MultipleConnectionsPerformFunction) this::perform);
+    }
+
+    private ActionDefinition buildStream() {
+        return new RunActionDefinitionWrapper(
+            action(STREAM_RUN)
+                .title("Run (stream)")
+                .description(
+                    "Runs the agents one after the other and streams the output of the last one while it is written.")
+                .properties(createProperties())
+                .output()
+                .resumePerform((MultipleConnectionsResumePerformFunction) this::resumeStreamPerform),
+            (MultipleConnectionsStreamPerformFunction) this::streamPerform);
+    }
+
+    private static List<Property> createProperties() {
+        return List.of(
+            string(USER_PROMPT)
+                .label("Prompt")
+                .description("What the agents work on. The first agent gets it as its input.")
+                .controlType(ControlType.TEXT_AREA)
+                .required(true),
+            array(ATTACHMENTS)
+                .label("Attachments")
+                .description(
+                    "Text files and images that belong to the prompt. Agents that share the conversation get them. " +
+                        "Images need a model that supports them.")
+                .items(fileEntry())
+                .required(false),
+            integer(MAX_AGENT_RUNS)
+                .label("Maximum Agent Runs")
+                .description(
+                    "The run fails when its agents have run this many times in total. It stops a graph that never " +
+                        "ends.")
+                .minValue(1)
+                .defaultValue(DEFAULT_MAX_AGENT_RUNS)
+                .advancedOption(true));
     }
 
     private @Nullable Object perform(
@@ -149,6 +204,31 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
 
+        Resume resume = fetchResume(continueParameters, data, context);
+
+        return AgentStopSignal.callAgentTurn(
+            () -> run(inputParameters, connectionParameters, extensions, resume, context));
+    }
+
+    private SseEmitterHandler streamPerform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        ActionContext context) throws Exception {
+
+        return AgentStopSignal.callAgentTurn(
+            () -> stream(inputParameters, connectionParameters, extensions, null, context));
+    }
+
+    private SseEmitterHandler resumeStreamPerform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
+
+        Resume resume = fetchResume(continueParameters, data, context);
+
+        return AgentStopSignal.callAgentTurn(
+            () -> stream(inputParameters, connectionParameters, extensions, resume, context));
+    }
+
+    private static Resume fetchResume(Parameters continueParameters, Parameters data, ActionContext context) {
         AgentRunState agentRunState = AgentRunState.STORAGE.fetch(continueParameters, context);
 
         if (agentRunState == null) {
@@ -156,10 +236,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 "The resumed Spring Agent has no stored state, so it cannot go on. Run the workflow again.");
         }
 
-        return AgentStopSignal.callAgentTurn(
-            () -> run(
-                inputParameters, connectionParameters, extensions, new Resume(agentRunState, continueParameters, data),
-                context));
+        return new Resume(agentRunState, continueParameters, data);
     }
 
     private @Nullable Object run(
@@ -167,12 +244,78 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         @Nullable Resume resume, ActionContext context) throws Exception {
 
         List<ToolExecutionEvent> toolExecutionEvents = Collections.synchronizedList(new ArrayList<>());
+
+        AgentRun agentRun = createRun(
+            inputParameters, connectionParameters, extensions, resume,
+            createToolExecutionListener(toolExecutionEvents, context), context);
+
+        try (AutoCloseable _ = startTypingIndicators(connectionParameters, extensions, context)) {
+            ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
+                agentRun.chatClientRequestSpec()
+                    .call(),
+                inputParameters, false, context);
+
+            if (agentRun.isPaused()) {
+                return null;
+            }
+
+            Object response = chatActionResult.response();
+
+            if (response instanceof String text) {
+                response = agentRun.getResponse(text);
+            }
+
+            Object output = toOutput(
+                new ModelUtils.ChatActionResult(response, chatActionResult.guardrailMetadata()), toolExecutionEvents,
+                context);
+
+            agentRun.finish();
+
+            return output;
+        }
+    }
+
+    private SseEmitterHandler stream(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        @Nullable Resume resume, ActionContext context) {
+
+        SseTransport sseTransport = new SseTransport();
+        ThreadBoundContext threadBoundContext = ThreadBoundContext.capture();
+        TurnTextSeparator turnTextSeparator = new TurnTextSeparator();
+
+        AgentRun agentRun = createRun(
+            inputParameters, connectionParameters, extensions, resume,
+            AiAgentStreamChatAction.createToolExecutionListener(sseTransport, turnTextSeparator, context), context);
+
+        return AiAgentStreamChatAction.stream(
+            agentRun.chatClientRequestSpec(), sseTransport, turnTextSeparator,
+            text -> threadBoundContext.call(() -> {
+                if (agentRun.isPaused()) {
+                    return Optional.empty();
+                }
+
+                Object response = agentRun.getResponse(text);
+
+                agentRun.finish();
+
+                return Optional.of(response);
+            })
+                .orElse(null),
+            () -> startTypingIndicators(connectionParameters, extensions, context), context);
+    }
+
+    private AgentRun createRun(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        @Nullable Resume resume, ToolExecutionListener toolExecutionListener, ActionContext context) {
+
         Map<String, ?> extensionMap = extensions.toMap();
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensionMap);
         MemberExpressionResolver memberExpressionResolver = new MemberExpressionResolver(
             evaluator, MemberExpressions.getMemberNames(extensionMap));
         MemberOutputs memberOutputs = new MemberOutputs();
+        ReplyStream replyStream = new ReplyStream();
+        RunFiles runFiles = readFiles(inputParameters, context);
         ActionContextAware taskContext = (ActionContextAware) context;
 
         AgentRunCheckpoint agentRunCheckpoint = AgentRunCheckpoint.of(
@@ -183,60 +326,63 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         AgentRunJournal agentRunJournal = new AgentRunJournal(agentRunState, agentRunCheckpoint);
 
         ChatClientMemberAgentFactory memberAgentFactory = new ChatClientMemberAgentFactory(
-            clusterElementMap, connectionParameters, createToolExecutionListener(toolExecutionEvents, context),
-            agentRunJournal, resume, inputParameters.get(TOOL_SIMULATIONS), taskContext);
+            clusterElementMap, connectionParameters, toolExecutionListener, agentRunJournal, replyStream, resume,
+            inputParameters.get(TOOL_SIMULATIONS), taskContext);
 
-        try (AutoCloseable _ = startTypingIndicators(connectionParameters, extensions, context)) {
-            AgentGraphChatModel agentGraphChatModel = new AgentGraphChatModel(
-                agentRunJournal,
-                () -> {
-                    memberOutputs.clear();
+        AgentGraphChatModel agentGraphChatModel = new AgentGraphChatModel(
+            agentRunJournal,
+            () -> {
+                memberOutputs.clear();
 
-                    AgentGraphFactory agentGraphFactory = new AgentGraphFactory(
-                        memberAgentFactory, memberExpressionResolver, memberOutputs, agentRunJournal,
-                        new MemberRunObserver(context),
-                        inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
+                AgentGraphFactory agentGraphFactory = new AgentGraphFactory(
+                    memberAgentFactory, memberExpressionResolver, memberOutputs, agentRunJournal,
+                    new MemberRunObserver(context), runFiles,
+                    inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
 
-                    return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));
-                },
-                () -> memberAgentFactory.getPausedRun() != null);
+                return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));
+            },
+            () -> suspendIfPaused(memberAgentFactory.getPausedRun(), agentRunJournal, taskContext), replyStream);
 
-            List<Message> messages = agentRunState == null
-                ? List.of(new UserMessage(inputParameters.getRequiredString(USER_PROMPT)))
-                : agentRunState.conversation()
-                    .toMessages();
+        List<Message> messages = agentRunState == null
+            ? List.of(createPrompt(inputParameters.getRequiredString(USER_PROMPT) + runFiles.text(), runFiles))
+            : withMedia(agentRunState.conversation(), runFiles);
 
-            ChatClient.ChatClientRequestSpec chatClientRequestSpec = createContainerRequestSpec(
-                agentGraphChatModel, inputParameters, connectionParameters, clusterElementMap, messages,
-                agentRunState != null, context);
+        ChatClient.ChatClientRequestSpec chatClientRequestSpec = createContainerRequestSpec(
+            agentGraphChatModel, inputParameters, connectionParameters, clusterElementMap, messages,
+            agentRunState != null, context);
 
-            ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
-                chatClientRequestSpec.call(), inputParameters, false, context);
+        return new AgentRun(agentRunCheckpoint, chatClientRequestSpec, memberAgentFactory, memberOutputs);
+    }
 
-            PausedRun pausedRun = memberAgentFactory.getPausedRun();
+    private static UserMessage createPrompt(String text, RunFiles runFiles) {
+        return UserMessage.builder()
+            .text(text)
+            .media(runFiles.media())
+            .build();
+    }
 
-            if (pausedRun != null) {
-                suspend(pausedRun, agentRunJournal, taskContext);
+    private static RunFiles readFiles(Parameters inputParameters, ActionContext context) {
+        List<FileEntry> attachments = inputParameters.getList(ATTACHMENTS, FileEntry.class);
 
-                return null;
-            }
-
-            Object response = chatActionResult.response();
-
-            if (response instanceof String text) {
-                response = memberOutputs.getValue(text);
-            }
-
-            Object output = toOutput(
-                new ModelUtils.ChatActionResult(response, chatActionResult.guardrailMetadata()), toolExecutionEvents,
-                context);
-
-            if (agentRunCheckpoint != null) {
-                agentRunCheckpoint.remove();
-            }
-
-            return output;
+        if (attachments == null || attachments.isEmpty()) {
+            return RunFiles.EMPTY;
         }
+
+        UserMessage userMessage = ModelUtils.createUserMessage("", attachments, context);
+
+        return new RunFiles(userMessage.getText(), userMessage.getMedia());
+    }
+
+    private static List<Message> withMedia(ConversationState conversation, RunFiles runFiles) {
+        List<Message> messages = new ArrayList<>(conversation.toMessages());
+
+        if (!runFiles.media()
+            .isEmpty() && messages.getLast() instanceof UserMessage userMessage) {
+
+            messages.set(messages.size() - 1, createPrompt(userMessage.getText(), runFiles));
+        }
+
+        return messages;
     }
 
     /**
@@ -251,10 +397,15 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
     }
 
     /**
-     * Pauses the task for the answer the agent waits for, and keeps what the other agents have finished.
+     * Pauses the task for the answer an agent waits for, and keeps what the other agents have finished. Returns
+     * {@code false} when no agent waits.
      */
-    private static void suspend(
-        PausedRun pausedRun, AgentRunJournal agentRunJournal, ActionContextAware taskContext) {
+    private static boolean suspendIfPaused(
+        @Nullable PausedRun pausedRun, AgentRunJournal agentRunJournal, ActionContextAware taskContext) {
+
+        if (pausedRun == null) {
+            return false;
+        }
 
         ActionContext.Suspend suspend = pausedRun.suspend();
 
@@ -263,6 +414,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         AgentRunState.STORAGE.put(continueParameters, agentRunJournal.toState(pausedRun.runId()), taskContext);
 
         taskContext.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
+
+        return true;
     }
 
     private static void checkTools(ClusterElement member, ClusterElementMap clusterElementMap) {
@@ -288,15 +441,41 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         return new ToolSuspensionException(message, new IllegalStateException(message));
     }
 
-    private class RunActionDefinitionWrapper extends AbstractActionDefinitionWrapper {
+    private static class RunActionDefinitionWrapper extends AbstractActionDefinitionWrapper {
 
-        private RunActionDefinitionWrapper(ActionDefinition actionDefinition) {
+        private final BasePerformFunction performFunction;
+
+        private RunActionDefinitionWrapper(ActionDefinition actionDefinition, BasePerformFunction performFunction) {
             super(actionDefinition);
+
+            this.performFunction = performFunction;
         }
 
         @Override
         public Optional<? extends BasePerformFunction> getPerform() {
-            return Optional.of((MultipleConnectionsPerformFunction) SpringAgentRunAction.this::perform);
+            return Optional.of(performFunction);
+        }
+    }
+
+    /**
+     * One run of the container that is ready to start.
+     */
+    private record AgentRun(
+        @Nullable AgentRunCheckpoint agentRunCheckpoint, ChatClient.ChatClientRequestSpec chatClientRequestSpec,
+        ChatClientMemberAgentFactory memberAgentFactory, MemberOutputs memberOutputs) {
+
+        private void finish() {
+            if (agentRunCheckpoint != null) {
+                agentRunCheckpoint.remove();
+            }
+        }
+
+        private Object getResponse(String text) {
+            return memberOutputs.getValue(text);
+        }
+
+        private boolean isPaused() {
+            return memberAgentFactory.getPausedRun() != null;
         }
     }
 
@@ -318,6 +497,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         private final Map<String, ComponentConnection> connectionParameters;
         private final ClusterElementMap containerClusterElementMap;
         private final AtomicReference<@Nullable PausedRun> pausedRunReference = new AtomicReference<>();
+        private final ReplyStream replyStream;
         private final AtomicReference<@Nullable Resume> resumeReference;
         private final ActionContextAware taskContext;
         private final ToolExecutionListener toolExecutionListener;
@@ -325,12 +505,13 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
         private ChatClientMemberAgentFactory(
             ClusterElementMap containerClusterElementMap, Map<String, ComponentConnection> connectionParameters,
-            ToolExecutionListener toolExecutionListener, AgentRunJournal agentRunJournal, @Nullable Resume resume,
-            @Nullable Object toolSimulations, ActionContextAware taskContext) {
+            ToolExecutionListener toolExecutionListener, AgentRunJournal agentRunJournal, ReplyStream replyStream,
+            @Nullable Resume resume, @Nullable Object toolSimulations, ActionContextAware taskContext) {
 
             this.agentRunJournal = agentRunJournal;
             this.connectionParameters = connectionParameters;
             this.containerClusterElementMap = containerClusterElementMap;
+            this.replyStream = replyStream;
             this.resumeReference = new AtomicReference<>(resume);
             this.taskContext = taskContext;
             this.toolExecutionListener = toolExecutionListener;
@@ -340,8 +521,9 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         @Override
         public MemberAgent createAgent(
             ClusterElement member, Parameters memberParameters, Map<String, ?> extensions, String runId,
-            boolean suspendable) {
+            MemberPosition memberPosition, List<Media> media) {
 
+            boolean suspendable = memberPosition.suspendable();
             Parameters parameters = withToolSimulations(memberParameters);
             ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
@@ -365,7 +547,9 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             if (memberContext.getSuspend() == null) {
                 ChatClient chatClient = createMemberChatClient(
                     parameters, connectionParameters, withDefaultModel(member, clusterElementMap),
-                    toolExecutionListener, memberContext, suspendable, resumedTurn);
+                    toolExecutionListener,
+                    chatModel -> decorateChatModel(chatModel, parameters, clusterElementMap, memberPosition, media),
+                    memberContext, suspendable, resumedTurn);
 
                 agent = ChatClientAgent.builder(chatClient)
                     .name(member.getWorkflowNodeName())
@@ -378,6 +562,30 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             memberAgent.isPaused();
 
             return memberAgent;
+        }
+
+        @Override
+        public UserMessage createPrompt(Parameters parameters, String prompt) {
+            List<FileEntry> attachments = parameters.getList(ATTACHMENTS, FileEntry.class);
+
+            return attachments == null || attachments.isEmpty()
+                ? new UserMessage(prompt) : ModelUtils.createUserMessage(prompt, attachments, taskContext);
+        }
+
+        /**
+         * An answer that is checked or converted after the model has given it is not streamed.
+         */
+        private ChatModel decorateChatModel(
+            ChatModel chatModel, Parameters parameters, ClusterElementMap clusterElementMap,
+            MemberPosition memberPosition, List<Media> media) {
+
+            ChatModel decoratedChatModel = media.isEmpty() ? chatModel : new MediaAttachingChatModel(chatModel, media);
+
+            boolean streamed = memberPosition.last() && replyStream.isOpen() &&
+                !isResponseFormatRequired(parameters) && clusterElementMap.getClusterElements(GUARDRAILS)
+                    .isEmpty();
+
+            return streamed ? new ReplyStreamingChatModel(decoratedChatModel, replyStream) : decoratedChatModel;
         }
 
         private @Nullable PausedRun getPausedRun() {

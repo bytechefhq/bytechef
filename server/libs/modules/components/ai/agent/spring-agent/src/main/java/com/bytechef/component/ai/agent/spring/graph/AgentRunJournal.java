@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 
 /**
  * Writes down what the members of a Spring Agent have finished. After a pause or a failure the graph is walked again
@@ -147,10 +148,52 @@ public class AgentRunJournal {
         return NO_ROUTE.equals(route) ? null : route;
     }
 
+    /**
+     * What the run was asked.
+     */
+    @Nullable
+    String getInput() {
+        ConversationState conversationState = conversation;
+
+        if (conversationState == null) {
+            return null;
+        }
+
+        List<ConversationState.Entry> entries = conversationState.messages();
+
+        return !entries.isEmpty() && entries.getLast() instanceof ConversationState.UserEntry userEntry
+            ? userEntry.text() : null;
+    }
+
+    /**
+     * How many messages the conversation has before the first agent runs.
+     */
+    int getHistorySize() {
+        ConversationState conversationState = conversation;
+
+        return conversationState == null
+            ? 0 : Math.max(
+                conversationState.messages()
+                    .size() - 1,
+                0);
+    }
+
+    /**
+     * Images are not written down, because the run reads them again from its input.
+     */
     void start(List<Message> messages) {
         if (conversation == null) {
-            conversation = ConversationState.from(messages);
+            conversation = ConversationState.from(
+                messages.stream()
+                    .map(message -> message instanceof UserMessage userMessage ? removeMedia(userMessage) : message)
+                    .toList());
         }
+    }
+
+    private static Message removeMedia(UserMessage userMessage) {
+        return userMessage.mutate()
+            .media(List.of())
+            .build();
     }
 
     private void saveCheckpoint() {
