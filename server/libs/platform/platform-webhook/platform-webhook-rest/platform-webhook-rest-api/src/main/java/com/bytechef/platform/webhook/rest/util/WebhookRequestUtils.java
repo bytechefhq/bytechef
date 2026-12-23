@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,15 +45,11 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
-import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MimeType;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import org.springframework.web.util.ForwardedHeaderUtils;
-import org.springframework.web.util.UriComponents;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Utility class for extracting {@link WebhookRequest} data from {@link HttpServletRequest}.
@@ -112,13 +109,27 @@ public class WebhookRequestUtils {
         return headerMap;
     }
 
-    public static UriComponents getUriComponents(HttpServletRequest httpServletRequest) {
-        ServletServerHttpRequest servletServerHttpRequest = new ServletServerHttpRequest(httpServletRequest);
+    /**
+     * Counts how many values each parameter has in the query string. The names are decoded the way the servlet
+     * container decodes them, so that they match the names in {@link HttpServletRequest#getParameterMap()}.
+     */
+    private static Map<String, Integer> getQueryParameterCounts(HttpServletRequest httpServletRequest) {
+        Map<String, Integer> queryParameterCounts = new HashMap<>();
+        String queryString = httpServletRequest.getQueryString();
 
-        UriComponentsBuilder uriComponentsBuilder = ForwardedHeaderUtils.adaptFromForwardedHeaders(
-            servletServerHttpRequest.getURI(), servletServerHttpRequest.getHeaders());
+        if (queryString == null) {
+            return queryParameterCounts;
+        }
 
-        return uriComponentsBuilder.build();
+        for (String queryParameter : queryString.split("&")) {
+            int separatorIndex = queryParameter.indexOf('=');
+
+            String name = separatorIndex == -1 ? queryParameter : queryParameter.substring(0, separatorIndex);
+
+            queryParameterCounts.merge(URLDecoder.decode(name, StandardCharsets.UTF_8), 1, Integer::sum);
+        }
+
+        return queryParameterCounts;
     }
 
     private static String getFilename(String mimeTypeString) {
@@ -225,19 +236,32 @@ public class WebhookRequestUtils {
                 parseMap(multipartFormDataMap), ContentType.FORM_DATA, httpServletRequest.getContentType(), null);
             parameters = MapUtils.toMap(httpServletRequest.getParameterMap());
         } else if (contentType.startsWith(MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
-            Map<String, String[]> parameterMap = new HashMap<>(httpServletRequest.getParameterMap());
+            Map<String, Integer> queryParameterCounts = getQueryParameterCounts(httpServletRequest);
+            Map<String, List<String>> formParameters = new HashMap<>();
 
-            UriComponents uriComponents = getUriComponents(httpServletRequest);
+            parameters = new HashMap<>();
 
-            MultiValueMap<String, String> queryParams = uriComponents.getQueryParams();
+            // The parameter map holds the decoded values of the query string and of the form body together. The servlet
+            // specification puts the query string values of a parameter before its form body values.
+            for (Map.Entry<String, String[]> entry : httpServletRequest.getParameterMap()
+                .entrySet()) {
 
-            for (String queryParam : queryParams.keySet()) {
-                parameterMap.remove(queryParam);
+                String name = entry.getKey();
+                List<String> values = Arrays.asList(entry.getValue());
+
+                int queryValueCount = Math.min(queryParameterCounts.getOrDefault(name, 0), values.size());
+
+                if (queryValueCount > 0) {
+                    parameters.put(name, List.copyOf(values.subList(0, queryValueCount)));
+                }
+
+                if (queryValueCount < values.size()) {
+                    formParameters.put(name, List.copyOf(values.subList(queryValueCount, values.size())));
+                }
             }
 
             body = new WebhookBodyImpl(
-                parseMap(parameterMap), ContentType.FORM_URL_ENCODED, httpServletRequest.getContentType(), null);
-            parameters = new HashMap<>(queryParams);
+                parseMap(formParameters), ContentType.FORM_URL_ENCODED, httpServletRequest.getContentType(), null);
         } else if (contentType.startsWith(MimeTypeUtils.MIME_APPLICATION_JSON)) {
             try (InputStream inputStream = httpServletRequest.getInputStream()) {
                 String rawContent = StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
