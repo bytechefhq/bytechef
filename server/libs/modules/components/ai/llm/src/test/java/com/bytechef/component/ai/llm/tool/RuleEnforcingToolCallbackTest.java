@@ -161,6 +161,16 @@ class RuleEnforcingToolCallbackTest {
     }
 
     @Test
+    void testAToolThatWaitsForAnotherOneIsNotRecordedAsCalled() {
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+        when(delegate.call(anyString(), any())).thenReturn(ToolSuspension.deferredToolResult());
+
+        createToolCallback().call("{}", null);
+
+        verify(componentRuleEnforcer, never()).recordAfterCall(any(), any());
+    }
+
+    @Test
     void testRequireApprovalInANonSuspendableCallbackBlocksWithoutSuspending() {
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
 

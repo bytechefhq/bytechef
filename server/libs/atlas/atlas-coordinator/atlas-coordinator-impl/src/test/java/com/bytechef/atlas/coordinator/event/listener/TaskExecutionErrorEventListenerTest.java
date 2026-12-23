@@ -43,6 +43,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -254,6 +255,30 @@ public class TaskExecutionErrorEventListenerTest {
         taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
 
         verify(taskDispatcher, never()).dispatch(any());
+    }
+
+    @Test
+    public void testALostTaskThatHasEndedDoesNotFail() {
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        TaskExecution lostTaskExecution = createTaskExecution(11L, null, "test/v1/run", TaskExecution.Status.STARTED);
+
+        lostTaskExecution.setError(new ExecutionError("lost", List.of()));
+        lostTaskExecution.putMetadata(MetadataConstants.LOST_TASK, true);
+
+        TaskExecution storedTaskExecution = createTaskExecution(
+            11L, null, "test/v1/run", TaskExecution.Status.COMPLETED);
+
+        storedTaskExecution.setEndDate(Instant.now());
+
+        when(taskExecutionService.getTaskExecution(11L)).thenReturn(storedTaskExecution);
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(lostTaskExecution));
+
+        verify(taskExecutionService, never()).update(any());
+
+        assertThat(lostTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.STARTED);
     }
 
     private static TaskExecution createTaskExecution(

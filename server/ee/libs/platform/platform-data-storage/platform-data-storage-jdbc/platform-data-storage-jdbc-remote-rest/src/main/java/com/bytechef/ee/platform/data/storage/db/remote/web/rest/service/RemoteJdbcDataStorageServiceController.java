@@ -15,6 +15,7 @@ import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.ResponseEntity;
@@ -74,14 +75,16 @@ public class RemoteJdbcDataStorageServiceController {
         consumes = {
             "application/json"
         })
-    public ResponseEntity<Object> fetchValue(
+    public ResponseEntity<Map<String, Object>> fetchValue(
         @PathVariable String componentName, @PathVariable DataStorageScope scope,
         @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
         @PathVariable PlatformType type) {
 
         return ResponseEntity.ok(
-            OptionalUtils.orElse(
-                dataStorageService.fetch(componentName, scope, scopeId, key, environment.intValue(), type), null));
+            Collections.singletonMap(
+                "value",
+                OptionalUtils.orElse(
+                    dataStorageService.fetch(componentName, scope, scopeId, key, environment.intValue(), type), null)));
     }
 
     @RequestMapping(
@@ -93,9 +96,9 @@ public class RemoteJdbcDataStorageServiceController {
     public ResponseEntity<Void> save(
         @PathVariable String componentName, @PathVariable DataStorageScope scope,
         @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
-        @PathVariable PlatformType type, @RequestBody Object data) {
+        @PathVariable PlatformType type, @RequestBody Map<String, Object> body) {
 
-        dataStorageService.put(componentName, scope, scopeId, key, environment.intValue(), type, data);
+        dataStorageService.put(componentName, scope, scopeId, key, environment.intValue(), type, body.get("value"));
 
         return ResponseEntity.noContent()
             .build();

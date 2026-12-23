@@ -36,8 +36,10 @@ import org.jspecify.annotations.Nullable;
 public final class MemberRunObserver {
 
     private final @Nullable ClusterElementCallTarget clusterElementCallTarget;
+    private final @Nullable ClusterElementCallRef enclosingCallRef;
 
     public MemberRunObserver(ActionContext context) {
+        this.enclosingCallRef = ClusterElementCallScope.current();
         this.clusterElementCallTarget = ClusterElementCallTarget.of(context)
             .orElse(null);
     }
@@ -59,8 +61,12 @@ public final class MemberRunObserver {
         ClusterElementCallRef ref = new ClusterElementCallRef(
             createCallId(taskExecutionId, runId), member.getWorkflowNodeName());
 
-        if (!continued) {
-            recorder.callStarted(jobId, taskExecutionId, ref, member.getComponentName(), null, null, input);
+        // a tool that waited for another agent is called again, as another call
+
+        if (!continued || enclosingCallRef != null) {
+            recorder.callStarted(
+                jobId, taskExecutionId, ref, member.getComponentName(), null,
+                enclosingCallRef == null ? null : enclosingCallRef.id(), input);
         }
 
         String reply;
@@ -91,10 +97,10 @@ public final class MemberRunObserver {
     }
 
     /**
-     * The same after a pause, also on another worker.
+     * The same after a pause, also on another worker. Each call of a Spring Agent that is a tool has its own ids.
      */
-    private static String createCallId(long taskExecutionId, String runId) {
-        String text = taskExecutionId + ":" + runId;
+    private String createCallId(long taskExecutionId, String runId) {
+        String text = taskExecutionId + ":" + (enclosingCallRef == null ? "" : enclosingCallRef.id() + ":") + runId;
 
         return String.valueOf(UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)));
     }

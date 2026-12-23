@@ -21,6 +21,7 @@ import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -164,6 +165,14 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
+
+        // the call has no result yet, and is recorded after the resume
+
+        if (ToolSuspension.isDeferredToolResult(result) ||
+            ToolSuspension.isSuspendedToolResult(result, actionContext.getSuspend())) {
+
+            return result;
+        }
 
         ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, parseResult(result));
 

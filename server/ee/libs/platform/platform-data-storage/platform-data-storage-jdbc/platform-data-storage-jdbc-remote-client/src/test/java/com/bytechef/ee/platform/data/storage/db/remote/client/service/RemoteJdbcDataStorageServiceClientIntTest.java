@@ -28,6 +28,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -90,6 +91,25 @@ class RemoteJdbcDataStorageServiceClientIntTest {
     @AfterEach
     void afterEach() {
         dataStorageRepository.deleteAll();
+    }
+
+    @Test
+    void testAValueComesBackAsItWasSaved() {
+        for (Object value : List.of("text", "{\"key\": 1}", "12", Map.of("key", List.of(1, "two")))) {
+            remoteJdbcDataStorageServiceClient.put(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+                value);
+
+            assertThat(
+                remoteJdbcDataStorageServiceClient.<Object>fetch(
+                    COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
+                    PlatformType.AUTOMATION)).contains(value);
+        }
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "missing", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).isEmpty();
     }
 
     @Test

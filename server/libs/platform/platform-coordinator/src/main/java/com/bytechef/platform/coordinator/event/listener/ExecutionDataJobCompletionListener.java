@@ -66,26 +66,30 @@ public class ExecutionDataJobCompletionListener implements ApplicationEventListe
             return;
         }
 
-        List<Long> completedJobIds = new ArrayList<>();
+        List<Long> endedJobIds = new ArrayList<>();
 
-        completedJobIds.add(jobStatusApplicationEvent.getJobId());
+        endedJobIds.add(jobStatusApplicationEvent.getJobId());
 
-        addCompletedChildJobIds(jobStatusApplicationEvent.getJobId(), completedJobIds);
+        addEndedChildJobIds(jobStatusApplicationEvent.getJobId(), endedJobIds);
 
-        for (long completedJobId : completedJobIds) {
-            deleteCurrentExecutionData(dataStorage, completedJobId);
+        for (long endedJobId : endedJobIds) {
+            deleteCurrentExecutionData(dataStorage, endedJobId);
         }
     }
 
-    private void addCompletedChildJobIds(long jobId, List<Long> completedJobIds) {
+    private void addEndedChildJobIds(long jobId, List<Long> endedJobIds) {
         for (long childJobId : jobService.getChildJobIds(jobId)) {
             Job childJob = jobService.getJob(childJobId);
 
-            if (childJob.getStatus() == Job.Status.COMPLETED) {
-                completedJobIds.add(childJobId);
+            Job.Status childJobStatus = childJob.getStatus();
+
+            // a restart has replaced a failed subflow by another job
+
+            if (childJobStatus == Job.Status.COMPLETED || childJobStatus == Job.Status.FAILED) {
+                endedJobIds.add(childJobId);
             }
 
-            addCompletedChildJobIds(childJobId, completedJobIds);
+            addEndedChildJobIds(childJobId, endedJobIds);
         }
     }
 

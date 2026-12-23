@@ -1,0 +1,15 @@
+---
+label: "Parallel 2"
+tasks:
+- name: "source"
+  type: "var/v1/set"
+  parameters:
+    value: 42
+- name: "parallel_1"
+  type: "parallel/v1"
+  parameters:
+    tasks:
+    - name: "copy"
+      type: "var/v1/set"
+      parameters:
+        value: "${source}"

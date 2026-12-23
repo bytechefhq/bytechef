@@ -81,7 +81,11 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
     }
 
     synchronized void registerHeartbeat(Instant createDate, Instant now) {
-        if (firstHeartbeatDate == null) {
+        // after an outage the other workers need time to report their tasks again
+
+        if (firstHeartbeatDate == null || lastHeartbeatDate == null ||
+            lastHeartbeatDate.isBefore(now.minus(OBSERVATION_PERIOD))) {
+
             firstHeartbeatDate = now;
         }
 

@@ -72,6 +72,14 @@ class SpringAgentValidatorTest {
     }
 
     @Test
+    void testDoesNotWarnWhenTheFirstAgentIsAnExpression() {
+        validate(group("graph_1", "graph", "'startNode': '${trigger_1.agent}'", AGENTS));
+
+        assertThat(errors).isEmpty();
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
     void testWarnsAboutAnAgentThatNeverRuns() {
         validate(
             group("graph_1", "graph", "", AGENTS),

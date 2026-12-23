@@ -90,6 +90,8 @@ public class AgentGraphChatModel implements ChatModel {
         while (true) {
             RootContextHook rootContextHook = new RootContextHook(conversationHistory);
 
+            int finishedRunCount = agentRunJournal.getFinishedRunCount();
+
             AgentRunResult<String> agentRunResult;
 
             try {
@@ -111,6 +113,12 @@ public class AgentGraphChatModel implements ChatModel {
             }
 
             // an agent waited for another one that did not pause the task in the end, so it can go on
+
+            if (agentRunJournal.getFinishedRunCount() == finishedRunCount) {
+                throw new IllegalStateException(
+                    "The Spring Agent cannot go on: an agent waits for another one that no longer runs. Run the " +
+                        "workflow again.");
+            }
         }
     }
 

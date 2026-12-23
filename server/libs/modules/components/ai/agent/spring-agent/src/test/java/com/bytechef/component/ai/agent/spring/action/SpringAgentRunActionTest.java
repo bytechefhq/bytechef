@@ -402,6 +402,35 @@ class SpringAgentRunActionTest {
     }
 
     @Test
+    void testTheAgentsInsideTheLoserOfARaceHaveNoOutput() throws Exception {
+        CountDownLatch neverReleased = new CountDownLatch(1);
+
+        answer("first", prompt -> "first");
+        answer("slow", prompt -> {
+            await(neverReleased);
+
+            return "slow";
+        });
+        answer("fast", prompt -> {
+            Awaitility.await()
+                .until(() -> prompts.containsKey("slow"));
+
+            return "fast";
+        });
+        answer("reply", prompt -> lastText(prompt));
+
+        assertThat(
+            run(
+                "go",
+                group(
+                    "parallel", "race", Map.of("selection", "FIRST"),
+                    group("sequence", "slowTeam", Map.of(), agent("first"), agent("slow")), agent("fast")),
+                agent("reply", Map.of("userPrompt", "[${first}] ${fast}")))).asString()
+                    .doesNotContain("[first]")
+                    .contains("fast");
+    }
+
+    @Test
     void testParallelFailsAfterTheTimeout() {
         answer("slow", prompt -> {
             await(new CountDownLatch(1));
@@ -574,6 +603,33 @@ class SpringAgentRunActionTest {
 
         // each payer was asked once before and once after its approval
         assertThat(agentRuns).hasSize(5);
+    }
+
+    @Test
+    void testAnAgentThatFailsNextToOneThatWaitsForAnApprovalRunsAgainAfterTheAnswer() throws Exception {
+        setPayTool();
+
+        script.put("alice", prompt -> {
+            Awaitility.await()
+                .until(() -> script.containsKey("failed"));
+
+            return pay(prompt);
+        });
+        script.put("clerk", prompt -> {
+            if (script.put("failed", script.get("clerk")) == null) {
+                throw new IllegalStateException("model is down");
+            }
+
+            return new AssistantMessage("filed");
+        });
+
+        Map<String, Object>[] members = members(
+            group("parallel", "team", Map.of(), payer("alice"), agent("clerk")));
+
+        assertThat(run("refund", members)).isNull();
+        assertThat(approvalRequests).containsExactly("alice");
+        assertThat(resume("refund", Map.of("approved", true), members)).isEqualTo(
+            "alice:\nalice got paid alice\n\nclerk:\nfiled");
     }
 
     @Test
@@ -1114,6 +1170,38 @@ class SpringAgentRunActionTest {
         assertThat(agentRuns).containsExactly("boss", "reader", "payer", "payer", "boss");
         assertThat(payments).containsExactly("payer");
         assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testEachCallOfAToolReportsItsAgentsUnderThatCall() throws Exception {
+        taskExecutionId = 502L;
+
+        setCashierTool(agent("reader"));
+
+        script.put("boss", SpringAgentRunActionTest::callCashiers);
+        script.put("deputy", SpringAgentRunActionTest::callCashiers);
+        answer("reader", prompt -> "bill");
+
+        Map<String, Object> deputy = new HashMap<>(boss(false));
+
+        deputy.put("name", "deputy");
+        deputy.put("parameters", agent("deputy").get("parameters"));
+
+        run("refund", boss(false), deputy);
+
+        List<ClusterElementCallRecord> readerRecords = ClusterElementCallRecorder.getInstance()
+            .drain(502)
+            .records()
+            .stream()
+            .filter(callRecord -> "reader".equals(callRecord.workflowNodeName()))
+            .toList();
+
+        assertThat(readerRecords).hasSize(2)
+            .allSatisfy(callRecord -> assertThat(callRecord.parentId()).isNotNull());
+        assertThat(
+            readerRecords.stream()
+                .map(ClusterElementCallRecord::parentId)
+                .distinct()).hasSize(2);
     }
 
     @Test

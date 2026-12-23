@@ -37,6 +37,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,6 +89,12 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
             log.error(
                 "Task id={}: message={}\nstackTrace={}", taskExecution.getId(), error.getMessage(),
                 error.getStackTrace());
+
+            if (isLostTaskAlive(taskExecution)) {
+                log.info("Task id={} has ended after all, so it does not fail", taskExecution.getId());
+
+                return;
+            }
 
             // set task status to FAILED and persist
 
@@ -172,5 +179,26 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     new JobStatusApplicationEvent(Validate.notNull(job.getId(), "id"), job.getStatus()));
             }
         }
+    }
+
+    /**
+     * The worker of a task that was taken for dead can still send its result before the error arrives here.
+     */
+    private boolean isLostTaskAlive(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+
+        if (!metadata.containsKey(MetadataConstants.LOST_TASK)) {
+            return false;
+        }
+
+        TaskExecution storedTaskExecution = taskExecutionService.getTaskExecution(
+            Validate.notNull(taskExecution.getId(), "id"));
+
+        TaskExecution.Status status = storedTaskExecution.getStatus();
+
+        // a task that goes on after a pause still has the status and the end date of its pause
+
+        return status.isTerminated() &&
+            !Objects.equals(storedTaskExecution.getEndDate(), taskExecution.getEndDate());
     }
 }

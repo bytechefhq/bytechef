@@ -25,6 +25,7 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -91,6 +92,29 @@ class TaskHeartbeatPublisherTest {
         TaskHeartbeatApplicationEvent event = events.get(TenantContext.DEFAULT_TENANT_ID);
 
         assertThat(event.getRunningTaskExecutionIds()).containsExactly(2L);
+    }
+
+    @Test
+    void testATaskIsReportedWhileItsFinalizeTasksRun() {
+        TaskExecution taskExecution = TaskExecution.builder()
+            .workflowTask(
+                new WorkflowTask(
+                    Map.of(
+                        "finalize", List.of(Map.of("name", "cleanup", "type", "type/v1/cleanup")), "name", "name",
+                        "type", "type/v1/action")))
+            .build();
+
+        taskExecution.setId(1L);
+
+        taskHeartbeatPublisher.onTaskStarted(taskExecution);
+
+        taskExecution.setEndDate(Instant.now());
+
+        taskHeartbeatPublisher.publishHeartbeats();
+
+        TaskHeartbeatApplicationEvent event = events.get(TenantContext.DEFAULT_TENANT_ID);
+
+        assertThat(event.getRunningTaskExecutionIds()).containsExactly(1L);
     }
 
     @Test

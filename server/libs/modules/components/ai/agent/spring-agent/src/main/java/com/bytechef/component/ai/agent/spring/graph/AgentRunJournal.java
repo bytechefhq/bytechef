@@ -124,6 +124,13 @@ public class AgentRunJournal {
         return memberRuns.get(runId);
     }
 
+    /**
+     * How many results the journal holds, to see whether a walk through the graph has achieved anything.
+     */
+    int getFinishedRunCount() {
+        return groupRuns.size() + memberRuns.size();
+    }
+
     void finishGroup(String runId, GroupRun groupRun) {
         groupRuns.put(runId, groupRun);
 

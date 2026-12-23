@@ -257,6 +257,13 @@ public final class MemberExpressions {
         return value;
     }
 
+    /**
+     * Drops what looks like a member expression in data, such as the answer of a model, because it would be evaluated.
+     */
+    public static <T extends @Nullable Object> T removeMemberExpressions(T value) {
+        return restoreMemberExpressions(value, Map.of());
+    }
+
     private static String addPlaceholder(
         Object memberExpression, Map<String, Object> memberExpressions, String placeholderPrefix) {
 
