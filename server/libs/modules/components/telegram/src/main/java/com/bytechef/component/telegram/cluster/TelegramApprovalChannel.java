@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 import static com.bytechef.component.telegram.constant.TelegramConstants.CHAT_ID;
 import static com.bytechef.component.telegram.constant.TelegramConstants.TELEGRAM;
@@ -37,9 +38,13 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalButtonPayload;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.telegram.util.TelegramQuestionKeyboard;
+import com.bytechef.component.telegram.util.TelegramQuestionKeyboard.Keyboard;
 import com.bytechef.messaging.commons.ApprovalMessageUtils;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,53 +67,89 @@ public class TelegramApprovalChannel {
             .object(() -> TelegramApprovalChannel::perform);
 
     private static final int MAX_DESCRIPTION_LENGTH = 3_000;
+    private static final String PLACE = "TELEGRAM";
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
 
+        boolean respondentsRestricted = ApprovalMessageUtils.isRestricted(inputParameters);
+        boolean placeListed = ApprovalMessageUtils.isPlaceListed(inputParameters, PLACE);
+
+        ApprovalMessageUtils.checkRespondents(
+            respondentsRestricted && placeListed, connectionParameters.getString(WEBHOOK_SECRET_TOKEN),
+            "the Webhook Secret Token");
+
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
+
+        boolean approvalWithoutInputs =
+            inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND));
 
         String text = buildSummaryText(inputParameters, formUrl);
 
-        Http.Body body;
+        String requestKind = inputParameters.getString(REQUEST_KIND);
+
+        Map<String, Object> content = new LinkedHashMap<>();
+
+        content.put(CHAT_ID, inputParameters.getRequiredString(CHAT_ID));
+
+        if (ApprovalChannelFunction.isAnswerRequest(requestKind)) {
+            content.put("link_preview_options", Map.of("is_disabled", true));
+        }
 
         if (formUrl == null || formUrl.isBlank()) {
-            body = Http.Body.of(
-                CHAT_ID, inputParameters.getRequiredString(CHAT_ID),
-                TEXT, text + "\nThe approval form link is unavailable because no public URL is configured.");
+            ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Telegram");
+
+            content.put(TEXT, text + "\n" + ApprovalMessageUtils.unavailableLinkText(requestKind));
         } else {
             String webhookSecretToken = connectionParameters.getString(WEBHOOK_SECRET_TOKEN);
 
-            boolean inPlace = webhookSecretToken != null && !webhookSecretToken.isBlank();
+            boolean inPlace = webhookSecretToken != null && !webhookSecretToken.isBlank() &&
+                (!respondentsRestricted || placeListed);
 
-            String shortId = inputs.isEmpty() && inPlace
+            String shortId = approvalWithoutInputs && inPlace
                 ? getShortResumeId(inputParameters)
                 : null;
 
             List<List<Map<String, String>>> inlineKeyboard;
 
-            if (shortId != null) {
+            Optional<Keyboard> questionKeyboard = Optional.empty();
+
+            if (inPlace && ApprovalChannelFunction.isAnswerRequest(requestKind)) {
+                questionKeyboard = TelegramQuestionKeyboard.of(
+                    inputs, text, getShortResumeId(inputParameters), formUrl, requestKind);
+            }
+
+            if (questionKeyboard.isPresent()) {
+                Keyboard keyboard = questionKeyboard.get();
+
+                text = keyboard.text();
+                inlineKeyboard = keyboard.rows();
+            } else if (shortId != null) {
                 inlineKeyboard = List.of(
                     List.of(
                         callbackButton("Approve", ApprovalButtonPayload.encode(shortId, true)),
                         callbackButton("Discard", ApprovalButtonPayload.encode(shortId, false))));
 
                 text = text + "\nApprove or Discard below, or open the form: " + formUrl;
-            } else if (inputs.isEmpty()) {
+            } else if (approvalWithoutInputs && !respondentsRestricted) {
                 inlineKeyboard = List.of(
                     List.of(
                         urlButton("Approve", formUrl + "?approved=true"),
                         urlButton("Discard", formUrl + "?approved=false")));
             } else {
-                inlineKeyboard = List.of(List.of(urlButton("Open Approval Form", formUrl)));
+                ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Telegram");
+
+                String linkLabel = ApprovalMessageUtils.formLinkLabel(requestKind);
+
+                inlineKeyboard = List.of(List.of(urlButton(linkLabel, formUrl)));
             }
 
-            body = Http.Body.of(
-                CHAT_ID, inputParameters.getRequiredString(CHAT_ID),
-                TEXT, text,
-                "reply_markup", Map.of("inline_keyboard", inlineKeyboard));
+            content.put(TEXT, text);
+            content.put("reply_markup", Map.of("inline_keyboard", inlineKeyboard));
         }
+
+        Http.Body body = Http.Body.of(content);
 
         return context
             .http(http -> http.post("/sendMessage"))
