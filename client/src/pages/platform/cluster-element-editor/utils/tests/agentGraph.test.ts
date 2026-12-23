@@ -62,4 +62,20 @@ describe('findAndRemoveClusterElement', () => {
 
         expect(getReview(elements).parameters).toEqual({transitions: [{from: 'critic', to: 'translate'}]});
     });
+
+    it('removes the branches of a deleted agent', () => {
+        const route: ClusterElementItemType = {
+            clusterElements: {agents: [agent('billing'), agent('technical')]},
+            name: 'route',
+            parameters: {branches: [{condition: '=true', to: 'billing'}, {to: 'technical'}]},
+            type: 'springAgent/v1/conditional',
+        };
+
+        const {elements} = findAndRemoveClusterElement({
+            clickedElementName: 'billing',
+            clusterElements: {agents: [route]},
+        });
+
+        expect((elements.agents as ClusterElementItemType[])[0].parameters).toEqual({branches: [{to: 'technical'}]});
+    });
 });

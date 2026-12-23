@@ -1,6 +1,6 @@
 import {ClusterElementsType} from '@/shared/types';
 
-import {removeAgentFromGraph} from '../../cluster-element-editor/utils/agentGraph';
+import {removeAgentFromGroup} from '../../cluster-element-editor/utils/agentGraph';
 import {isPlainObject} from '../../cluster-element-editor/utils/clusterElementsUtils';
 
 interface FindAndRemoveClusterElementProps {
@@ -53,7 +53,7 @@ export default function findAndRemoveClusterElement({
                 if (nestedResult.elementFound) {
                     clusterElementRemovalResult.elementFound = true;
 
-                    return removeAgentFromGraph(
+                    return removeAgentFromGroup(
                         {...element, clusterElements: nestedResult.elements},
                         clickedElementName
                     );
