@@ -616,6 +616,8 @@ When a runner is configured both in a YAML file and through environment variable
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_TENANT_DELETION_ENABLED` | Let an administrator delete the organization from the profile page. Applies to `MULTI` mode of the monolith only | `true` |
+| `BYTECHEF_TENANT_DELETION_GRACE_PERIOD` | Time between the request, which stops the organization at once, and the deletion of its data, for example `30d` | `30d` |
 | `BYTECHEF_TENANT_MODE` | Tenant mode (MULTI, SINGLE) | `SINGLE` |
 
 ## Upgrade Configuration
