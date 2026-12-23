@@ -130,7 +130,9 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
     const {failedAppIds, onOpenChange, onShowFailed, onShown, openAppId, shownAppIds} =
         useShownPublishSources(sourceStates);
 
-    const workflowListChangeCount = useShownRevisionChanges(workflowChanges && JSON.stringify(workflowChanges));
+    const {changeCount: workflowListChangeCount} = useShownRevisionChanges(
+        workflowChanges && JSON.stringify(workflowChanges)
+    );
 
     const visibleWorkflowChanges = useMemo(
         () =>

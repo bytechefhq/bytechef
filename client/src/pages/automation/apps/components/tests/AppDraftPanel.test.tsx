@@ -275,6 +275,135 @@ describe('AppDraftPanel', () => {
         expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
     });
 
+    describe('after a person saved the commit of a standalone app here', () => {
+        const OTHER_COMMIT_SHA = 'd'.repeat(40);
+
+        const shownDraft = {
+            ...changedDraft,
+            gitCommitSha: null,
+            gitRef: null,
+            kind: 'STANDALONE',
+            needs: emptyNeeds,
+            sourceSha256: null,
+        };
+
+        const savedDraft = {...shownDraft, gitCommitSha: COMMIT_SHA, gitRef: 'main'};
+
+        const saveCommit = async () => {
+            await userEvent.clear(screen.getByRole('textbox', {name: 'Ref'}));
+            await userEvent.type(screen.getByRole('textbox', {name: 'Ref'}), ' main ');
+            await userEvent.clear(screen.getByRole('textbox', {name: 'Commit'}));
+            await userEvent.type(screen.getByRole('textbox', {name: 'Commit'}), COMMIT_SHA.toUpperCase());
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+        };
+
+        const renderDraft = () => {
+            hoisted.draft = shownDraft;
+
+            const {rerender} = render(<AppDraftPanel app={standaloneApp} canDeploy />);
+
+            return (draft: Record<string, unknown>) => {
+                hoisted.draft = draft;
+
+                rerender(<AppDraftPanel app={standaloneApp} canDeploy />);
+            };
+        };
+
+        it('asks for no confirmation, whether the draft or the answer of the save arrives first', async () => {
+            const showDraft = renderDraft();
+
+            await saveCommit();
+
+            showDraft(savedDraft);
+
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+            act(() => setCommitMutation.triggerOnSuccess({}, {}));
+
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+        });
+
+        it('takes an empty ref for a removed one', async () => {
+            const showDraft = renderDraft();
+
+            await userEvent.type(screen.getByRole('textbox', {name: 'Commit'}), COMMIT_SHA);
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+
+            showDraft({...shownDraft, gitCommitSha: COMMIT_SHA});
+
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        });
+
+        it.each([
+            ['the needs', {...savedDraft, needsSha256: 'm'.repeat(64)}],
+            ['the commit', {...savedDraft, gitCommitSha: OTHER_COMMIT_SHA}],
+            ['the ref', {...savedDraft, gitRef: 'other'}],
+        ])('asks when somebody else changed %s before the saved draft was shown', async (_, draft) => {
+            const showDraft = renderDraft();
+
+            await saveCommit();
+
+            showDraft(draft);
+
+            expect(getConfirmation()).not.toBeChecked();
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+        });
+
+        it('asks when somebody else replaces the saved draft, also with the same commit later', async () => {
+            const showDraft = renderDraft();
+
+            await saveCommit();
+
+            showDraft(savedDraft);
+            showDraft({...savedDraft, gitCommitSha: OTHER_COMMIT_SHA});
+
+            await userEvent.click(getConfirmation());
+
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+
+            showDraft(savedDraft);
+
+            expect(getConfirmation()).not.toBeChecked();
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+        });
+
+        it('keeps an open confirmation of the change of somebody else, and a given one', async () => {
+            const showDraft = renderDraft();
+
+            showDraft({...shownDraft, needsSha256: 'm'.repeat(64)});
+
+            await saveCommit();
+
+            showDraft({...savedDraft, needsSha256: 'm'.repeat(64)});
+
+            expect(getConfirmation()).not.toBeChecked();
+
+            await userEvent.click(getConfirmation());
+            await userEvent.clear(screen.getByRole('textbox', {name: 'Ref'}));
+            await userEvent.type(screen.getByRole('textbox', {name: 'Ref'}), 'release');
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+
+            showDraft({...savedDraft, gitRef: 'release', needsSha256: 'm'.repeat(64)});
+
+            expect(getConfirmation()).toBeChecked();
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
+        });
+
+        it('asks when the save failed and somebody else set the same commit', async () => {
+            const showDraft = renderDraft();
+
+            await saveCommit();
+
+            act(() => setCommitMutation.triggerOnError(new Error('refused'), {}));
+
+            showDraft(savedDraft);
+
+            expect(getConfirmation()).not.toBeChecked();
+        });
+    });
+
     it('asks again when a confirmed draft is refused', async () => {
         const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
 
