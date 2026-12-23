@@ -73,7 +73,7 @@ In Enterprise Edition, every provider except `MEMORY` also carries cache invalid
 | **Delivery semantics** | At-least-once. Components should tolerate a redelivered task. |
 | **Worker crash redelivery** | On `AMQP` and `KAFKA`, an unacknowledged task is redelivered by the broker itself. |
 | **Dead-letter routing** | Configured for `AMQP` only. `AmqpMessageBrokerConfiguration` declares the `system.dlq` queue and the listener registrar sets `x-dead-letter-exchange` / `x-dead-letter-routing-key` on each task queue. The other providers have no ByteChef-configured dead-letter path - configure one in the broker itself if you need it. |
-| **Task retry delay** | On `AMQP`, a retried task waits in a queue named `<route>.delay.<milliseconds>`, which ByteChef creates when needed and RabbitMQ removes about a minute after it is last needed. No plugin is required. If RabbitMQ refuses the queue, for example because the user may only configure certain queue names, ByteChef logs a warning and the task is retried without the delay. |
+| **Task retry delay** | On `AMQP`, a retried task waits in a queue named `<route>.delay.<milliseconds>`, which ByteChef creates when needed and RabbitMQ removes about a minute after it is last needed. No plugin is required. If RabbitMQ refuses the queue, for example because the user may only configure certain queue names, ByteChef logs a warning and the task is retried without the delay. On `AWS`, SQS holds the message back for the delay, rounded up to whole seconds and limited to 15 minutes, the longest delay SQS allows. |
 | **Worker concurrency** | Per-queue, via `BYTECHEF_WORKER_TASK_SUBSCRIPTIONS_DEFAULT` (default `10`) and per-queue variants. |
 
 ## AWS SQS control messages
