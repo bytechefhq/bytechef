@@ -21,10 +21,17 @@ import org.jspecify.annotations.Nullable;
 public record ByteChefAppPlanReviewDTO(
     List<String> problems, @Nullable String projectName, Map<String, String> tableNames,
     Map<String, String> workflowNames, Map<String, List<String>> triggeredWorkflowNames,
-    List<String> changes, List<String> builtWorkflowKeys) {
+    List<String> changes, List<String> builtWorkflowKeys, boolean planDeploymentOpen) {
 
     public ByteChefAppPlanReviewDTO withBuiltWorkflowKeys(List<String> builtWorkflowKeys) {
         return new ByteChefAppPlanReviewDTO(
-            problems, projectName, tableNames, workflowNames, triggeredWorkflowNames, changes, builtWorkflowKeys);
+            problems, projectName, tableNames, workflowNames, triggeredWorkflowNames, changes, builtWorkflowKeys,
+            planDeploymentOpen);
+    }
+
+    public ByteChefAppPlanReviewDTO withPlanDeploymentOpen(boolean planDeploymentOpen) {
+        return new ByteChefAppPlanReviewDTO(
+            problems, projectName, tableNames, workflowNames, triggeredWorkflowNames, changes, builtWorkflowKeys,
+            planDeploymentOpen);
     }
 }

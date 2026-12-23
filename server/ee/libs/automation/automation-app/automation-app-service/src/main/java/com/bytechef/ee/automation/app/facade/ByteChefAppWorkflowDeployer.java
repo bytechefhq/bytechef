@@ -156,10 +156,7 @@ class ByteChefAppWorkflowDeployer {
         List<String> reasons = getApprovalReasons(app, appBuilderPlan, otherContents);
 
         if (isPublishNeeded(project, draftDefinitions)) {
-            if (project.getLastPublishedProjectVersion() != null) {
-                reasons.add("the project was already published");
-                reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
-            }
+            reasons.addAll(getPublishReasons(project, plannedWorkflowUuids, otherContents));
 
             if (!reasons.isEmpty()) {
                 return newPublishNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
@@ -172,12 +169,8 @@ class ByteChefAppWorkflowDeployer {
             project = projectService.getProject(project.getId());
         }
 
-        if (!projectDeployments.isEmpty()) {
-            reasons.add("the project already has a Development deployment");
-        }
-
         reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
-        reasons.addAll(getOpenChoices(getPublishedProjectWorkflows(project)));
+        reasons.addAll(getDeploymentReasons(projectDeployments, getPublishedProjectWorkflows(project)));
 
         if (!reasons.isEmpty()) {
             return newDeploymentNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
@@ -194,6 +187,63 @@ class ByteChefAppWorkflowDeployer {
         projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
 
         return new WorkflowDeployment(Outcome.DEPLOYED, null, projectDeploymentId, true);
+    }
+
+    boolean isPlanDeploymentOpen(
+        App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids, boolean workflowPending) {
+
+        List<String> planReasons = getApprovalReasons(app, appBuilderPlan, Set.of());
+
+        if (!planReasons.isEmpty()) {
+            return false;
+        }
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        Set<String> otherContents = getOtherContents(app, project, plannedWorkflowUuids);
+        List<String> reasons = getApprovalReasons(app, appBuilderPlan, otherContents);
+
+        if (!reasons.isEmpty()) {
+            return false;
+        }
+
+        List<ProjectWorkflow> deployedProjectWorkflows;
+
+        if (workflowPending ||
+            isPublishNeeded(project, getDefinitions(project, project.getLastProjectVersion()))) {
+
+            reasons.addAll(getPublishReasons(project, plannedWorkflowUuids, otherContents));
+
+            deployedProjectWorkflows = projectWorkflowService.getProjectWorkflows(
+                project.getId(), project.getLastProjectVersion());
+        } else {
+            reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
+
+            deployedProjectWorkflows = getPublishedProjectWorkflows(project);
+        }
+
+        reasons.addAll(getDeploymentReasons(getDevelopmentProjectDeployments(project), deployedProjectWorkflows));
+
+        return reasons.isEmpty();
+    }
+
+    static Set<String> getNeededWorkflowUuids(App app, Project project) {
+        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
+
+        if (acceptedNeeds == null) {
+            return Set.of();
+        }
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        Set<String> workflowUuids = new LinkedHashSet<>();
+
+        for (WorkflowNeed workflowNeed : workflowNeeds.values()) {
+            if (Objects.equals(project.getUuid(), String.valueOf(workflowNeed.projectUuid()))) {
+                workflowUuids.add(workflowNeed.workflowUuid());
+            }
+        }
+
+        return workflowUuids;
     }
 
     private Optional<ProjectDeploymentWorkflow> fetchEnabledProjectDeploymentWorkflow(
@@ -280,6 +330,20 @@ class ByteChefAppWorkflowDeployer {
             .toList();
     }
 
+    private List<String> getDeploymentReasons(
+        List<ProjectDeployment> projectDeployments, List<ProjectWorkflow> projectWorkflows) {
+
+        List<String> reasons = new ArrayList<>();
+
+        if (!projectDeployments.isEmpty()) {
+            reasons.add("the project already has a Development deployment");
+        }
+
+        reasons.addAll(getOpenChoices(projectWorkflows));
+
+        return reasons;
+    }
+
     private List<String> getDisabledWorkflowIds(long projectDeploymentId, Set<String> workflowUuids) {
         List<String> disabledWorkflowIds = new ArrayList<>();
 
@@ -299,25 +363,6 @@ class ByteChefAppWorkflowDeployer {
         }
 
         return disabledWorkflowIds;
-    }
-
-    private static Set<String> getNeededWorkflowUuids(App app, Project project) {
-        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
-
-        if (acceptedNeeds == null) {
-            return Set.of();
-        }
-
-        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
-        Set<String> workflowUuids = new LinkedHashSet<>();
-
-        for (WorkflowNeed workflowNeed : workflowNeeds.values()) {
-            if (Objects.equals(project.getUuid(), String.valueOf(workflowNeed.projectUuid()))) {
-                workflowUuids.add(workflowNeed.workflowUuid());
-            }
-        }
-
-        return workflowUuids;
     }
 
     private List<String> getOpenChoices(List<ProjectWorkflow> projectWorkflows) {
@@ -368,6 +413,21 @@ class ByteChefAppWorkflowDeployer {
         }
 
         return otherContents;
+    }
+
+    private List<String> getPublishReasons(
+        Project project, Set<String> plannedWorkflowUuids, Set<String> otherContents) {
+
+        if (project.getLastPublishedProjectVersion() == null) {
+            return List.of();
+        }
+
+        List<String> reasons = new ArrayList<>();
+
+        reasons.add("the project was already published");
+        reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
+
+        return reasons;
     }
 
     private List<String> getPublishedContentReasons(

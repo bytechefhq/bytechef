@@ -304,7 +304,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         AppBuilderPlan appBuilderPlan = getAppBuilderPlan(state.appId());
 
         assertThat(appBuilderPlan.isProjectCreated()).isTrue();
-        assertThat(state.planDeploymentOpen()).isTrue();
+        assertThat(state.planDeploymentOpen()).isFalse();
         assertThat(appBuilderPlan.getKnownWorkflowUuids()).isEmpty();
     }
 
@@ -1251,6 +1251,92 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
             Outcome.PUBLISH_NEEDS_APPROVAL, "screens");
         assertThat(getPublishedVersionCount(state.projectId())).isZero();
+    }
+
+    @Test
+    void testPlanDeploymentIsOpenWhileThePlannedWorkflowIsBuilt() {
+        long appId = createAppWithNewWorkflow().appId();
+
+        assertPlanDeploymentOpen(appId, true);
+
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(
+            byteChefAppBuilderFacade.getState(appId)
+                .projectId(),
+            "Approve", CLOSED_SCHEMA);
+
+        assertPlanDeploymentOpen(appId, true);
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(appId, Map.of("approve", projectWorkflow.getUuidAsString()))
+                .outcome()).isEqualTo(Outcome.DEPLOYED);
+        assertPlanDeploymentOpen(appId, false);
+    }
+
+    @Test
+    void testPlanDeploymentIsClosedByAWorkflowThatWasNotPlanned() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
+        addCallableWorkflow(state.projectId(), "Other", CLOSED_SCHEMA);
+
+        assertPlanDeploymentOpen(state.appId(), false);
+    }
+
+    @Test
+    void testPlanDeploymentIsClosedByAnotherApp() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        appFacade.createApp(state.projectId(), "Neighbour", null, AppKind.STANDALONE, null, false);
+
+        assertPlanDeploymentOpen(state.appId(), false);
+    }
+
+    @Test
+    void testPlanDeploymentIsClosedByAcceptedScreens() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        acceptScreens(state.appId());
+
+        assertPlanDeploymentOpen(state.appId(), false);
+    }
+
+    @Test
+    void testPlanDeploymentIsClosedByAConnection() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
+
+        when(componentConnectionFacade.getWorkflowComponentConnections(anyString()))
+            .thenReturn(List.of(ComponentConnection.of("slack_1", "slack", 1, true)));
+
+        assertPlanDeploymentOpen(state.appId(), false);
+    }
+
+    @Test
+    void testPlanDeploymentIsClosedByAPublishedProjectWhenAWorkflowIsStillToBuild() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        projectFacade.publishProjectWithDraftWorkflows(state.projectId(), null, false);
+
+        assertPlanDeploymentOpen(state.appId(), false);
+    }
+
+    @Test
+    void testReviewSaysWhetherTheDeploymentIsOpenForTheChangedPlan() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, newPlan());
+
+        assertThat(state.planDeploymentOpen()).isFalse();
+        assertThat(
+            reviewChangedPlan(state.appId(), newPlan()).planDeploymentOpen()).isFalse();
+        assertThat(
+            reviewChangedPlan(state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"))))
+                .planDeploymentOpen()).isTrue();
+
+        acceptScreens(state.appId());
+
+        assertThat(
+            reviewChangedPlan(state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"))))
+                .planDeploymentOpen()).isFalse();
     }
 
     @Test
@@ -2627,6 +2713,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(deployment.outcome()).isEqualTo(outcome);
         assertThat(deployment.message()).contains(messageParts);
+    }
+
+    private void assertPlanDeploymentOpen(long appId, boolean planDeploymentOpen) {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        assertThat(state.planDeploymentOpen()).isEqualTo(planDeploymentOpen);
+        assertThat(
+            reviewChangedPlan(appId, state.plan()).planDeploymentOpen()).isEqualTo(planDeploymentOpen);
     }
 
     private void assertPlanInvalid(ByteChefAppPlanDTO plan, String... messageParts) {
