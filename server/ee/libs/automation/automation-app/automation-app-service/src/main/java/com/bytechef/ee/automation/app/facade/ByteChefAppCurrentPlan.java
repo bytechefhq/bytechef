@@ -142,6 +142,15 @@ record ByteChefAppCurrentPlan(
             .findFirst();
     }
 
+    List<String> getKeptWorkflowKeys(ByteChefAppPlanDTO changedPlan) {
+        return changedPlan.workflows()
+            .stream()
+            .filter(workflow -> workflow != null && isNew(workflow) && builtWorkflowKeys.contains(workflow.key()))
+            .map(PlannedWorkflow::key)
+            .distinct()
+            .toList();
+    }
+
     boolean hasNewWorkflows() {
         return !pendingWorkflowKeys.isEmpty() || !builtWorkflowKeys.isEmpty();
     }

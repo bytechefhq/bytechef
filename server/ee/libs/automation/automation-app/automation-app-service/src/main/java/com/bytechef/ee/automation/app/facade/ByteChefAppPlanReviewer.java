@@ -145,7 +145,7 @@ class ByteChefAppPlanReviewer {
 
         return new ByteChefAppPlanReviewDTO(
             problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames,
-            changes);
+            changes, List.of());
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {
