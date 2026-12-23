@@ -24,8 +24,8 @@ runs.
 | --- | --- |
 | **Instructions** | What the agent is for and how it should behave. Write them as you would brief a colleague. |
 | **Model** | The provider and model the agent runs on, and the connection it uses. An agent cannot run without one. |
-| **Channels** | Where the agent is reachable. Every agent has a chat and can be called from a workflow. **Add channel** adds Slack, Telegram, Rocket.Chat or WhatsApp, each with its own connection. |
-| **Schedules** | Runs the agent on a schedule with a fixed prompt, such as a weekday summary at 9:00. |
+| **Channels** | Where the agent is reachable. Every agent has a chat and can be called from a workflow. **Add channel** adds Slack, Telegram, Rocket.Chat, WhatsApp or Microsoft Teams Bot, each with its own connection. A Microsoft Teams bot serves only one agent or workflow: see [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
+| **Schedules** | Runs the agent on a schedule with a fixed prompt, such as a weekday summary at 9:00. **Ask questions in** chooses the channel where the agent asks its questions during a scheduled run. |
 | **Tools** | Actions the agent can take, such as posting to Slack, reading email or telling the current date. Turn on **Requires approval** for a tool that should wait for a person to approve each call, with **Tool approval** on in Settings. |
 | **Skills** | Reusable instructions from your [skills](/platform/settings/ai/skills) that the agent loads when it needs them. |
 | **Knowledge base** | Documents the agent searches before it answers, from your [knowledge bases](/platform/automation/data/knowledge-base). **Top K** sets how many passages it retrieves. |
@@ -56,8 +56,12 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
 - **Chat memory** keeps the last 10 turns of the conversation, so the agent remembers what was said and which tools it
   called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
   even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
-- **Ask user question** lets the agent stop and ask you something mid-conversation. It works in chats. In a run
-  nobody is watching, such as a scheduled one, the agent decides itself or tells you what was missing.
+- **Ask user question** lets the agent stop and ask you something mid-conversation. In a chat, the question appears
+  in the chat. For a scheduled run, choose a channel such as Slack under **Ask questions in** on the schedule, and the
+  question goes there. When this setting is on, publishing checks that the channel has its connection and required
+  fields. Fields that depend on another choice are not checked. Anyone who gets the message or the link can answer. If nobody answers in time, the agent
+  continues and is told that nobody answered. With no channel, the agent decides itself or tells you what was
+  missing. An agent that another agent calls does not use the schedule's channel of its caller.
 - **Skill management** lets the agent create and update skills.
 - **Web search** lets the agent search the web, through Brave, Firecrawl or the model provider's own search.
 - **Thinking**, **Reasoning effort** and **Max tool calls** control how much work the model does per request.

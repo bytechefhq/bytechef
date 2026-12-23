@@ -22,9 +22,36 @@ All settings are described in [Environment variables](/platform/use-bytechef/sel
 
 ### Ask User Question
 
-The **Ask User Question Tool** lets the agent pause and ask the user for input instead of guessing. The agent asks one to four multiple-choice questions, each with two to four options and a free-text answer. The questions appear as an interactive prompt in the chat, and the run resumes with the answers.
+The **Ask User Question Tool** lets the agent pause and ask a person for input instead of guessing. The agent asks one to four multiple-choice questions, each with two to four options and a free-text answer. The run waits for the answers and then continues with them. Ask User Question is a clarification for the model, not a decision: to require a decision, use the [Approval Tool Gate](#approval-tool-gate).
 
-The tool requires the **Chat (stream)** action. With the **Chat** action, the agent continues without asking. In a workflow, the run is suspended until the answer arrives (see [Human in the loop](/platform/automation/build/workflows/human-in-the-loop)). Ask User Question is a clarification for the model, not a decision: to require a decision, use the [Approval Tool Gate](#approval-tool-gate).
+Where the questions appear depends on how the run started:
+
+- **In a streamed chat**, the questions appear as an interactive prompt in the chat. This needs the **Chat (stream)** action.
+- **In any other run that can pause**, such as a scheduled run or a run started by a webhook, the questions go to the channels you attach under the tool. Without channels, the agent is told that nobody can answer and carries on by itself.
+
+For a scheduled run on the Agents page, use **Ask questions in** on the schedule to choose the channel. When **Ask user question** is on, publishing the agent checks that the channel has its connection and its required fields. Fields that depend on another choice are not checked.
+
+The channels are the same ones used for approvals. In Slack, Telegram, Discord and with a Microsoft Teams Bot, a person can answer in the message itself when the channel is set up for it. In every other channel, the message holds a link to a page with the questions. See [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place) for the setup and the limits.
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| **Answer Expires In** | INTEGER | `24` | How long the run waits for an answer to questions sent to the channels. |
+| **Answer Expires In Unit** | STRING | `HOURS` | `HOURS` or `DAYS`. |
+| **Who Can Answer** | ARRAY | | Optional list of the people who can answer. See [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer). With a list, the agent asks nothing in a streamed chat, because a chat cannot recognize the person. |
+
+What happens next:
+
+- **Someone answers.** The run continues and the agent gets the answers. A question left empty is reported to the agent as unanswered.
+- **Nobody answers in time.** The run continues, and the agent is told that nobody answered. An unanswered question does not fail the run. An approval that expires does.
+- **The questions cannot be delivered.** If every channel fails, or no link can be made because the server's public URL is not set, the agent is told that the questions were not delivered and continues on its own. With no channel attached, the agent is told that nobody can answer.
+
+Anyone who gets the message or the link can answer, unless the tool has a [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list. When nobody on the list can be reached, the question is not delivered and the agent continues on its own. An answer is text that reaches the model, so an action that follows it still needs its own [Approval Tool Gate](#approval-tool-gate).
+
+A question is never an approval. It has no **Approve** or **Discard** button and no `approved` value, and it is answered only by submitting the answers. Restarting a run that waits on a question is refused. Answer the question or stop the run. The tool cannot be placed inside an approval gate.
+
+In the test chats of the workflow editor and of an agent, the questions appear in the chat and nothing is sent to channels. The agent does not ask in a synchronous run, in a subagent or in any other test run in the workflow editor. There it is told that nobody can answer and continues on its own.
+
+An agent that another agent calls is a case of its own. In the test chats, its questions appear in the same chat. When the caller runs synchronously or in any other test run in the editor, the called agent does not ask. When the caller is a streamed chat, the called agent does not ask over channels, and its question does not appear in the caller's chat. Either the question is dropped and the called agent continues without an answer, or the called agent is told that it cannot ask. In any other run, the called agent asks only over the channels attached to its own Ask User Question tool. **Ask questions in** on the caller's schedule does not apply to it.
 
 ### Todo Write
 
@@ -43,6 +70,7 @@ An [MCP Client](/reference/components/mcp-client_v1) in a gate asks only for its
 | **Name** | STRING | | Shown in the approval request and used to group the gated tools in the editor. Required. |
 | **Expires In** | INTEGER | | How long a request from this gate can be resolved. When empty, the platform default of 60 days applies. |
 | **Expires In Unit** | STRING | `DAYS` | `HOURS` or `DAYS`. |
+| **Who Can Answer** | ARRAY | | Optional list of the people who can approve or discard. See [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer). |
 
 Attach approval channels (for example chat, Slack or email) to the gate to choose where the request is delivered. A gate without channels uses the chat channel. A gate cannot be nested in another gate, and neither a gate nor a **Request Approval** tool can be used inside a subagent. See [Human in the loop](/platform/automation/build/workflows/human-in-the-loop#approval-tool-gate) for channels, expiry and the approval inbox.
 
