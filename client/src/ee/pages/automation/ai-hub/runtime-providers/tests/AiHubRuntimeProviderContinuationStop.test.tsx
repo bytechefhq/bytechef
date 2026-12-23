@@ -6,6 +6,7 @@ import {
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
+import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {EventType} from '@ag-ui/core';
 import {type RespondToToolApprovalOptions, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -112,6 +113,7 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
             mode: MODE.BUILD,
         });
         aiChatRetryableErrorStore.setState({currentError: undefined});
+        aiChatToolCallStore.getState().reset();
 
         hoisted.resolveMutateAsync.mockResolvedValue({
             resolveAiHubToolApproval: {
@@ -208,7 +210,101 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
             await getRuntimeOptions().onCancel();
         });
 
-        expect(hoisted.cancelMutate).toHaveBeenCalledWith({id: '5', runId: 'run-7', workspaceId: '1'});
+        expect(hoisted.cancelMutate).toHaveBeenCalledWith(
+            {id: '5', runId: 'run-7', workspaceId: '1'},
+            expect.anything()
+        );
+    });
+
+    const renderWithRunningTool = async (toolCallName: string) => {
+        const queryClient = new QueryClient();
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
+            </QueryClientProvider>
+        );
+
+        await act(async () => {
+            await respondToToolApproval(true);
+        });
+
+        const eventSource = FakeEventSource.instances[0]!;
+
+        eventSource.emit({runId: 'run-2', threadId: 'thread-1', type: EventType.RUN_STARTED});
+        eventSource.emit({toolCallId: 'call-1', toolCallName, type: EventType.TOOL_CALL_START});
+
+        await flushHandlers();
+
+        expect(aiChatToolCallStore.getState().toolCalls['call-1']!.status).toBe('running');
+
+        invalidateQueriesSpy.mockClear();
+
+        return {eventSource, invalidateQueriesSpy};
+    };
+
+    const BUILDER_STATE_FILTERS = {queryKey: ['byteChefAppBuilderState']};
+
+    it('ends the running tool calls and refreshes the app when the continuation stream drops', async () => {
+        const {eventSource, invalidateQueriesSpy} = await renderWithRunningTool('buildByteChefAppUi');
+
+        act(() => eventSource.onerror?.(new Event('error')));
+
+        expect(aiChatToolCallStore.getState().toolCalls['call-1']!.status).toBe('aborted');
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(false);
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith(BUILDER_STATE_FILTERS);
+    });
+
+    it('leaves the tool calls to the next stream when the chat is attached again', async () => {
+        const {eventSource} = await renderWithRunningTool('buildByteChefAppUi');
+
+        await act(async () => {
+            await respondToToolApproval(true);
+        });
+
+        expect(eventSource.closed).toBe(true);
+        expect(FakeEventSource.instances).toHaveLength(2);
+        expect(aiChatToolCallStore.getState().toolCalls['call-1']!.status).toBe('running');
+    });
+
+    it('refreshes the app once the server answered the Stop of a build', async () => {
+        const {invalidateQueriesSpy} = await renderWithRunningTool('buildByteChefAppUi');
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        expect(aiChatToolCallStore.getState().toolCalls['call-1']!.status).toBe('aborted');
+        expect(invalidateQueriesSpy).not.toHaveBeenCalledWith(BUILDER_STATE_FILTERS);
+
+        hoisted.cancelMutate.mock.lastCall![1].onSettled();
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith(BUILDER_STATE_FILTERS);
+    });
+
+    it('refreshes the app at once when there is no chat for the server to stop', async () => {
+        const {invalidateQueriesSpy} = await renderWithRunningTool('buildByteChefAppUi');
+
+        aiHubChatsStore.getState().setCurrentChatId(undefined);
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith(BUILDER_STATE_FILTERS);
+    });
+
+    it('refreshes no app when Stop ends another tool', async () => {
+        const {invalidateQueriesSpy} = await renderWithRunningTool('createAssetFile');
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        hoisted.cancelMutate.mock.lastCall![1].onSettled();
+
+        expect(invalidateQueriesSpy).not.toHaveBeenCalledWith(BUILDER_STATE_FILTERS);
     });
 
     it('cancels only the client stream when no chat is open', async () => {
