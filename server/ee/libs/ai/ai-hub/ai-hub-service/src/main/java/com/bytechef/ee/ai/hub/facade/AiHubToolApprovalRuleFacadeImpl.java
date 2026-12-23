@@ -97,10 +97,17 @@ public class AiHubToolApprovalRuleFacadeImpl implements AiHubToolApprovalRuleFac
             throw new IllegalArgumentException("toolName is required");
         }
 
+        String trimmedToolName = toolName.trim();
+
+        if (mode == AiHubToolApprovalRule.Mode.EXEMPT && !aiHubToolApprovalPolicy.isExemptible(trimmedToolName)) {
+            throw new IllegalArgumentException(
+                "The tool %s always needs the approval of a person and cannot be exempted".formatted(trimmedToolName));
+        }
+
         AiHubToolApprovalRule aiHubToolApprovalRule = new AiHubToolApprovalRule();
 
         aiHubToolApprovalRule.setWorkspaceId(workspaceId);
-        aiHubToolApprovalRule.setToolName(toolName.trim());
+        aiHubToolApprovalRule.setToolName(trimmedToolName);
         aiHubToolApprovalRule.setMode(mode);
 
         return aiHubToolApprovalRuleService.save(aiHubToolApprovalRule);

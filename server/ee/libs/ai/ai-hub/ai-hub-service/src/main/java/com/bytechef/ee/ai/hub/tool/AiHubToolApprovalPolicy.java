@@ -17,6 +17,7 @@ import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +36,7 @@ public class AiHubToolApprovalPolicy {
 
     private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
     private volatile @Nullable Set<String> defaultToolNames;
+    private volatile @Nullable Set<String> notExemptibleToolNames;
     private final AiHubToolApprovalRuleRepository aiHubToolApprovalRuleRepository;
 
     @SuppressFBWarnings("EI")
@@ -55,12 +57,18 @@ public class AiHubToolApprovalPolicy {
             .findAllByWorkspaceId(workspaceId)) {
             if (aiHubToolApprovalRule.getMode() == AiHubToolApprovalRule.Mode.REQUIRE) {
                 required.add(aiHubToolApprovalRule.getToolName());
-            } else {
+            } else if (isExemptible(aiHubToolApprovalRule.getToolName())) {
                 exempt.add(aiHubToolApprovalRule.getToolName());
             }
         }
 
         return new Decision(required, exempt);
+    }
+
+    public boolean isExemptible(String toolName) {
+        Set<String> toolNames = getNotExemptibleToolNames();
+
+        return !toolNames.contains(toolName);
     }
 
     public boolean isGatedByDefault(String toolName) {
@@ -73,16 +81,33 @@ public class AiHubToolApprovalPolicy {
         Set<String> toolNames = defaultToolNames;
 
         if (toolNames == null) {
-            toolNames = agentToolCallbackContributorProvider.orderedStream()
-                .flatMap(agentToolCallbackContributor -> Stream
-                    .of(AgentToolScope.AI_HUB, AgentToolScope.AI_HUB_ASK)
-                    .flatMap(scope -> agentToolCallbackContributor.getToolCallbacks(scope)
-                        .stream()))
-                .filter(ContributedToolCallback::approvalRequired)
-                .map(ContributedToolCallback::name)
-                .collect(Collectors.toUnmodifiableSet());
+            toolNames = getContributedToolNames(ContributedToolCallback::approvalRequired);
 
             defaultToolNames = toolNames;
+        }
+
+        return toolNames;
+    }
+
+    private Set<String> getContributedToolNames(Predicate<ContributedToolCallback> predicate) {
+        return agentToolCallbackContributorProvider.orderedStream()
+            .flatMap(agentToolCallbackContributor -> Stream
+                .of(AgentToolScope.AI_HUB, AgentToolScope.AI_HUB_ASK)
+                .flatMap(scope -> agentToolCallbackContributor.getToolCallbacks(scope)
+                    .stream()))
+            .filter(predicate)
+            .map(ContributedToolCallback::name)
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private Set<String> getNotExemptibleToolNames() {
+        Set<String> toolNames = notExemptibleToolNames;
+
+        if (toolNames == null) {
+            toolNames = getContributedToolNames(
+                contributedToolCallback -> !contributedToolCallback.approvalExemptible());
+
+            notExemptibleToolNames = toolNames;
         }
 
         return toolNames;

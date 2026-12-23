@@ -116,6 +116,22 @@ public class AiHubToolApprovalPolicyIntTest {
     }
 
     @Test
+    public void testAnExemptRuleNeverLiftsTheApprovalOfTheAppTools() {
+        List<String> toolNames = List.of("createByteChefApp", "publishProjectWithApps", "updateByteChefAppPlan");
+
+        for (String toolName : toolNames) {
+            saveRule(WORKSPACE_ID, toolName, AiHubToolApprovalRule.Mode.EXEMPT);
+        }
+
+        saveRule(WORKSPACE_ID, "publishProject", AiHubToolApprovalRule.Mode.EXEMPT);
+
+        AiHubToolApprovalPolicy.Decision decision = aiHubToolApprovalPolicy.decide(WORKSPACE_ID);
+
+        assertThat(toolNames).allMatch(decision::isGated);
+        assertThat(decision.isGated("publishProject")).isFalse();
+    }
+
+    @Test
     public void testWorkspaceRequireGatesACatalogTool() {
         saveRule(WORKSPACE_ID, "createProject", AiHubToolApprovalRule.Mode.REQUIRE);
 
