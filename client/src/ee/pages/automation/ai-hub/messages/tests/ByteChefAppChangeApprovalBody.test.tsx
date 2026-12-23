@@ -13,7 +13,7 @@ const OPEN_STEPS_CASES = [
         planDeploymentOpen: true,
         planPublishOpen: true,
         sentence:
-            'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, only the deployment asks again.',
+            'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow still needs a connection or a value, the deployment asks again.',
     },
     {
         planDeploymentOpen: false,
@@ -25,7 +25,7 @@ const OPEN_STEPS_CASES = [
         planDeploymentOpen: true,
         planPublishOpen: false,
         sentence:
-            'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, the deployment asks again.',
+            'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow still needs a connection or a value, the deployment asks again.',
     },
 ];
 
