@@ -23,6 +23,7 @@ import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
@@ -108,6 +109,11 @@ public class WorkflowTask implements Task, Serializable {
     }
 
     private WorkflowTask() {
+    }
+
+    @JsonAnySetter
+    void bindExtension(String name, Object value) {
+        extensions.put(name, value);
     }
 
     public Map<String, ?> evaluateParameters(Map<String, ?> context, Evaluator evaluator) {
