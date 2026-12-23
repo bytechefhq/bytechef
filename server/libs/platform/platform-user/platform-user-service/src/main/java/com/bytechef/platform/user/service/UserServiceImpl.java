@@ -709,6 +709,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public boolean verifyTotpCode(String login, String code) {
         User user = userRepository.findByLogin(login)
+            .flatMap(cachedUser -> userRepository.findById(Objects.requireNonNull(cachedUser.getId())))
             .orElse(null);
 
         if (user == null || user.getTotpSecret() == null) {
