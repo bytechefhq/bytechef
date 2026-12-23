@@ -742,7 +742,8 @@ an instance is empty.
 
 Publishing the project is the only way to get an app version. `AppProjectPublishPreListener` (the CE
 `ProjectPublishPreListener`) calls `AppProjectPublisher` inside the transaction of the publish, so a refusal leaves the
-project unpublished. `PROJECT_PUBLISH` is enough; no `APP_*` scope is asked.
+project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has read yet: confirming it also needs
+`APP_MANAGE` on that app in Development.
 
 - **What a version holds.** One `app_version` row per accepted app, with the number of the project version that becomes
   published: the accepted needs, the accepted commit and, for an app run by ByteChef, its own copy of the accepted source
@@ -752,17 +753,26 @@ project unpublished. `PROJECT_PUBLISH` is enough; no `APP_*` scope is asked.
   new file therefore counts a draft edited back to the accepted text as changed until somebody accepts it or sets the file
   again. `AppDraftDTO.sourceAccepted` and the `accepted` flag of the diff use the same rule.
 - **Review.** `AppPublishReviews` gives one row per app, or more when an app has several problems: `PUBLISHED`,
-  `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`) and
-  `WORKFLOW_MISSING` (key `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone
-  or cannot be called). `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither
-  source nor needs. It is served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over
-  GraphQL. The hash in a key is that of the accepted content, so an acknowledgement does not cover content accepted
-  later. `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit
-  together.
+  `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`),
+  `SOURCE_UNREAD` (key `app:<uuid>:unread:<sha256>`, see **Unread source**) and `WORKFLOW_MISSING` (key
+  `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone or cannot be called).
+  `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither source nor needs. It is
+  served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over GraphQL. The hash in a
+  key is that of the accepted content, so an acknowledgement does not cover content accepted later.
+  `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit together.
 - **Acknowledging.** A publish with a problem is refused, 409 `APP_DRAFT_NOT_ACCEPTED` or `APP_WORKFLOW_UNAVAILABLE`,
   unless `ProjectPublishOptions.acknowledgedContentKeys` names the key of every problem. The keys travel through
   `ProjectFacade.publishProject`, `publishProjectWithDraftWorkflows`, `ProjectCodeWorkflowFacade.save` and the REST
   inputs `acknowledgedContentKeys`. An acknowledged `CHANGED` app is published with its last accepted copy.
+- **Unread source.** Text the assistant saved is accepted for the preview and marked with `App.sourceUnread`.
+  `AppProjectPublisher`, the only place that creates an app version, refuses it with 409 `APP_SOURCE_UNREAD` on every
+  path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it. The internal REST API
+  of Studio fills that set, never the public API, the CLI, Git or `ProjectTools`, so a script cannot claim that a person
+  read the text; an unread key among the `acknowledgedContentKeys` does not count, and the public review shows the state
+  without a key. `ByteChefAppPublishFacade.getPublishSource` (`APP_MANAGE`) returns the accepted source and needs, those
+  of the latest published version and the key. The publisher locks the project and its apps, compares the key, calls
+  `AppService.acknowledgeSource` and creates the version in one transaction, so a publish that fails leaves the source
+  unread. An app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys.
 - **Deleting a project version** (`AppProjectVersionDeleteEventListener`, `AppRemover`) deletes its app versions and their
   files. It is refused with 409 `APP_VERSION_IN_USE` while an instance has one of them current or a deployment of one is
   `QUEUED` or `BUILDING`. An app that is out of the draft goes with its last version when it has no instance.
@@ -799,10 +809,11 @@ duplicate, export, import, Git push and pull, and restore.
 - **Restore** (`WORKFLOW_EDIT`) brings back what the published version holds, accepted, because it was accepted when it was
   published (`APP_DRAFT_RESTORED`). An app the version does not have leaves the draft; without a version and an instance it
   is deleted.
-- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED` or `WORKFLOW_MISSING` row and
-  true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the next publish would differ;
-  it also compares the schemas of workflow needs, which the hash leaves out. A project without workflows can be published
-  and deployed when a content contributor has something to publish, such as an accepted app.
+- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED`, `SOURCE_UNREAD` or
+  `WORKFLOW_MISSING` row and true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the
+  next publish would differ; it also compares the schemas of workflow needs, which the hash leaves out. A project
+  without workflows can be published and deployed when a content contributor has something to publish, such as an
+  accepted app.
 - **Pull.** `ProjectPullResult` carries `publishBlockers`: a pull that an app stops from publishing saves the files,
   publishes nothing and names the app.
 - **Git.** The push runs inside the publish and exports the rows of the version just written. A never accepted app has no
