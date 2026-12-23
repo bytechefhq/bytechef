@@ -618,6 +618,14 @@ public class WebhookWorkflowExecutorTest {
         verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
     }
 
+    @Test
+    void testTriggerTypeIsReadFromTheWorkflow() {
+        givenTrigger("trigger_1", "microsoftTeamsBot/v1/newMessage", false);
+
+        assertThat(webhookWorkflowExecutor.getTriggerType(workflowExecutionId))
+            .isEqualTo(new WorkflowNodeType("microsoftTeamsBot", 1, "newMessage"));
+    }
+
     private void givenTrigger(String triggerName, String type, boolean disabled) {
         Workflow workflow = mock(Workflow.class);
 

@@ -1,0 +1,11 @@
+## Connection Setup
+
+This component works with your own bot in Microsoft Teams. To create the bot, add it to Teams and set its messaging endpoint, follow [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot).
+
+The connection needs three values from the [Azure portal](https://portal.azure.com/):
+
+- **Tenant ID**: the **App Tenant ID** in **Configuration** of the Azure Bot.
+- **App ID**: the **Microsoft App ID** in **Configuration** of the Azure Bot.
+- **Client Secret**: the value of a client secret of the app, not the ID of the secret.
+
+One bot can listen for one agent or one workflow only. See [One bot serves one agent or one workflow](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot#one-bot-serves-one-agent-or-one-workflow).
