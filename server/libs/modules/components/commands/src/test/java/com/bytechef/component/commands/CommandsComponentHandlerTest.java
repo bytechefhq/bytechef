@@ -42,6 +42,7 @@ import static com.bytechef.platform.component.runner.TaskRunnerConstants.WAIT_UN
 import static com.bytechef.platform.component.runner.TaskRunnerConstants.WAIT_UNTIL_RUNNING;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.component.commands.action.CommandsLanguage;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.Option;
@@ -81,7 +82,9 @@ class CommandsComponentHandlerTest {
     void testEveryActionOffersOnlyTheCommandCapableTaskRunners() {
         List<ActionDefinition> actionDefinitions = componentDefinition.getActions();
 
-        assertThat(actionDefinitions).hasSize(3);
+        assertThat(actionDefinitions).extracting(ActionDefinition::getName)
+            .startsWith("shell", "python", "node", "bun")
+            .hasSize(3 + CommandsLanguage.values().length);
 
         for (ActionDefinition actionDefinition : actionDefinitions) {
             StringProperty typeProperty = findTaskRunnerTypeProperty(actionDefinition);

@@ -20,13 +20,17 @@ import static com.bytechef.component.commands.constant.CommandsConstants.COMMAND
 import static com.bytechef.component.definition.ComponentDsl.component;
 
 import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.commands.action.CommandsLanguageAction;
 import com.bytechef.component.commands.action.CommandsNodeAction;
 import com.bytechef.component.commands.action.CommandsPythonAction;
 import com.bytechef.component.commands.action.CommandsShellAction;
+import com.bytechef.component.commands.action.definition.CommandsActionDefinition;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.platform.component.definition.AbstractComponentDefinitionWrapper;
 import com.bytechef.platform.component.runner.TaskRunnerRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,18 +52,26 @@ public class CommandsComponentHandler implements ComponentHandler {
 
     private static class CommandsComponentDefinitionImpl extends AbstractComponentDefinitionWrapper {
 
+        private static List<CommandsActionDefinition> actionDefinitions(TaskRunnerRegistry taskRunnerRegistry) {
+            List<CommandsActionDefinition> actionDefinitions = new ArrayList<>();
+
+            actionDefinitions.add(CommandsShellAction.of(taskRunnerRegistry));
+            actionDefinitions.add(CommandsPythonAction.of(taskRunnerRegistry));
+            actionDefinitions.add(CommandsNodeAction.of(taskRunnerRegistry));
+            actionDefinitions.addAll(CommandsLanguageAction.of(taskRunnerRegistry));
+
+            return actionDefinitions;
+        }
+
         private CommandsComponentDefinitionImpl(TaskRunnerRegistry taskRunnerRegistry) {
             super(
                 component(COMMANDS)
                     .title("Commands")
                     .description(
-                        "Runs shell, Python or Node commands in an external task runner, outside this JVM.")
+                        "Runs commands of a shell or one of 19 other languages in an external task runner, outside this JVM.")
                     .icon("path:assets/commands.svg")
                     .categories(ComponentCategory.HELPERS, ComponentCategory.DEVELOPER_TOOLS)
-                    .actions(
-                        CommandsShellAction.of(taskRunnerRegistry),
-                        CommandsPythonAction.of(taskRunnerRegistry),
-                        CommandsNodeAction.of(taskRunnerRegistry)));
+                    .actions(actionDefinitions(taskRunnerRegistry)));
         }
     }
 }

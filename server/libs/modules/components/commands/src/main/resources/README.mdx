@@ -1,4 +1,4 @@
-The Commands component runs a list of shell, Python or Node commands in an external task runner - a runner that
+The Commands component runs a list of commands, in a shell or another language, in an external task runner - a runner that
 executes outside this JVM, in its own process. It is the counterpart to the **Script** component's `graalvm` runner:
 where Script executes inline `perform(input, context)` source with access to `context.component.*`, Commands executes
 plain interpreter commands with none of that in-process access, and gets a plain process's environment, timeout and
@@ -10,12 +10,12 @@ component's **Bash** action is the closer fit; it also replaces the deprecated *
 
 ## Available actions
 
-The three actions - Shell, Python and Node - differ only in the interpreter they hand the commands to; their
-properties are identical. Each action's `commands` are lines fed to that action's own interpreter - a `Shell`
+There are actions for Shell, Python and Node, and for the 17 [other languages](#other-languages) below. They differ only
+in the interpreter they hand the commands to; their properties are identical. Each action's `commands` are lines fed to that action's own interpreter - a `Shell`
 action's commands are shell lines, a `Python` action's commands are Python statements, a `Node` action's commands are
 JavaScript statements. They are never mixed: a `Python` action does not accept shell syntax, and vice versa.
 
-**Properties (for all three actions):**
+**Properties (for all actions):**
 - `commands` (array of strings, required): the lines handed to the interpreter, in order.
 - `taskRunner` (object, required if a runner is enabled): selects which task runner executes the commands. See
   below.
@@ -26,6 +26,52 @@ JavaScript statements. They are never mixed: a `Python` action does not accept s
 Depending on which task runner is selected, additional properties may appear: `env` (environment variables),
 `inputFiles`, `outputFiles` (glob patterns matched after the run), `timeout` (seconds), and the selected runner's own
 properties - the Process runner's `interpreter` override, or the Docker runner's `image` and container settings.
+
+### Other languages
+
+Each of these actions writes its `commands` into one source file and runs it with the language's own command:
+
+| Action | Name | Command | Default image |
+| --- | --- | --- | --- |
+| Bun | `bun` | `bun run` | `oven/bun:1.3-alpine` |
+| C# | `csharp` | `dotnet run --file` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Deno | `deno` | `deno run --allow-all` | `denoland/deno:2.5.6` |
+| F# | `fsharp` | `dotnet fsi` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Go | `go` | `go run` | `golang:1.25-alpine` |
+| Groovy | `groovy` | `groovy` | `groovy:5.0-jdk21` |
+| Java | `java` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| JShell | `jshell` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Julia | `julia` | `julia` | `julia:1.12` |
+| Kotlin | `kotlin` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Lua | `lua` | `lua` | `nickblah/lua:5.4-alpine` |
+| Perl | `perl` | `perl` | `perl:5.42-slim` |
+| PHP | `php` | `php` | `php:8.4-cli-alpine` |
+| PowerShell | `powershell` | `pwsh -File` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| R | `r` | `Rscript` | `r-base:4.5.2` |
+| Ruby | `ruby` | `ruby` | `ruby:3.4-slim` |
+| zx | `zx` | `zx` | `ghcr.io/google/zx:8.8.5` |
+
+Under the Process runner the command must be installed on the server's host; the ByteChef image ships none of them.
+The runner's `interpreter` property replaces the program and keeps its arguments, so `/usr/local/go/bin/go` still runs as `go run`.
+
+- The lines have to make up a complete source file. A **Go** program starts with `package main` and has a `func main()`,
+  a **Kotlin** program has a `fun main()`, and a **PHP** script starts with `<?php`.
+- **Java**, **Kotlin** and **JShell** run with [JBang](https://www.jbang.dev), so a `//DEPS group:artifact:version` line
+  adds a Maven dependency. The Java source is saved as `Main.java`, so its public class must be named `Main`. A Kotlin
+  program downloads the Kotlin compiler on each run in the default image. The JBang image is published for `amd64` only.
+- **zx** has no `zx` command in its image, so the containers start it with `node /zx/build/cli.js`. When you set another
+  `image`, also set `entrypoint` to that image's own `zx`.
+
+```yaml
+type: commands/v1/ruby
+parameters:
+  env:
+    NAME: ${trigger.name}
+  commands:
+    - require 'json'
+    - 'puts "Hello, #{ENV["NAME"]}"'
+    - 'File.write("#{ENV["BYTECHEF_OUTPUT_DIR"]}/output.json", JSON.generate({greeted: ENV["NAME"]}))'
+```
 
 ## Task runners
 
@@ -148,6 +194,7 @@ Each action's default interpreter, when the Process runner's `interpreter` prope
 | Shell | `/bin/sh` |
 | Python | `python3` |
 | Node | `node` |
+| Other languages | see [Other languages](#other-languages) |
 
 ### The Docker runner
 
@@ -185,6 +232,7 @@ Each action runs in a default image when `image` is left blank:
 | Shell | `ubuntu:24.04` |
 | Python | `python:3.12-slim` |
 | Node | `node:22-alpine` |
+| Other languages | see [Other languages](#other-languages) |
 
 **`HOME` is the working directory under both runners.** Several interpreters write caches relative to it and fall
 over when it is unset, so the Process runner re-seeds it and the Docker runner sets it to the container's working
