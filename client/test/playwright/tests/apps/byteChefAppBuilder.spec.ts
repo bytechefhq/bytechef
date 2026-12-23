@@ -1,0 +1,904 @@
+import {type APIRequestContext, type Page, expect, mergeTests} from '@playwright/test';
+
+import {aiHubChatsTest, loginTest, scriptedAssistantTest} from '../../fixtures';
+import {byteChefAppTest, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {
+    ByteChefAppBuilderPage,
+    type ByteChefAppBuilderStateI,
+    clickWhenPointerArrives,
+    toolCall,
+} from '../../pages/byteChefAppBuilderPage';
+import {deleteAiHubChatThroughApi, prepareAiHub, trackCreatedAiHubChats} from '../../utils/aiHubUtils';
+import {openProjectTab, openPublishDialog} from '../../utils/appPageUtils';
+import {
+    activateApp,
+    confirmAppNeeds,
+    deleteAppProject,
+    deleteAssetFile,
+    dropDataTables,
+    enableAppInstance,
+    enableProjectDeployment,
+    findDataTableIds,
+    getDeployedApps,
+    getProjectDeployments,
+    promote,
+    showAppInPortal,
+} from '../../utils/appUtils';
+import {executeSql, skipUnlessDatabaseIsReachable} from '../../utils/databaseUtils';
+import getRandomString from '../../utils/getRandomString';
+import {login} from '../../utils/login';
+import {ENVIRONMENT_IDS, graphql, internalApi} from '../../utils/rbacUtils';
+import {
+    SCRIPTED_MODEL_SELECTION,
+    SCRIPTED_PROVIDER_CATALOG,
+    type ScriptedHubModelI,
+} from '../../utils/scriptedHubModel';
+
+const test = mergeTests(loginTest(), scriptedAssistantTest, byteChefAppTest, aiHubChatsTest);
+
+const SECOND_USER = {
+    email: process.env.PLAYWRIGHT_SECOND_USER_EMAIL || 'user@localhost.com',
+    password: process.env.PLAYWRIGHT_SECOND_USER_PASSWORD || 'user',
+};
+
+const EXEMPT_MODE = 1;
+
+const STATUS_FILTER = /\s*<Select\s+label="Status"[\s\S]*?\/>/;
+
+const SOURCE_FILE_NAME = /^App(-\d+)?\.tsx$/;
+
+const ITEM_SCHEMA = JSON.stringify({
+    additionalProperties: false,
+    properties: {item: {type: 'string'}},
+    required: ['item'],
+    type: 'object',
+});
+
+const CHECK_SCHEMA = JSON.stringify({
+    additionalProperties: false,
+    properties: {checked: {type: 'string'}},
+    type: 'object',
+});
+
+const CHECK_REQUEST_WORKFLOW = {
+    description: 'Checks the item of a request',
+    label: 'checkRequest',
+    tasks: [
+        {
+            name: 'workflow_1',
+            parameters: {outputSchema: CHECK_SCHEMA, response: {checked: '${trigger_1.item}'}},
+            type: 'workflow/v1/responseToWorkflowCall',
+        },
+    ],
+    triggers: [{name: 'trigger_1', parameters: {inputSchema: ITEM_SCHEMA}, type: 'workflow/v1/newWorkflowCall'}],
+};
+
+interface PublishStateI {
+    contentKey: string | null;
+    name: string;
+    state: string;
+    unreadKey: string | null;
+}
+
+interface PublishResultI {
+    development: string;
+    nextStep: string;
+    publishedVersion: number;
+}
+
+interface WorkflowDeploymentI {
+    outcome: string;
+    state: ByteChefAppBuilderStateI;
+}
+
+interface PreviewErrorsI {
+    errors: {line: number | null; place: string; textFromApp: string}[];
+    status: string;
+}
+
+interface BuiltAppI {
+    appId: number;
+    appName: string;
+    projectId: number;
+    sourceFileId: string;
+    sourceSha256: string;
+}
+
+interface BuilderToolsI {
+    adminApi: APIRequestContext;
+    cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;
+    workspaceId: string;
+}
+
+const replaceOnce = (source: string, searched: RegExp | string, replacement: string) => {
+    const replacedSource = source.replace(searched, replacement);
+
+    expect(replacedSource, `the source holds ${searched}`).not.toBe(source);
+
+    return replacedSource;
+};
+
+const readRequestsSource = () => {
+    const source = readByteChefAppSource('equipmentRequests');
+
+    const importedSource = replaceOnce(source, 'useTable}', 'useTable, useWorkflow}');
+
+    const checkedSource = replaceOnce(
+        importedSource,
+        "    const requests = useTable('requests', {",
+        "    const check = useWorkflow('checkrequest');\n\n    const requests = useTable('requests', {"
+    );
+
+    return replaceOnce(
+        checkedSource,
+        '            await requests.insert(',
+        '            await check.run({item: item.trim()});\n\n            await requests.insert('
+    );
+};
+
+const readRequestsSourceWithoutFilter = () => replaceOnce(readRequestsSource(), STATUS_FILTER, '');
+
+const simpleSource = (title: string) =>
+    `import {Page} from '@bytechef/app';\n\nexport default function App() {\n    return <Page title="${title}">Hello</Page>;\n}\n`;
+
+async function readSourceFileIds(adminApi: APIRequestContext, workspaceId: string): Promise<string[]> {
+    const {assetFiles} = await graphql<{assetFiles: {id: string; name: string}[]}>(
+        adminApi,
+        'query assetFiles($workspaceId: ID!, $environment: Int) { assetFiles(workspaceId: $workspaceId, environment: $environment) { id name } }',
+        {environment: ENVIRONMENT_IDS.DEVELOPMENT, workspaceId}
+    );
+
+    return assetFiles.filter(({name}) => SOURCE_FILE_NAME.test(name)).map(({id}) => id);
+}
+
+async function buildFirstScreen(
+    builderPage: ByteChefAppBuilderPage,
+    {adminApi, cleanUpAfterwards, workspaceId}: BuilderToolsI,
+    {appId, projectId}: ByteChefAppBuilderStateI,
+    source: string
+): Promise<{sourceFileId: string; sourceSha256: string}> {
+    const previousFileIds = await readSourceFileIds(adminApi, workspaceId);
+
+    const {saved, sourceSha256} = await builderPage.buildScreen(`Write the page of app ${appId}`, appId, source, null);
+
+    expect(saved).toBe(true);
+
+    const sourceFileIds = (await readSourceFileIds(adminApi, workspaceId)).filter(
+        (fileId) => !previousFileIds.includes(fileId)
+    );
+
+    expect(sourceFileIds, 'the files of the new source').toHaveLength(1);
+
+    cleanUpAfterwards(`delete the source file ${sourceFileIds[0]}`, () => deleteAssetFile(adminApi, sourceFileIds[0]));
+
+    cleanUpAfterwards(`delete the project ${projectId}`, () => deleteAppProject(adminApi, workspaceId, projectId));
+
+    return {sourceFileId: sourceFileIds[0], sourceSha256: sourceSha256!};
+}
+
+async function buildSimpleApp(
+    builderPage: ByteChefAppBuilderPage,
+    tools: BuilderToolsI,
+    title: string
+): Promise<BuiltAppI> {
+    const appName = `Notes ${getRandomString().slice(0, 8)}`;
+
+    await builderPage.requestApproval(
+        `Build the app ${appName}`,
+        toolCall('createByteChefApp', {
+            plan: {name: appName, screens: ['One page with a greeting'], tables: [], workflows: []},
+        })
+    );
+
+    const state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
+
+    const {appId, projectId} = state;
+
+    const {sourceFileId, sourceSha256} = await buildFirstScreen(builderPage, tools, state, simpleSource(title));
+
+    await builderPage.send(
+        `Open the app ${appName}`,
+        toolCall('openByteChefAppTab', {appId: String(appId), name: appName})
+    );
+
+    await expect(builderPage.app(appName).getByRole('heading', {name: title})).toBeVisible({timeout: 30000});
+
+    return {appId, appName, projectId, sourceFileId, sourceSha256};
+}
+
+async function requestPublishing(
+    builderPage: ByteChefAppBuilderPage,
+    projectId: number,
+    description = 'Published from the chat'
+): Promise<PublishStateI[]> {
+    const publishStates = await builderPage.runTool<PublishStateI[]>(
+        `Is the project ready for "${description}"?`,
+        toolCall('getProjectPublishReview', {projectId})
+    );
+
+    await builderPage.requestApproval(
+        `Publish the project: ${description}`,
+        toolCall('publishProjectWithApps', {
+            contentKeys: publishStates.flatMap(({contentKey}) => contentKey ?? []),
+            description,
+            projectId,
+            unreadKeys: publishStates.flatMap(({unreadKey}) => unreadKey ?? []),
+        })
+    );
+
+    return publishStates;
+}
+
+async function submitRequest(page: Page, appFrame: ReturnType<ByteChefAppBuilderPage['app']>, item: string) {
+    await appFrame.getByLabel('Item').fill(item);
+
+    await appFrame.getByLabel('Reason').fill('For my desk');
+
+    await clickWhenPointerArrives(appFrame.getByRole('button', {name: 'Submit request'}));
+
+    await expect(appFrame.getByText('Your request was sent. It is now waiting for a decision.')).toBeVisible({
+        timeout: 30000,
+    });
+
+    const requestRow = appFrame.getByRole('row').filter({has: page.locator('td', {hasText: item})});
+
+    await expect(requestRow.getByRole('cell', {exact: true, name: 'Waiting'})).toBeVisible();
+}
+
+test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted model', () => {
+    let builderPage: ByteChefAppBuilderPage;
+    let model: ScriptedHubModelI;
+
+    test.beforeEach(async ({authenticatedPage, scriptedAssistant}) => {
+        test.setTimeout(600000);
+
+        model = scriptedAssistant;
+
+        builderPage = new ByteChefAppBuilderPage(authenticatedPage, model);
+
+        await builderPage.goto();
+    });
+
+    test('goes from a sentence to a published app that a second person uses in Production', async ({
+        adminApi,
+        authenticatedPage: page,
+        baseURL,
+        browser,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        await skipUnlessDatabaseIsReachable();
+
+        const suffix = getRandomString().slice(0, 8).toLowerCase();
+
+        const appName = `Equipment ${suffix}`;
+        const tableName = `equipment_requests_${suffix}`;
+
+        const app = builderPage.app(appName);
+
+        let appId = 0;
+        let projectDeploymentId = 0;
+        let projectId = 0;
+        let sourceSha256 = '';
+        let state: ByteChefAppBuilderStateI;
+
+        const readPreviewErrors = (message: string) =>
+            builderPage.runTool<PreviewErrorsI>(
+                message,
+                toolCall('getByteChefAppPreviewErrors', {appId, sourceSha256})
+            );
+
+        const plan = {
+            description: 'My team requests equipment and sees the status',
+            name: appName,
+            screens: ['A form for a new request and the list of my requests'],
+            tables: [
+                {
+                    key: 'requests',
+                    newColumns: [
+                        {name: 'item', type: 'STRING'},
+                        {name: 'reason', type: 'STRING'},
+                        {name: 'status', type: 'STRING'},
+                        {name: 'createdat', type: 'DATE_TIME'},
+                        {name: 'requester', type: 'STRING'},
+                    ],
+                    newTableName: tableName,
+                    operations: ['READ', 'CREATE'],
+                    ownerColumn: 'requester',
+                    serverSetValues: {createdat: {type: 'NOW'}, status: {type: 'CONSTANT', value: 'Waiting'}},
+                    writableColumns: ['item', 'reason'],
+                },
+            ],
+            workflows: [{key: 'checkrequest', purpose: 'Checks the item of a request'}],
+        };
+
+        await test.step('the plan card shows the new project, table and workflow', async () => {
+            const {problems} = await builderPage.runTool<{problems: string[]}>(
+                'A page where my team requests equipment and sees the status.',
+                toolCall('reviewByteChefAppPlan', {plan})
+            );
+
+            expect(problems).toEqual([]);
+
+            await builderPage.requestApproval('Build it', toolCall('createByteChefApp', {plan}));
+
+            const {approvalCard} = builderPage;
+
+            await expect(approvalCard).toContainText('New project with the name of the app');
+
+            const tableEntry = approvalCard.getByRole('listitem', {name: 'Data table requests'});
+
+            await expect(tableEntry).toContainText(tableName);
+            await expect(tableEntry.getByText('New', {exact: true})).toBeVisible();
+
+            const workflowEntry = approvalCard.getByRole('listitem', {name: 'Workflow checkrequest'});
+
+            await expect(workflowEntry).toContainText('Checks the item of a request');
+            await expect(workflowEntry.getByText('New', {exact: true})).toBeVisible();
+
+            cleanUpAfterwards(`drop the data tables ${tableName}`, () =>
+                dropDataTables(adminApi, workspaceId, tableName)
+            );
+
+            state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
+
+            expect(state.pendingWorkflowKeys).toEqual(['checkrequest']);
+
+            ({appId, projectId} = state);
+        });
+
+        await test.step('the workflow is built and deployed without another card', async () => {
+            const answer = await builderPage.buildWorkflow(
+                'Build a callable workflow that checks a request.',
+                projectId,
+                CHECK_REQUEST_WORKFLOW
+            );
+
+            expect(answer).toContain("The saved workflow passed the editor's validation.");
+
+            const [{workflow_uuid: workflowUuid}] = await builderPage.runTool<{workflow_uuid: string}[]>(
+                'Which workflows are there?',
+                toolCall('listWorkflows', {projectId})
+            );
+
+            const {outcome, state: deployedState} = await builderPage.runTool<WorkflowDeploymentI>(
+                'Deploy the workflow',
+                toolCall('deployByteChefAppWorkflows', {appId, workflowUuids: {checkrequest: workflowUuid}})
+            );
+
+            expect(outcome).toBe('DEPLOYED');
+            expect(deployedState.missingNeeds).toEqual([]);
+
+            await expect(builderPage.allowButton).toHaveCount(0);
+
+            const [projectDeployment] = await getProjectDeployments(adminApi, workspaceId, projectId, 'DEVELOPMENT');
+
+            expect(projectDeployment).toMatchObject({enabled: true, projectVersion: 1});
+
+            projectDeploymentId = projectDeployment.id;
+        });
+
+        await test.step('the screen is written, and a request in the preview is waiting', async () => {
+            ({sourceSha256} = await buildFirstScreen(
+                builderPage,
+                {adminApi, cleanUpAfterwards, workspaceId},
+                state,
+                readRequestsSourceWithoutFilter()
+            ));
+
+            await builderPage.send(
+                'Open the app',
+                toolCall('openByteChefAppTab', {appId: String(appId), name: appName})
+            );
+
+            await expect(builderPage.aiHubPage.resourceTab(appName)).toBeVisible();
+            await expect(app.getByRole('heading', {name: 'Equipment requests'})).toBeVisible({timeout: 30000});
+
+            await submitRequest(page, app, `Admin monitor ${suffix}`);
+
+            expect((await readPreviewErrors('Does the first page run?')).status).toBe('RUNNING');
+        });
+
+        await test.step('a broken source is reported with its line, and the next save clears it', async () => {
+            const brokenSource = replaceOnce(readRequestsSourceWithoutFilter(), '</Page>', '</Pages>');
+
+            const brokenBuild = await builderPage.buildScreen('Make it nicer', appId, brokenSource, sourceSha256);
+
+            sourceSha256 = brokenBuild.sourceSha256!;
+
+            const {errors, status} = await readPreviewErrors('Does the nicer page run?');
+
+            expect(status).toBe('ERRORS');
+            expect(errors[0].line).toBe(brokenSource.split('\n').findIndex((line) => line.includes('</Pages>')) + 1);
+
+            const repairedBuild = await builderPage.buildScreen(
+                'Repair it',
+                appId,
+                readRequestsSourceWithoutFilter(),
+                sourceSha256
+            );
+
+            sourceSha256 = repairedBuild.sourceSha256!;
+
+            expect(await readPreviewErrors('Does the repaired page run?')).toMatchObject({
+                errors: [],
+                status: 'RUNNING',
+            });
+
+            await expect(app.getByRole('heading', {name: 'Equipment requests'})).toBeVisible();
+        });
+
+        await test.step('a status filter appears, and Undo removes it', async () => {
+            await expect(app.getByLabel('Status', {exact: true})).toHaveCount(0);
+
+            const {saved} = await builderPage.buildScreen(
+                'Add a status filter',
+                appId,
+                readRequestsSource(),
+                sourceSha256
+            );
+
+            expect(saved).toBe(true);
+
+            await expect(app.getByLabel('Status', {exact: true})).toBeVisible({timeout: 30000});
+
+            await builderPage.undoButton.click();
+
+            await expect(app.getByRole('heading', {name: 'Equipment requests'})).toBeVisible({timeout: 30000});
+            await expect(app.getByLabel('Status', {exact: true})).toHaveCount(0);
+
+            const {acceptedSourceSha256} = await builderPage.runTool<ByteChefAppBuilderStateI>(
+                'What does the app hold now?',
+                toolCall('getByteChefApp', {appId})
+            );
+
+            expect(acceptedSourceSha256).toBe(sourceSha256);
+        });
+
+        await test.step('publishProject is refused for a source nobody has read', async () => {
+            await builderPage.requestApproval('Publish it', toolCall('publishProject', {projectId}));
+
+            const message = await builderPage.allow('publishProject');
+
+            expect(message).toContain('approved but the tool failed');
+            expect(message).toContain('publishProjectWithApps');
+        });
+
+        await test.step('the card with the source appears in spite of an exemption, and publishes the app', async () => {
+            const ruleCondition = `workspace_id = ${Number(workspaceId)} AND tool_name = 'publishProjectWithApps'`;
+
+            await executeSql(
+                `INSERT INTO ai_hub_tool_approval_rule (workspace_id, tool_name, mode, created_by, created_date, version)
+                 VALUES (${Number(workspaceId)}, 'publishProjectWithApps', ${EXEMPT_MODE}, 'e2e', now(), 0)`
+            );
+
+            try {
+                const publishStates = await requestPublishing(builderPage, projectId);
+
+                expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+
+                const {approvalCard} = builderPage;
+
+                await expect(approvalCard).toContainText('The assistant wrote this source and nobody has read it yet.');
+                await expect(approvalCard).toContainText('The app was never published, so all of it is new.');
+                await expect(approvalCard.locator('.editor.modified .view-lines:not(.line-delete)')).toContainText(
+                    'useState',
+                    {
+                        timeout: 30000,
+                    }
+                );
+
+                const diffEditorWidth = (await approvalCard.locator('.monaco-diff-editor').boundingBox())!.width;
+                const sourceWidth = (await approvalCard.locator('.editor.modified .editor-scrollable').boundingBox())!
+                    .width;
+
+                expect(sourceWidth / diffEditorWidth, 'share of the source in the width of the card').toBeGreaterThan(
+                    0.65
+                );
+
+                const result = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
+
+                expect(result).toMatchObject({development: 'BEHIND', publishedVersion: 2});
+                expect(result.nextStep).toContain('rollbackProjectDeployment');
+            } finally {
+                await executeSql(`DELETE FROM ai_hub_tool_approval_rule WHERE ${ruleCondition}`);
+            }
+        });
+
+        await test.step('Development moves to the new version from the chat', async () => {
+            await builderPage.requestApproval(
+                'Move Development to the new version',
+                toolCall('rollbackProjectDeployment', {
+                    projectDeploymentId: String(projectDeploymentId),
+                    projectVersion: 2,
+                })
+            );
+
+            expect(await builderPage.allow('rollbackProjectDeployment')).toContain('approved and executed');
+
+            const [projectDeployment] = await getProjectDeployments(adminApi, workspaceId, projectId, 'DEVELOPMENT');
+
+            expect(projectDeployment).toMatchObject({enabled: true, id: projectDeploymentId, projectVersion: 2});
+
+            expect(await getDeployedApps(adminApi, projectDeploymentId)).toMatchObject([
+                {app: {name: appName}, inVersion: true},
+            ]);
+        });
+
+        await test.step('a second person uses the app in Production and sees only their own row', async () => {
+            const [dataTableId] = await findDataTableIds(adminApi, workspaceId, 'DEVELOPMENT', tableName);
+
+            await promote(adminApi, 'DATA_TABLE', dataTableId, 'PRODUCTION');
+
+            const {targetId} = await promote(adminApi, 'PROJECT_DEPLOYMENT', projectDeploymentId, 'PRODUCTION');
+
+            const [productionInstance] = await getDeployedApps(adminApi, Number(targetId));
+
+            const [productionTableId] = await findDataTableIds(adminApi, workspaceId, 'PRODUCTION', tableName);
+
+            await confirmAppNeeds(adminApi, productionInstance.id, 2, {
+                tables: [{id: productionTableId, key: 'requests'}],
+            });
+
+            await enableAppInstance(adminApi, productionInstance.id, true);
+            await enableProjectDeployment(adminApi, Number(targetId));
+            await activateApp(adminApi, String(appId));
+            await showAppInPortal(adminApi, String(appId));
+
+            const context = await browser.newContext({baseURL});
+
+            try {
+                await context.addInitScript(
+                    ({environmentId, selectedWorkspaceId}) => {
+                        window.localStorage.setItem(
+                            'bytechef.workspace',
+                            JSON.stringify({state: {currentWorkspaceId: selectedWorkspaceId}, version: 0})
+                        );
+
+                        window.localStorage.setItem(
+                            'bytechef.environment',
+                            JSON.stringify({state: {currentEnvironmentId: environmentId}, version: 0})
+                        );
+                    },
+                    {environmentId: ENVIRONMENT_IDS.PRODUCTION, selectedWorkspaceId: Number(workspaceId)}
+                );
+
+                const adminViewerPage = await page.context().newPage();
+
+                await adminViewerPage.goto(`/app-viewer.html?instance=${productionInstance.id}`);
+
+                await submitRequest(
+                    adminViewerPage,
+                    adminViewerPage.frameLocator('iframe'),
+                    `Production monitor ${suffix}`
+                );
+
+                await adminViewerPage.close();
+
+                const secondUserPage = await context.newPage();
+
+                await login(secondUserPage, SECOND_USER.email, SECOND_USER.password);
+
+                const openButton = secondUserPage.getByRole('button', {name: `Open ${appName}`});
+
+                await expect(async () => {
+                    await secondUserPage.goto('/automation/portal');
+
+                    await expect(openButton).toBeVisible({timeout: 5000});
+                }).toPass({timeout: 30000});
+
+                const viewerPagePromise = context.waitForEvent('page');
+
+                await openButton.click();
+
+                const viewerPage = await viewerPagePromise;
+
+                const viewerApp = viewerPage.frameLocator('iframe');
+
+                await submitRequest(viewerPage, viewerApp, `Laptop stand ${suffix}`);
+
+                await expect(viewerApp.getByRole('cell', {exact: true, name: 'Waiting'})).toHaveCount(1);
+                await expect(viewerApp.getByText(`Production monitor ${suffix}`)).toHaveCount(0);
+            } finally {
+                await context.close();
+            }
+        });
+    });
+
+    test('an edit of the draft in Files stops the assistant until a person accepts it', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appId, appName, sourceFileId, sourceSha256} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        await graphql(
+            adminApi,
+            'mutation updateAssetFileTextContent($id: ID!, $content: String!) { updateAssetFileTextContent(id: $id, content: $content) { id } }',
+            {content: simpleSource('Edited in Files'), id: sourceFileId}
+        );
+
+        await builderPage.send(
+            'Change the greeting',
+            toolCall('buildByteChefAppUi', {appId, request: 'Change the greeting'})
+        );
+
+        expect(model.lastMessage()).toMatch(/review/i);
+        expect(model.lastMessage()).not.toContain('"saved":true');
+
+        const acceptButton = page.getByRole('button', {exact: true, name: 'Accept'});
+
+        await expect(page.getByText(/^Not accepted\. Review the/)).toBeVisible({timeout: 30000});
+        await expect(builderPage.previewFrame(appName)).toHaveCount(0);
+
+        await acceptButton.click({timeout: 30000});
+
+        await expect(builderPage.app(appName).getByRole('heading', {name: 'Edited in Files'})).toBeVisible({
+            timeout: 30000,
+        });
+
+        const {acceptedSourceSha256} = await builderPage.runTool<ByteChefAppBuilderStateI>(
+            'What does the app hold now?',
+            toolCall('getByteChefApp', {appId})
+        );
+
+        expect(acceptedSourceSha256).not.toBe(sourceSha256);
+
+        const {saved} = await builderPage.buildScreen(
+            'Now change the greeting',
+            appId,
+            simpleSource('Second greeting'),
+            acceptedSourceSha256
+        );
+
+        expect(saved).toBe(true);
+
+        await expect(builderPage.app(appName).getByRole('heading', {name: 'Second greeting'})).toBeVisible({
+            timeout: 30000,
+        });
+    });
+
+    test('a rebuild behind another app tab answers whether the new source runs', async ({
+        adminApi,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const tools = {adminApi, cleanUpAfterwards, workspaceId};
+
+        const {appId, appName, sourceSha256} = await buildSimpleApp(builderPage, tools, 'First greeting');
+
+        await buildSimpleApp(builderPage, tools, 'Other greeting');
+
+        await expect(builderPage.previewFrame(appName)).toBeHidden();
+
+        const hiddenBuild = await builderPage.buildScreen(
+            'Change the app behind this one',
+            appId,
+            simpleSource('Second greeting'),
+            sourceSha256
+        );
+
+        expect(
+            await builderPage.runTool<PreviewErrorsI>(
+                'Does the changed app run?',
+                toolCall('getByteChefAppPreviewErrors', {appId, sourceSha256: hiddenBuild.sourceSha256})
+            )
+        ).toMatchObject({errors: [], status: 'RUNNING'});
+
+        const brokenBuild = await builderPage.buildScreen(
+            'Change it once more',
+            appId,
+            replaceOnce(simpleSource('Third greeting'), '</Page>', '</Pages>'),
+            hiddenBuild.sourceSha256
+        );
+
+        const {errors, status} = await builderPage.runTool<PreviewErrorsI>(
+            'Does it still run?',
+            toolCall('getByteChefAppPreviewErrors', {appId, sourceSha256: brokenBuild.sourceSha256})
+        );
+
+        expect(status).toBe('ERRORS');
+        expect(errors[0].line).toBe(4);
+
+        await expect(builderPage.previewFrame(appName)).toBeHidden();
+    });
+
+    test('Undo waits for a running build, also after a reload, and then takes back the last version', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appId, appName, sourceSha256} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        await expect(builderPage.undoButton).toBeDisabled();
+
+        await builderPage.buildScreen('Change the greeting', appId, simpleSource('Second greeting'), sourceSha256);
+
+        await expect(builderPage.undoButton).toBeEnabled({timeout: 30000});
+
+        const releaseAnswer = model.holdAnswer('Slow greeting');
+
+        try {
+            model.callTools(
+                toolCall('buildByteChefAppUi', {appId, request: 'Slow greeting'}),
+                toolCall('getAppContext', {})
+            );
+
+            await builderPage.aiHubPage.send('Take your time');
+
+            await expect(builderPage.undoButton).toBeDisabled({timeout: 30000});
+
+            await page.reload();
+
+            await expect(builderPage.undoButton).toBeDisabled({timeout: 30000});
+        } finally {
+            releaseAnswer();
+        }
+
+        await expect(builderPage.undoButton).toBeEnabled({timeout: 60000});
+
+        await builderPage.undoButton.click();
+
+        await expect(builderPage.app(appName).getByRole('heading', {name: 'First greeting'})).toBeVisible({
+            timeout: 30000,
+        });
+
+        await expect(builderPage.undoButton).toBeDisabled();
+    });
+
+    test('a pending publish card is still there after a reload and publishes the project', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appName, projectId} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        await requestPublishing(builderPage, projectId);
+
+        await page.reload();
+
+        await expect(builderPage.approvalCard).toContainText(appName, {timeout: 30000});
+        await expect(builderPage.app(appName).getByRole('heading', {name: 'First greeting'})).toBeVisible({
+            timeout: 30000,
+        });
+
+        const {publishedVersion} = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
+
+        expect(publishedVersion).toBe(1);
+
+        await page.reload();
+
+        await expect(page.getByText('Published from the chat').first()).toBeVisible({timeout: 30000});
+        await expect(builderPage.allowButton).toHaveCount(0);
+    });
+
+    test('a save while the publish card is open turns Allow off', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appId, projectId, sourceSha256} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        await requestPublishing(builderPage, projectId);
+
+        await expect(builderPage.allowButton).toBeEnabled({timeout: 30000});
+
+        const saveInAnotherChat = async (title: string, currentSha256: string) => {
+            const otherPage = await page.context().newPage();
+
+            const {chats} = trackCreatedAiHubChats(otherPage);
+
+            await prepareAiHub(otherPage, {
+                defaultModel: SCRIPTED_MODEL_SELECTION,
+                providerCatalog: SCRIPTED_PROVIDER_CATALOG,
+            });
+
+            const otherBuilderPage = new ByteChefAppBuilderPage(otherPage, model);
+
+            await otherBuilderPage.goto();
+
+            const {saved, sourceSha256: savedSha256} = await otherBuilderPage.buildScreen(
+                'Change the greeting',
+                appId,
+                simpleSource(title),
+                currentSha256
+            );
+
+            expect(saved).toBe(true);
+
+            for (const chat of chats) {
+                await deleteAiHubChatThroughApi(otherPage, chat);
+            }
+
+            await otherPage.close();
+
+            return savedSha256!;
+        };
+
+        const secondSha256 = await saveInAnotherChat('Second greeting', sourceSha256);
+
+        await test.step('the card is blocked when the person comes back to it', async () => {
+            await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', {bubbles: true})));
+
+            await expect(builderPage.allowButton).toBeDisabled({timeout: 30000});
+            await expect(builderPage.approvalCard).toContainText(
+                'The project changed after this card was made. Ask the assistant to publish again.'
+            );
+
+            await builderPage.denyButton.click();
+
+            expect(await builderPage.waitForDecision('publishProjectWithApps')).toContain('rejected');
+        });
+
+        await test.step('Allow on a card that does not know the change yet publishes nothing', async () => {
+            await requestPublishing(builderPage, projectId, 'Published after the change');
+
+            await expect(builderPage.allowButton).toBeEnabled({timeout: 30000});
+
+            await saveInAnotherChat('Third greeting', secondSha256);
+
+            const message = await builderPage.allow('publishProjectWithApps');
+
+            expect(message).toContain('approved but the tool failed');
+
+            const {lastProjectVersion} = await internalApi<{lastProjectVersion: number}>(
+                adminApi,
+                'GET',
+                `/projects/${projectId}`
+            );
+
+            expect(lastProjectVersion, 'the draft is still the first version').toBe(1);
+        });
+    });
+
+    test('the publish dialog of Studio shows the unread source and publishes once it is confirmed', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appName, projectId} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        const projectRow = await openProjectTab(page, projectId, 'Apps');
+
+        const dialog = await openPublishDialog(page, projectRow);
+
+        const publishButton = dialog.getByRole('button', {exact: true, name: 'Publish'});
+
+        await expect(dialog).toContainText(appName);
+        await expect(dialog).toContainText('The assistant wrote this source and nobody has read it yet.');
+        await expect(dialog.getByText('First greeting').first()).toBeVisible({timeout: 30000});
+        await expect(publishButton).toBeDisabled();
+
+        await dialog.getByRole('checkbox', {name: 'I have read this source'}).check();
+
+        await publishButton.click();
+
+        await expect(dialog).toBeHidden();
+        await expect(projectRow).toContainText(/V1\s*Published/i);
+    });
+});
