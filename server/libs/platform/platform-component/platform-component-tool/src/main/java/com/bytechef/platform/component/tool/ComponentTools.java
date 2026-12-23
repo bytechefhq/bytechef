@@ -67,6 +67,8 @@ public class ComponentTools {
     private static final Set<String> CLUSTER_ELEMENT_LOOKUP_TOOL_NAMES = Set.of(
         "getAction", "getClusterElement", "searchClusterElements");
 
+    private static final int MAX_SEARCH_RESULTS = 30;
+
     private static final Logger log = LoggerFactory.getLogger(ComponentTools.class);
 
     private static final String TRIGGER_NOT_FOUND = "Trigger '%s' not found in component '%s'";
@@ -374,7 +376,7 @@ public class ComponentTools {
     }
 
     @Tool(
-        description = "Full-text search across components. Returns a list of components matching the search query in name or description.")
+        description = "Full-text search across components. Returns at most 30 components matching a word of the search query in name or description, best first.")
     public List<ComponentMinimalInfo> searchComponents(
         @ToolParam(description = "The search query to match against component names and descriptions") String query,
         @Nullable ToolContext toolContext) {
@@ -392,6 +394,7 @@ public class ComponentTools {
                 .sorted((component1, component2) -> ToolUtils.compareTasks(
                     component1.name(), component1.description(), null, component2.name(), component2.description(),
                     null, lowerQuery))
+                .limit(MAX_SEARCH_RESULTS)
                 .toList();
 
             if (log.isDebugEnabled()) {
@@ -409,11 +412,19 @@ public class ComponentTools {
     }
 
     @Tool(
-        description = "Search triggers across all components. Returns a list of triggers matching the search query in name or description")
+        description = "Search triggers across all components. Returns at most 30 triggers matching a word of the search query, best first")
     public List<TriggerMinimalInfo> searchTriggers(
         @ToolParam(description = "The search query to match against trigger names and descriptions") String query,
         @Nullable ToolContext toolContext) {
 
+        List<TriggerMinimalInfo> matchingTriggers = findTriggers(query, toolContext);
+
+        return matchingTriggers.stream()
+            .limit(MAX_SEARCH_RESULTS)
+            .toList();
+    }
+
+    List<TriggerMinimalInfo> findTriggers(String query, @Nullable ToolContext toolContext) {
         try {
             List<ComponentDefinition> componentDefinitions = getAllowedComponentDefinitions(toolContext);
 
@@ -639,11 +650,19 @@ public class ComponentTools {
     }
 
     @Tool(
-        description = "Search actions across all components. Returns a list of actions matching the search query in name or description")
+        description = "Search actions across all components. Returns at most 30 actions matching a word of the search query, best first")
     public List<ActionMinimalInfo> searchActions(
         @ToolParam(description = "The search query to match against action names and descriptions") String query,
         @Nullable ToolContext toolContext) {
 
+        List<ActionMinimalInfo> matchingActions = findActions(query, toolContext);
+
+        return matchingActions.stream()
+            .limit(MAX_SEARCH_RESULTS)
+            .toList();
+    }
+
+    List<ActionMinimalInfo> findActions(String query, @Nullable ToolContext toolContext) {
         try {
             List<ComponentDefinition> componentDefinitions = getAllowedComponentDefinitions(toolContext);
 

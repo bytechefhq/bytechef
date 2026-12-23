@@ -360,7 +360,7 @@ public class TaskTools {
             int taskDispatchersCount = 0;
 
             if (includeActions) {
-                List<ActionMinimalInfo> matchingActions = componentTools.searchActions(query, toolContext);
+                List<ActionMinimalInfo> matchingActions = componentTools.findActions(query, toolContext);
 
                 actionsCount = matchingActions.size();
 
@@ -371,7 +371,7 @@ public class TaskTools {
             }
 
             if (includeTriggers) {
-                List<TriggerMinimalInfo> matchingTriggers = componentTools.searchTriggers(query, toolContext);
+                List<TriggerMinimalInfo> matchingTriggers = componentTools.findTriggers(query, toolContext);
 
                 triggersCount = matchingTriggers.size();
 
