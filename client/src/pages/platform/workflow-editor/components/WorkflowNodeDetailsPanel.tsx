@@ -5,6 +5,7 @@ import {Tooltip, TooltipContent, TooltipPortal, TooltipTrigger} from '@/componen
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
+import getAgentGroupProperties from '@/pages/platform/cluster-element-editor/utils/getAgentGroupProperties';
 import CurrentOperationSelect from '@/pages/platform/workflow-editor/components/CurrentOperationSelect';
 import McpToolPermissionsTab from '@/pages/platform/workflow-editor/components/McpToolPermissionsTab';
 import DescriptionTab from '@/pages/platform/workflow-editor/components/node-details-tabs/DescriptionTab';
@@ -13,6 +14,7 @@ import OutputTab from '@/pages/platform/workflow-editor/components/node-details-
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import GraphTransitionsPanel from '@/pages/platform/workflow-editor/components/properties/graph/GraphTransitionsPanel';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import {getStoredClusterElements} from '@/pages/platform/workflow-editor/utils/saveClusterElements';
 import DeprecatedBadge from '@/shared/components/DeprecatedBadge';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
 import {isMcpServerTools} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
@@ -173,8 +175,15 @@ const WorkflowNodeDetailsPanel = ({
         () =>
             isGraphNode
                 ? currentOperationProperties?.filter((property) => property.name !== 'transitions')
-                : currentOperationProperties,
-        [currentOperationProperties, isGraphNode]
+                : getAgentGroupProperties(
+                      currentOperationProperties,
+                      currentNode,
+                      getStoredClusterElements(
+                          workflow.definition,
+                          resolveMainClusterRootName(currentNode, rootClusterElementNodeData)
+                      )
+                  ),
+        [currentNode, currentOperationProperties, isGraphNode, rootClusterElementNodeData, workflow.definition]
     );
 
     if (!(panelOpen ?? workflowNodeDetailsPanelOpen)) {

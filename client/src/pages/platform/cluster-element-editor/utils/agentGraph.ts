@@ -10,12 +10,12 @@ export function isAgentGraph(componentName: string, elementName: string): boolea
 }
 
 /**
- * Removes what the graph says about an agent that is deleted. Any other element is returned as it is.
+ * Removes what a graph or a conditional says about an agent that is deleted. Any other element is returned as it is.
  */
-export function removeAgentFromGraph(element: ClusterElementItemType, agentName: string): ClusterElementItemType {
-    const [componentName, , elementName] = element.type.split('/');
+export function removeAgentFromGroup(element: ClusterElementItemType, agentName: string): ClusterElementItemType {
+    const [componentName] = element.type.split('/');
 
-    if (!isAgentGraph(componentName, elementName) || !element.parameters) {
+    if (componentName !== SPRING_AGENT_COMPONENT_NAME || !element.parameters) {
         return element;
     }
 
@@ -23,6 +23,10 @@ export function removeAgentFromGraph(element: ClusterElementItemType, agentName:
 
     if (Array.isArray(parameters.transitions)) {
         parameters.transitions = removeTransitionsForNode(parameters.transitions.filter(Boolean), agentName);
+    }
+
+    if (Array.isArray(parameters.branches)) {
+        parameters.branches = parameters.branches.filter((branch) => branch?.to !== agentName);
     }
 
     if (parameters.startNode === agentName) {
