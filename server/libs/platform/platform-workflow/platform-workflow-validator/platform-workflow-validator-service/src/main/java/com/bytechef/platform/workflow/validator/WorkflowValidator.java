@@ -155,6 +155,7 @@ public class WorkflowValidator {
                 taskDefinitionProvider, taskOutputProvider, clusterTypesProvider, taskDefinitionMap,
                 taskOutputMap, clusterTypesMap, workflowJsonNode, taskJsonNodes, errors, warnings);
             validateChatOnlyApprovalChannels(workflowJsonNode, taskJsonNodes, warnings);
+            validateMissingApprovalChannels(taskJsonNodes, warnings);
             validateApprovalGatePlacement(taskJsonNodes, errors);
             validateMcpToolPermissions(taskJsonNodes, warnings);
             validateWorkflowTasks(
@@ -750,6 +751,38 @@ public class WorkflowValidator {
                 }
             }
         }
+    }
+
+    private static void validateMissingApprovalChannels(List<JsonNode> taskJsonNodes, StringBuilder warnings) {
+        for (JsonNode taskJsonNode : taskJsonNodes) {
+            if (!taskJsonNode.isObject() || !isApprovalChannelsRequired(taskJsonNode)) {
+                continue;
+            }
+
+            List<String> approvalChannelTypes = getApprovalChannelTypes(taskJsonNode.get("clusterElements"));
+
+            if (approvalChannelTypes.isEmpty()) {
+                StringUtils.appendWithNewline(
+                    "[" + getNodeName(taskJsonNode) + "] This step has no channel, so it cannot ask anyone and " +
+                        "fails when the workflow runs. Add at least one channel, such as Slack, email or approval task.",
+                    warnings);
+            }
+        }
+    }
+
+    private static boolean isApprovalChannelsRequired(JsonNode taskJsonNode) {
+        JsonNode typeJsonNode = taskJsonNode.get("type");
+
+        if (typeJsonNode == null || !typeJsonNode.isString()) {
+            return false;
+        }
+
+        String[] typeParts = typeJsonNode.asString()
+            .split("/");
+
+        return typeParts.length == 3 &&
+            ("approval".equals(typeParts[0]) && "requestApproval".equals(typeParts[2]) ||
+                "wait".equals(typeParts[0]) && "askAndWait".equals(typeParts[2]));
     }
 
     private static void validateApprovalGatePlacement(List<JsonNode> taskJsonNodes, StringBuilder errors) {
