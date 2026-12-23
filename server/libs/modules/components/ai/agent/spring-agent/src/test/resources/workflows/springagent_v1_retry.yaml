@@ -1,0 +1,30 @@
+---
+label: "Spring Agent fails once"
+outputs:
+- name: "answer"
+  value: "${springAgent_1}"
+tasks:
+- name: "springAgent_1"
+  type: "springAgent/v1/run"
+  maxRetries: 1
+  parameters:
+    userPrompt: "Write"
+    maxAgentRuns: 10
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    agents:
+    - name: "writer"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "writer"
+        conversation: "ISOLATED"
+        userPrompt: "Write"
+    - name: "editor"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "editor"
+        conversation: "ISOLATED"
+        userPrompt: "Edit ${writer}"

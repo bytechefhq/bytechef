@@ -1,0 +1,34 @@
+---
+label: "Files of one agent"
+inputs:
+- name: "note"
+  type: "object"
+outputs:
+- name: "answer"
+  value: "${springAgent_1}"
+tasks:
+- name: "springAgent_1"
+  type: "springAgent/v1/run"
+  parameters:
+    userPrompt: "Start"
+    maxAgentRuns: 10
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    agents:
+    - name: "reader"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "reader"
+        conversation: "ISOLATED"
+        userPrompt: "Read"
+        attachments:
+        - "${note}"
+    - name: "writer"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "writer"
+        conversation: "ISOLATED"
+        userPrompt: "Write"
