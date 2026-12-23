@@ -320,6 +320,16 @@ class ByteChefAppToolsTest {
     }
 
     @Test
+    void testAScreenChangeNeedsNoDeployment() {
+        ToolCallback toolCallback = getToolCallback("getByteChefApp");
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains(
+            "call deployByteChefAppWorkflows when the task needs the changed workflow; for a screen change only, go on");
+    }
+
+    @Test
     void testStateAnswersSayThatTheirTextsAreData() {
         for (String toolName : List.of("deployByteChefAppWorkflows", "getByteChefApp")) {
             ToolCallback toolCallback = getToolCallback(toolName);
