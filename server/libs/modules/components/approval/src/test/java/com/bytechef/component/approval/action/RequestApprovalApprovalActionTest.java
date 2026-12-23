@@ -191,31 +191,27 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformMarksTheSuspendAsAnApproval() throws Exception {
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(
-            mock(ClusterElementDefinitionService.class));
+        ActionContextAware context = createContext();
 
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
+        performWithSlack(Map.of(), Map.of(), mock(ClusterElementDefinitionService.class), context);
 
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        performFunction.apply(
-            ParametersFactory.create(Map.of()), Map.of(), ParametersFactory.create(Map.of()), context);
-
-        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
-
-        verify(context).suspend(suspendArgumentCaptor.capture());
-
-        Suspend suspend = suspendArgumentCaptor.getValue();
-
-        Map<String, ?> continueParameters = suspend.continueParameters();
+        Map<String, ?> continueParameters = captureContinueParameters(context);
 
         assertThat((Boolean) continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isTrue();
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT)).isNotNull();
+    }
+
+    @Test
+    void testPerformFailsWithoutChannels() {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        assertThatThrownBy(() -> perform(Map.of(), List.of(), clusterElementDefinitionService, context))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Add at least one channel to ask for approval through.");
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(context, never()).suspend(any(Suspend.class));
     }
 
     @Test
@@ -768,23 +764,10 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformUsesConfiguredExpiry() throws Exception {
-        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
 
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
-
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
-
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        Parameters inputParameters = ParametersFactory.create(Map.of("expiresIn", 4, "expiresInUnit", "HOURS"));
-        Parameters extensions = ParametersFactory.create(Map.of());
-
-        performFunction.apply(inputParameters, Map.of(), extensions, context);
+        performWithSlack(Map.of("expiresIn", 4, "expiresInUnit", "HOURS"), Map.of(),
+            mock(ClusterElementDefinitionService.class), context);
 
         ArgumentCaptor<ActionContext.Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(
             ActionContext.Suspend.class);
@@ -803,23 +786,9 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformDefaultsExpiryToSixtyDays() throws Exception {
-        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
 
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
-
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
-
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        Parameters inputParameters = ParametersFactory.create(Map.of());
-        Parameters extensions = ParametersFactory.create(Map.of());
-
-        performFunction.apply(inputParameters, Map.of(), extensions, context);
+        performWithSlack(Map.of(), Map.of(), mock(ClusterElementDefinitionService.class), context);
 
         ArgumentCaptor<ActionContext.Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(
             ActionContext.Suspend.class);
