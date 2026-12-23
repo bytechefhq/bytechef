@@ -500,6 +500,37 @@ class WebhookBridgeAgentTest {
     }
 
     @Test
+    void testStreamingPathKeepsTheRequestKindOfTheApprovalRequest() throws AGUIException {
+        givenStreamingChat();
+
+        ArgumentCaptor<SseStreamBridge> bridgeCaptor = ArgumentCaptor.forClass(SseStreamBridge.class);
+
+        createAgent().runAgent(parametersOf(buildInput("send the form")), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+
+        SseStreamBridge bridge = bridgeCaptor.getValue();
+
+        bridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 78)));
+        bridge.onEvent(
+            Map.of(
+                "__eventType", "approval_request", "formUrl", "http://localhost/resume/token", "requestKind", "FORM",
+                "resumeId", "token"));
+        bridge.onSuspend();
+
+        verify(subscriber, timeout(2000)).onRunFinalized(any());
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) sessionMessages().get(2);
+
+        ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses()
+            .getFirst();
+
+        assertThat(JsonMapper.builder()
+            .build()
+            .readValue(toolResponse.responseData(), Map.class)).containsEntry("requestKind", "FORM");
+    }
+
+    @Test
     void testStreamStartFailureEndsWithARunError() throws AGUIException {
         givenStreamingChat();
 

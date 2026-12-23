@@ -93,6 +93,9 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
     static final String A2A_CONTEXT_ID_METADATA_KEY = "a2aContextId";
     static final String A2A_TASK_NONCE_METADATA_KEY = "a2aTaskNonce";
     static final String MESSAGE_INPUT = "message";
+    static final String RUN_WAITING_ON_QUESTION_MESSAGE =
+        "The workflow run is paused until a person answers a question. It continues on its own after the answer, " +
+            "or when the question expires. Poll tasks/get with this task id for the result.";
     static final String RUN_IN_PROGRESS_MESSAGE =
         "The workflow run is still in progress. Poll tasks/get with this task id for the result.";
 
@@ -347,6 +350,10 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
         }
 
         if (isPausedOnWait(job)) {
+            if (JobSuspends.isSuspendedForQuestion(job)) {
+                return A2AAgentResult.ofWorking(RUN_WAITING_ON_QUESTION_MESSAGE, taskReference);
+            }
+
             return inProgressResult(taskReference);
         }
 

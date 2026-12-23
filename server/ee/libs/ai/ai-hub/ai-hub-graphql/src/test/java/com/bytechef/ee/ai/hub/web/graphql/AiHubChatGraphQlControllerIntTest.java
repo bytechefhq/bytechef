@@ -311,6 +311,25 @@ class AiHubChatGraphQlControllerIntTest {
     }
 
     @Test
+    void testDecideWorkflowChatApprovalTakesAnAnswerWithoutADecision() {
+        when(
+            aiHubChatFacade.decideWorkflowChatApproval(
+                WORKSPACE_ID, CHAT_ID, "token", null, Map.of("reason", "Late")))
+                    .thenReturn("run-2");
+
+        graphQlTester.document("""
+            mutation ($data: Map) {
+                decideAiHubWorkflowChatApproval(workspaceId: "7", id: "42", resumeId: "token", data: $data)
+            }
+            """)
+            .variable("data", Map.of("reason", "Late"))
+            .execute()
+            .path("decideAiHubWorkflowChatApproval")
+            .entity(String.class)
+            .isEqualTo("run-2");
+    }
+
+    @Test
     void testDeleteChatReturnsTrue() {
         graphQlTester.document("mutation { deleteAiHubChat(workspaceId: \"7\", id: \"42\") }")
             .execute()
