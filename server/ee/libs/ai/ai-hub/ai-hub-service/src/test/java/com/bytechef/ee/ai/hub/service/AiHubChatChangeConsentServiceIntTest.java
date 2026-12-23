@@ -149,6 +149,7 @@ public class AiHubChatChangeConsentServiceIntTest {
 
         assertThat(aiHubChatChangeConsentRepository.findAll()).singleElement()
             .satisfies(consent -> {
+                assertThat(consent.getId()).isGreaterThanOrEqualTo(1050);
                 assertThat(consent.getChatId()).isEqualTo(aiHubChat.getId());
                 assertThat(consent.getCreatedBy()).isNotBlank();
                 assertThat(consent.getCreatedDate()).isNotNull();
