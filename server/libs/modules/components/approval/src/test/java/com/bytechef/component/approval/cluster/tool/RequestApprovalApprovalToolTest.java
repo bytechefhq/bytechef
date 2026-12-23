@@ -39,6 +39,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactoryImpl;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -56,9 +57,11 @@ import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.tracing.Tracer;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -140,6 +143,69 @@ class RequestApprovalApprovalToolTest {
             "https://example.com/resume/abc", suspend.continueParameters()
                 .get("formUrl"));
         assertNotNull(suspend.expiresAt(), "the approval keeps the action's expiry so an unanswered request times out");
+    }
+
+    @Test
+    void testToolStoresTheListBesideTheApprovalFormParameters() throws Exception {
+        when(actionContextAware.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        List<Map<String, String>> respondents = List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com"));
+
+        Parameters restrictedInputParameters = ParametersFactory.create(
+            Map.of(
+                "formTitle", "Refund order 42", "respondents", respondents, "respondentConnectionIds", List.of(66L),
+                "respondentPlaces", List.of("SLACK"), "respondentsRestricted", false));
+        Parameters slackExtensions = ParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of("approvalChannels", List.of(Map.of("name", "slack_1", "type", "slack/v1/slack")))));
+
+        getToolFunction().apply(
+            restrictedInputParameters, connectionParameters, slackExtensions,
+            Map.of("slack_1", new ComponentConnection("slack", 1, 10L, Map.of(), null)), clusterElementContextAware);
+
+        Map<String, ?> continueParameters = suspendReference.get()
+            .continueParameters();
+
+        assertEquals(respondents, continueParameters.get(MetadataConstants.RESPONDENTS));
+        assertEquals(List.of(10L), continueParameters.get(MetadataConstants.RESPONDENT_CONNECTION_IDS));
+        assertEquals(
+            Map.of("formTitle", "Refund order 42"),
+            continueParameters.get(MetadataConstants.APPROVAL_FORM_PARAMETERS));
+    }
+
+    @Test
+    void testToolFailsTheAgentWhenTheListIsEmpty() {
+        assertToolFailsTheAgentBecauseNobodyIsListed(List.of());
+    }
+
+    @Test
+    void testToolFailsTheAgentWhenTheListIsNull() {
+        assertToolFailsTheAgentBecauseNobodyIsListed(null);
+    }
+
+    private void assertToolFailsTheAgentBecauseNobodyIsListed(@Nullable List<Map<String, String>> respondents) {
+        when(actionContextAware.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        Map<String, Object> inputParameterMap = new HashMap<>();
+
+        inputParameterMap.put("respondents", respondents);
+
+        Parameters restrictedInputParameters = ParametersFactory.create(inputParameterMap);
+
+        MultipleConnectionsToolFunction toolFunction = getToolFunction();
+
+        ToolSuspensionException exception = assertThrows(
+            ToolSuspensionException.class,
+            () -> toolFunction.apply(
+                restrictedInputParameters, connectionParameters, extensions, Map.of(), clusterElementContextAware));
+
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause());
+        assertEquals(
+            "The approval request could not be sent: Who Can Answer lists nobody, so nobody could answer.",
+            exception.getMessage());
+        verify(actionContextAware, never()).getApprovalLinks(any());
+        verify(actionContextAware, never()).suspend(any(Suspend.class));
     }
 
     @Test

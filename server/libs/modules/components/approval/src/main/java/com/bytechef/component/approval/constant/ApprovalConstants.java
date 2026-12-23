@@ -25,19 +25,8 @@ public final class ApprovalConstants {
     }
 
     public static final String APPROVAL = "approval";
-    public static final String DEFAULT_VALUE = "defaultValue";
     public static final String EXPIRES_IN = "expiresIn";
     public static final String EXPIRES_IN_UNIT = "expiresInUnit";
     public static final String EXPIRES_IN_UNIT_DAYS = "DAYS";
     public static final String EXPIRES_IN_UNIT_HOURS = "HOURS";
-    public static final String FIELD_DESCRIPTION = "fieldDescription";
-    public static final String FIELD_LABEL = "fieldLabel";
-    public static final String FIELD_NAME = "fieldName";
-    public static final String FIELD_OPTIONS = "fieldOptions";
-    public static final String FIELD_TYPE = "fieldType";
-    public static final String MAX_SELECTION = "maxSelection";
-    public static final String MIN_SELECTION = "minSelection";
-    public static final String MULTIPLE_CHOICE = "multipleChoice";
-    public static final String PLACEHOLDER = "placeholder";
-    public static final String REQUIRED = "required";
 }

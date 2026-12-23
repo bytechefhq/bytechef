@@ -25,12 +25,14 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.HashMap;
@@ -87,7 +89,8 @@ public class RequestApprovalApprovalTool {
                 if (suspend != null) {
                     Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
 
-                    continueParameters.put(MetadataConstants.APPROVAL_FORM_PARAMETERS, inputParameters.toMap());
+                    continueParameters.put(
+                        MetadataConstants.APPROVAL_FORM_PARAMETERS, getFormParameters(inputParameters));
 
                     actionContext.suspend(new Suspend(continueParameters, suspend.expiresAt()));
                 }
@@ -97,5 +100,13 @@ public class RequestApprovalApprovalTool {
     }
 
     private RequestApprovalApprovalTool() {
+    }
+
+    private static Map<String, Object> getFormParameters(Parameters inputParameters) {
+        Map<String, Object> formParameters = new HashMap<>(inputParameters.toMap());
+
+        Respondents.removeFrom(formParameters);
+
+        return formParameters;
     }
 }
