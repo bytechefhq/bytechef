@@ -11,7 +11,9 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @version ee
@@ -22,6 +24,8 @@ public interface ByteChefAppBuilderFacade {
 
     ByteChefAppBuilderStateDTO createApp(long workspaceId, ByteChefAppPlanDTO plan);
 
+    ByteChefAppWorkflowDeploymentDTO deployWorkflows(long appId, Map<String, String> workflowUuids);
+
     List<ByteChefAppSummaryDTO> getApps(long workspaceId);
 
     ByteChefAppBuilderStateDTO getState(long appId);
@@ -29,4 +33,6 @@ public interface ByteChefAppBuilderFacade {
     ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan);
 
     ByteChefAppPlanReviewDTO reviewNewPlan(long workspaceId, ByteChefAppPlanDTO plan);
+
+    ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan);
 }

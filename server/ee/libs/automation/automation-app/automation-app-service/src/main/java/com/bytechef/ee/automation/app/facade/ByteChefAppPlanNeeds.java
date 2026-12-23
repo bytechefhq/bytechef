@@ -11,6 +11,8 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -20,6 +22,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +42,16 @@ final class ByteChefAppPlanNeeds {
     ByteChefAppPlanNeeds(ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
+    }
+
+    static ByteChefAppPlanDTO toBuiltPlan(ByteChefAppPlanDTO plan, Map<String, Long> dataTableIds) {
+        List<PlannedTable> tables = plan.tables()
+            .stream()
+            .map(table -> toBuiltTable(table, dataTableIds.get(table.key())))
+            .toList();
+
+        return new ByteChefAppPlanDTO(
+            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
     }
 
     static TableNeed toTableNeed(PlannedTable table, DataTableInfo dataTableInfo) {
@@ -82,5 +95,20 @@ final class ByteChefAppPlanNeeds {
             .flatMap(projectService::fetchProject);
 
         return project.orElse(null);
+    }
+
+    private static PlannedTable toBuiltTable(PlannedTable table, long dataTableId) {
+        if (table.dataTableId() != null) {
+            return table;
+        }
+
+        List<String> columns = table.newColumns()
+            .stream()
+            .map(PlannedColumn::name)
+            .toList();
+
+        return new PlannedTable(
+            table.key(), dataTableId, null, null, columns, table.operations(), table.ownerColumn(),
+            table.writableColumns(), table.serverSetValues());
     }
 }

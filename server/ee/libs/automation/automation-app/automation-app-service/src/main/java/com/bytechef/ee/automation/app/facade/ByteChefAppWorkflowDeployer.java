@@ -1,0 +1,387 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Component
+@ConditionalOnEEVersion
+class ByteChefAppWorkflowDeployer {
+
+    private final AppService appService;
+    private final ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider;
+    private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
+    private final ProjectDeploymentService projectDeploymentService;
+    private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+    private final ObjectProvider<ProjectFacade> projectFacadeProvider;
+    private final ProjectOwnershipService projectOwnershipService;
+    private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
+    private final WorkflowService workflowService;
+
+    @SuppressFBWarnings("EI")
+    ByteChefAppWorkflowDeployer(
+        AppService appService, ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider,
+        ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
+        ProjectDeploymentService projectDeploymentService,
+        ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
+        ObjectProvider<ProjectFacade> projectFacadeProvider, ProjectOwnershipService projectOwnershipService,
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService) {
+
+        this.appService = appService;
+        this.componentConnectionFacadeProvider = componentConnectionFacadeProvider;
+        this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
+        this.projectDeploymentService = projectDeploymentService;
+        this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
+        this.projectFacadeProvider = projectFacadeProvider;
+        this.projectOwnershipService = projectOwnershipService;
+        this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
+        this.workflowService = workflowService;
+    }
+
+    WorkflowDeployment deploy(
+        App app, AppInstance preview, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids) {
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        Set<String> neededWorkflowUuids = getNeededWorkflowUuids(app, project);
+
+        if (neededWorkflowUuids.isEmpty()) {
+            return new WorkflowDeployment(
+                Outcome.DEPLOYED, "The app needs no workflow of its own project, so nothing was deployed", null,
+                false);
+        }
+
+        Map<String, String> draftDefinitions = getDefinitions(project, project.getLastProjectVersion());
+        List<ProjectDeployment> projectDeployments = getDevelopmentProjectDeployments(project);
+
+        Long currentProjectDeploymentId = getCurrentProjectDeploymentId(
+            preview, projectDeployments, neededWorkflowUuids, draftDefinitions);
+
+        if (currentProjectDeploymentId != null) {
+            return new WorkflowDeployment(Outcome.DEPLOYED, null, currentProjectDeploymentId, false);
+        }
+
+        List<String> reasons = getApprovalReasons(app, project, appBuilderPlan, plannedWorkflowUuids);
+
+        if (isPublishNeeded(project, draftDefinitions)) {
+            if (project.getLastPublishedProjectVersion() != null) {
+                reasons.add("the project was already published");
+            }
+
+            if (!reasons.isEmpty()) {
+                return newPublishNeedsApproval(reasons, projectDeployments);
+            }
+
+            ProjectFacade projectFacade = projectFacadeProvider.getObject();
+
+            projectFacade.publishProjectWithDraftWorkflows(project.getId(), null, false);
+
+            project = projectService.getProject(project.getId());
+        }
+
+        if (!projectDeployments.isEmpty()) {
+            reasons.add("the project already has a Development deployment");
+        }
+
+        reasons.addAll(getOpenChoices(project));
+
+        if (!reasons.isEmpty()) {
+            return newDeploymentNeedsApproval(reasons, projectDeployments);
+        }
+
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getObject();
+
+        DeployProjectResultDTO deployProjectResult = projectDeploymentFacade.deployProject(
+            project.getId(), null, List.copyOf(neededWorkflowUuids), List.of(), Map.of());
+
+        long projectDeploymentId = Objects.requireNonNull(
+            deployProjectResult.projectDeploymentId(), "projectDeploymentId");
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        return new WorkflowDeployment(Outcome.DEPLOYED, null, projectDeploymentId, true);
+    }
+
+    private List<String> getApprovalReasons(
+        App app, Project project, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids) {
+
+        List<String> reasons = new ArrayList<>();
+
+        if (appBuilderPlan == null || !appBuilderPlan.isProjectCreated()) {
+            reasons.add("the project existed before the plan");
+        } else if (appBuilderPlan.isWorkflowsDeployed()) {
+            reasons.add("the one deployment that the plan covers is already done");
+        }
+
+        if (app.hasAcceptedContent()) {
+            reasons.add("the screens of the app would be published too");
+        }
+
+        List<String> otherContents = getOtherContents(app, project, plannedWorkflowUuids);
+
+        if (!otherContents.isEmpty()) {
+            reasons.add("the project also holds " + String.join(", ", otherContents));
+        }
+
+        return reasons;
+    }
+
+    private @Nullable Long getCurrentProjectDeploymentId(
+        AppInstance preview, List<ProjectDeployment> projectDeployments, Set<String> neededWorkflowUuids,
+        Map<String, String> draftDefinitions) {
+
+        List<Long> currentProjectDeploymentIds = projectDeployments.stream()
+            .filter(ProjectDeployment::isEnabled)
+            .map(ProjectDeployment::getId)
+            .filter(projectDeploymentId -> isCurrent(projectDeploymentId, neededWorkflowUuids, draftDefinitions))
+            .toList();
+
+        Long previewProjectDeploymentId = preview.getWorkflowProjectDeploymentId();
+
+        if (previewProjectDeploymentId != null && currentProjectDeploymentIds.contains(previewProjectDeploymentId)) {
+            return previewProjectDeploymentId;
+        }
+
+        return currentProjectDeploymentIds.isEmpty() ? null : currentProjectDeploymentIds.getFirst();
+    }
+
+    private Map<String, String> getDefinitions(Project project, int projectVersion) {
+        Map<String, String> definitions = new HashMap<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
+            project.getId(), projectVersion)) {
+
+            Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+            definitions.put(projectWorkflow.getUuidAsString(), workflow.getDefinition());
+        }
+
+        return definitions;
+    }
+
+    private List<ProjectDeployment> getDevelopmentProjectDeployments(Project project) {
+        List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
+            false, Environment.DEVELOPMENT, project.getId(), null, null);
+
+        if (projectDeployments.isEmpty()) {
+            return projectDeployments;
+        }
+
+        List<Long> projectDeploymentIds = projectDeployments.stream()
+            .map(ProjectDeployment::getId)
+            .toList();
+
+        Map<Long, ProjectDeploymentOwnerReference> ownerReferences =
+            projectOwnershipService.getProjectDeploymentOwnerReferences(projectDeploymentIds);
+
+        return projectDeployments.stream()
+            .filter(projectDeployment -> !ownerReferences.containsKey(projectDeployment.getId()))
+            .toList();
+    }
+
+    private static Set<String> getNeededWorkflowUuids(App app, Project project) {
+        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
+
+        if (acceptedNeeds == null) {
+            return Set.of();
+        }
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        Set<String> workflowUuids = new LinkedHashSet<>();
+
+        for (WorkflowNeed workflowNeed : workflowNeeds.values()) {
+            if (Objects.equals(project.getUuid(), String.valueOf(workflowNeed.projectUuid()))) {
+                workflowUuids.add(workflowNeed.workflowUuid());
+            }
+        }
+
+        return workflowUuids;
+    }
+
+    private List<String> getOpenChoices(Project project) {
+        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
+
+        ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
+        List<String> openChoices = new ArrayList<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
+            project.getId(), publishedProjectVersion.getVersion())) {
+
+            Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+            String label = getLabel(projectWorkflow, workflow);
+
+            for (ComponentConnection componentConnection : componentConnectionFacade.getWorkflowComponentConnections(
+                projectWorkflow.getWorkflowId())) {
+
+                openChoices.add(
+                    "%s uses a %s connection in the step '%s'".formatted(
+                        label, componentConnection.componentName(), componentConnection.workflowNodeName()));
+            }
+
+            for (Workflow.Input input : workflow.getInputs()) {
+                if (input.required()) {
+                    openChoices.add("%s needs a value for the input '%s'".formatted(label, input.name()));
+                }
+            }
+        }
+
+        return openChoices;
+    }
+
+    private List<String> getOtherContents(App app, Project project, Set<String> plannedWorkflowUuids) {
+        List<String> otherContents = new ArrayList<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
+            project.getId(), project.getLastProjectVersion())) {
+
+            if (!plannedWorkflowUuids.contains(projectWorkflow.getUuidAsString())) {
+                otherContents.add(
+                    getLabel(projectWorkflow, workflowService.getWorkflow(projectWorkflow.getWorkflowId())));
+            }
+        }
+
+        for (App projectApp : appService.getProjectApps(project.getId())) {
+            if (!Objects.equals(projectApp.getId(), app.getId())) {
+                otherContents.add("the app '%s'".formatted(projectApp.getName()));
+            }
+        }
+
+        return otherContents;
+    }
+
+    private static String getLabel(ProjectWorkflow projectWorkflow, Workflow workflow) {
+        String kind = switch (projectWorkflow.getType()) {
+            case AI_AGENT -> "agent";
+            case DATA_SYNC -> "data sync";
+            case WORKFLOW -> "workflow";
+        };
+
+        return "the %s '%s'".formatted(kind, workflow.getLabel());
+    }
+
+    private boolean isCurrent(
+        long projectDeploymentId, Set<String> neededWorkflowUuids, Map<String, String> draftDefinitions) {
+
+        for (String workflowUuid : neededWorkflowUuids) {
+            Optional<Workflow> deployedWorkflow = projectWorkflowService
+                .fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
+                .flatMap(workflowId -> projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(
+                    projectDeploymentId, workflowId))
+                .filter(ProjectDeploymentWorkflow::isEnabled)
+                .map(ProjectDeploymentWorkflow::getWorkflowId)
+                .map(workflowService::getWorkflow);
+
+            if (deployedWorkflow.isEmpty()) {
+                return false;
+            }
+
+            Workflow workflow = deployedWorkflow.get();
+
+            if (!Objects.equals(workflow.getDefinition(), draftDefinitions.get(workflowUuid))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private boolean isPublishNeeded(Project project, Map<String, String> draftDefinitions) {
+        ProjectVersion publishedProjectVersion = project.getLastPublishedProjectVersion();
+
+        if (publishedProjectVersion == null) {
+            return true;
+        }
+
+        return !draftDefinitions.equals(getDefinitions(project, publishedProjectVersion.getVersion()));
+    }
+
+    private static WorkflowDeployment newDeploymentNeedsApproval(
+        List<String> reasons, List<ProjectDeployment> projectDeployments) {
+
+        String message = "The deployment needs the approval of the person: %s. Call %s, then deploy the workflows again"
+            .formatted(String.join("; ", reasons), toDeploymentCall(projectDeployments));
+
+        return new WorkflowDeployment(Outcome.DEPLOYMENT_NEEDS_APPROVAL, message, null, false);
+    }
+
+    private static WorkflowDeployment newPublishNeedsApproval(
+        List<String> reasons, List<ProjectDeployment> projectDeployments) {
+
+        String message =
+            ("Publishing the project needs the approval of the person: %s. Call publishProjectWithApps and "
+                + "%s, then deploy the workflows again").formatted(
+                    String.join("; ", reasons), toDeploymentCall(projectDeployments));
+
+        return new WorkflowDeployment(Outcome.PUBLISH_NEEDS_APPROVAL, message, null, false);
+    }
+
+    private static String toDeploymentCall(List<ProjectDeployment> projectDeployments) {
+        if (projectDeployments.isEmpty()) {
+            return "createProjectDeployment";
+        }
+
+        String projectDeploymentIds = projectDeployments.stream()
+            .map(ProjectDeployment::getId)
+            .map(String::valueOf)
+            .collect(Collectors.joining(" or "));
+
+        return "updateProjectDeployment with projectDeploymentId " + projectDeploymentIds;
+    }
+
+    record WorkflowDeployment(
+        Outcome outcome, @Nullable String message, @Nullable Long projectDeploymentId, boolean planUsed) {
+    }
+}
