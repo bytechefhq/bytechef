@@ -84,6 +84,15 @@ public interface TaskExecutionService {
     List<TaskExecution> getTaskExecutions(List<Long> ids);
 
     /**
+     * Returns the earlier executions of the same task, the latest one first: those that a restart or a retry has
+     * replaced. They have the same {@link #getTaskPath(long) path}.
+     *
+     * @param id     the task execution id
+     * @param jobIds the jobs to look in: the job of the task execution, and the jobs that ran the same subflow before
+     */
+    List<Long> getEarlierTaskExecutionIds(long id, List<Long> jobIds);
+
+    /**
      * Returns where a task execution is in its job: the tasks around it and the round of each loop. The path is the
      * same after a restart of the job, which creates new task executions. The path of a retry counts it as a further
      * round, so it takes over the path of the first attempt instead.

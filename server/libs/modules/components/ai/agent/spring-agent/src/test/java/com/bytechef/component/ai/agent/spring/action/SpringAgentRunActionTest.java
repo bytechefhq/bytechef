@@ -24,14 +24,18 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunCheckpoint;
 import com.bytechef.component.ai.agent.tool.NestedAgentSuspension;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
@@ -73,6 +77,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
@@ -81,8 +86,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -162,6 +169,7 @@ class SpringAgentRunActionTest {
     private volatile boolean streamed;
     private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
     private @Nullable Long taskExecutionId;
+    private final NavigableMap<Long, Map<String, String>> earlierJobData = new TreeMap<>();
     private @Nullable String taskKey;
 
     @BeforeEach
@@ -753,6 +761,60 @@ class SpringAgentRunActionTest {
         assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("a poem|draft of a poem|draft of a poem");
         assertThat(agentRuns).containsExactly("writer", "editor");
         assertThat(dataStorage).isEmpty();
+    }
+
+    @Test
+    void testARestartedSubflowContinuesAfterTheFinishedAgentsOfItsEarlierJob() throws Exception {
+        taskKey = ActionContextAware.TASK_PATH_PREFIX + "0:springAgent_1";
+
+        answer("writer", prompt -> "draft");
+        answer("editor", prompt -> "edited " + lastText(prompt));
+        script.put("critic", prompt -> {
+            throw new IllegalStateException("model is down");
+        });
+
+        Map<String, Object>[] members = members(agent("writer"), agent("editor"), agent("critic"));
+
+        assertThatThrownBy(() -> run("a poem", members)).hasStackTraceContaining("model is down");
+
+        Map<String, String> firstJobData = moveDataToEarlierJob(5L);
+
+        assertThatThrownBy(() -> run("a poem", members)).hasStackTraceContaining("model is down");
+
+        // it failed again before another agent finished, so the next job still needs the first one
+
+        assertThat(dataStorage).isEmpty();
+
+        earlierJobData.put(6L, Map.of());
+
+        answer("critic", prompt -> "liked " + lastText(prompt));
+
+        assertThat(run("a poem", members)).isEqualTo("liked edited draft");
+        assertThat(agentRuns).containsExactly("writer", "editor", "critic");
+
+        // the new job has everything, also what it did not run itself, and the earlier job is untouched
+
+        assertThat(dataStorage).containsAllEntriesOf(getResults(firstJobData));
+        assertThat(earlierJobData.get(5L)).isEqualTo(firstJobData);
+    }
+
+    @Test
+    void testAToolDoesNotContinueFromAnEarlierJob() {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        when(actionContext.getEarlierJobIds()).thenReturn(List.of(5L));
+        when(actionContext.getEnvironmentId()).thenReturn(0L);
+        when(actionContext.getJobId()).thenReturn(1L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(actionContext.getTaskKey()).thenReturn(ActionContextAware.TASK_PATH_PREFIX + "0:aiAgent_1");
+        when(actionContext.data(any())).thenReturn(Optional.empty());
+
+        AgentRunCheckpoint agentRunCheckpoint = Objects.requireNonNull(
+            AgentRunCheckpoint.of(actionContext, Map.of(), true));
+
+        assertThat(agentRunCheckpoint.fetchState()).isNull();
+
+        verify(actionContext, never()).fetchEarlierJobData(anyLong(), anyString());
     }
 
     @Test
@@ -1806,6 +1868,11 @@ class SpringAgentRunActionTest {
 
             when(actionContext.getJobId()).thenReturn(1L);
             when(actionContext.getTaskKey()).thenReturn(taskKey);
+            when(actionContext.getEarlierJobIds()).thenReturn(List.copyOf(earlierJobData.descendingKeySet()));
+            when(actionContext.fetchEarlierJobData(anyLong(), anyString())).thenAnswer(
+                invocation -> Optional.ofNullable(
+                    earlierJobData.get(invocation.<Long>getArgument(0))
+                        .get(invocation.<String>getArgument(1))));
             when(actionContext.data(any())).thenAnswer(invocation -> {
                 Context.ContextFunction<ActionContext.Data, Object> contextFunction = invocation.getArgument(0);
 
@@ -1845,6 +1912,32 @@ class SpringAgentRunActionTest {
         });
 
         return data;
+    }
+
+    private Map<String, String> moveDataToEarlierJob(long jobId) {
+        Map<String, String> jobData = Map.copyOf(dataStorage);
+
+        dataStorage.clear();
+        earlierJobData.put(jobId, jobData);
+
+        return jobData;
+    }
+
+    /**
+     * Returns the stored results without the list of their ids, which has a key without an id.
+     */
+    private static Map<String, String> getResults(Map<String, String> jobData) {
+        int keyLength = jobData.keySet()
+            .stream()
+            .mapToInt(String::length)
+            .min()
+            .orElseThrow();
+
+        return jobData.entrySet()
+            .stream()
+            .filter(entry -> entry.getKey()
+                .length() > keyLength)
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private void checkDataStorage() {

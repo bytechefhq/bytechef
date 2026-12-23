@@ -221,7 +221,40 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testOptimisticLockRejectsConcurrentResumeClaim() {
+    public void testGetEarlierJobIdsReturnsTheEarlierRunsOfASubflow() {
+        long jobId = Validate.notNull(
+            jobRepository.save(newJob())
+                .getId(),
+            "id");
+
+        long firstChildJobId = saveChildJob(jobId);
+
+        // the first run of the subflow has a subflow too
+
+        long firstGrandchildJobId = saveChildJob(firstChildJobId);
+
+        assertThat(jobFacade.getEarlierJobIds(jobId)).isEmpty();
+        assertThat(jobFacade.getEarlierJobIds(firstChildJobId)).isEmpty();
+        assertThat(jobFacade.getEarlierJobIds(firstGrandchildJobId)).isEmpty();
+
+        // a restart
+
+        long secondChildJobId = saveChildJob(jobId);
+        long secondGrandchildJobId = saveChildJob(secondChildJobId);
+
+        assertThat(jobFacade.getEarlierJobIds(secondChildJobId)).containsExactly(firstChildJobId);
+        assertThat(jobFacade.getEarlierJobIds(secondGrandchildJobId)).containsExactly(firstGrandchildJobId);
+
+        long thirdChildJobId = saveChildJob(jobId);
+        long thirdGrandchildJobId = saveChildJob(thirdChildJobId);
+
+        assertThat(jobFacade.getEarlierJobIds(thirdChildJobId)).containsExactly(secondChildJobId, firstChildJobId);
+        assertThat(jobFacade.getEarlierJobIds(thirdGrandchildJobId)).containsExactly(
+            secondGrandchildJobId, firstGrandchildJobId);
+    }
+
+    @Test
+    public void testOptimisticLockRejectsConcurrentStoppedResumeClaim() {
         Job job = newJob();
 
         job.setStatus(Job.Status.WAITING);
@@ -891,6 +924,18 @@ public class JobFacadeIntTest {
         job.setWorkflowId(WORKFLOW_ID);
 
         return job;
+    }
+
+    private long saveChildJob(long parentJobId) {
+        TaskExecution parentTaskExecution = taskExecutionRepository.save(newTaskExecution(parentJobId, null));
+
+        Job childJob = newJob();
+
+        childJob.setParentTaskExecutionId(parentTaskExecution.getId());
+
+        childJob = jobRepository.save(childJob);
+
+        return Validate.notNull(childJob.getId(), "id");
     }
 
     private static TaskExecution newTaskExecution(long jobId, Long parentId) {

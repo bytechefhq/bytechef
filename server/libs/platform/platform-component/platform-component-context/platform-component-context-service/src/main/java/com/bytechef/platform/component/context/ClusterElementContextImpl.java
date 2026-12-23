@@ -24,6 +24,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
@@ -62,7 +63,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
     private final boolean runControlDisabled;
     private final @Nullable ActionContextAware suspendTarget;
     private final long taskExecutionId;
-    private final @Nullable String taskKey;
+    private final @Nullable TaskKey taskKey;
     private final TempFileStorage tempFileStorage;
     private final @Nullable PlatformType type;
     private final @Nullable String workflowId;
@@ -371,7 +372,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
         private boolean runControlDisabled;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
-        private @Nullable String taskKey;
+        private @Nullable TaskKey taskKey;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
         private @Nullable String workflowId;
@@ -464,7 +465,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
             return this;
         }
 
-        Builder taskKey(@Nullable String taskKey) {
+        Builder taskKey(@Nullable TaskKey taskKey) {
             this.taskKey = taskKey;
 
             return this;

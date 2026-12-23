@@ -21,6 +21,11 @@ package com.bytechef.atlas.coordinator.constant;
  */
 public class MetadataConstants {
 
+    /**
+     * The jobs that ran the same subflow before, see {@code JobFacade#getEarlierJobIds}.
+     */
+    public static final String EARLIER_JOB_IDS = "__earlierJobIds";
+
     public static final String RESUME_DATA = "__resumeData";
 
     /**

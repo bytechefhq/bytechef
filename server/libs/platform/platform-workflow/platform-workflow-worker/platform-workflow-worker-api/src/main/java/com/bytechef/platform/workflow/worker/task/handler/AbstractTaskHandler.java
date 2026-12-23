@@ -24,9 +24,11 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
@@ -85,14 +87,18 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
     /**
      * A retry and a restart create a new task execution, so its id cannot tell that it is the same task.
      */
-    private static String getTaskKey(TaskExecution taskExecution) {
+    private static TaskKey getTaskKey(TaskExecution taskExecution) {
         String taskPath = MapUtils.getString(taskExecution.getMetadata(), MetadataConstants.TASK_PATH);
 
         if (taskPath != null) {
-            return ActionContextAware.TASK_PATH_PREFIX + taskPath;
+            return new TaskKey(
+                ActionContextAware.TASK_PATH_PREFIX + taskPath,
+                MapUtils.getList(
+                    taskExecution.getMetadata(), MetadataConstants.EARLIER_JOB_IDS, Long.class, List.of()));
         }
 
-        return taskExecution.getParentId() + "/" + taskExecution.getTaskNumber() + "/" + taskExecution.getName();
+        return new TaskKey(
+            taskExecution.getParentId() + "/" + taskExecution.getTaskNumber() + "/" + taskExecution.getName());
     }
 
     @SuppressWarnings("unchecked")

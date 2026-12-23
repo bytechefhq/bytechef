@@ -9,17 +9,13 @@ package com.bytechef.ee.atlas.execution.remote.client.facade;
 
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
-import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdResponse;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobFacadeRemoteServiceGrpc;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.ResumeApprovalRequest;
-import com.bytechef.ee.remote.grpc.GrpcChannels;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
+import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -61,6 +57,16 @@ public class RemoteJobFacadeClient implements JobFacade {
     @Override
     public void deleteJob(long id) {
         getStub().deleteJob(toIdRequest(id));
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds(long id) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host("execution-app")
+                .path("/remote/job-facade/get-earlier-job-ids/{id}")
+                .build(id),
+            new ParameterizedTypeReference<>() {});
     }
 
     @Override

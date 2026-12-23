@@ -20,6 +20,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -115,7 +116,7 @@ public class ActionDefinitionFacadeImpl implements ActionDefinitionFacade {
         Long jobId, Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
         Map<String, Long> connectionIds, Map<String, ?> extensions, Long environmentId, PlatformType type,
         boolean editorEnvironment, Map<String, ?> continueParameters, Map<String, ?> resumeData,
-        Instant suspendExpiresAt, boolean pausableTestRun, String taskKey) {
+        Instant suspendExpiresAt, boolean pausableTestRun, TaskKey taskKey) {
 
         return actionDefinitionService.executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
