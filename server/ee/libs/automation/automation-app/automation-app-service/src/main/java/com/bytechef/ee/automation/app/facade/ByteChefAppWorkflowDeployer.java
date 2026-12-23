@@ -135,7 +135,7 @@ class ByteChefAppWorkflowDeployer {
             }
 
             if (!reasons.isEmpty()) {
-                return newPublishNeedsApproval(reasons, projectDeployments);
+                return newPublishNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
             }
 
             ProjectFacade projectFacade = projectFacadeProvider.getObject();
@@ -153,7 +153,7 @@ class ByteChefAppWorkflowDeployer {
         reasons.addAll(getOpenChoices(getPublishedProjectWorkflows(project)));
 
         if (!reasons.isEmpty()) {
-            return newDeploymentNeedsApproval(reasons, projectDeployments);
+            return newDeploymentNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
         }
 
         ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getObject();
@@ -242,6 +242,27 @@ class ByteChefAppWorkflowDeployer {
         return projectDeployments.stream()
             .filter(projectDeployment -> !ownerReferences.containsKey(projectDeployment.getId()))
             .toList();
+    }
+
+    private List<String> getDisabledWorkflowIds(long projectDeploymentId, Set<String> workflowUuids) {
+        List<String> disabledWorkflowIds = new ArrayList<>();
+
+        for (String workflowUuid : workflowUuids) {
+            Optional<String> workflowIdOptional = projectWorkflowService.fetchProjectWorkflowWorkflowId(
+                projectDeploymentId, workflowUuid);
+
+            boolean enabled = workflowIdOptional
+                .flatMap(workflowId -> projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(
+                    projectDeploymentId, workflowId))
+                .map(ProjectDeploymentWorkflow::isEnabled)
+                .orElse(false);
+
+            if (!enabled) {
+                workflowIdOptional.ifPresent(disabledWorkflowIds::add);
+            }
+        }
+
+        return disabledWorkflowIds;
     }
 
     private static Set<String> getNeededWorkflowUuids(App app, Project project) {
@@ -421,37 +442,80 @@ class ByteChefAppWorkflowDeployer {
                 project.getId(), project.getLastProjectVersion(), publishedProjectVersion.getVersion()));
     }
 
-    private static WorkflowDeployment newDeploymentNeedsApproval(
-        List<String> reasons, List<ProjectDeployment> projectDeployments) {
+    private WorkflowDeployment newDeploymentNeedsApproval(
+        List<String> reasons, Project project, List<ProjectDeployment> projectDeployments,
+        Set<String> neededWorkflowUuids) {
 
-        String message = "The deployment needs the approval of the person: %s. Call %s, then deploy the workflows again"
-            .formatted(String.join("; ", reasons), toDeploymentCall(projectDeployments));
+        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
+
+        String message =
+            "The deployment needs the approval of the person: %s. Call %s. After that, deploy the workflows again"
+                .formatted(
+                    String.join("; ", reasons),
+                    toDeploymentCalls(
+                        project, publishedProjectVersion.getVersion(), projectDeployments, neededWorkflowUuids));
 
         return new WorkflowDeployment(Outcome.DEPLOYMENT_NEEDS_APPROVAL, message, null, false);
     }
 
-    private static WorkflowDeployment newPublishNeedsApproval(
-        List<String> reasons, List<ProjectDeployment> projectDeployments) {
+    private WorkflowDeployment newPublishNeedsApproval(
+        List<String> reasons, Project project, List<ProjectDeployment> projectDeployments,
+        Set<String> neededWorkflowUuids) {
 
         String message =
-            ("Publishing the project needs the approval of the person: %s. Call publishProjectWithApps and "
-                + "%s, then deploy the workflows again").formatted(
-                    String.join("; ", reasons), toDeploymentCall(projectDeployments));
+            ("Publishing the project needs the approval of the person: %s. Call getProjectPublishReview and " +
+                "publishProjectWithApps with projectId %s, then %s. After that, deploy the workflows again").formatted(
+                    String.join("; ", reasons), project.getId(),
+                    toDeploymentCalls(project, null, projectDeployments, neededWorkflowUuids));
 
         return new WorkflowDeployment(Outcome.PUBLISH_NEEDS_APPROVAL, message, null, false);
     }
 
-    private static String toDeploymentCall(List<ProjectDeployment> projectDeployments) {
+    private String toDeploymentCalls(
+        Project project, @Nullable Integer publishedVersion, List<ProjectDeployment> projectDeployments,
+        Set<String> neededWorkflowUuids) {
+
         if (projectDeployments.isEmpty()) {
-            return "createProjectDeployment";
+            return ("createProjectDeployment with projectId %s, projectVersion %s and environment DEVELOPMENT, then " +
+                "toggleProjectDeployment with the projectDeploymentId it answers and enabled true").formatted(
+                    project.getId(), toVersionText(publishedVersion));
         }
 
-        String projectDeploymentIds = projectDeployments.stream()
-            .map(ProjectDeployment::getId)
-            .map(String::valueOf)
-            .collect(Collectors.joining(" or "));
+        return projectDeployments.stream()
+            .map(projectDeployment -> toDeploymentCalls(projectDeployment, publishedVersion, neededWorkflowUuids))
+            .collect(Collectors.joining(", or "));
+    }
 
-        return "updateProjectDeployment with projectDeploymentId " + projectDeploymentIds;
+    private String toDeploymentCalls(
+        ProjectDeployment projectDeployment, @Nullable Integer publishedVersion, Set<String> neededWorkflowUuids) {
+
+        long projectDeploymentId = projectDeployment.getId();
+        List<String> calls = new ArrayList<>();
+
+        if (publishedVersion != null && projectDeployment.getProjectVersion() == publishedVersion) {
+            for (String workflowId : getDisabledWorkflowIds(projectDeploymentId, neededWorkflowUuids)) {
+                calls.add(
+                    "updateProjectDeploymentWorkflow with projectDeploymentId %s, workflowId %s and enabled true"
+                        .formatted(projectDeploymentId, workflowId));
+            }
+        } else {
+            calls.add(
+                "rollbackProjectDeployment with projectDeploymentId %s and projectVersion %s".formatted(
+                    projectDeploymentId, toVersionText(publishedVersion)));
+        }
+
+        if (!projectDeployment.isEnabled()) {
+            calls.add(
+                "toggleProjectDeployment with projectDeploymentId %s and enabled true".formatted(
+                    projectDeploymentId));
+        }
+
+        return String.join(", then ", calls);
+    }
+
+    private static String toVersionText(@Nullable Integer publishedVersion) {
+        return publishedVersion == null
+            ? "set to the publishedVersion that publishProjectWithApps answers" : String.valueOf(publishedVersion);
     }
 
     record WorkflowDeployment(

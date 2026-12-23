@@ -1257,16 +1257,59 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertOutcome(
             byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
-            Outcome.DEPLOYMENT_NEEDS_APPROVAL, "updateProjectDeployment", String.valueOf(projectDeploymentId));
+            Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call toggleProjectDeployment with projectDeploymentId %s and enabled true".formatted(
+                projectDeploymentId));
 
         jdbcTemplate.update("UPDATE project_deployment SET enabled = TRUE WHERE id = ?", projectDeploymentId);
         jdbcTemplate.update(
             "UPDATE project_deployment_workflow SET enabled = FALSE WHERE project_deployment_id = ?",
             projectDeploymentId);
 
-        assertThat(
-            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of())
-                .outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "Call updateProjectDeploymentWorkflow with projectDeploymentId %s, workflowId ".formatted(
+                projectDeploymentId));
+    }
+
+    @Test
+    void testUpdatePlanReplacesARebuiltWorkflowInOneStep() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        ProjectWorkflow deletedWorkflow = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA);
+
+        byteChefAppBuilderFacade.deployWorkflows(
+            state.appId(), Map.of("approve", deletedWorkflow.getUuidAsString()));
+
+        List<ProjectWorkflow> draftWorkflows = projectWorkflowService.getProjectWorkflows(state.projectId(), 2);
+
+        ProjectWorkflow draftWorkflow = draftWorkflows.getFirst();
+
+        projectWorkflowFacade.deleteWorkflow(draftWorkflow.getWorkflowId());
+
+        String rebuiltUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        assertDeployRefused(state.appId(), Map.of(), "'approve'");
+        assertDeployRefused(state.appId(), Map.of("approve", rebuiltUuid), "'approve'");
+
+        byteChefAppBuilderFacade.updatePlan(
+            state.appId(),
+            newPlan(
+                null, List.of(),
+                List.of(new PlannedWorkflow("approve", "Approves a request", rebuiltUuid, null))));
+
+        assertThat(getAcceptedWorkflowUuids(state.appId())).isEqualTo(Map.of("approve", rebuiltUuid));
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.PUBLISH_NEEDS_APPROVAL,
+            "rollbackProjectDeployment");
+
+        projectFacade.publishProject(state.projectId(), null, false);
+
+        ProjectDeployment projectDeployment = getOnlyProjectDeployment(state.projectId());
+
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.DEPLOYMENT_NEEDS_APPROVAL,
+            "rollbackProjectDeployment with projectDeploymentId %s and projectVersion 2".formatted(
+                projectDeployment.getId()));
     }
 
     @Test
