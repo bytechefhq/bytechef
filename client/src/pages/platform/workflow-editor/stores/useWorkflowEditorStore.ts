@@ -122,6 +122,7 @@ export interface WorkflowEditorI {
     ) => void;
     workflowTestNodeStatesWorkflowId: string | undefined;
 
+    removeWorkflowTestClusterElementCallRecord: (taskExecutionId: string, recordId: string) => void;
     workflowTestClusterElementCallRecords: Record<string, ClusterElementCallRecord[]>;
     upsertWorkflowTestClusterElementCallRecord: (taskExecutionId: string, record: ClusterElementCallRecord) => void;
 }
@@ -340,6 +341,15 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
 
             workflowTestNodeStatesWorkflowId: undefined,
 
+            removeWorkflowTestClusterElementCallRecord: (taskExecutionId, recordId) =>
+                set((state) => ({
+                    workflowTestClusterElementCallRecords: {
+                        ...state.workflowTestClusterElementCallRecords,
+                        [taskExecutionId]: (state.workflowTestClusterElementCallRecords[taskExecutionId] ?? []).filter(
+                            (record) => record.id !== recordId
+                        ),
+                    },
+                })),
             workflowTestClusterElementCallRecords: {},
             upsertWorkflowTestClusterElementCallRecord: (taskExecutionId, record) =>
                 set((state) => {
