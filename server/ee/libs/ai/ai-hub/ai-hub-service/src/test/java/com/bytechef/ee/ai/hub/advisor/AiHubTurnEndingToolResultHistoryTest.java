@@ -321,6 +321,25 @@ class AiHubTurnEndingToolResultHistoryTest {
     }
 
     @Test
+    void testACallThatSentItsListAsTextMatchesItsApprovalWithTheList() {
+        chatModel.reply(
+            toolCallResponse(
+                "", "call-publish", "publishProjectWithApps",
+                "{\"projectId\":\"1051\",\"unreadKeys\":\"[\\\"app:1\\\"]\",\"contentKeys\":\"[]\"}"));
+
+        runTurn("Publish the app", FIRST_USER_MESSAGE_ID, tool("publishProjectWithApps", APPROVAL_REQUEST_RESULT));
+
+        assertThat(
+            aiHubChatService.containsActiveToolCall(
+                THREAD_ID, null, "publishProjectWithApps",
+                "{\"projectId\":\"1051\",\"unreadKeys\":[\"app:1\"],\"contentKeys\":[]}")).isTrue();
+        assertThat(
+            aiHubChatService.containsActiveToolCall(
+                THREAD_ID, null, "publishProjectWithApps",
+                "{\"projectId\":\"1051\",\"unreadKeys\":[\"app:2\"],\"contentKeys\":[]}")).isFalse();
+    }
+
+    @Test
     void testTruncatingAfterAnApprovalRequestKeepsItsPendingApproval() {
         chatModel.reply(toolCallResponse("", "call-delete", "deleteWorkflow"));
 
