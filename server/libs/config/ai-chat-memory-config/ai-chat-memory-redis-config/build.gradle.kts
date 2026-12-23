@@ -8,4 +8,5 @@ dependencies {
     implementation(project(":server:libs:core:tenant:tenant-api"))
 
     testImplementation("org.springframework.ai:spring-ai-autoconfigure-model-chat-memory-repository-redis")
+    testImplementation("org.testcontainers:junit-jupiter")
 }

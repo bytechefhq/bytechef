@@ -30,6 +30,13 @@ public interface FileStorageService {
 
     void deleteFile(String directory, FileEntry fileEntry);
 
+    /**
+     * Deletes all files of the tenant, in every directory. An implementation that keeps the files in the tenant's
+     * schema, or in the file entry itself, has nothing to delete.
+     */
+    default void deleteTenantFiles(String tenantId) {
+    }
+
     boolean fileExists(String directory, FileEntry fileEntry) throws FileStorageException;
 
     boolean fileExists(String directory, String filename) throws FileStorageException;

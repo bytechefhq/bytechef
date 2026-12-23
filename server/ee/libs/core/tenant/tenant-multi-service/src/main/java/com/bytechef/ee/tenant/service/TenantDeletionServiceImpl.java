@@ -66,6 +66,11 @@ public class TenantDeletionServiceImpl implements TenantDeletionService {
     }
 
     @Override
+    public List<TenantDeletion> getDuePurges() {
+        return tenantDeletionRepository.findDuePurges(Instant.now());
+    }
+
+    @Override
     public List<TenantDeletion> getPendingTeardowns() {
         return tenantDeletionRepository.findPendingTeardowns();
     }
@@ -121,6 +126,11 @@ public class TenantDeletionServiceImpl implements TenantDeletionService {
     @Override
     public void markTornDown(String tenantId) {
         tenantDeletionRepository.updatePendingTeardownDate(tenantId, Instant.now());
+    }
+
+    @Override
+    public boolean runPurgeExclusively(String tenantId, Runnable runnable) {
+        return tenantDeletionRepository.runWithPurgeLock(tenantId, runnable);
     }
 
     /**

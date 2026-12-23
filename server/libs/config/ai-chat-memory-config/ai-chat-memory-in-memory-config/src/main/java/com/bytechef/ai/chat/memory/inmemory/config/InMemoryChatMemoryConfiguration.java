@@ -16,6 +16,8 @@
 
 package com.bytechef.ai.chat.memory.inmemory.config;
 
+import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
+import com.bytechef.tenant.teardown.TenantPurgeContributor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
@@ -31,8 +33,20 @@ class InMemoryChatMemoryConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "bytechef.ai.memory", name = "provider", havingValue = "in_memory")
-    ChatMemoryRepository inMemoryChatMemoryRepository() {
+    TenantRoutingInMemoryChatMemoryRepository inMemoryChatMemoryRepository() {
         return new TenantRoutingInMemoryChatMemoryRepository();
+    }
+
+    /**
+     * Covers the node that runs the purge. The memory of another node is gone when that node restarts.
+     */
+    @Bean
+    @ConditionalOnMultiTenant
+    @ConditionalOnProperty(prefix = "bytechef.ai.memory", name = "provider", havingValue = "in_memory")
+    TenantPurgeContributor inMemoryChatMemoryTenantPurgeContributor(
+        TenantRoutingInMemoryChatMemoryRepository inMemoryChatMemoryRepository) {
+
+        return inMemoryChatMemoryRepository::deleteByTenantId;
     }
 
     @Bean

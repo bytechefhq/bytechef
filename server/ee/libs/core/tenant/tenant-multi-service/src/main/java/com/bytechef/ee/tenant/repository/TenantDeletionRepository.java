@@ -11,6 +11,10 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantDeletion;
 import com.bytechef.tenant.domain.TenantDeletion.Status;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -24,6 +28,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.stereotype.Repository;
 
@@ -38,6 +44,8 @@ import org.springframework.stereotype.Repository;
 @DependsOnDatabaseInitialization
 @Repository
 public class TenantDeletionRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(TenantDeletionRepository.class);
 
     private final DataSource dataSource;
 
@@ -87,6 +95,25 @@ public class TenantDeletionRepository {
     }
 
     /**
+     * Returns the pending deletions whose grace period is over at the given time, the oldest first.
+     */
+    public List<TenantDeletion> findDuePurges(Instant instant) {
+        String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after, teardown_date " +
+            "FROM public.tenant_deletion WHERE status = ? AND purge_after <= ? ORDER BY purge_after";
+
+        try (Connection connection = getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setInt(1, Status.PENDING_DELETION.ordinal());
+            preparedStatement.setObject(2, toLocalDateTime(instant));
+
+            return toTenantDeletions(preparedStatement);
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    /**
      * Returns the pending deletions whose teardown is not complete, the oldest request first.
      */
     public List<TenantDeletion> findPendingTeardowns() {
@@ -98,15 +125,33 @@ public class TenantDeletionRepository {
 
             preparedStatement.setInt(1, Status.PENDING_DELETION.ordinal());
 
-            List<TenantDeletion> tenantDeletions = new ArrayList<>();
+            return toTenantDeletions(preparedStatement);
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
 
-            try (ResultSet resultSet = preparedStatement.executeQuery()) {
-                while (resultSet.next()) {
-                    tenantDeletions.add(toTenantDeletion(resultSet));
-                }
+    /**
+     * Runs the given purge while a connection of its own holds the advisory lock of the tenant. PostgreSQL releases the
+     * lock when that connection ends, also when the node dies.
+     *
+     * @return {@code false} if another connection holds the lock and nothing was run
+     */
+    public boolean runWithPurgeLock(String tenantId, Runnable runnable) {
+        long lockKey = toLockKey(tenantId);
+
+        try (Connection connection = getConnection()) {
+            if (!executeLockFunction(connection, "SELECT pg_try_advisory_lock(?)", lockKey)) {
+                return false;
             }
 
-            return tenantDeletions;
+            try {
+                runnable.run();
+            } finally {
+                releasePurgeLock(connection, tenantId, lockKey);
+            }
+
+            return true;
         } catch (SQLException sqlException) {
             throw new RuntimeException(sqlException.getMessage(), sqlException);
         }
@@ -185,12 +230,63 @@ public class TenantDeletionRepository {
         return TenantContext.callWithTenantId(TenantContext.DEFAULT_TENANT_ID, dataSource::getConnection);
     }
 
+    private static boolean executeLockFunction(Connection connection, String sql, long lockKey) throws SQLException {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setLong(1, lockKey);
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                return resultSet.next() && resultSet.getBoolean(1);
+            }
+        }
+    }
+
+    /**
+     * Closes the physical connection when the lock cannot be released, because the pool would keep the connection, and
+     * the lock with it.
+     */
+    private static void releasePurgeLock(Connection connection, String tenantId, long lockKey) throws SQLException {
+        try {
+            if (!executeLockFunction(connection, "SELECT pg_advisory_unlock(?)", lockKey)) {
+                log.warn("The purge lock of tenant {} was lost before the purge ended", tenantId);
+            }
+        } catch (SQLException sqlException) {
+            log.warn("Unable to release the purge lock of tenant {}", tenantId, sqlException);
+
+            connection.abort(Runnable::run);
+        }
+    }
+
     private static Instant toInstant(LocalDateTime localDateTime) {
         return localDateTime.toInstant(ZoneOffset.UTC);
     }
 
     private static LocalDateTime toLocalDateTime(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static long toLockKey(String tenantId) {
+        try {
+            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
+
+            byte[] digest = messageDigest.digest(("tenant_purge:" + tenantId).getBytes(StandardCharsets.UTF_8));
+
+            return ByteBuffer.wrap(digest)
+                .getLong();
+        } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
+            throw new IllegalStateException(noSuchAlgorithmException);
+        }
+    }
+
+    private static List<TenantDeletion> toTenantDeletions(PreparedStatement preparedStatement) throws SQLException {
+        List<TenantDeletion> tenantDeletions = new ArrayList<>();
+
+        try (ResultSet resultSet = preparedStatement.executeQuery()) {
+            while (resultSet.next()) {
+                tenantDeletions.add(toTenantDeletion(resultSet));
+            }
+        }
+
+        return tenantDeletions;
     }
 
     private static TenantDeletion toTenantDeletion(ResultSet resultSet) throws SQLException {

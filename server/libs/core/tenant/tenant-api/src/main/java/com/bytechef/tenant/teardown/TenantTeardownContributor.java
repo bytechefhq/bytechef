@@ -32,4 +32,13 @@ public interface TenantTeardownContributor {
      * @return one line for each thing that could not be stopped, empty when everything is stopped
      */
     List<String> tearDown();
+
+    /**
+     * Returns whether the tenant's data must be kept while {@link #tearDown()} reports failures, because the data is
+     * needed to stop the activity. By default the purge goes ahead: a customer's provider that stays unreachable must
+     * not keep the data from being deleted.
+     */
+    default boolean isRequiredForPurge() {
+        return false;
+    }
 }
