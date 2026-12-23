@@ -890,8 +890,8 @@ public class WorkflowValidator {
             } else if (isClusterElementType(toolJsonNode, "aiAgentUtils", "askUserQuestionTool")) {
                 placementErrors.add(
                     "[" + getNodeName(toolJsonNode) + "] 'askUserQuestionTool' cannot be attached to an approval " +
-                        "gate: an approved call runs when the approval resolves, outside the streamed turn its " +
-                        "questions are shown in. Attach it directly to the agent instead.");
+                        "gate: an approved call runs when the approval resolves, outside the turn its " +
+                        "questions are asked in. Attach it directly to the agent instead.");
             } else if (isClusterElementType(toolJsonNode, "aiAgentUtils", "approvalToolGate")) {
                 placementErrors.add(
                     "[" + getNodeName(toolJsonNode) + "] An approval gate cannot be attached to another approval " +

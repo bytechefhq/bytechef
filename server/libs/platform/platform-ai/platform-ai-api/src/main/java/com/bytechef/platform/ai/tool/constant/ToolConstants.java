@@ -27,6 +27,8 @@ public class ToolConstants {
 
     public static final String APPROVAL_EXPIRES_IN_UNIT_HOURS = "HOURS";
 
+    public static final String QUESTION_TRIGGER_NAME = "questionTriggerName";
+
     public static final String TOOL_DESCRIPTION = "toolDescription";
     public static final String TOOL_NAME = "toolName";
 

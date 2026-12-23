@@ -40,6 +40,11 @@ class SuspendingTasksTest {
     }
 
     @Test
+    void testAskAndWaitStepIsSuspending() {
+        assertThat(SuspendingTasks.isSuspending(workflowTask("wait/v1/askAndWait"))).isTrue();
+    }
+
+    @Test
     void testAgentWithANestedApprovalGateIsSuspending() {
         WorkflowTask workflowTask = new WorkflowTask(
             Map.of(
@@ -85,6 +90,22 @@ class SuspendingTasksTest {
                 "name", "agent", "type", "aiAgent/v1/chat",
                 "clusterElements", Map.of(
                     "tools", List.of(Map.of("name", "search", "type", "googleSearch/v1/search")))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isFalse();
+    }
+
+    @Test
+    void testQuestionToolWithChannelsIsNotSuspending() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(
+                        Map.of(
+                            "name", "question", "type", "aiAgentUtils/v1/askUserQuestionTool",
+                            "clusterElements", Map.of(
+                                "approvalChannels", List.of(
+                                    Map.of("name", "slack_1", "type", "slack/v1/slack"))))))));
 
         assertThat(SuspendingTasks.isSuspending(workflowTask)).isFalse();
     }

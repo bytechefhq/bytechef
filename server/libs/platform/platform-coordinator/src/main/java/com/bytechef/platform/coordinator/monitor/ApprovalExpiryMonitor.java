@@ -28,6 +28,8 @@ import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -55,8 +57,11 @@ public class ApprovalExpiryMonitor {
 
     private static final String ORPHANED_APPROVAL_REASON =
         "The suspended task execution of the pending approval no longer exists";
+    private static final String ORPHANED_QUESTION_REASON =
+        "The suspended task execution of the pending question no longer exists";
 
     private final ApplicationEventPublisher eventPublisher;
+    private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final ObjectProvider<MeterRegistry> meterRegistryObjectProvider;
     private final AtomicLong pendingApprovalCount = new AtomicLong();
@@ -70,9 +75,10 @@ public class ApprovalExpiryMonitor {
     public ApprovalExpiryMonitor(
         ApplicationEventPublisher eventPublisher, JobService jobService,
         ObjectProvider<MeterRegistry> meterRegistryObjectProvider, TaskExecutionService taskExecutionService,
-        @Nullable TaskStateFacade taskStateFacade, TenantService tenantService) {
+        @Nullable TaskStateFacade taskStateFacade, TenantService tenantService, JobResumeFacade jobResumeFacade) {
 
         this.eventPublisher = eventPublisher;
+        this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.meterRegistryObjectProvider = meterRegistryObjectProvider;
         this.taskExecutionService = taskExecutionService;
@@ -116,7 +122,9 @@ public class ApprovalExpiryMonitor {
         long pending = 0;
 
         for (Job job : stoppedJobs) {
-            if (JobSuspends.isAwaitingApproval(job) && !sweepJob(job, now)) {
+            if (JobSuspends.isAwaitingQuestion(job)) {
+                sweepQuestion(job, now);
+            } else if (JobSuspends.isAwaitingApproval(job) && !sweepJob(job, now)) {
                 pending++;
             }
         }
@@ -149,7 +157,7 @@ public class ApprovalExpiryMonitor {
             return false;
         }
 
-        Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(taskExecution.getMetadata());
+        Instant expiresAt = readExpiresAt(job, taskExecution);
 
         if (expiresAt == null || !expiresAt.isBefore(now)) {
             return false;
@@ -158,20 +166,100 @@ public class ApprovalExpiryMonitor {
         return failJob(job, taskExecution, expiresAt);
     }
 
+    private void sweepQuestion(Job job, Instant now) {
+        Long taskExecutionResumeId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            return;
+        }
+
+        TaskExecution taskExecution;
+
+        try {
+            taskExecution = taskExecutionService.getTaskExecution(taskExecutionResumeId);
+        } catch (IllegalStateException illegalStateException) {
+            log.warn(
+                "The suspended task execution {} of job {} no longer exists; failing the job that waits on its question",
+                taskExecutionResumeId, job.getId(), illegalStateException);
+
+            failJob(job, null, null);
+
+            return;
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Could not read the suspended task execution {} of job {}; leaving its question alone",
+                taskExecutionResumeId, job.getId(), runtimeException);
+
+            return;
+        }
+
+        Instant expiresAt = readExpiresAt(job, taskExecution);
+
+        if (expiresAt == null || !expiresAt.isBefore(now)) {
+            return;
+        }
+
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        if (jobResumeId == null) {
+            return;
+        }
+
+        try {
+            JobResumeOutcome jobResumeOutcome = jobResumeFacade.resumeExpiredJob(jobResumeId.toString());
+
+            if (jobResumeOutcome == JobResumeOutcome.OK) {
+                log.info("Continued job {} without an answer; its question expired at {}", job.getId(), expiresAt);
+            } else if (jobResumeOutcome == JobResumeOutcome.GONE) {
+                if (log.isDebugEnabled()) {
+                    log.debug("The question of job {} was answered just now; not continuing it", job.getId());
+                }
+            } else if (jobResumeOutcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
+                log.warn(
+                    "The expired question of job {} was not continued ({}); retrying next sweep", job.getId(),
+                    jobResumeOutcome);
+            } else {
+                log.warn(
+                    "The expired question of job {} was not continued ({}); the run no longer waits on it",
+                    job.getId(), jobResumeOutcome);
+            }
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Could not continue job {} after its question expired; retrying next sweep", job.getId(),
+                runtimeException);
+        }
+    }
+
+    private static @Nullable Instant readExpiresAt(Job job, TaskExecution taskExecution) {
+        try {
+            return SuspendUtils.extractSuspendExpiresAt(taskExecution.getMetadata());
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Could not read when the suspend of job {} expires; retrying next sweep", job.getId(),
+                runtimeException);
+
+            return null;
+        }
+    }
+
     private boolean failJob(Job job, @Nullable TaskExecution taskExecution, @Nullable Instant expiresAt) {
         long jobId = Objects.requireNonNull(job.getId(), "id");
+
+        boolean question = JobSuspends.isSuspendedForQuestion(job);
+
+        String orphanedReason = question ? ORPHANED_QUESTION_REASON : ORPHANED_APPROVAL_REASON;
 
         Instant now = Instant.now();
 
         if (expiresAt == null) {
             job.setEndDate(now);
-            job.setError(new ExecutionError(ORPHANED_APPROVAL_REASON, List.of()));
+            job.setError(new ExecutionError(orphanedReason, List.of()));
             job.setStatus(Job.Status.FAILED);
         } else {
             JobSuspends.failExpiredApproval(job, expiresAt, now);
         }
 
-        String reason = expiresAt == null ? ORPHANED_APPROVAL_REASON : JobSuspends.approvalExpiredReason(expiresAt);
+        String reason = expiresAt == null ? orphanedReason : JobSuspends.approvalExpiredReason(expiresAt);
 
         try {
             jobService.update(job);
@@ -191,7 +279,9 @@ public class ApprovalExpiryMonitor {
 
         deleteTaskState(job);
 
-        incrementExpiredCounter();
+        if (!question) {
+            incrementExpiredCounter();
+        }
 
         log.warn("Failed job {}: {}", jobId, reason);
 

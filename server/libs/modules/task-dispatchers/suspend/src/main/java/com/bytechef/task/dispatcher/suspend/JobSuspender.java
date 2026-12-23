@@ -217,6 +217,9 @@ public class JobSuspender {
             MetadataConstants.APPROVAL_RESUME,
             MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.APPROVAL_RESUME, false));
         jobMetadata.put(
+            MetadataConstants.QUESTION_RESUME,
+            MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.QUESTION_RESUME, false));
+        jobMetadata.put(
             MetadataConstants.STREAMING_RESUME,
             MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.STREAMING_RESUME, false));
         jobMetadata.put(

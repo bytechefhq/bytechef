@@ -37,14 +37,8 @@ public class MultiTenantInternalFilter implements Filter {
         HttpServletRequest request = (HttpServletRequest) servletRequest;
         String requestURI = request.getRequestURI();
 
-        if (requestURI.startsWith(APPROVAL_FORM_PATH)) {
-            filterChain.doFilter(servletRequest, servletResponse);
-
-            return;
-        }
-
-        if (requestURI.startsWith(ICONS_PATH)) {
-            doFilterIconRequest(request, servletResponse, filterChain);
+        if (requestURI.startsWith(APPROVAL_FORM_PATH) || requestURI.startsWith(ICONS_PATH)) {
+            doFilterAsSessionTenantIfAny(request, servletResponse, filterChain);
 
             return;
         }
@@ -83,7 +77,7 @@ public class MultiTenantInternalFilter implements Filter {
         }
     }
 
-    private void doFilterIconRequest(
+    private void doFilterAsSessionTenantIfAny(
         HttpServletRequest request, ServletResponse servletResponse, FilterChain filterChain)
         throws IOException, ServletException {
 

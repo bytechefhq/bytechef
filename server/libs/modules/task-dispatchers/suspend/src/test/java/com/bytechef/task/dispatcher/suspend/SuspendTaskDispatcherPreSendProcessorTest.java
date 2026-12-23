@@ -161,6 +161,35 @@ class SuspendTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
+    void testProcessDropsTheDataOfAnEarlierResumeWhenTheSuspendExpired() {
+        TaskExecution taskExecution = createSuspendedTaskExecution(new Suspend(Map.of(), null));
+
+        taskExecution.putMetadata(MetadataConstants.RESUME_DATA, Map.of("question_0", "option_0"));
+
+        TaskExecution result = preSendProcessor.process(taskExecution);
+
+        assertFalse(result.getMetadata()
+            .containsKey(MetadataConstants.RESUME_DATA));
+    }
+
+    @Test
+    void testProcessKeepsTheOtherMetadataWhenItDropsTheDataOfAnEarlierResume() {
+        TaskExecution taskExecution = createSuspendedTaskExecution(new Suspend(Map.of(), null));
+
+        taskExecution.putMetadata(MetadataConstants.CONNECTION_IDS, Map.of("model_1", 5L));
+        taskExecution.putMetadata(MetadataConstants.RESUME_DATA, Map.of("question_0", "option_0"));
+
+        TaskExecution result = preSendProcessor.process(taskExecution);
+
+        assertFalse(result.getMetadata()
+            .containsKey(MetadataConstants.RESUME_DATA));
+        assertEquals(Map.of("model_1", 5L), result.getMetadata()
+            .get(MetadataConstants.CONNECTION_IDS));
+        assertNotNull(result.getMetadata()
+            .get(MetadataConstants.SUSPEND));
+    }
+
+    @Test
     void testProcessStopsTheJobOnTheQueuedSuspendOnceTheSuspendItWaitedOnResumes() {
         String firstJobResumeIdString = createJobResumeIdString(100L);
         String secondJobResumeIdString = createJobResumeIdString(100L);

@@ -19,8 +19,8 @@ package com.bytechef.platform.workflow.execution.facade;
 import java.util.List;
 
 /**
- * Thrown when an approval is submitted without the form inputs it requires, or with values that do not match their
- * declared types. The run stays suspended.
+ * Thrown when an approval is submitted without the form inputs it requires, when a question is submitted without any
+ * answer, or when values do not match their declared types. The run stays suspended.
  *
  * @author Ivica Cardic
  */

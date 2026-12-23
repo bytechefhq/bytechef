@@ -121,7 +121,13 @@ public class SuspendTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
             cancelTimeoutTask(jobId);
         }
 
-        if (consumedResume.data() != null) {
+        if (consumedResume.data() == null) {
+            Map<String, Object> taskExecutionMetadata = new HashMap<>(taskExecution.getMetadata());
+
+            taskExecutionMetadata.remove(MetadataConstants.RESUME_DATA);
+
+            taskExecution.setMetadata(taskExecutionMetadata);
+        } else {
             taskExecution.putMetadata(MetadataConstants.RESUME_DATA, consumedResume.data());
         }
 
