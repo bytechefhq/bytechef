@@ -1,4 +1,5 @@
 import {
+    AGENT_GROUP_WIDTH,
     ROOT_CLUSTER_HANDLE_EDGE_BUFFER_RATIO,
     ROOT_CLUSTER_HANDLE_STEP,
     ROOT_CLUSTER_MIN_HANDLE_SPACING,
@@ -351,7 +352,15 @@ export function getFilteredClusterElementTypes({
     return canvasClusterElementTypes;
 }
 
-export function calculateNodeWidth(handleCount: number): number {
+/**
+ * A group of agents, such as a conditional, has a single handle and a short text, so its box is narrower. It is told by
+ * its element type, or by the type of its members when a parent is measured.
+ */
+export function calculateNodeWidth(handleCount: number, clusterElementType?: string): number {
+    if (handleCount === 1 && clusterElementType === 'agents') {
+        return AGENT_GROUP_WIDTH;
+    }
+
     const baseWidth = ROOT_CLUSTER_WIDTH;
     const handleStep = ROOT_CLUSTER_HANDLE_STEP;
 

@@ -415,7 +415,8 @@ export const getClusterElementsLayoutElements = ({
         const regularChildY = rowHasCard ? childBaseY + circleBesideCardOffsetY : childBaseY;
 
         const parentTypesCount = (children[0].data.parentClusterRootElementsTypeCount as number) || 1;
-        const parentWidth = calculateNodeWidth(parentTypesCount) || ROOT_CLUSTER_WIDTH;
+        const parentWidth =
+            calculateNodeWidth(parentTypesCount, children[0].data.clusterElementType as string) || ROOT_CLUSTER_WIDTH;
         const parentCenterX = parentWidth / 2;
 
         const typeGroups = new Map<string, Node[]>();
@@ -495,7 +496,8 @@ export const getClusterElementsLayoutElements = ({
             for (let childIndex = 0; childIndex < clusterRootChildren.length; childIndex++) {
                 const child = clusterRootChildren[childIndex];
                 const childTypesCount = (child.data.clusterElementTypesCount as number) || 1;
-                const childWidth = calculateNodeWidth(childTypesCount) || ROOT_CLUSTER_WIDTH;
+                const childWidth =
+                    calculateNodeWidth(childTypesCount, child.data.clusterElementType as string) || ROOT_CLUSTER_WIDTH;
 
                 if (containsNodePosition(child.data.metadata)) {
                     const savedPosition = child.data.metadata.ui.nodePosition;
@@ -577,7 +579,10 @@ export const getClusterElementsLayoutElements = ({
             const nodeA = siblings[i];
             const isClusterRootA = !!nodeA.data.clusterElementTypesCount;
             const widthA = isClusterRootA
-                ? calculateNodeWidth(nodeA.data.clusterElementTypesCount as number) || ROOT_CLUSTER_WIDTH
+                ? calculateNodeWidth(
+                      nodeA.data.clusterElementTypesCount as number,
+                      nodeA.data.clusterElementType as string
+                  ) || ROOT_CLUSTER_WIDTH
                 : CLUSTER_ELEMENT_NODE_WIDTH;
 
             for (let j = i + 1; j < siblings.length; j++) {
@@ -626,7 +631,10 @@ export const getClusterElementsLayoutElements = ({
 
     const getNodeWidth = (node: Node): number =>
         node.data.clusterElementTypesCount
-            ? calculateNodeWidth(node.data.clusterElementTypesCount as number) || ROOT_CLUSTER_WIDTH
+            ? calculateNodeWidth(
+                  node.data.clusterElementTypesCount as number,
+                  node.data.clusterElementType as string
+              ) || ROOT_CLUSTER_WIDTH
             : CLUSTER_ELEMENT_NODE_WIDTH;
 
     const getAbsolutePoint = (node: Node): {x: number; y: number} => {
@@ -787,7 +795,10 @@ export const getClusterElementsLayoutElements = ({
             const isClusterRoot = !!node.data.clusterElementTypesCount;
 
             const nodeWidth = isClusterRoot
-                ? calculateNodeWidth(node.data.clusterElementTypesCount as number) || ROOT_CLUSTER_WIDTH
+                ? calculateNodeWidth(
+                      node.data.clusterElementTypesCount as number,
+                      node.data.clusterElementType as string
+                  ) || ROOT_CLUSTER_WIDTH
                 : CLUSTER_ELEMENT_NODE_WIDTH;
 
             graphMinX = Math.min(graphMinX, absolutePosition.x);
