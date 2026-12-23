@@ -768,11 +768,19 @@ The assistant plans an app, builds its workflows and has a specialist write its 
 facades check the rights: `APP_MANAGE` in Development, except that opening the tab needs `APP_VIEW`, and the publish
 review and the publish `PROJECT_PUBLISH`.
 
-- **Plan.** `ByteChefAppBuilderFacade` reviews a plan (`reviewNewPlan`, `reviewChangedPlan`), creates the project, the new
-  tables and the app from it (`createApp`), changes it (`updatePlan`) and gives the app the workflows built for it
-  (`deployWorkflows`). The plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan` refuse one with
-  problems (`APP_PLAN_INVALID`). `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its
-  outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
+- **Plan.** `ByteChefAppBuilderFacade` reviews a plan (`reviewNewPlan`, `reviewChangedPlan`), creates the project, the
+  new tables and the app from it (`createApp`), changes it (`updatePlan`) and gives the app the workflows built for it
+  (`deployWorkflows`). The plan in the state is always the app as it is now, also for an app made by hand
+  (`ByteChefAppCurrentPlan`): name and description of the app, tables and workflows of the accepted needs with the
+  choices of the preview. Only screens, purposes and the workflows still to be built come from the stored plan. So
+  `updatePlan` replaces everything, and sending the plan back unchanged changes nothing. What a plan can't show, a table
+  or a workflow of another project that nothing is chosen for in the preview, stays in the needs, and a plan that uses
+  its key is refused. The review of an existing app lists in `removals` what a plan takes away or opens up: a table or
+  workflow no longer used, a restriction removed or loosened, a cleared description. The plan holds the server-set
+  values, so the model sees a `CONSTANT`; it is written to rows as plain text and must not hold a secret. The plan is
+  stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan` refuse one with problems (`APP_PLAN_INVALID`).
+  `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
+  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
   The tools return columns and schemas, never table rows or the source.
