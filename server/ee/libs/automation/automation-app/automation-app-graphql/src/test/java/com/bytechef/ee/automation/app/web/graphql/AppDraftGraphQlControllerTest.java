@@ -117,9 +117,11 @@ class AppDraftGraphQlControllerTest {
 
     @Test
     void testAcceptAppDraft() {
-        when(appDraftFacade.accept(APP_ID, "source-hash", "needs-hash")).thenReturn(newAppDraft());
+        when(appDraftFacade.accept(APP_ID, "source-hash", "accepted-source-hash", "needs-hash"))
+            .thenReturn(newAppDraft());
 
-        AppDraftResponse response = controller.acceptAppDraft(APP_ID, "source-hash", "needs-hash");
+        AppDraftResponse response = controller.acceptAppDraft(
+            APP_ID, "source-hash", "accepted-source-hash", "needs-hash");
 
         assertThat(response.appId()).isEqualTo(APP_ID);
     }

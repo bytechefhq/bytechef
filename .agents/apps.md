@@ -604,7 +604,10 @@ or accept either.
   need: with a filling, except for a workflow of the app's own project, which needs a row without one. So both take the
   uuid of the app's project.
 - **Accepting** is one act. For an app run by ByteChef both hashes must match what is stored now, for a `STANDALONE` app
-  the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. `accept` hashes the bytes it
+  the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. The caller also sends
+  `acceptedSourceSha256`, the accepted source the draft was compared with (`acceptedSha256` of the diff, null when nothing was
+  accepted yet). It must still be the accepted one: whoever saw only the difference to another text did not read the whole
+  change, and accepting must not make it count as read. `accept` hashes the bytes it
   reads itself and stores a copy of them (`accepted_source_file`), which survives deleting or replacing the draft
   file. The replaced copy is deleted after the commit, the new one on a rollback.
 - **Saving needs** (`updateNeeds`) accepts them, never the source. A caller whose user may not have seen them (import, Git,

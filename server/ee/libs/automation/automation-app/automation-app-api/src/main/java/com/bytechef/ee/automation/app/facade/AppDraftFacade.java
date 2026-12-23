@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppDraftFacade {
 
-    AppDraftDTO accept(long appId, @Nullable String sourceSha256, String needsSha256);
+    AppDraftDTO accept(
+        long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256);
 
     AppDraftDTO getDraft(long appId);
 

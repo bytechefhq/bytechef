@@ -183,7 +183,7 @@ class AppProjectAccessIntTest {
             () -> byteChefAppSourceFacade.setDraft(PRIVATE_APP, 1L),
             () -> byteChefAppSourceFacade.getDraftDiff(PRIVATE_APP), () -> appDraftFacade.getDraft(PRIVATE_APP),
             () -> appDraftFacade.updateNeeds(PRIVATE_APP, AppNeeds.empty()),
-            () -> appDraftFacade.accept(PRIVATE_APP, "hash", "hash"),
+            () -> appDraftFacade.accept(PRIVATE_APP, "hash", "hash", "hash"),
             () -> appDraftFacade.setCommit(PRIVATE_APP, "main", "a".repeat(40)),
             () -> appPreviewFacade.getPreview(PRIVATE_APP), () -> appPreviewFacade.rotateKey(PRIVATE_APP),
             () -> appPreviewFacade.setChoices(PRIVATE_APP, AppNeedChoices.empty(), null),

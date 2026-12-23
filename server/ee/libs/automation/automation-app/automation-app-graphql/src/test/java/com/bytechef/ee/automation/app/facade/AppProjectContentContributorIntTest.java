@@ -292,6 +292,8 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
         assertThat(isSourceUnread(appId)).isTrue();
 
+        jdbcTemplate.update("UPDATE app_accepted_source SET source_read = FALSE WHERE app_id = ?", appId);
+
         restoreProject(1);
 
         assertThat(readDraft(appId)).isEqualTo(SOURCE);
