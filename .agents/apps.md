@@ -1321,7 +1321,7 @@ Phase 8. What an operator can see about an app after the fact.
 
 `AppAuditEvent` (33 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
+`AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl`, `ByteChefAppBuilderFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
@@ -1331,7 +1331,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
 | Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
-| Draft | `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
+| Draft | `APP_PLAN_SAVED`, `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
 | Member removal | `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1345,6 +1345,9 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` adds
   `projectVersion`). `APP_NEED_WITHDRAWN` carries `kind`, `key` and `needHash`.
   Versions have no event of their own: the publish of the project is recorded.
+- **Plan event.** `APP_PLAN_SAVED` is published when `ByteChefAppBuilderFacade` stores a plan (`createApp`, `updatePlan`). It
+  carries `projectId`, `sha256` of the stored plan text and `pendingWorkflowKeys`, the keys of the workflows still to be built,
+  never a screen, a purpose or other text of the plan.
 - **Draft events.** `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED` and `APP_SOURCE_UNDONE` carry `assetFileId` and
   `sha256` of the source, never its text;
   `APP_DRAFT_ACCEPTED` the same and `needsSha256`, for a `STANDALONE` app only the latter; `APP_DRAFT_NEEDS_UPDATED` `needsSha256`

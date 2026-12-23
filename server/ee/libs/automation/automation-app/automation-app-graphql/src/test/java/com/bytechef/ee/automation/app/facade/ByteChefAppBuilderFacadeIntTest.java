@@ -14,11 +14,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +44,7 @@ import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTabl
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacadeImpl;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -67,6 +70,7 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.security.scope.AppPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.DataTablePermissionScopeProvider;
@@ -106,6 +110,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -1423,6 +1428,52 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testSavedPlanIsAudited() {
+        clearInvocations(appAuditPublisher);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(null, List.of(newRequestsTable()), List.of(newWorkflow("approve"))));
+
+        verifyPlanAudited(state, List.of("approve"));
+
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid));
+
+        clearInvocations(appAuditPublisher);
+
+        byteChefAppBuilderFacade.updatePlan(
+            state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"), newWorkflow("reject"))));
+
+        verifyPlanAudited(state, List.of("reject"));
+    }
+
+    @Test
+    void testRefusedPlanIsNotAudited() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newRequestsTable()));
+
+        clearInvocations(appAuditPublisher);
+
+        ByteChefAppPlanDTO refusedPlan = newPlan(
+            null, List.of(newExistingTable(987654L, List.of("item"), READ)), List.of());
+
+        assertErrorType(
+            () -> byteChefAppBuilderFacade.createApp(workspaceId, refusedPlan), AppErrorType.APP_PLAN_INVALID);
+        assertErrorType(
+            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), refusedPlan), AppErrorType.APP_PLAN_INVALID);
+
+        doThrow(new IllegalStateException("The plan cannot be stored"))
+            .when(appBuilderPlanService)
+            .save(any());
+
+        assertThatThrownBy(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan()))
+            .hasMessage("The plan cannot be stored");
+
+        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
+    }
+
+    @Test
     void testUpdatePlanMakesExistingWorkflowsKnownToANewOne() {
         ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
         String approveUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
@@ -1945,6 +1996,19 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         } finally {
             SecurityContextHolder.setContext(previousSecurityContext);
         }
+    }
+
+    private void verifyPlanAudited(ByteChefAppBuilderStateDTO state, List<String> pendingWorkflowKeys) {
+        String plan = Objects.requireNonNull(
+            jdbcTemplate.queryForObject(
+                "SELECT plan FROM app_builder_plan WHERE app_id = ?", String.class, state.appId()));
+
+        verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_PLAN_SAVED, state.appId(),
+            Map.of(
+                "pendingWorkflowKeys", pendingWorkflowKeys, "projectId", state.projectId(), "sha256",
+                AppHashes.toSha256(plan.getBytes(StandardCharsets.UTF_8))));
     }
 
     private record DeployedWorkflow(long projectId, long projectDeploymentId, String workflowUuid) {

@@ -19,6 +19,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
+import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -49,6 +51,7 @@ import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
 import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
@@ -59,6 +62,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -89,6 +93,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
+    private final AppAuditPublisher appAuditPublisher;
     private final AppBuilderPlanService appBuilderPlanService;
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppDraftFacade appDraftFacade;
@@ -111,8 +116,9 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
     @SuppressFBWarnings("EI")
     public ByteChefAppBuilderFacadeImpl(
-        AppBuilderPlanService appBuilderPlanService, AppCallableWorkflowResolver appCallableWorkflowResolver,
-        AppDraftFacade appDraftFacade, AppFacade appFacade, AppInstanceService appInstanceService,
+        AppAuditPublisher appAuditPublisher, AppBuilderPlanService appBuilderPlanService,
+        AppCallableWorkflowResolver appCallableWorkflowResolver, AppDraftFacade appDraftFacade, AppFacade appFacade,
+        AppInstanceService appInstanceService,
         AppNeedFillings appNeedFillings, AppPreviewFacade appPreviewFacade, AppProjectAccess appProjectAccess,
         AppService appService, ObjectProvider<AssetFileService> assetFileServiceProvider,
         ObjectProvider<AssetFileSystemFacade> assetFileSystemFacadeProvider,
@@ -122,6 +128,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider) {
 
+        this.appAuditPublisher = appAuditPublisher;
         this.appBuilderPlanService = appBuilderPlanService;
         this.appCallableWorkflowResolver = appCallableWorkflowResolver;
         this.appDraftFacade = appDraftFacade;
@@ -173,11 +180,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         appDraftFacade.updateNeeds(appId, getNeeds(project, builtPlan));
         appPreviewFacade.setChoices(appId, getChoices(builtPlan), null);
 
-        AppBuilderPlan appBuilderPlan = appBuilderPlanService.save(
+        App createdApp = appService.getApp(appId);
+
+        AppBuilderPlan appBuilderPlan = savePlan(
+            createdApp,
             new AppBuilderPlan(
                 appId, JsonUtils.write(builtPlan), plannedProjectId == null, getWorkflowUuids(project)));
 
-        return toState(appService.getApp(appId), appBuilderPlan);
+        return toState(createdApp, appBuilderPlan);
     }
 
     @Override
@@ -306,7 +316,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             appBuilderPlan.setKnownWorkflowUuids(getKnownWorkflowUuids(changedApp, project, appBuilderPlan));
         }
 
-        return toState(changedApp, appBuilderPlanService.save(appBuilderPlan));
+        return toState(changedApp, savePlan(changedApp, appBuilderPlan));
     }
 
     private void checkPlan(long workspaceId, @Nullable App existingApp, ByteChefAppPlanDTO plan) {
@@ -765,6 +775,21 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
     private static ByteChefAppPlanDTO readPlan(AppBuilderPlan appBuilderPlan) {
         return JsonUtils.read(appBuilderPlan.getPlan(), ByteChefAppPlanDTO.class);
+    }
+
+    private AppBuilderPlan savePlan(App app, AppBuilderPlan appBuilderPlan) {
+        AppBuilderPlan savedAppBuilderPlan = appBuilderPlanService.save(appBuilderPlan);
+
+        String plan = savedAppBuilderPlan.getPlan();
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_PLAN_SAVED, app.getId(),
+            Map.of(
+                "pendingWorkflowKeys", getPendingWorkflowKeys(app, savedAppBuilderPlan),
+                "projectId", app.getProjectId(),
+                "sha256", AppHashes.toSha256(plan.getBytes(StandardCharsets.UTF_8))));
+
+        return savedAppBuilderPlan;
     }
 
     private WorkflowNeed toCheckedWorkflowNeed(App app, Project project, WorkflowNeed workflowNeed) {

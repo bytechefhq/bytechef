@@ -155,6 +155,8 @@ public enum AppAuditEvent {
      */
     APP_INSTANCE_OWNER_LEFT,
 
+    APP_PLAN_SAVED,
+
     APP_SOURCE_DRAFT_SET,
 
     APP_SOURCE_SAVED,
