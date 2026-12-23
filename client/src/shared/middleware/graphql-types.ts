@@ -1633,6 +1633,7 @@ export type ByteChefAppBuilderState = {
   planSha256: Scalars['String']['output'];
   previewInstanceId: Scalars['ID']['output'];
   projectId: Scalars['ID']['output'];
+  sourceUndoable: Scalars['Boolean']['output'];
   sourceUnread: Scalars['Boolean']['output'];
   tables: Array<ByteChefAppNeededTable>;
   workflows: Array<ByteChefAppNeededWorkflow>;
