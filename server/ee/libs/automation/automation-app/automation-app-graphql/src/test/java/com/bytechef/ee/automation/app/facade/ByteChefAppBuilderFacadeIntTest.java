@@ -1869,7 +1869,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         ByteChefAppPlanDTO restrictedPlan = withTables(plan, List.of(restrictedTable));
 
         assertThat(getChanges(studioApp.appId(), restrictedPlan)).containsExactly(
-            "Data table 'requests': the app can now also read 'price'");
+            "Data table 'requests': the app can now also read 'price', each person only in their own rows");
 
         updatePlan(studioApp.appId(), restrictedPlan);
 
