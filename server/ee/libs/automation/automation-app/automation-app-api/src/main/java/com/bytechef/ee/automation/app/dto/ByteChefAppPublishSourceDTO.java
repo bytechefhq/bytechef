@@ -17,6 +17,6 @@ import org.jspecify.annotations.Nullable;
  */
 public record ByteChefAppPublishSourceDTO(
     long appId, String appName, @Nullable Integer publishedProjectVersion, @Nullable String publishedSource,
-    String acceptedSource, String acceptedSha256, @Nullable AppNeeds publishedNeeds, AppNeeds acceptedNeeds,
-    @Nullable String contentKey) {
+    boolean publishedSourceMissing, String acceptedSource, String acceptedSha256, @Nullable AppNeeds publishedNeeds,
+    AppNeeds acceptedNeeds, @Nullable String contentKey) {
 }

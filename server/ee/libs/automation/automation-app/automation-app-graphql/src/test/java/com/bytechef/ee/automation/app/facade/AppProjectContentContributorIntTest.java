@@ -755,12 +755,21 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         assertThat(projectPullResult.publishBlockers()).singleElement()
             .satisfies(publishBlocker -> assertThat(publishBlocker)
                 .startsWith("App 'Requests': Nobody has read the accepted source")
-                .contains("from Studio or the chat"));
+                .contains("from Studio or the chat")
+                .doesNotContain("which you do not have"));
         assertThat(appDraftFacade.getDraft(appId)
             .accepted()).isTrue();
         assertThat(isSourceUnread(appId)).isTrue();
         assertThat(getDraftProjectVersion()).isEqualTo(1);
         assertThat(appVersionService.hasAppVersions(appId)).isFalse();
+
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                eq(appId), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
+
+        assertThat(appProjectContentContributor.getProjectContentPublishBlockers(projectId)).singleElement()
+            .asString()
+            .contains("which you do not have for: 'Requests'");
     }
 
     @Test

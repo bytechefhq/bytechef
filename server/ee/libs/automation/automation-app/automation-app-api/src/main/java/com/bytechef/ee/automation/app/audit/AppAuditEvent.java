@@ -157,6 +157,8 @@ public enum AppAuditEvent {
 
     APP_PLAN_SAVED,
 
+    APP_SOURCE_ACKNOWLEDGED,
+
     APP_SOURCE_DRAFT_SET,
 
     APP_SOURCE_SAVED,

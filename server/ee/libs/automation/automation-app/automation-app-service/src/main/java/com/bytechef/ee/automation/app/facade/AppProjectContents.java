@@ -81,6 +81,7 @@ public class AppProjectContents {
     private final AppNeedNormalizer appNeedNormalizer;
     private final AppPreviews appPreviews;
     private final AppPublishReviews appPublishReviews;
+    private final AppProjectAccess appProjectAccess;
     private final AppRemover appRemover;
     private final AppService appService;
     private final AppVersionService appVersionService;
@@ -108,6 +109,7 @@ public class AppProjectContents {
         this.appPreviews = appPreviews;
         this.appNeedNormalizer = new AppNeedNormalizer(
             appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+        this.appProjectAccess = appProjectAccess;
         this.appRemover = appRemover;
         this.appService = appService;
         this.appVersionService = appVersionService;
@@ -257,7 +259,7 @@ public class AppProjectContents {
         return appPublishReviews.review(project, appService.getProjectApps(projectId))
             .stream()
             .filter(appPublishReview -> appPublishReview.contentKey() != null)
-            .map(AppProjectContents::toPublishBlocker)
+            .map(this::toPublishBlocker)
             .toList();
     }
 
@@ -321,11 +323,17 @@ public class AppProjectContents {
         }
     }
 
-    private static String toPublishBlocker(AppPublishReviewDTO appPublishReview) {
+    private String toPublishBlocker(AppPublishReviewDTO appPublishReview) {
         String publishBlocker = "App '%s': %s".formatted(appPublishReview.name(), appPublishReview.details());
 
-        return appPublishReview.state() == AppPublishReviewDTO.State.SOURCE_UNREAD
-            ? publishBlocker + ". " + AppPublishReviews.UNREAD_HINT : publishBlocker;
+        if (appPublishReview.state() != AppPublishReviewDTO.State.SOURCE_UNREAD) {
+            return publishBlocker;
+        }
+
+        List<String> unmanagedAppNames = appProjectAccess.isAppManageableInDevelopment(appPublishReview.appId())
+            ? List.of() : List.of("'%s'".formatted(appPublishReview.name()));
+
+        return publishBlocker + ". " + AppPublishReviews.getUnreadHint(unmanagedAppNames);
     }
 
     private static void checkKindUnchanged(App app, AppContent appContent) {

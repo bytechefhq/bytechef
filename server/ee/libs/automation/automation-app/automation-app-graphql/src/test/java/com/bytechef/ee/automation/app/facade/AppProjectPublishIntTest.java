@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -41,6 +42,7 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.automation.project.definition.ProjectDefinition;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
@@ -72,6 +74,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -424,12 +427,90 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
         Set<String> unreadKeys = Set.of(unreadKey(appId));
 
-        when(
-            permissionService.hasResourceScopeInEnvironment(
-                eq(appId), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
+        denyAppManage(appId);
 
-        assertThatThrownBy(() -> publishUnread(unreadKeys)).isInstanceOf(AccessDeniedException.class);
+        for (Set<String> acknowledgedUnreadKeys : List.of(unreadKeys, Set.<String>of())) {
+            assertThatPublishIsRefused(
+                () -> publishUnread(acknowledgedUnreadKeys), AppErrorType.APP_SOURCE_UNREAD, "'Requests'");
+            assertThatThrownBy(() -> publishUnread(acknowledgedUnreadKeys))
+                .hasMessageContaining("manage the app in the Development environment")
+                .hasMessageContaining("which you do not have for: 'Requests'");
+        }
+
         assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testAcknowledgingTwoAppsNeedsAppManageOnBoth() {
+        clearInvocations(appAuditPublisher);
+
+        long managedAppId = createAcceptedByteChefApp("Managed");
+        long otherAppId = createAcceptedByteChefApp("Other");
+
+        saveSource(managedAppId, OTHER_SOURCE);
+        saveSource(otherAppId, OTHER_SOURCE);
+
+        Set<String> unreadKeys = Set.of(unreadKey(managedAppId), unreadKey(otherAppId));
+
+        denyAppManage(otherAppId);
+
+        assertThatThrownBy(() -> publishUnread(unreadKeys)).isInstanceOf(ConflictException.class)
+            .hasMessageContaining("which you do not have for: 'Other'")
+            .hasMessageNotContaining("'Managed'");
+        assertThatNothingIsPublished(managedAppId);
+        assertThatNothingIsPublished(otherAppId);
+        assertThatNoSourceIsAcknowledged();
+    }
+
+    @Test
+    void testRefusalDoesNotNameAnAppTheCallerCannotAccess() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        Set<String> unreadKeys = Set.of(unreadKey(appId));
+
+        denyAppManage(appId);
+        when(permissionService.getMyWorkspaceScopes(anyLong())).thenReturn(Set.of());
+
+        assertThatPublishIsRefused(
+            () -> publishUnread(unreadKeys), AppErrorType.APP_SOURCE_UNREAD, "an app you cannot access");
+        assertThatThrownBy(() -> publishUnread(unreadKeys)).hasMessageNotContaining("Requests");
+
+        when(permissionService.getMyWorkspaceScopes(anyLong())).thenReturn(Set.of("APP_VIEW"));
+
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testEachAcknowledgedSourceIsAudited() {
+        long firstAppId = createAcceptedByteChefApp("First");
+        long secondAppId = createAcceptedByteChefApp("Second");
+        long readAppId = createAcceptedByteChefApp("Read");
+
+        clearInvocations(appAuditPublisher);
+
+        saveSource(firstAppId, OTHER_SOURCE);
+        saveSource(secondAppId, "saved second");
+
+        assertErrorType(() -> publishUnread(Set.of(unreadKey(firstAppId))), AppErrorType.APP_SOURCE_UNREAD);
+        assertThatNoSourceIsAcknowledged();
+
+        publishUnread(Set.of(unreadKey(firstAppId), unreadKey(secondAppId)));
+
+        for (long appId : List.of(firstAppId, secondAppId)) {
+            verify(appAuditPublisher).publish(
+                AppAuditEvent.APP_SOURCE_ACKNOWLEDGED, appId,
+                Map.of("projectId", projectId, "sha256", getAcceptedSourceHash(appId)));
+        }
+
+        verify(appAuditPublisher, never()).publish(
+            eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), eq(readAppId), any());
+
+        clearInvocations(appAuditPublisher);
+        publishProject();
+
+        assertThatNoSourceIsAcknowledged();
     }
 
     @Test
@@ -464,6 +545,25 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
         appDraftFacade.updateNeeds(appId, workflowNeeds(projectWorkflow));
 
         assertErrorType(() -> publishUnread(Set.of(secondKey)), AppErrorType.APP_SOURCE_UNREAD);
+
+        String thirdKey = unreadKey(appId);
+        String projectWorkflowUuid = projectWorkflow.getUuidAsString();
+        Map<String, Object> schema = Map.of("type", "object", "additionalProperties", false);
+
+        saveUnacceptedNeeds(appId, workflowNeeds(getProjectUuid(projectId), projectWorkflowUuid, schema, schema));
+
+        assertThat(appDraftFacade.getDraft(appId)
+            .accepted()).isTrue();
+        assertErrorType(() -> publishUnread(Set.of(thirdKey)), AppErrorType.APP_SOURCE_UNREAD);
+
+        String fourthKey = unreadKey(appId);
+
+        saveUnacceptedNeeds(
+            appId,
+            workflowNeeds(
+                getProjectUuid(projectId), projectWorkflowUuid, schema, Map.of("type", "string")));
+
+        assertErrorType(() -> publishUnread(Set.of(fourthKey)), AppErrorType.APP_SOURCE_UNREAD);
         assertThatNothingIsPublished(appId);
 
         publishUnread(Set.of(unreadKey(appId)));
@@ -550,8 +650,8 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
         assertThat(publishSource).isEqualTo(
             new ByteChefAppPublishSourceDTO(
-                appId, "Requests", null, null, OTHER_SOURCE, getAcceptedSourceHash(appId), null, AppNeeds.empty(),
-                unreadKey(appId)));
+                appId, "Requests", null, null, false, OTHER_SOURCE, getAcceptedSourceHash(appId), null,
+                AppNeeds.empty(), unreadKey(appId)));
     }
 
     @Test
@@ -574,10 +674,35 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
         assertThat(publishSource.publishedProjectVersion()).isEqualTo(2);
         assertThat(publishSource.publishedSource()).isEqualTo("published second");
+        assertThat(publishSource.publishedSourceMissing()).isFalse();
         assertThat(publishSource.publishedNeeds()).isEqualTo(AppNeeds.empty());
         assertThat(publishSource.acceptedSource()).isEqualTo(OTHER_SOURCE);
         assertThat(publishSource.acceptedNeeds()).isEqualTo(workflowNeeds(projectWorkflow));
         assertThat(publishSource.contentKey()).isEqualTo(unreadKey(appId));
+    }
+
+    @Test
+    void testPublishSourceSaysThatThePublishedSourceIsMissing() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        publishProject();
+        saveSource(appId, OTHER_SOURCE);
+
+        AppVersion appVersion = getAppVersion(appId, 1);
+
+        doThrow(new FileStorageException("secret-location")).when(appFileStorage)
+            .readSource(appVersion.getSourceFile());
+
+        assertPublishedSourceIsMissing(appId);
+
+        doReturn("another text".getBytes(StandardCharsets.UTF_8)).when(appFileStorage)
+            .readSource(appVersion.getSourceFile());
+
+        assertPublishedSourceIsMissing(appId);
+
+        publishUnread(Set.of(unreadKey(appId)));
+
+        assertThat(readSource(getAppVersion(appId, 2))).isEqualTo(OTHER_SOURCE);
     }
 
     @Test
@@ -1051,6 +1176,22 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
         assertThat(appService.fetchApp(appId)).isPresent();
     }
 
+    private void assertPublishedSourceIsMissing(long appId) {
+        ByteChefAppPublishSourceDTO publishSource = byteChefAppPublishFacade.getPublishSource(appId);
+
+        assertThat(publishSource.publishedProjectVersion()).isEqualTo(1);
+        assertThat(publishSource.publishedSource()).isNull();
+        assertThat(publishSource.publishedSourceMissing()).isTrue();
+        assertThat(publishSource.publishedNeeds()).isEqualTo(AppNeeds.empty());
+        assertThat(publishSource.acceptedSource()).isEqualTo(OTHER_SOURCE);
+        assertThat(publishSource.contentKey()).isEqualTo(unreadKey(appId));
+    }
+
+    private void assertThatNoSourceIsAcknowledged() {
+        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), anyLong(), any());
+        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_SOURCE_ACKNOWLEDGED), anyLong());
+    }
+
     private void assertThatNothingIsPublished(long appId) {
         Project project = projectService.getProject(projectId);
 
@@ -1091,6 +1232,12 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
         appDeployment.setStatus(status);
 
         return appDeploymentService.create(appDeployment);
+    }
+
+    private void denyAppManage(long appId) {
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                eq(appId), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
     }
 
     private void deployProject() {

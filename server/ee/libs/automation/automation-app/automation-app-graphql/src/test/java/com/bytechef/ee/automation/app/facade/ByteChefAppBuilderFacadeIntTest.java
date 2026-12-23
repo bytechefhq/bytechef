@@ -687,19 +687,19 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         long otherAppId = createApp("Other", AppKind.BYTECHEF);
 
         ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(
-            state.appId(), newPlan(null, List.of(newRequestsTable()), List.of()));
+            workspaceId, state.appId(), newPlan(null, List.of(newRequestsTable()), List.of()));
 
         assertThat(review.problems()).isEmpty();
         assertThat(review.projectName()).isEqualTo("Billing");
 
         assertThat(
             byteChefAppBuilderFacade.reviewChangedPlan(
-                state.appId(), newPlan(createProject("Warehouse"), List.of(), List.of()))
+                workspaceId, state.appId(), newPlan(createProject("Warehouse"), List.of(), List.of()))
                 .problems()).singleElement()
                     .asString()
                     .contains("project " + projectId);
         assertThat(
-            byteChefAppBuilderFacade.reviewChangedPlan(state.appId(), newPlan("Other", null))
+            byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), newPlan("Other", null))
                 .problems()).singleElement()
                     .asString()
                     .contains("'Other'", "app " + otherAppId);
@@ -707,8 +707,11 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         long standaloneAppId = createStandaloneApp("Portal");
 
         assertErrorType(
-            () -> byteChefAppBuilderFacade.reviewChangedPlan(standaloneAppId, newPlan()),
+            () -> byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, standaloneAppId, newPlan()),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
+        assertErrorType(
+            () -> byteChefAppBuilderFacade.reviewChangedPlan(createWorkspace(), state.appId(), newPlan()),
+            AppErrorType.APP_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppBuilderFacade.getState(standaloneAppId), AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
 
@@ -800,7 +803,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThatThrownBy(() -> byteChefAppBuilderFacade.getState(state.appId()))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> byteChefAppBuilderFacade.reviewChangedPlan(state.appId(), plan))
+        assertThatThrownBy(() -> byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()))
             .isInstanceOf(AccessDeniedException.class);
@@ -1413,7 +1416,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         ByteChefAppPlanDTO plan = Objects.requireNonNull(state.plan());
 
-        assertThat(byteChefAppBuilderFacade.reviewChangedPlan(state.appId(), plan)
+        assertThat(byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan)
             .problems()).isEmpty();
         assertThat(byteChefAppBuilderFacade.updatePlan(state.appId(), plan)).isEqualTo(state);
 
