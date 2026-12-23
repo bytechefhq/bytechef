@@ -80,6 +80,12 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.tool.ByteChefAppReadTools;
+import com.bytechef.ee.automation.app.tool.ByteChefAppTools;
+import com.bytechef.ee.automation.app.tool.config.ByteChefAppAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacade;
 import com.bytechef.ee.platform.ai.agent.eval.tool.AiAgentEvalToolCallbacksFactory;
@@ -142,12 +148,12 @@ public final class AiHubAgentFixtures {
 
     static final Map<AgentToolScope, Set<String>> SCOPED_TOOL_NAMES = Map.of(
         AgentToolScope.AI_HUB,
-        Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow"),
+        Set.of("buildWorkflow", "importWorkflow", "buildByteChefAppUi", "buildCustomComponent", "buildCodeWorkflow"),
         AgentToolScope.AI_HUB_ASK, Set.of("explainCodeWorkflow", "explainCustomComponent"));
 
     private static final Set<String> BUILD_WORKFLOW_TOOL_NAMES = Set.of(
-        "buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent",
-        "explainCodeWorkflow");
+        "buildWorkflow", "importWorkflow", "buildByteChefAppUi", "buildCustomComponent", "buildCodeWorkflow",
+        "explainCustomComponent", "explainCodeWorkflow");
 
     public final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     public final AiHubToolApprovalService aiHubToolApprovalService;
@@ -180,6 +186,9 @@ public final class AiHubAgentFixtures {
         new KnowledgeBaseToolCallbacksFactory(
             mock(WorkspaceKnowledgeBaseFacade.class), mock(KnowledgeBaseFacade.class),
             mock(KnowledgeBaseDocumentFacade.class));
+    public final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
+    public final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade =
+        mock(ByteChefAppPreviewReportFacade.class);
     public final ChatModel chatModel = mock(ChatModel.class);
     public final ComponentTools componentTools = new ComponentTools(
         mock(ActionDefinitionFacade.class), mock(ComponentDefinitionFacade.class),
@@ -206,6 +215,10 @@ public final class AiHubAgentFixtures {
         mock(ScopedProjectGuard.class), workspaceFacade);
     public final ProjectWorkflowLifecycleTools projectWorkflowLifecycleTools =
         new ProjectWorkflowLifecycleTools(projectWorkflowTools);
+    public final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(byteChefAppBuilderFacade);
+    public final ByteChefAppTools byteChefAppTools = new ByteChefAppTools(
+        mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, byteChefAppPreviewReportFacade,
+        projectDeploymentFacade, projectFacade, artifactRecorder);
     public final InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);
@@ -391,6 +404,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(aiAgentEvalToolCallbacksFactory)),
             new ApiConnectorAgentToolCallbackContributorConfiguration().apiConnectorAgentToolCallbackContributor(
                 apiConnectorToolCallbacksFactory),
+            new ByteChefAppAgentToolCallbackContributorConfiguration().byteChefAppAgentToolCallbackContributor(
+                availableProvider(byteChefAppReadTools), availableProvider(byteChefAppTools)),
             new ComponentRuleAgentToolCallbackContributorConfiguration().componentRuleAgentToolCallbackContributor(
                 availableProvider(componentRuleToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()

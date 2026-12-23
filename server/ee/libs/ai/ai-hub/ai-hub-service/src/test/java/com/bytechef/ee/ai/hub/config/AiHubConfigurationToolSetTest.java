@@ -69,7 +69,7 @@ class AiHubConfigurationToolSetTest {
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listDataSyncs", "getDataSync",
             "searchDataSyncOperations", "listDataSyncFields", "listMcpServers", "listMcpProjectWorkflows",
-            "getApiCollection");
+            "getApiCollection", "getByteChefApp", "listByteChefApps");
     }
 
     @Test
@@ -100,7 +100,9 @@ class AiHubConfigurationToolSetTest {
             "updateApiConnectorEndpoints", "createAiAgentEvalTest", "createAiAgentEvalScenarios",
             "createAiAgentEvalJudge", "deleteAiAgentEvalItem", "startAiAgentEvalRun", "createDataSync",
             "updateDataSync", "deleteDataSync", "setDataSyncElement", "updateDataSyncElement", "setDataSyncMapping",
-            "setDataSyncTrigger", "runDataSyncDeployment");
+            "setDataSyncTrigger", "runDataSyncDeployment", "buildByteChefAppUi", "createByteChefApp",
+            "deployByteChefAppWorkflows", "getByteChefAppPreviewErrors", "getProjectPublishReview",
+            "publishProjectWithApps", "reviewByteChefAppPlan", "updateByteChefAppPlan");
     }
 
     @Test
@@ -138,15 +140,15 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(toolNames(buildAgent)).containsExactlyInAnyOrder(
             "addAiAgentChannel", "addAiAgentElement", "addDataTableColumn", "addDataTableRow",
-            "addKnowledgeBaseDocument", "aggregateDataTable", "askUserQuestion", "buildCodeWorkflow",
-            "buildCustomComponent", "buildWorkflow", "checkWorkflow",
+            "addKnowledgeBaseDocument", "aggregateDataTable", "askUserQuestion", "buildByteChefAppUi",
+            "buildCodeWorkflow", "buildCustomComponent", "buildWorkflow", "checkWorkflow",
             "cloneAssetFile", "cloneDataTable", "cloneKnowledgeBase", "createAiAgent", "createApiCollection",
             "createApiConnector", "createAssetFile", "createAssetFileFromUrl", "createBinaryAssetFile",
-            "createComponentRule",
+            "createByteChefApp", "createComponentRule",
             "createConnection", "createDataTable", "createDataTableFromCsv", "createKnowledgeBase", "createProject",
             "createProjectWorkflow", "describeComponentToolParameters", "getAiAgent", "getAssetFileContent",
-            "getWorkflow", "importWorkflow", "listAiAgents", "listApiCollections", "listApiConnectors",
-            "listAssetFiles",
+            "getByteChefApp", "getWorkflow", "importWorkflow", "listAiAgents", "listApiCollections",
+            "listApiConnectors", "listAssetFiles", "listByteChefApps",
             "listComponentRules", "listConnectionsForComponent", "listDataTables", "listKnowledgeBases", "listProjects",
             "listWorkflows", "openA2aServerTab", "openAiAgentTab", "openApiCollectionTab", "openApiConnectorTab",
             "openCodeWorkflowTab", "openComponentRuleTab",
@@ -154,7 +156,7 @@ class AiHubConfigurationToolSetTest {
             "openProjectDeploymentTab", "openProjectTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "renameDataTableColumn",
-            "saveWorkflowTestConnection",
+            "reviewByteChefAppPlan", "saveWorkflowTestConnection",
             "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools",
             "searchWorkflows",
             "selectClusterElementPropertyOption", "selectConnection", "selectPropertyOption",
@@ -184,7 +186,9 @@ class AiHubConfigurationToolSetTest {
             "deleteAiAgentEvalItem", "startAiAgentEvalRun",
             "listDataSyncs", "getDataSync", "searchDataSyncOperations", "listDataSyncFields", "createDataSync",
             "updateDataSync", "deleteDataSync", "setDataSyncElement", "updateDataSyncElement", "setDataSyncMapping",
-            "setDataSyncTrigger", "runDataSyncDeployment");
+            "setDataSyncTrigger", "runDataSyncDeployment", "deployByteChefAppWorkflows",
+            "getByteChefAppPreviewErrors", "getProjectPublishReview", "publishProjectWithApps",
+            "updateByteChefAppPlan");
     }
 
     @Test
@@ -236,10 +240,13 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(buildAgent.getUnwrappedToolCallbacks())
             .filteredOn(
-                toolCallback -> Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow")
+                toolCallback -> Set
+                    .of(
+                        "buildWorkflow", "importWorkflow", "buildByteChefAppUi", "buildCustomComponent",
+                        "buildCodeWorkflow")
                     .contains(toolCallback.getToolDefinition()
                         .name()))
-            .hasSize(4)
+            .hasSize(5)
             .allSatisfy(toolCallback -> assertThat(toolCallback).isInstanceOf(
                 WorkspaceScopedSubAgentToolCallback.class));
     }

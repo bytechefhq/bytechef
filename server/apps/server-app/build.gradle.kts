@@ -467,6 +467,8 @@ dependencies {
     testImplementation(project(":claude-code-plugin:plugin-tools"))
     testImplementation(libs.io.swagger.parser.v3.swagger.parser)
     testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
+    testImplementation(libs.org.springaicommunity.spring.ai.session)
+    testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     testImplementation(project(":server:libs:ai:ai-tool-api"))
     testImplementation(project(":sdks:backend:java:component-api"))
     testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
