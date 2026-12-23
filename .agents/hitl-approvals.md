@@ -121,9 +121,12 @@ Tasks inbox section). Load-bearing pieces:
   A run waits on one suspend at a time, so a second approval raised in parallel waits in `QUEUED_SUSPENDS`. A decision
   on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
   that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
-  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
-  never edits a message, so there only the reply differs. The hosted form of a queued approval answers 409 instead of 404
-  (`ApprovalFormFacade.isQueued`), and the page says it is still open instead of no longer available.
+  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler never edits a message, so there
+  only the reply differs. The hosted form of a queued approval answers 409 instead of 404, and so does the form of an
+  approval whose run still works (`ApprovalFormFacade.isNotYetPaused`): the channels deliver before the suspend is
+  stored, so a chat card can load first. The client keeps asking on 409 and shows the form once the run pauses. A 404 is
+  final. The job keeps only its last decided resume id, so an older decided approval also answers 409 while the run
+  works.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.
