@@ -182,6 +182,8 @@ An app that was never accepted is left out of the version, and the command names
 changed since it was accepted, or when an app needs a workflow the version does not have. `--allow-outdated-content` and `--allow-missing-workflows` read the project's publish review,
 print each app affected and acknowledge exactly those apps; pass them only when the person agreed. With
 `--allow-outdated-content` the version gets the app as it was last accepted: the changes made since are left out.
+An app whose source the AI Hub assistant wrote and nobody has read (`SOURCE_UNREAD`) also stops the publish, and no option
+acknowledges it: ask the person to read the source and publish the project in ByteChef.
 `--app-commit` works in DEVELOPMENT only, for an app of the project being published. The commit stays set when the
 publish is refused afterwards.
 

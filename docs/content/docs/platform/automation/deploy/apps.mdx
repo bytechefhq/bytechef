@@ -61,6 +61,50 @@ Development. Everyone else sees the published versions there.
     Development, confirming needs there and switching an app on are a person's decision.
 </Callout>
 
+## Build an app in AI Hub
+
+You can describe an app in the [AI Hub](/platform/automation/build/hub) chat, and the assistant builds it with you. It
+builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. You need
+`APP_MANAGE` in Development.
+
+1. Open **AI Hub**, start a new chat and turn on **Build**.
+2. Say what people should do in the app and what they should see. For example:
+
+   > A page where my team requests equipment and sees the status. People fill in Item and Reason and press Submit
+   > request. Below it, show their own requests with the status, newest first.
+
+3. The assistant may ask a few questions. Then a card shows the plan: the project, the pages, the data tables and
+   workflows, and what the app may do with them. Click **Allow** to create the app, or **Deny** and say what should be
+   different.
+4. The assistant builds the workflows and the page, and opens the app in a tab beside the chat. Try it there. The preview
+   works with the real data of Development.
+5. Ask for changes in the chat, as often as you like. **Undo** above the preview takes back the last change of the page.
+   It does not change the data tables, the workflows or the plan. When a change needs another table, column or workflow, a
+   card shows the changed plan first.
+6. Ask the assistant to publish. A card shows every app of the project and the source that nobody has read yet. Read it,
+   then click **Allow**. This publishes the whole project, with all its workflows.
+
+When the plan creates a new project and new workflows, allowing it also lets the assistant publish that project once and
+deploy it in Development, so that the app can call the workflows. In a project you already had, each of these steps shows
+its own card. A workflow that needs a connection also shows a card, where you choose the connection.
+
+After publishing:
+
+- Ask the assistant to deploy the new version in Development, or to move the deployment there to it.
+- To show the app in the App Portal, open the app's page, click **⋮** and **Edit**, and turn on **Show in App Portal**. An
+  app built in the chat is not shown there at first.
+- Bring the app to Staging or Production by promoting the project deployment. Then
+  [confirm the needs and switch the app on](#confirm-the-needs-and-switch-the-app-on) there.
+
+<Callout title="Someone has to read the source">
+    The assistant's changes appear in the preview at once, but nobody has checked them yet. The project cannot be published
+    until a person with `APP_MANAGE` in Development has seen the new source and confirmed it, on the card in the chat or
+    when publishing the project in ByteChef.
+</Callout>
+
+You can also edit the source file yourself in **Files**. The assistant then waits: review the change in the app's tab and
+click **Accept** before you ask for more.
+
 ## The app page
 
 Open the app from its project. The page has the **Draft**, **Needs**, **Preview**, **Versions** and **Activity** tabs.
@@ -150,6 +194,7 @@ Publishing the project reviews its apps first:
 | Its draft is accepted | It is published with the project. |
 | It was never accepted | It is left out of the version. The publish goes on, and the review names the app. |
 | Its draft changed since it was accepted | The publish stops until you select **Publish with the last accepted version**. The later changes are left out. |
+| The AI Hub assistant wrote its source and nobody has read it | The publish stops until a person with `APP_MANAGE` in Development reads the source and selects **I have read this source**. Publishing from Git or with an API key cannot confirm this. |
 | It needs a workflow the version does not have | The publish stops until you select **Publish anyway**. Its calls to that workflow fail. |
 
 To publish the changes of a changed app, accept its draft first. The review also warns when an app's needs were accepted
@@ -286,6 +331,7 @@ A failed release shows why it failed:
 
 - Creating sign-in (OAuth) connections.
 - Accepting an app's needs, unless they asked the agent to.
+- Reading the source the AI Hub assistant wrote, before it is published.
 - Publishing the project and deploying it outside Development.
 - Confirming an app's needs in a deployment outside Development.
 - Switching an app on in a deployment.
