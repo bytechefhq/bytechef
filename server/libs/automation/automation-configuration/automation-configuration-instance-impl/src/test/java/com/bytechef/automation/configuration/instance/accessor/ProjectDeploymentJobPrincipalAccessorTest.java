@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -29,8 +30,6 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,13 +69,11 @@ class ProjectDeploymentJobPrincipalAccessorTest {
     void beforeEach() {
         lenient().when(connectedUserProjectDeploymentResolverProvider.getIfAvailable())
             .thenReturn(connectedUserProjectDeploymentResolver);
-        lenient().when(connectedUserProjectDeploymentResolver.getConnectedUserIds(List.of(PROJECT_DEPLOYMENT_ID)))
-            .thenReturn(Map.of());
         lenient()
             .when(
-                connectedUserProjectDeploymentResolver.getConnectedUserIds(
-                    List.of(CONNECTED_USER_PROJECT_DEPLOYMENT_ID)))
-            .thenReturn(Map.of(CONNECTED_USER_PROJECT_DEPLOYMENT_ID, 10L));
+                connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(
+                    CONNECTED_USER_PROJECT_DEPLOYMENT_ID))
+            .thenReturn(true);
         lenient().when(projectDeploymentService.isProjectDeploymentEnabled(anyLong()))
             .thenReturn(true);
         lenient().when(projectDeploymentWorkflowService.isProjectDeploymentWorkflowEnabled(anyLong(), any()))
@@ -107,6 +104,26 @@ class ProjectDeploymentJobPrincipalAccessorTest {
 
         assertThat(accessor.isWorkflowEnabled(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)).isTrue();
         assertThat(accessor.isWorkflowEnabled(CONNECTED_USER_PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)).isFalse();
+    }
+
+    @Test
+    void testIsWorkflowEnabledIsFalseWhenDeploymentIsDisabled() {
+        when(projectDeploymentService.isProjectDeploymentEnabled(anyLong())).thenReturn(false);
+
+        ProjectDeploymentJobPrincipalAccessor accessor = createAccessor(true, true);
+        ProjectDeploymentJobPrincipalAccessor embeddedAccessor = createAccessor(false, true);
+
+        assertThat(accessor.isWorkflowEnabled(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)).isFalse();
+        assertThat(embeddedAccessor.isWorkflowEnabled(CONNECTED_USER_PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)).isFalse();
+    }
+
+    @Test
+    void testIsWorkflowEnabledIsFalseWhenDeploymentWorkflowIsDisabled() {
+        when(projectDeploymentWorkflowService.isProjectDeploymentWorkflowEnabled(anyLong(), any())).thenReturn(false);
+
+        ProjectDeploymentJobPrincipalAccessor accessor = createAccessor(true, true);
+
+        assertThat(accessor.isWorkflowEnabled(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)).isFalse();
     }
 
     @Test

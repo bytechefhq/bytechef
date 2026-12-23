@@ -35,7 +35,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>
  * When Automation is disabled, only its public endpoints (public API, API Platform, MCP and A2A servers) are closed.
- * Its internal API stays open because Embedded's Automations pages are built on it.
+ * Its internal API stays open because Embedded's Automations pages are built on it, and so do public asset file links.
+ * GraphQL is shared by both parts and is never closed.
  *
  * @author Ivica Cardic
  */
@@ -44,9 +45,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class DisabledPlatformTypeFilter extends OncePerRequestFilter {
 
+    private static final String PROTECTED_RESOURCE_METADATA_PREFIX = "^(/\\.well-known/oauth-protected-resource)?";
     private static final Pattern AUTOMATION_PUBLIC_PATH_PATTERN = Pattern.compile(
-        "^(/api/automation/(v\\d+|a2a)(/.*)?|/api/automation/[^/]+/mcp/?|/api/o(/.*)?)$");
-    private static final Pattern EMBEDDED_PATH_PATTERN = Pattern.compile("^/api/embedded(/.*)?$");
+        PROTECTED_RESOURCE_METADATA_PREFIX +
+            "(/api/automation/(v\\d+|a2a)(/.*)?|/api/automation/[^/]+/mcp/?|/api/o(/.*)?)$",
+        Pattern.DOTALL);
+    private static final Pattern EMBEDDED_PATH_PATTERN = Pattern.compile(
+        PROTECTED_RESOURCE_METADATA_PREFIX + "/api/embedded(/.*)?$", Pattern.DOTALL);
 
     private final boolean automationEnabled;
     private final boolean embeddedEnabled;
