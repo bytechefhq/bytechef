@@ -53,19 +53,21 @@ final class ByteChefAppToolChecks {
         if (sourceDiff != null && !sourceDiff.accepted()) {
             throw newRefusal(
                 "The source of this app has changes that nobody accepted yet, and writing it now would overwrite " +
-                    "them. Ask the person to accept them under Review in the app tab first");
-        }
-
-        if (!draft.needsAccepted()) {
-            throw newRefusal(
-                "The tables and workflows this app uses have changes that nobody accepted yet, so its source can't " +
-                    "be saved. Ask the person to accept them under Review in the app tab first");
+                    "them. Ask the person to review them in the app tab and click Accept there first");
         }
 
         if (sourceDiff == null && draft.acceptedSourceSha256() != null) {
             throw newRefusal(
                 "The earlier source of this app can't be read, because its file is gone, and writing a new one would " +
-                    "lose the screen. Ask the person to choose a source file on the page of the app and accept it first");
+                    "lose the screen. Ask the person to choose a source file in the app tab and click Accept there " +
+                    "first");
+        }
+
+        if (!draft.needsAccepted()) {
+            throw newRefusal(
+                ("The tables and workflows this app uses have changes that nobody accepted yet, so its source can't " +
+                    "be saved. Ask the person to review them in the app tab and click %s there first").formatted(
+                        sourceDiff == null ? "\"Save and accept needs\"" : "Accept"));
         }
     }
 

@@ -62,6 +62,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
@@ -277,6 +278,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(state.workflows()).isEmpty();
         assertThat(state.missingNeeds()).isEmpty();
         assertThat(state.draftAccepted()).isFalse();
+        assertThat(state.needsAccepted()).isTrue();
         assertThat(state.acceptedSourceSha256()).isNull();
         assertThat(state.sourceUnread()).isFalse();
         assertThat(state.sourceUndoable()).isFalse();
@@ -1695,10 +1697,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     void testSwitchedOffDeploymentIsNotMissing() {
         StudioApp studioApp = createStudioApp();
 
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(studioApp.appId());
+
         switchOffDeployment(studioApp);
 
-        assertThat(byteChefAppBuilderFacade.getState(studioApp.appId())
-            .missingNeeds()).isEmpty();
+        ByteChefAppBuilderStateDTO switchedOffState = byteChefAppBuilderFacade.getState(studioApp.appId());
+
+        assertThat(switchedOffState.missingNeeds()).isEmpty();
+        assertThat(switchedOffState.plan()).isEqualTo(state.plan());
     }
 
     @Test
@@ -2174,6 +2180,47 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(byteChefAppSourceFacade.undo(appId, getAcceptedSourceHash(appId))).isEqualTo(firstSha256);
 
         assertSourceNotUndoable(appId, AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testUnacceptedNeedsShowWhileTheSourceStaysAccepted() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .needsAccepted()).isTrue();
+
+        appDraftFacade.updateNeeds(appId, newItemsNeeds(), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        assertThat(state.needsAccepted()).isFalse();
+        assertThat(state.draftAccepted()).isTrue();
+    }
+
+    @Test
+    void testUnchangedNeedsOfAnAppWithoutASourceAreAcceptedAlone() {
+        ByteChefAppBuilderStateDTO createdState = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newRequestsTable()));
+
+        long appId = createdState.appId();
+        AppNeeds needs = newItemsNeeds();
+
+        appDraftFacade.updateNeeds(appId, needs, NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .needsAccepted()).isFalse();
+        assertErrorType(
+            () -> byteChefAppSourceFacade.saveSource(appId, SOURCE, null), AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .needsAccepted()).isTrue();
+
+        byteChefAppSourceFacade.saveSource(appId, SOURCE, null);
+
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .draftAccepted()).isTrue();
     }
 
     @Test
@@ -2807,6 +2854,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             "SELECT enabled FROM project_deployment_workflow WHERE project_deployment_id = ?", Boolean.class,
             projectDeploymentId)
             .equals(List.of(true));
+    }
+
+    private static AppNeeds newItemsNeeds() {
+        return new AppNeeds(
+            Map.of(),
+            Map.of(
+                "items", new TableNeed("items", Map.of("item", ColumnType.STRING), READ, null, List.of(), Map.of())),
+            Map.of(), Map.of());
     }
 
     private static Map<String, Object> newCallTrigger() {

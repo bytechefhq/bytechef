@@ -919,7 +919,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             app.getId(), preview.getId(), app.getProjectId(), app.getName(), currentPlan.plan(),
             currentPlan.sha256(), List.copyOf(pendingWorkflowKeys), getNeededTables(acceptedNeeds),
             getNeededWorkflows(app, preview, acceptedNeeds),
-            getMissingNeeds(app, preview, acceptedNeeds), draftAccepted,
+            getMissingNeeds(app, preview, acceptedNeeds), draftAccepted, app.areNeedsAccepted(),
             app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed);
     }
 

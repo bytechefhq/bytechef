@@ -126,7 +126,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                     key tableName columns { name type } operations ownerColumn writableColumns serverSetColumns
                 }
                 workflows { key name inputSchema outputSchema }
-                missingNeeds draftAccepted acceptedSourceSha256 sourceUnread sourceUndoable workflowsDeployed
+                missingNeeds draftAccepted needsAccepted acceptedSourceSha256 sourceUnread sourceUndoable
+                workflowsDeployed
             }
         }""";
 
@@ -321,8 +322,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                     new NeededTable(
                         "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
                         "owner", List.of("title"), List.of("status"))),
-                List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, "abc", true,
-                true, false)).when(getTarget(byteChefAppBuilderFacade))
+                List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, false,
+                "abc", true, true, false)).when(getTarget(byteChefAppBuilderFacade))
                     .getState(APP);
 
         Map<String, Object> data = execute(STATE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppBuilderState")
@@ -345,6 +346,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                         List.of("status"))))
             .containsEntry("missingNeeds", List.of("requests"))
             .containsEntry("draftAccepted", true)
+            .containsEntry("needsAccepted", false)
             .containsEntry("acceptedSourceSha256", "abc")
             .containsEntry("sourceUnread", true)
             .containsEntry("sourceUndoable", true)
