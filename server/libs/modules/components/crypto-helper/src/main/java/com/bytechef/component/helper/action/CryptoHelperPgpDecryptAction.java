@@ -98,15 +98,17 @@ public class CryptoHelperPgpDecryptAction {
             inputParameters.getRequiredString(PRIVATE_KEY), inputParameters.getRequiredString(PASSPHRASE),
             pgpEncryptedDataList);
 
-        InputStream inputStream = pgpPublicKeyEncryptedData.getDataStream(
+        try (InputStream inputStream = pgpPublicKeyEncryptedData.getDataStream(
             new JcePublicKeyDataDecryptorFactoryBuilder()
                 .setProvider(BouncyCastleProvider.PROVIDER_NAME)
-                .build(pgpPrivateKey));
+                .build(pgpPrivateKey))) {
 
-        ByteArrayOutputStream byteArrayOutputStream = getDecryptedDataFromStream(inputStream);
+            ByteArrayOutputStream byteArrayOutputStream = getDecryptedDataFromStream(inputStream);
 
-        return context.file(
-            file -> file.storeContent("decrypted.", new ByteArrayInputStream(byteArrayOutputStream.toByteArray())));
+            return context.file(
+                file -> file.storeContent(
+                    "decrypted.", new ByteArrayInputStream(byteArrayOutputStream.toByteArray())));
+        }
     }
 
     private static PGPPrivateKey getPrivateKey(
