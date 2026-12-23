@@ -36,7 +36,7 @@ IMPORTANT: You must NEVER ask the user any questions. You must proceed with the 
    - `getWorkflowBuildInstructions()` - Start here!
    - `getTaskDispatcherBuildInstructions(name)` - Get instructions for a used task dispatcher. Call this for every task dispatcher that's being used
    - `getScriptCodeInstructions()` - if working with script component
-   - `getClusterElementsInstructions()` - if working with following components: AI Agent, Vector Store or Data Stream
+   - `getClusterElementsInstructions()` - if working with following components: AI Agent, Spring Agent, Vector Store or Data Stream
    - Use the configurations from step 3
    - Connect nodes with proper structure
 

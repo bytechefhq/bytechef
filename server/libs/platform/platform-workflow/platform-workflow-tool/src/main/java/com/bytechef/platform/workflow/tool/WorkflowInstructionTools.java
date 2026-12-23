@@ -64,7 +64,8 @@ public class WorkflowInstructionTools {
         this.workflowBuildInstructions = readResource(workflowBuildInstructionsResource);
     }
 
-    @Tool(description = "Instructions for working with cluster elements")
+    @Tool(
+        description = "Instructions for working with cluster elements: the model, memory, tools and guardrails of an AI Agent, the agents of a Spring Agent (several agents in one task: in sequence, in parallel, by condition, in a loop or as a graph), vector stores and data streams. Read them before you build or change one of these")
     public String getClusterElementsInstructions() {
         return clusterElementsInstructions;
     }

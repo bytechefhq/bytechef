@@ -97,6 +97,39 @@ class WorkflowValidatorChatApprovalChannelTest {
     }
 
     @Test
+    void validateWorkflowChatOnlyApprovalGateOfASpringAgentWarns() {
+        String workflow = """
+            {
+                "label": "Test Workflow",
+                "triggers": [
+                    {"label": "Webhook", "name": "trigger_1", "type": "webhook/v1/webhook", "parameters": {}}
+                ],
+                "tasks": [
+                    {
+                        "label": "Spring Agent", "name": "springAgent_1", "type": "springAgent/v1/run",
+                        "parameters": {},
+                        "clusterElements": {"agents": [{
+                            "label": "Steps", "name": "steps", "type": "springAgent/v1/sequence", "parameters": {},
+                            "clusterElements": {"agents": [{
+                                "label": "Writer", "name": "writer", "type": "springAgent/v1/agent", "parameters": {},
+                                "clusterElements": {"tools": [{
+                                    "label": "Gate", "name": "gate_1", "type": "aiAgentUtils/v1/approvalToolGate",
+                                    "parameters": {}
+                                }]}
+                            }]}
+                        }]}
+                    }
+                ]
+            }
+            """;
+
+        String warnings = validate(workflow);
+
+        assertTrue(warnings.contains(CHAT_ONLY_WARNING_FRAGMENT), warnings);
+        assertTrue(warnings.contains("[gate_1]"), warnings);
+    }
+
+    @Test
     void validateWorkflowChatApprovalWarningIgnoresDisabledChatTrigger() {
         String workflow = """
             {

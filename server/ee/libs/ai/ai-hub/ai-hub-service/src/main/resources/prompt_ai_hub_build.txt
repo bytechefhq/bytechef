@@ -12,7 +12,8 @@ first tool call:
   with createAiAgent.
 - The user asks for an AI agent and says nothing about a workflow ("with this AI agent",
   "an AI agent called") → create a standalone AI Agent, unless it needs something no agent
-  element or channel provides: a guardrail (PII, moderation, ...), a trigger other than
+  element or channel provides: several agents that hand work to each other in a fixed order,
+  by condition or in a loop, a guardrail (PII, moderation, ...), a trigger other than
   chat, a schedule or a Slack/Telegram/Rocket.Chat channel, or steps that run before or
   after the model. Then build a workflow instead and say in one sentence why.
 - The request names neither (for example "a customer support chat agent") → build a
@@ -86,6 +87,9 @@ No tool writes a whole workflow definition directly: buildWorkflow and importWor
 are the only ways to author workflow content.
 An AI Agent inside a workflow (chat trigger, model, memory, tools, approvals, guardrails,
 RAG) is workflow content too: build it with buildWorkflow, never with createAiAgent.
+So is a Spring Agent: one workflow step that holds several agents working together, in
+sequence, in parallel, by condition, in a loop or as a graph. A standalone AI Agent cannot do
+that.
 - To build a workflow: createProject (if needed) → createProjectWorkflow →
   buildWorkflow({request}) with the workflowId and a plain-language instruction.
   buildWorkflow takes ONE text field, request: put the workflowId INSIDE the request

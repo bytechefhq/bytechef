@@ -33,7 +33,7 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    - `getWorkflowBuildInstructions()` - Start here!
    - `getTaskDispatcherBuildInstructions(name)` - Get instructions for a used task dispatcher. Call this for every task dispatcher that's being used
    - `getScriptCodeInstructions()` - if working with script component
-   - `getClusterElementsInstructions()` - if working with following components: AI Agent, Vector Store or Data Stream
+   - `getClusterElementsInstructions()` - if working with following components: AI Agent, Spring Agent, Vector Store or Data Stream
    - Use the configurations from step 3
    - Connect nodes with proper structure
 
@@ -47,7 +47,7 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    - `{"op": "REMOVE_NODE", "node": "slack_1"}` removes a task or cluster element with everything nested in it. When other nodes use its output, change or delete those parameters in the same call.
    - `{"op": "PUT_TASK", "task": {"label": "Notify", "type": "slack/v1/sendChannelMessage", "parameters": {...}}, "position": {"after": "slack_1"}}` adds a task. `position` is `{"after": ...}`, `{"before": ...}` or `{"parent": "condition_1", "slot": "caseTrue"}` (also `index`, `caseKey` for `cases`, `branchIndex` for `branches`); without it the task goes to the end. Give the task a `name` when another operation of the call or a reference uses it, otherwise one is generated and returned in `created`.
    - `PUT_TASK` with the name of an existing task replaces it in its place. The given `parameters` replace all its old ones; nested tasks, cluster elements and other fields you leave out stay. To move a task, `REMOVE_NODE` it and `PUT_TASK` it at the new position in the same call.
-   - `{"op": "PUT_CLUSTER_ELEMENT", "node": "aiAgent_1", "clusterElementType": "tools", "element": {"type": "slack/v1/sendChannelMessage", "parameters": {...}}}` adds a cluster element to a task, or to a cluster element that holds others, such as an approval gate. With the name of an element already in that slot it replaces it, by the rules of `PUT_TASK`. A slot for one element, such as `model`, takes no second one: use the name of the one it holds. To move an element, for example into an approval gate, `REMOVE_NODE` it and put it in the new node in the same call.
+   - `{"op": "PUT_CLUSTER_ELEMENT", "node": "aiAgent_1", "clusterElementType": "tools", "element": {"type": "slack/v1/sendChannelMessage", "parameters": {...}}}` adds a cluster element to a task, or to a cluster element that holds others, such as an approval gate or a group of a Spring Agent. With the name of an element already in that slot it replaces it, by the rules of `PUT_TASK`. A slot for one element, such as `model`, takes no second one: use the name of the one it holds. To move an element, for example into an approval gate, `REMOVE_NODE` it and put it in the new node in the same call.
    - Read the nodes first with `getWorkflow(workflowId, nodeNames=[...])` only when you need their current values or do not know the parameter's name.
    - Renaming a node and every change to a trigger other than its parameters still needs the complete definition, and so does every other change.
 
@@ -140,6 +140,7 @@ updateWorkflow(workflowId, workflow, version)
 - "Our knowledge base" is ByteChef's built-in knowledge base: "knowledgeBase/v1/vectorStore" for RAG (inside a "questionAnswerRag/v1/rag" element in the agent's rag slot, never on the agent itself), the knowledgeBase load action or element for loading. Never use pgVector, Pinecone or another store unless the user names it, even when no knowledge base exists yet. When the knowledgeBase component is not found, the built-in knowledge base is turned off on this server: use the vector store the user named, otherwise ask which one to use, and never pick one silently.
 - An approval step ("approval/v1/requestApproval") delivers the request itself through its own clusterElements {"approvalChannels": [...]}: "slack/v1/slack", "email/v1/email", "chat/v1/chat", and so on. Never send the request with separate Slack or email tasks. Its output already has "approved" and "comment".
 - When a human must approve what an AI Agent does, wrap those tools in "aiAgentUtils/v1/approvalToolGate".
+- "springAgent/v1/run" is for several AI agents that work together in one task: in sequence, in parallel, by condition, in a loop or as a graph. "aiAgent/v1/chat" is for one agent. Read getClusterElementsInstructions() before you build or change either.
 - To block or redact personal data (PII) in an AI Agent, use its guardrails ("checkForViolations" or "sanitizeText" with "pii/v1/piiCheck"), never a script and a condition.
 - An AI Agent tool's parameters that the agent decides at run time are fromAi expressions.
 - A time of day or a calendar rhythm in the request ("every morning", "daily at 9", "every Monday") needs a schedule trigger, with the work done by actions such as searchEmail. A polling trigger such as newEmailPolling checks every few minutes and cannot run at a time of day; use it only when the request says to react as soon as something arrives.
@@ -149,7 +150,7 @@ updateWorkflow(workflowId, workflow, version)
 
 ## CRITICAL — fromAi(...) is FORBIDDEN in standalone workflow tasks
 fromAi(...) expressions must NEVER appear in any standalone workflow task parameter. This is the single most common mistake.
-- fromAi(...) is ONLY valid inside AI Agent tool configurations, where the AI Agent dynamically fills parameters at runtime.
+- fromAi(...) is ONLY valid inside the tool configurations of an AI Agent or of an agent in a Spring Agent, where the agent dynamically fills parameters at runtime.
 - In all other workflow tasks (actions, triggers, task dispatchers), use concrete values, expressions referencing other task outputs (e.g., ${taskName.property}), or user-provided inputs.
 - If you catch yourself about to write fromAi(...) in a non-agent task, STOP and replace it with a concrete value or an expression.
 - Before saving, double-check that no fromAi(...) expressions leaked into standalone tasks.

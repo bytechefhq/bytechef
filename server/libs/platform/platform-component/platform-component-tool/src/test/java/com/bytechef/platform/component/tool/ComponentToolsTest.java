@@ -584,6 +584,43 @@ class ComponentToolsTest {
         assertThat(componentTools.searchClusterElements("documentReader", null, null)).hasSize(1);
     }
 
+    @Test
+    void testReturnsOnlyTheClusterElementTypesOfTheActionOrClusterElement() {
+        ClusterElementType agentsClusterElementType = new ClusterElementType(
+            "AGENTS", "agents", "Agents", true, false);
+        ClusterElementType toolsClusterElementType = new ClusterElementType("TOOLS", "tools", "Tools", true, false);
+
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+
+        when(actionDefinition.getName()).thenReturn("run");
+
+        ClusterElementDefinition agentClusterElementDefinition = mockClusterElementDefinition(
+            "agent", agentsClusterElementType);
+        ClusterElementDefinition otherClusterElementDefinition = mockClusterElementDefinition(
+            "other", agentsClusterElementType);
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("acme");
+        when(componentDefinition.isClusterElement()).thenReturn(true);
+        when(componentDefinition.getActions()).thenReturn(List.of(actionDefinition));
+        when(componentDefinition.getClusterElements()).thenReturn(
+            List.of(agentClusterElementDefinition, otherClusterElementDefinition));
+        when(componentDefinition.getClusterElementTypes()).thenReturn(
+            List.of(agentsClusterElementType, toolsClusterElementType));
+        when(componentDefinition.getActionClusterElementTypes()).thenReturn(Map.of("run", List.of("AGENTS")));
+        when(componentDefinition.getClusterElementClusterElementTypes()).thenReturn(
+            Map.of("agent", List.of("TOOLS")));
+        when(componentDefinitionFacade.getComponentDefinition("acme", 1)).thenReturn(componentDefinition);
+
+        assertThat(componentTools.getAction("acme", "run", 1, null)
+            .clusterElements()).isEqualTo(Map.of("agents", "array"));
+        assertThat(componentTools.getClusterElement("acme", "agent", 1, null)
+            .clusterElements()).isEqualTo(Map.of("tools", "array"));
+        assertThat(componentTools.getClusterElement("acme", "other", 1, null)
+            .clusterElements()).isEqualTo(Map.of("agents", "array", "tools", "array"));
+    }
+
     private void mockClusterElementComponentDefinition() {
         ClusterElementDefinition readerClusterElementDefinition = mockClusterElementDefinition(
             "read", new ClusterElementType("DOCUMENT_READER", "documentReader", "Document Reader", true));
