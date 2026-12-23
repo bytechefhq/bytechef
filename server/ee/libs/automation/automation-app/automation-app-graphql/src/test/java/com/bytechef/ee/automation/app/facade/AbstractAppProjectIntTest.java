@@ -28,6 +28,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
@@ -75,6 +76,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.audit.AuditEvent;
+import org.springframework.boot.actuate.audit.listener.AuditApplicationEvent;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
@@ -82,6 +85,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -98,6 +103,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         "bytechef.asset-file.enabled=true", "bytechef.file-storage.provider=jdbc",
         "bytechef.webhook-url=/webhooks/{id}", "spring.liquibase.contexts=mono"
     })
+@RecordApplicationEvents
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 abstract class AbstractAppProjectIntTest {
 
@@ -126,6 +132,9 @@ abstract class AbstractAppProjectIntTest {
 
     @Autowired
     AppInstanceService appInstanceService;
+
+    @Autowired
+    ApplicationEvents applicationEvents;
 
     @Autowired
     ApplicationProperties applicationProperties;
@@ -189,6 +198,13 @@ abstract class AbstractAppProjectIntTest {
 
     volatile long projectId;
     volatile long workspaceId;
+
+    List<AuditEvent> getAuditEvents(AppAuditEvent appAuditEvent) {
+        return applicationEvents.stream(AuditApplicationEvent.class)
+            .map(AuditApplicationEvent::getAuditEvent)
+            .filter(auditEvent -> Objects.equals(auditEvent.getType(), appAuditEvent.name()))
+            .toList();
+    }
 
     @BeforeEach
     void beforeEachTest() {

@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockingDetails;
 
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -17,6 +18,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.mockito.invocation.Invocation;
 
@@ -35,14 +37,16 @@ public final class AppAuditDataAssertions {
     private static final Pattern JWT_SHAPE =
         Pattern.compile("[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}");
     private static final int MINIMUM_CONTAINED_VALUE_LENGTH = 8;
+    private static final Set<String> PUBLISH_METHOD_NAMES = Set.of("publish", "publishAfterCommit");
 
     private AppAuditDataAssertions() {
     }
 
     public static void assertNoSecrets(AppAuditPublisher appAuditPublisher, String... forbiddenValues) {
         for (Invocation invocation : mockingDetails(appAuditPublisher).getInvocations()) {
-            if (!"publish".equals(invocation.getMethod()
-                .getName())) {
+            Method method = invocation.getMethod();
+
+            if (!PUBLISH_METHOD_NAMES.contains(method.getName())) {
 
                 continue;
             }

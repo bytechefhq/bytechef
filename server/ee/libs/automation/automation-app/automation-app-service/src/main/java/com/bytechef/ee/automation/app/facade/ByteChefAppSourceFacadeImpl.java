@@ -262,7 +262,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         byteChefAppSourceAcceptor.accept(app, assetFile, content, SourceAcceptance.UNREVIEWED);
 
-        appAuditPublisher.publish(
+        appAuditPublisher.publishAfterCommit(
             appAuditEvent, appId, Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
     }
 

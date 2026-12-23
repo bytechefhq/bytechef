@@ -18,6 +18,7 @@ dependencies {
     // The authorization tests run the REAL app facade guards through the EE PermissionServiceImpl, and AppFacadeIntTest
     // runs the app facade against the REAL project facade and database. They live here, not in automation-app-service,
     // because the Liquibase-backed IntTests of that module stub the project and workspace tables.
+    testImplementation("org.springframework.boot:spring-boot-actuator")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework:spring-jdbc")

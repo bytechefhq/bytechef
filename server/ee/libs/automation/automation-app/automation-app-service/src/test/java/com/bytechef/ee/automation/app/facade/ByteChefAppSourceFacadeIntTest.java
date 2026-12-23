@@ -87,6 +87,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.audit.listener.AuditApplicationEvent;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -97,6 +98,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -114,6 +117,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     properties = "bytechef.asset-file.enabled=true")
 @ExtendWith(OutputCaptureExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
+@RecordApplicationEvents
 class ByteChefAppSourceFacadeIntTest {
 
     @Autowired
@@ -143,6 +147,9 @@ class ByteChefAppSourceFacadeIntTest {
 
     @Autowired
     private AppInstanceService appInstanceService;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -1048,12 +1055,34 @@ class ByteChefAppSourceFacadeIntTest {
 
         long assetFileId = Objects.requireNonNull(getSourceAssetFileId());
 
-        verify(appAuditPublisher).publish(
+        verify(appAuditPublisher).publishAfterCommit(
             AppAuditEvent.APP_SOURCE_SAVED, appId, Map.of("assetFileId", assetFileId, "sha256", sha256("A")));
-        verify(appAuditPublisher).publish(
+        verify(appAuditPublisher).publishAfterCommit(
             AppAuditEvent.APP_SOURCE_SAVED, appId, Map.of("assetFileId", assetFileId, "sha256", sha256("B")));
-        verify(appAuditPublisher).publish(
+        verify(appAuditPublisher).publishAfterCommit(
             AppAuditEvent.APP_SOURCE_UNDONE, appId, Map.of("assetFileId", assetFileId, "sha256", sha256("A")));
+    }
+
+    @Test
+    void testSaveThatIsRolledBackIsNotAudited() {
+        acceptNeeds();
+        save("A");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(transactionStatus -> {
+            save("B");
+
+            throw new IllegalStateException("The caller fails");
+        })).hasMessage("The caller fails");
+
+        assertThat(getAcceptedSourceHash()).isEqualTo(sha256("A"));
+        assertThat(
+            applicationEvents.stream(AuditApplicationEvent.class)
+                .map(AuditApplicationEvent::getAuditEvent)
+                .filter(auditEvent -> Objects.equals(auditEvent.getType(), AppAuditEvent.APP_SOURCE_SAVED.name()))
+                .map(auditEvent -> auditEvent.getData()
+                    .get("sha256"))).containsExactly(sha256("A"));
     }
 
     @Test

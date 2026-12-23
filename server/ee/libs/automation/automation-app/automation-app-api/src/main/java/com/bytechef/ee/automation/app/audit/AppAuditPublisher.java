@@ -19,4 +19,6 @@ public interface AppAuditPublisher {
     void publish(AppAuditEvent eventType, long appId);
 
     void publish(AppAuditEvent eventType, long appId, Map<String, Object> additionalData);
+
+    void publishAfterCommit(AppAuditEvent eventType, long appId, Map<String, Object> additionalData);
 }
