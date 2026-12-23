@@ -153,8 +153,13 @@ const ComponentConfigDialog = ({
         parameters: formValues.parameters ?? {},
     });
 
+    const loadingDefinition = propertiesLoading || (connectionDefined && connectionsLoading);
+
     const submitDisabled =
-        pending || target == null || ((connectionRequired || connections.length > 1) && !formValues.connectionId);
+        pending ||
+        target == null ||
+        loadingDefinition ||
+        ((connectionRequired || connections.length > 1) && !formValues.connectionId);
     const resolvedTitle = title ?? `Configure ${target?.title || target?.clusterElementName || 'tool'}`;
     const resolvedDescription =
         description ??
@@ -378,6 +383,22 @@ interface UseComponentConfigFormPropsI {
     workspaceId: number;
 }
 
+function resolveDefaultValue(property: PropertyAllType): unknown {
+    const propertyRecord = property as unknown as Record<string, unknown>;
+
+    return (
+        propertyRecord.defaultValue ??
+        propertyRecord.integerDefaultValue ??
+        propertyRecord.numberDefaultValue ??
+        propertyRecord.booleanDefaultValue ??
+        propertyRecord.arrayDefaultValue ??
+        propertyRecord.objectDefaultValue ??
+        propertyRecord.dateDefaultValue ??
+        propertyRecord.dateTimeDefaultValue ??
+        propertyRecord.timeDefaultValue
+    );
+}
+
 function useComponentConfigForm({
     connectionFilter,
     excludedPropertyNames,
@@ -447,9 +468,13 @@ function useComponentConfigForm({
             return [];
         }
 
-        const targetProperties = isTriggerTarget
+        const definedProperties = isTriggerTarget
             ? ((triggerDefinition?.properties ?? []) as unknown as PropertyAllType[])
             : ((clusterElementDefinition?.clusterElementDefinition?.properties ?? []) as unknown as PropertyAllType[]);
+
+        const targetProperties = definedProperties.filter(
+            (property) => !property.hidden || resolveDefaultValue(property) != null
+        );
 
         if (!excludedPropertyNamesKey) {
             return targetProperties;
@@ -464,18 +489,7 @@ function useComponentConfigForm({
         const seeded: Record<string, unknown> = {};
 
         for (const property of properties) {
-            const propertyRecord = property as unknown as Record<string, unknown>;
-
-            const resolvedDefault =
-                propertyRecord.defaultValue ??
-                propertyRecord.integerDefaultValue ??
-                propertyRecord.numberDefaultValue ??
-                propertyRecord.booleanDefaultValue ??
-                propertyRecord.arrayDefaultValue ??
-                propertyRecord.objectDefaultValue ??
-                propertyRecord.dateDefaultValue ??
-                propertyRecord.dateTimeDefaultValue ??
-                propertyRecord.timeDefaultValue;
+            const resolvedDefault = resolveDefaultValue(property);
 
             if (property.name && resolvedDefault !== undefined && resolvedDefault !== null) {
                 seeded[property.name] = resolvedDefault;
