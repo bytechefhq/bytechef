@@ -9,7 +9,14 @@ package com.bytechef.ee.ai.hub.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
@@ -28,16 +35,25 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -46,7 +62,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @author Ivica Cardic
  */
 @SpringBootTest(
-    classes = AiHubIntTestConfiguration.class,
+    classes = {
+        AiHubIntTestConfiguration.class, AiHubChatChangeConsentServiceIntTest.ChangeConsentServiceConfiguration.class
+    },
     properties = {
         "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
         "spring.liquibase.contexts=configuration"
@@ -56,6 +74,7 @@ public class AiHubChatChangeConsentServiceIntTest {
 
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
     private static final String OTHER_THREAD_ID = "thread-2";
+    private static final String SERVICE_REPOSITORY = "serviceRepository";
     private static final String THREAD_ID = "thread-1";
     private static final long USER_ID = 3L;
     private static final long WORKSPACE_ID = 7L;
@@ -67,10 +86,17 @@ public class AiHubChatChangeConsentServiceIntTest {
     private AiHubChatChangeConsentRepository aiHubChatChangeConsentRepository;
 
     @Autowired
+    private AiHubChatChangeConsentService aiHubChatChangeConsentService;
+
+    @Autowired
     private AiHubChatRepository aiHubChatRepository;
 
     @Autowired
     private AiHubToolApprovalRepository aiHubToolApprovalRepository;
+
+    @Autowired
+    @Qualifier(SERVICE_REPOSITORY)
+    private AiHubChatChangeConsentRepository serviceRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -82,6 +108,8 @@ public class AiHubChatChangeConsentServiceIntTest {
 
     @BeforeEach
     public void beforeEach() {
+        reset(serviceRepository);
+
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository),
             new AiHubSessionMemory(InMemorySessionRepository.builder()
@@ -89,8 +117,7 @@ public class AiHubChatChangeConsentServiceIntTest {
             new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class),
             mock(ApplicationEventPublisher.class));
 
-        toolChangeConsents = new AiHubToolChangeConsentsImpl(
-            new AiHubChatChangeConsentServiceImpl(aiHubChatChangeConsentRepository), aiHubChatService);
+        toolChangeConsents = new AiHubToolChangeConsentsImpl(aiHubChatChangeConsentService, aiHubChatService);
 
         aiHubChat = aiHubChatRepository.save(newChat(THREAD_ID));
         otherChat = aiHubChatRepository.save(newChat(OTHER_THREAD_ID));
@@ -131,6 +158,59 @@ public class AiHubChatChangeConsentServiceIntTest {
 
         assertThatThrownBy(() -> aiHubChatChangeConsentRepository.save(duplicate))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    public void testTwoConsentsAtTheSameTimeAreBothAllowedAndStoredOnce() throws Exception {
+        CountDownLatch readLatch = new CountDownLatch(2);
+
+        doAnswer(invocation -> {
+            boolean allowed = aiHubChatChangeConsentRepository.existsByChatIdAndResourceTypeAndResourceId(
+                aiHubChat.getId(), "APP", "5");
+
+            readLatch.countDown();
+
+            assertThat(readLatch.await(10, TimeUnit.SECONDS)).isTrue();
+
+            return allowed;
+        }).when(serviceRepository)
+            .existsByChatIdAndResourceTypeAndResourceId(aiHubChat.getId(), "APP", "5");
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> firstFuture = executorService.submit(
+                () -> toolChangeConsents.allowChange(THREAD_ID, USER_ID, "APP", "5"));
+            Future<Boolean> secondFuture = executorService.submit(
+                () -> toolChangeConsents.allowChange(THREAD_ID, USER_ID, "APP", "5"));
+
+            assertThat(firstFuture.get(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(secondFuture.get(30, TimeUnit.SECONDS)).isTrue();
+        }
+
+        verify(serviceRepository, times(2)).save(any());
+
+        assertThat(aiHubChatChangeConsentRepository.findAll()).hasSize(1);
+        assertThat(toolChangeConsents.isChangeAllowed(THREAD_ID, USER_ID, "APP", "5")).isTrue();
+    }
+
+    @Test
+    public void testAConsentThatIsAlreadyStoredKeepsTheTransactionOfTheCaller() {
+        toolChangeConsents.allowChange(THREAD_ID, USER_ID, "APP", "5");
+
+        doReturn(false, true)
+            .when(serviceRepository)
+            .existsByChatIdAndResourceTypeAndResourceId(aiHubChat.getId(), "APP", "5");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        Boolean allowed = transactionTemplate.execute(transactionStatus -> {
+            aiHubChatArtifactRepository.save(newArtifact(AiHubChatArtifactAction.CREATED));
+
+            return toolChangeConsents.allowChange(THREAD_ID, USER_ID, "APP", "5");
+        });
+
+        assertThat(allowed).isTrue();
+        assertThat(aiHubChatArtifactRepository.findAll()).hasSize(1);
+        assertThat(aiHubChatChangeConsentRepository.findAll()).hasSize(1);
     }
 
     @Test
@@ -179,5 +259,24 @@ public class AiHubChatChangeConsentServiceIntTest {
         aiHubChat.setWorkspaceId(WORKSPACE_ID);
 
         return aiHubChat;
+    }
+
+    @TestConfiguration
+    @EnableTransactionManagement
+    static class ChangeConsentServiceConfiguration {
+
+        @Bean
+        AiHubChatChangeConsentService aiHubChatChangeConsentService(
+            @Qualifier(SERVICE_REPOSITORY) AiHubChatChangeConsentRepository serviceRepository) {
+
+            return new AiHubChatChangeConsentServiceImpl(serviceRepository);
+        }
+
+        @Bean(name = SERVICE_REPOSITORY, defaultCandidate = false)
+        AiHubChatChangeConsentRepository serviceRepository(
+            AiHubChatChangeConsentRepository aiHubChatChangeConsentRepository) {
+
+            return mock(AiHubChatChangeConsentRepository.class, delegatesTo(aiHubChatChangeConsentRepository));
+        }
     }
 }
