@@ -1,5 +1,6 @@
 import {FieldType} from '@/shared/constants';
 import {ApprovalFormFromJSON} from '@/shared/middleware/platform/workflow/execution';
+import {MAX_APPROVAL_FILE_SIZE} from '@/shared/util/approval-form-files';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -174,6 +175,50 @@ describe('useApprovalForm', () => {
         expect(result.current.approved).toBe(false);
         expect(result.current.submitted).toBe(true);
         expect(result.current.submitting).toBe(false);
+        expect(result.current.submitError).toBeNull();
+    });
+
+    it('sends a picked file with an approval and leaves it out of a discard', async () => {
+        const submitOverride = vi.fn().mockResolvedValue(undefined);
+        const invoice = new File(['hello'], 'invoice.txt');
+
+        const {result} = renderHook(() => useApprovalForm('abc123', {submitOverride}));
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, true);
+        });
+
+        expect(submitOverride).toHaveBeenLastCalledWith({invoice: {content: 'aGVsbG8=', name: 'invoice.txt'}}, true);
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, false);
+        });
+
+        expect(submitOverride).toHaveBeenLastCalledWith({}, false);
+    });
+
+    it('refuses a file that is too large and clears the message on the next submission', async () => {
+        const invoice = new File(['hello'], 'invoice.txt');
+
+        Object.defineProperty(invoice, 'size', {value: MAX_APPROVAL_FILE_SIZE + 1});
+
+        mutateAsyncMock.mockResolvedValue(undefined);
+
+        const {result} = renderHook(() => useApprovalForm('abc123'));
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, true);
+        });
+
+        expect(mutateAsyncMock).not.toHaveBeenCalled();
+        expect(result.current.submitError).toBe('invoice.txt is too large. The limit is 10 MB.');
+        expect(result.current.submitting).toBe(false);
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, false);
+        });
+
+        expect(mutateAsyncMock).toHaveBeenCalledWith({approved: false, data: {}, id: 'abc123'});
         expect(result.current.submitError).toBeNull();
     });
 
