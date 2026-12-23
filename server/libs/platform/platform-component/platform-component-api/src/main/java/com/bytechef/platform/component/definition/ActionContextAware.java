@@ -70,21 +70,15 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
     }
 
     /**
-     * Fails when the context has no control over the run, see {@link #withoutRunControl()}. An action that waits calls
-     * it before it asks for its links, so that the error names the reason.
-     */
-    default void checkRunControl() {
-    }
-
-    /**
-     * Returns a context with the facts of the same run (job, principal, workflow, environment, data) but without
-     * control over it: it cannot pause the run, offers no resume or approval links and publishes no events. Every
-     * context derived from it has the same limits. The actions that a script of an AI agent calls run with it, and an
-     * agent that another agent uses as a tool hands it to its own tools.
+     * Tells the tasks of a job apart, and stays the same when the task is tried again or the failed job is restarted,
+     * while the task execution id changes. The children of a {@code map} have the same key, but not the same
+     * parameters.
      *
-     * @return the context without control over the run
+     * @return the key, or {@code null} when the action does not run as a task of a job
      */
-    ActionContextAware withoutRunControl();
+    default @Nullable String getTaskKey() {
+        return null;
+    }
 
     /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.

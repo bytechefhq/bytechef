@@ -74,10 +74,18 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
                 MapUtils.get(taskExecution.getMetadata(), MetadataConstants.TYPE, PlatformType.class),
                 MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.EDITOR_ENVIRONMENT, false),
                 continueParameters, resumeData, suspendExpiresAt,
-                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false));
+                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false),
+                getTaskKey(taskExecution));
         } catch (Exception e) {
             throw new TaskExecutionException(e.getMessage(), e);
         }
+    }
+
+    /**
+     * A retry and a restart create a new task execution, so its id cannot tell that it is the same task.
+     */
+    private static String getTaskKey(TaskExecution taskExecution) {
+        return taskExecution.getParentId() + "/" + taskExecution.getTaskNumber() + "/" + taskExecution.getName();
     }
 
     @SuppressWarnings("unchecked")

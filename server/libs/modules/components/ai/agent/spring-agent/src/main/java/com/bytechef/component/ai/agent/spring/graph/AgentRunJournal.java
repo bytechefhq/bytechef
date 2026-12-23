@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.spring.graph;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState.GroupRun;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState.MemberRun;
 import com.bytechef.component.ai.agent.tool.ConversationState;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,9 +29,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 
 /**
- * Writes down what the members of a Spring Agent have finished. After a pause the graph is walked again from its start,
- * and everything that is written down is taken from here instead of being run. Members of a parallel group write at the
- * same time.
+ * Writes down what the members of a Spring Agent have finished. After a pause or a failure the graph is walked again
+ * from its start, and everything that is written down is taken from here instead of being run. Members of a parallel
+ * group write at the same time.
  *
  * @author Ivica Cardic
  */
@@ -38,6 +39,7 @@ public class AgentRunJournal {
 
     private static final String NO_ROUTE = "";
 
+    private final @Nullable AgentRunCheckpoint checkpoint;
     private volatile @Nullable ConversationState conversation;
     private final Map<String, ConversationState> deferredConversations = new ConcurrentHashMap<>();
     private final Map<String, GroupRun> groupRuns = new ConcurrentHashMap<>();
@@ -45,10 +47,18 @@ public class AgentRunJournal {
     private final Map<String, String> routes = new ConcurrentHashMap<>();
     private final AtomicReference<@Nullable String> suspendingRun = new AtomicReference<>();
 
-    public AgentRunJournal() {
-    }
+    /**
+     * @param agentRunState what the run goes on from, {@code null} when it starts
+     * @param checkpoint    where finished runs are saved, {@code null} when the run cannot be tried again
+     */
+    @SuppressFBWarnings("EI2")
+    public AgentRunJournal(@Nullable AgentRunState agentRunState, @Nullable AgentRunCheckpoint checkpoint) {
+        this.checkpoint = checkpoint;
 
-    public AgentRunJournal(AgentRunState agentRunState) {
+        if (agentRunState == null) {
+            return;
+        }
+
         this.conversation = agentRunState.conversation();
         this.deferredConversations.putAll(agentRunState.deferredConversations());
         this.groupRuns.putAll(agentRunState.groupRuns());
@@ -98,12 +108,16 @@ public class AgentRunJournal {
 
     void finishGroup(String runId, GroupRun groupRun) {
         groupRuns.put(runId, groupRun);
+
+        saveCheckpoint();
     }
 
     void finishMember(String runId, MemberRun memberRun) {
         memberRuns.put(runId, memberRun);
         deferredConversations.remove(runId);
         suspendingRun.updateAndGet(currentRunId -> runId.equals(currentRunId) ? null : currentRunId);
+
+        saveCheckpoint();
     }
 
     /**
@@ -126,6 +140,14 @@ public class AgentRunJournal {
     void start(List<Message> messages) {
         if (conversation == null) {
             conversation = ConversationState.from(messages);
+        }
+    }
+
+    private void saveCheckpoint() {
+        ConversationState conversationState = conversation;
+
+        if (checkpoint != null && conversationState != null) {
+            checkpoint.save(conversationState, groupRuns, memberRuns, routes);
         }
     }
 }

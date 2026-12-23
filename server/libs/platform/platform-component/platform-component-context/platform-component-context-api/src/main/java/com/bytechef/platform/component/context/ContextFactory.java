@@ -41,7 +41,7 @@ public interface ContextFactory {
         @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
-        boolean pausableTestRun) {
+        boolean pausableTestRun, @Nullable String taskKey) {
 
         return createActionContext(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,

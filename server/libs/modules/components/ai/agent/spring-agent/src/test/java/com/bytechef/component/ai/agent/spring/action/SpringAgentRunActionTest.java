@@ -33,6 +33,7 @@ import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGat
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionContext.Data.Scope;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
@@ -56,12 +57,14 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -71,6 +74,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,10 +124,13 @@ class SpringAgentRunActionTest {
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
         ClusterElementDefinitionService.class);
     private final List<String> approvalRequests = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> dataStorage = new ConcurrentHashMap<>();
+    private boolean dataStorageDown;
     private final List<String> payments = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
     private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+    private @Nullable String taskKey;
 
     @BeforeEach
     void beforeEach() throws Exception {
@@ -568,6 +575,179 @@ class SpringAgentRunActionTest {
     }
 
     @Test
+    void testARetryContinuesAfterTheFinishedAgents() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        answer("writer", prompt -> "draft of " + lastText(prompt));
+        answerAfterFailure("editor", prompt -> texts(prompt));
+
+        assertThatThrownBy(() -> run("a poem", agent("writer"), agent("editor")))
+            .hasStackTraceContaining("model is down");
+
+        // the checkpoint has only ids, and each result is saved once
+        assertThat(dataStorage).hasSize(3);
+        assertThat(
+            dataStorage.values()
+                .stream()
+                .filter(value -> value.contains("draft of"))).hasSize(1);
+
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("a poem|draft of a poem|draft of a poem");
+        assertThat(agentRuns).containsExactly("writer", "editor");
+        assertThat(dataStorage).isEmpty();
+    }
+
+    @Test
+    void testARetryContinuesInTheRoundOfALoopThatFailed() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        answer("writer", prompt -> "draft " + runCount("writer"));
+        script.put("critic", prompt -> {
+            if (runCount("critic") == 1) {
+                throw new IllegalStateException("model is down");
+            }
+
+            return new AssistantMessage("again");
+        });
+
+        Map<String, Object>[] members = members(
+            group("loop", "refine", Map.of("maxRounds", 3), agent("writer"), agent("critic")));
+
+        assertThatThrownBy(() -> run("a poem", members)).hasStackTraceContaining("model is down");
+        assertThat(run("a poem", members)).isEqualTo("again");
+        assertThat(agentRuns).containsExactly("writer", "critic", "writer", "critic", "writer", "critic");
+    }
+
+    @Test
+    void testARetryRunsOnlyTheUnfinishedMembersOfAParallelGroup() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        answer("clerk", prompt -> "filed");
+        script.put("lawyer", prompt -> {
+            if (runCount("lawyer") == 0) {
+                waitUntilSaved("filed");
+
+                throw new IllegalStateException("model is down");
+            }
+
+            return new AssistantMessage("checked");
+        });
+
+        Map<String, Object>[] members = members(
+            group("parallel", "team", Map.of(), agent("clerk"), agent("lawyer")));
+
+        assertThatThrownBy(() -> run("a contract", members)).hasStackTraceContaining("model is down");
+        assertThat(run("a contract", members)).isEqualTo("clerk:\nfiled\n\nlawyer:\nchecked");
+        assertThat(agentRuns).containsExactlyInAnyOrder("clerk", "lawyer");
+    }
+
+    @Test
+    void testARetryDoesNotRepeatAnApprovedAgent() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        setPayTool();
+
+        answer("triage", prompt -> "billing");
+        script.put("payer", SpringAgentRunActionTest::pay);
+        answerAfterFailure("reply", prompt -> lastText(prompt));
+
+        Map<String, Object>[] members = members(agent("triage"), payer("payer"), agent("reply"));
+
+        assertThat(run("refund", members)).isNull();
+        assertThatThrownBy(() -> resume("refund", Map.of("approved", true), members))
+            .hasStackTraceContaining("model is down");
+
+        assertThat(run("refund", members)).isEqualTo("payer got paid payer");
+        assertThat(agentRuns).containsExactly("triage", "payer", "payer", "reply");
+        assertThat(approvalRequests).hasSize(1);
+        assertThat(payments).hasSize(1);
+    }
+
+    @Test
+    void testMemoryGetsARetriedRunOnce() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        ChatMemory chatMemory = setChatMemory();
+
+        answer("writer", prompt -> "draft");
+        answerAfterFailure("editor", prompt -> "edited");
+
+        assertThatThrownBy(() -> runWith("a poem", chatMemoryElements(), agent("writer"), agent("editor")))
+            .hasStackTraceContaining("model is down");
+
+        runWith("a poem", chatMemoryElements(), agent("writer"), agent("editor"));
+
+        assertThat(
+            chatMemory.get("conversation_1")
+                .stream()
+                .map(Message::getText)).containsExactly("a poem", "edited");
+    }
+
+    @Test
+    void testAnotherInputOrAnotherTaskStartsFromTheBeginning() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        answer("writer", prompt -> "draft of " + lastText(prompt));
+        script.put("editor", prompt -> {
+            throw new IllegalStateException("model is down");
+        });
+
+        assertThatThrownBy(() -> run("a poem", agent("writer"), agent("editor")));
+
+        answer("editor", prompt -> lastText(prompt));
+
+        assertThat(run("a song", agent("writer"), agent("editor"))).isEqualTo("draft of a song");
+        assertThat(run("a poem", agent("writer", Map.of("userPrompt", "Write")), agent("editor"))).isEqualTo(
+            "draft of Write");
+
+        taskKey = "7/2/springAgent_1";
+
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("draft of a poem");
+        assertThat(agentRuns).filteredOn("writer"::equals)
+            .hasSize(4);
+    }
+
+    @Test
+    void testAResultOverTheLimitOfDataStorageIsSplit() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        String draft = "\uD83D\uDE00\"\u0001".repeat(200_000);
+
+        answer("writer", prompt -> draft);
+        answerAfterFailure("editor", prompt -> lastText(prompt));
+
+        assertThatThrownBy(() -> run("a poem", agent("writer"), agent("editor")));
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo(draft);
+        assertThat(agentRuns).containsExactly("writer", "editor");
+        assertThat(dataStorage).isEmpty();
+    }
+
+    @Test
+    void testABrokenCheckpointStartsFromTheBeginning() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        answer("writer", prompt -> "draft");
+        answerAfterFailure("editor", prompt -> "edited");
+
+        assertThatThrownBy(() -> run("a poem", agent("writer"), agent("editor")));
+
+        dataStorage.replaceAll((key, value) -> "{broken");
+
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("edited");
+        assertThat(agentRuns).containsExactly("writer", "writer", "editor");
+    }
+
+    @Test
+    void testARunGoesOnWhenDataStorageFails() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+        dataStorageDown = true;
+
+        answer("writer", prompt -> "draft");
+        answer("editor", prompt -> "edited");
+
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("edited");
+    }
+
+    @Test
     void testAGuardrailOnAnAgentBlocksOnlyThatAgent() throws Exception {
         setGuardrail("secret");
 
@@ -778,6 +958,29 @@ class SpringAgentRunActionTest {
         script.put(agentName, prompt -> new AssistantMessage(answerFunction.apply(prompt)));
     }
 
+    /**
+     * The first call of the agent's model fails, and does not count as a run.
+     */
+    private void answerAfterFailure(String agentName, Function<Prompt, String> answerFunction) {
+        script.put(agentName, prompt -> {
+            if (runCount(agentName) == 0) {
+                throw new IllegalStateException("model is down");
+            }
+
+            return new AssistantMessage(answerFunction.apply(prompt));
+        });
+    }
+
+    /**
+     * Waits until the checkpoint has the result, which is when its list is saved after the value.
+     */
+    private void waitUntilSaved(String result) {
+        Awaitility.await()
+            .until(() -> dataStorage.size() == 3 && dataStorage.values()
+                .stream()
+                .anyMatch(value -> value.contains(result)));
+    }
+
     private static Map<String, Object> agent(String name) {
         return agent(name, Map.of());
     }
@@ -906,7 +1109,58 @@ class SpringAgentRunActionTest {
     }
 
     private ActionContext createActionContext() {
-        return createActionContext(suspendReference, () -> true);
+        ActionContextAware actionContext = createActionContext(suspendReference, () -> true);
+
+        if (taskKey != null) {
+            ActionContext.Data data = createData();
+
+            when(actionContext.getJobId()).thenReturn(1L);
+            when(actionContext.getTaskKey()).thenReturn(taskKey);
+            when(actionContext.data(any())).thenAnswer(invocation -> {
+                Context.ContextFunction<ActionContext.Data, Object> contextFunction = invocation.getArgument(0);
+
+                return contextFunction.apply(data);
+            });
+        }
+
+        return actionContext;
+    }
+
+    private ActionContext.Data createData() {
+        ActionContext.Data data = mock(ActionContext.Data.class);
+
+        when(data.fetch(eq(Scope.CURRENT_EXECUTION), anyString())).thenAnswer(invocation -> {
+            checkDataStorage();
+
+            return Optional.ofNullable(dataStorage.get(invocation.<String>getArgument(1)));
+        });
+        when(data.put(eq(Scope.CURRENT_EXECUTION), anyString(), any())).thenAnswer(invocation -> {
+            checkDataStorage();
+
+            String key = invocation.getArgument(1);
+            byte[] bytes = JsonUtils.writeValueAsBytes(invocation.getArgument(2));
+
+            // the limits of the database
+            assertThat(key).hasSizeLessThanOrEqualTo(256);
+            assertThat(bytes).hasSizeLessThanOrEqualTo(409600);
+
+            dataStorage.put(key, JsonUtils.read(new String(bytes, StandardCharsets.UTF_8), String.class));
+
+            return null;
+        });
+        when(data.remove(eq(Scope.CURRENT_EXECUTION), anyString())).thenAnswer(invocation -> {
+            dataStorage.remove(invocation.<String>getArgument(1));
+
+            return null;
+        });
+
+        return data;
+    }
+
+    private void checkDataStorage() {
+        if (dataStorageDown) {
+            throw new IllegalStateException("Data Storage is down");
+        }
     }
 
     @SuppressWarnings("unchecked")

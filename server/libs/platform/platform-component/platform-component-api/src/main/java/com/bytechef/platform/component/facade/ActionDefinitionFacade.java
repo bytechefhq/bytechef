@@ -90,7 +90,8 @@ public interface ActionDefinitionFacade {
         @Nullable String workflowId, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
         Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
         boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable String taskKey) {
 
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,

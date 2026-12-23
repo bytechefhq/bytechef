@@ -84,6 +84,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable PlatformType type;
     private final @Nullable String publicUrl;
     private final long taskExecutionId;
+    private final @Nullable String taskKey;
     private final TempFileStorage tempFileStorage;
     private final String tenantId;
     private final boolean testRunPauseDisabled;
@@ -113,6 +114,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.pausableTestRun = builder.pausableTestRun;
         this.runControlDisabled = builder.runControlDisabled;
         this.taskExecutionId = builder.taskExecutionId;
+        this.taskKey = builder.taskKey;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
         this.testRunPauseDisabled = builder.testRunPauseDisabled;
@@ -169,6 +171,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .publicUrl(publicUrl)
                 .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .type(type)
                 .workflowId(workflowId)
                 .build();
@@ -189,6 +192,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .pausableTestRun(pausableTestRun)
                 .publicUrl(publicUrl)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .tracer(tracer)
                 .type(type)
                 .workflowId(workflowId)
@@ -253,7 +257,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
-        private boolean testRunPauseDisabled;
+        private @Nullable String taskKey;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
@@ -356,8 +360,8 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             return this;
         }
 
-        Builder testRunPauseDisabled(boolean testRunPauseDisabled) {
-            this.testRunPauseDisabled = testRunPauseDisabled;
+        Builder taskKey(@Nullable String taskKey) {
+            this.taskKey = taskKey;
 
             return this;
         }
@@ -576,6 +580,11 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Nullable
     public Long getTaskExecutionId() {
         return taskExecutionId == 0 ? null : taskExecutionId;
+    }
+
+    @Override
+    public @Nullable String getTaskKey() {
+        return taskKey;
     }
 
     @Override

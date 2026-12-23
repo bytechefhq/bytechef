@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:agent"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
 
+    testImplementation("org.awaitility:awaitility")
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
     testImplementation(project(":server:libs:modules:components:ai:agent:guardrails"))
     testImplementation(project(":server:libs:modules:components:ai:agent:utils"))

@@ -33,6 +33,7 @@ import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.spring.graph.AgentGraphChatModel;
 import com.bytechef.component.ai.agent.spring.graph.AgentGraphFactory;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunCheckpoint;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunJournal;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgent;
@@ -165,13 +166,18 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         List<ToolExecutionEvent> toolExecutionEvents = Collections.synchronizedList(new ArrayList<>());
         Map<String, ?> extensionMap = extensions.toMap();
 
-        AgentRunJournal agentRunJournal = resume == null
-            ? new AgentRunJournal() : new AgentRunJournal(resume.agentRunState());
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensionMap);
         MemberExpressionResolver memberExpressionResolver = new MemberExpressionResolver(
             evaluator, MemberExpressions.getMemberNames(extensionMap));
         MemberOutputs memberOutputs = new MemberOutputs();
         ActionContextAware taskContext = (ActionContextAware) context;
+
+        AgentRunCheckpoint agentRunCheckpoint = AgentRunCheckpoint.of(
+            taskContext, List.of(inputParameters.toMap(), extensionMap));
+
+        AgentRunState agentRunState = fetchState(resume, agentRunCheckpoint);
+
+        AgentRunJournal agentRunJournal = new AgentRunJournal(agentRunState, agentRunCheckpoint);
 
         ChatClientMemberAgentFactory memberAgentFactory = new ChatClientMemberAgentFactory(
             clusterElementMap, connectionParameters, createToolExecutionListener(toolExecutionEvents, context),
@@ -191,13 +197,14 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 },
                 () -> memberAgentFactory.getPausedRun() != null);
 
-            List<Message> messages = resume == null
+            List<Message> messages = agentRunState == null
                 ? List.of(new UserMessage(inputParameters.getRequiredString(USER_PROMPT)))
-                : resume.getConversation();
+                : agentRunState.conversation()
+                    .toMessages();
 
             ChatClient.ChatClientRequestSpec chatClientRequestSpec = createContainerRequestSpec(
                 agentGraphChatModel, inputParameters, connectionParameters, clusterElementMap, messages,
-                resume != null, context);
+                agentRunState != null, context);
 
             ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
                 chatClientRequestSpec.call(), inputParameters, false, context);
@@ -216,10 +223,27 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 response = memberOutputs.getValue(text);
             }
 
-            return toOutput(
+            Object output = toOutput(
                 new ModelUtils.ChatActionResult(response, chatActionResult.guardrailMetadata()), toolExecutionEvents,
                 context);
+
+            if (agentRunCheckpoint != null) {
+                agentRunCheckpoint.remove();
+            }
+
+            return output;
         }
+    }
+
+    /**
+     * What the run goes on from: the pause it is resumed after, or what an earlier try has finished before it failed.
+     */
+    private static @Nullable AgentRunState fetchState(
+        @Nullable Resume resume, @Nullable AgentRunCheckpoint agentRunCheckpoint) {
+
+        AgentRunState checkpointState = agentRunCheckpoint == null ? null : agentRunCheckpoint.fetchState();
+
+        return resume == null ? checkpointState : resume.agentRunState();
     }
 
     /**
@@ -276,11 +300,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
      * What a paused run goes on with.
      */
     private record Resume(AgentRunState agentRunState, Parameters continueParameters, Parameters data) {
-
-        private List<Message> getConversation() {
-            return agentRunState.conversation()
-                .toMessages();
-        }
     }
 
     /**

@@ -199,7 +199,8 @@ public interface ActionDefinitionService extends OperationDefinitionService {
         Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
         Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
         boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable String taskKey) {
 
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,

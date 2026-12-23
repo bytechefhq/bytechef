@@ -24,14 +24,14 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a paused Spring Agent needs to go on: everything its members have finished, so that nothing runs twice. A member
- * can run more than once, so its runs are numbered, for example {@code writer#2}.
+ * What a paused or failed Spring Agent needs to go on: everything its members have finished, so that nothing runs
+ * twice. A member can run more than once, so its runs are numbered, for example {@code writer#2}.
  *
  * @param conversation          the messages the run started with
  * @param deferredConversations the agents that have to wait until the paused one has resumed, by run
  * @param groupRuns             the finished groups that must be skipped as a whole, by run
  * @param memberRuns            the finished agents, by run
- * @param pausedRun             the run of the agent that paused the task
+ * @param pausedRun             the run of the agent that paused the task, {@code null} when the run failed
  * @param routes                where the finished routing steps led, by run, blank for the end
  * @author Ivica Cardic
  */
@@ -39,7 +39,8 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record AgentRunState(
     ConversationState conversation, Map<String, ConversationState> deferredConversations,
-    Map<String, GroupRun> groupRuns, Map<String, MemberRun> memberRuns, String pausedRun, Map<String, String> routes) {
+    Map<String, GroupRun> groupRuns, Map<String, MemberRun> memberRuns, @Nullable String pausedRun,
+    Map<String, String> routes) {
 
     public static final PausedAgentStorage<AgentRunState> STORAGE = new PausedAgentStorage<>(
         AgentRunState.class, "__BYTECHEF_SPRING_AGENT_RUN__", "__BYTECHEF_SPRING_AGENT_RUN_KEY__",
