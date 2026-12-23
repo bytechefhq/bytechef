@@ -3110,6 +3110,30 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testStopOfAResumeThatEndsBeforeItsStreamOpensSendsNoResult() throws InterruptedException {
+        String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+
+        testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("approved", true), key -> resumeSseStreamBridge,
+            (key, future) -> {
+                future.join();
+
+                testWorkflowExecutor.stop(jobId);
+            },
+            key -> whenCompleteLatch.countDown());
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(resumeSseStreamBridge.getEventNames()).endsWith("error")
+            .doesNotContain("result", "suspended");
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
     void testStopRightAfterTheJobWasClaimedForAResumeEndsTheRun() throws InterruptedException {
         String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
 

@@ -286,7 +286,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
-        streamRun(jobId, jobStream, testRunOwner, cancelled, afterFutureCallback, whenCompleteCallback);
+        streamRun(jobId, jobStream, testRunOwner, cancelled, false, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
@@ -432,7 +432,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return null;
         }
 
-        return streamRun(jobId, jobStream, testRunOwner, cancelled, afterFutureCallback, whenCompleteCallback);
+        return streamRun(jobId, jobStream, testRunOwner, cancelled, true, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
@@ -686,7 +686,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private CompletableFuture<WorkflowTestExecutionDTO> streamRun(
-        long jobId, JobStream jobStream, TestRunOwner testRunOwner, AtomicBoolean cancelled,
+        long jobId, JobStream jobStream, TestRunOwner testRunOwner, AtomicBoolean cancelled, boolean resumed,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
 
@@ -752,6 +752,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             throw runtimeException;
         }
 
+        boolean stoppedDuringResume = resumed && cancelled.get();
+
         future.whenComplete((result, throwable) -> {
             boolean futureCancelled = throwable instanceof CancellationException;
 
@@ -772,7 +774,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     }
 
                     sseStreamBridge.onEvent(Map.of("event", "error", "payload", getRootCauseMessage(throwable)));
-                } else if (pauseEvents != null && cancelled.get()) {
+                } else if (stoppedDuringResume || (pauseEvents != null && cancelled.get())) {
                     sseStreamBridge.onEvent(Map.of("event", "error", "payload", ABORTED_MESSAGE));
                 } else if (pauseEvents != null) {
                     for (Map<String, Object> pauseEvent : pauseEvents) {
