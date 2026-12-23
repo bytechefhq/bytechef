@@ -1629,13 +1629,13 @@ export type ByteChefAppBuilderState = {
   missingNeeds: Array<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   pendingWorkflowKeys: Array<Scalars['String']['output']>;
-  plan?: Maybe<Scalars['Map']['output']>;
+  plan: Scalars['Map']['output'];
   previewInstanceId: Scalars['ID']['output'];
   projectId: Scalars['ID']['output'];
   sourceUnread: Scalars['Boolean']['output'];
   tables: Array<ByteChefAppNeededTable>;
   workflows: Array<ByteChefAppNeededWorkflow>;
-  workflowsDeployed: Scalars['Boolean']['output'];
+  workflowsDeployed?: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type ByteChefAppNeededTable = {
@@ -1661,6 +1661,7 @@ export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
   problems: Array<Scalars['String']['output']>;
   projectName?: Maybe<Scalars['String']['output']>;
+  removals: Array<Scalars['String']['output']>;
   tableNames: Scalars['Map']['output'];
   triggeredWorkflowNames: Scalars['Map']['output'];
   workflowNames: Scalars['Map']['output'];
