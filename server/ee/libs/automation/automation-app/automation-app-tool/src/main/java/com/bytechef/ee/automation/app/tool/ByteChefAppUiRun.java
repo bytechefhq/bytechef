@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.tool;
 
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -19,8 +20,10 @@ import org.jspecify.annotations.Nullable;
 final class ByteChefAppUiRun {
 
     private int contextReads;
+    private @Nullable String lastSaveFailure;
     private @Nullable String savedSha256;
     private final @Nullable String startSha256;
+    private @Nullable String unconfirmedSha256;
 
     ByteChefAppUiRun(@Nullable String startSha256) {
         this.startSha256 = startSha256;
@@ -28,6 +31,17 @@ final class ByteChefAppUiRun {
 
     boolean canReadContextAgain() {
         return contextReads < ToolCallBudget.MAX_IDENTICAL_CALLS;
+    }
+
+    void confirmSave(@Nullable String currentSha256) {
+        if (currentSha256 != null && AppHashes.isEqual(currentSha256, unconfirmedSha256)) {
+            recordSave(currentSha256);
+        }
+    }
+
+    @Nullable
+    String getLastSaveFailure() {
+        return lastSaveFailure;
     }
 
     @Nullable
@@ -44,6 +58,16 @@ final class ByteChefAppUiRun {
     }
 
     void recordSave(String sha256) {
+        lastSaveFailure = null;
         savedSha256 = sha256;
+        unconfirmedSha256 = null;
+    }
+
+    void recordSaveFailure(@Nullable String message) {
+        lastSaveFailure = message;
+    }
+
+    void recordUnconfirmedSave(String sha256) {
+        unconfirmedSha256 = sha256;
     }
 }

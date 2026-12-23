@@ -21,11 +21,13 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextWorkflow.Status;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -124,8 +126,10 @@ public class ByteChefAppUiSourceTools {
         ByteChefAppUiRun run = getRun(toolContext);
 
         if (source == null || source.isBlank()) {
-            throw ByteChefAppToolChecks.newRefusal(
-                "source is required and must be the complete content of App.tsx. Nothing was saved");
+            throw recordFailure(
+                ByteChefAppToolChecks.newRefusal(
+                    "source is required and must be the complete content of App.tsx. Nothing was saved"),
+                run);
         }
 
         try {
@@ -136,7 +140,12 @@ public class ByteChefAppUiSourceTools {
 
             return new SavedAppSource(sourceSha256);
         } catch (RuntimeException exception) {
-            throw toSaveFailure(ByteChefAppToolChecks.toFailure(log, "save the source", exception), run);
+            if (!(exception instanceof AbstractException)) {
+                run.recordUnconfirmedSave(AppHashes.toSha256(source.getBytes(StandardCharsets.UTF_8)));
+            }
+
+            throw recordFailure(
+                toSaveFailure(ByteChefAppToolChecks.toFailure(log, "save the source", exception), run), run);
         }
     }
 
@@ -209,6 +218,12 @@ public class ByteChefAppUiSourceTools {
         }
 
         return workflows;
+    }
+
+    private static AbstractException recordFailure(AbstractException exception, ByteChefAppUiRun run) {
+        run.recordSaveFailure(exception.getMessage());
+
+        return exception;
     }
 
     private static AbstractException toSaveFailure(AbstractException exception, ByteChefAppUiRun run) {

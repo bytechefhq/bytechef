@@ -81,6 +81,9 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
     private static final String FOREIGN_CHANGE_NOTE =
         " Meanwhile, somebody else changed the source, so sourceSha256 is not from this run.";
     private static final int MAX_SUMMARY_LENGTH = 1000;
+    private static final String NOTHING_SAVED =
+        "Nothing was saved in this run, so the app's source is unchanged by it.";
+    private static final String NO_SUMMARY = "The specialist gave no summary.";
     private static final String UNREADABLE_NOTE =
         " The app could not be read after the run, so sourceSha256 is the last hash known to the specialist. Call " +
             "getByteChefApp to see the current one.";
@@ -167,9 +170,7 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
             failure = exception;
         }
 
-        boolean saved = run.isSourceChanged();
-
-        if (!saved && failure instanceof ChatModelUnavailableException) {
+        if (!run.isSourceChanged() && failure instanceof ChatModelUnavailableException) {
             throw failure;
         }
 
@@ -181,7 +182,9 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
 
             String currentSha256 = draft.acceptedSourceSha256();
 
-            if (!Objects.equals(currentSha256, sourceSha256)) {
+            run.confirmSave(currentSha256);
+
+            if (!Objects.equals(currentSha256, run.getLastSha256())) {
                 note = FOREIGN_CHANGE_NOTE;
             }
 
@@ -192,8 +195,10 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
             note = UNREADABLE_NOTE;
         }
 
+        boolean saved = run.isSourceChanged();
+
         String summary = failure == null
-            ? toSummary(content, MAX_SUMMARY_LENGTH - note.length())
+            ? toSummary(content, saved, run.getLastSaveFailure(), MAX_SUMMARY_LENGTH - note.length())
             : toFailureSummary(appId, failure, saved, note.isEmpty());
 
         return JsonUtils.write(new ByteChefAppUiAgentResult(saved, sourceSha256, summary + note));
@@ -230,6 +235,14 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
         return draft.acceptedSourceSha256();
     }
 
+    private static String removeCodeBlocks(String content) {
+        Matcher matcher = CODE_BLOCK_PATTERN.matcher(content);
+
+        String text = matcher.replaceAll("");
+
+        return text.strip();
+    }
+
     private static String toFailureSummary(long appId, RuntimeException failure, boolean saved, boolean current) {
         log.warn("The specialist that builds the screen of app {} failed", appId, failure);
 
@@ -259,18 +272,26 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
         return "The specialist stopped before it finished, %s. %s%s".formatted(reason, outcome, nextStep);
     }
 
-    private static String toSummary(@Nullable String content, int maxLength) {
-        if (content != null) {
-            Matcher matcher = CODE_BLOCK_PATTERN.matcher(content);
+    private static String toSummary(
+        @Nullable String content, boolean saved, @Nullable String lastSaveFailure, int maxLength) {
 
-            String text = matcher.replaceAll("");
+        String text = content == null ? "" : removeCodeBlocks(content);
 
-            if (!text.isBlank()) {
-                return StringUtils.abbreviate(text.strip(), maxLength);
-            }
+        if (saved) {
+            return StringUtils.abbreviate(text.isEmpty() ? NO_SUMMARY : text, maxLength);
         }
 
-        return "The specialist gave no summary.";
+        StringBuilder summary = new StringBuilder(NOTHING_SAVED);
+
+        if (lastSaveFailure != null) {
+            summary.append(" The last save failed: ")
+                .append(StringUtils.appendIfMissing(lastSaveFailure, "."));
+        }
+
+        summary.append(' ')
+            .append(text.isEmpty() ? NO_SUMMARY : "The specialist wrote: " + text);
+
+        return StringUtils.abbreviate(summary.toString(), maxLength);
     }
 
     private static String toToolError(String operation, RuntimeException exception) {
