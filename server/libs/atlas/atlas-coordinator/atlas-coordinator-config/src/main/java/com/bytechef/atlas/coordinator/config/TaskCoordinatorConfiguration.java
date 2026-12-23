@@ -27,6 +27,7 @@ import com.bytechef.atlas.coordinator.event.listener.ErrorEventListener;
 import com.bytechef.atlas.coordinator.event.listener.LogTaskApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.StoppedJobApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskExecutionErrorEventListener;
+import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskProgressedApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskStartedApplicationEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
@@ -177,9 +178,8 @@ public class TaskCoordinatorConfiguration {
     }
 
     @Bean
-    StoppedJobApplicationEventListener stoppedJobApplicationEventListener() {
-        return new StoppedJobApplicationEventListener(
-            jobService, new UnfinishedTaskExecutionCanceller(taskDispatcher(), taskExecutionService));
+    TaskHeartbeatApplicationEventListener taskHeartbeatApplicationEventListener() {
+        return new TaskHeartbeatApplicationEventListener(taskExecutionService);
     }
 
     @Bean

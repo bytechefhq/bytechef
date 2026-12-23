@@ -26,6 +26,7 @@ public class TaskStartedApplicationEvent extends AbstractEvent implements Applic
     public static final String TASK_STARTED = "task.started";
 
     private Long jobId;
+    private boolean monitored;
     private long taskExecutionId;
 
     private TaskStartedApplicationEvent() {
@@ -44,6 +45,15 @@ public class TaskStartedApplicationEvent extends AbstractEvent implements Applic
         this.taskExecutionId = taskExecutionId;
     }
 
+    /**
+     * @param monitored whether the worker sends heartbeats for the task while it runs
+     */
+    public TaskStartedApplicationEvent(long jobId, long taskExecutionId, boolean monitored) {
+        this(jobId, taskExecutionId);
+
+        this.monitored = monitored;
+    }
+
     public Long getJobId() {
         return jobId;
     }
@@ -52,11 +62,16 @@ public class TaskStartedApplicationEvent extends AbstractEvent implements Applic
         return taskExecutionId;
     }
 
+    public boolean isMonitored() {
+        return monitored;
+    }
+
     @Override
     public String toString() {
         return "TaskStartedApplicationEvent{" +
             "jobId=" + jobId +
             ", taskExecutionId=" + taskExecutionId +
+            ", monitored=" + monitored +
             ", createdDate=" + createDate +
             ", route=" + route +
             "} ";

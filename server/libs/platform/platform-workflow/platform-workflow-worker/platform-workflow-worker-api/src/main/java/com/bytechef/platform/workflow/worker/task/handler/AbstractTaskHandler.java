@@ -22,6 +22,7 @@ import com.bytechef.atlas.worker.exception.TaskExecutionException;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -85,6 +86,12 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
      * A retry and a restart create a new task execution, so its id cannot tell that it is the same task.
      */
     private static String getTaskKey(TaskExecution taskExecution) {
+        String taskPath = MapUtils.getString(taskExecution.getMetadata(), MetadataConstants.TASK_PATH);
+
+        if (taskPath != null) {
+            return ActionContextAware.TASK_PATH_PREFIX + taskPath;
+        }
+
         return taskExecution.getParentId() + "/" + taskExecution.getTaskNumber() + "/" + taskExecution.getName();
     }
 

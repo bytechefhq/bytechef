@@ -41,6 +41,12 @@ public interface TaskExecutionRepository {
     long countByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
         long parentId, int taskNumber, Instant createdDate, long id);
 
+    long countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
+        long parentId, int taskNumber, Instant createdDate, long id);
+
+    default void clearHeartbeatDate(List<Long> ids) {
+    }
+
     void deleteById(long id);
 
     /**
@@ -106,6 +112,14 @@ public interface TaskExecutionRepository {
     List<Long> findAllIdsByParentIdOrderByCreatedDate(long parentId);
 
     /**
+     * Returns the ids of the unfinished task executions of running jobs whose last heartbeat is older than the given
+     * date. An implementation that lives in the process that runs the tasks does not keep heartbeats.
+     */
+    default List<Long> findAllUnfinishedIdsByHeartbeatDateBefore(Instant heartbeatDateBefore) {
+        return List.of();
+    }
+
+    /**
      * Find a single {@link TaskExecution} instance by its id.
      *
      * @param id
@@ -137,5 +151,20 @@ public interface TaskExecutionRepository {
      * @param id the id of the task execution
      */
     default void unlockForUpdate(long id) {
+    }
+
+    /**
+     * Saves the date of the last heartbeat, unless a task execution has already ended by then.
+     */
+    default void updateHeartbeatDate(List<Long> ids, Instant heartbeatDate) {
+    }
+
+    /**
+     * Replaces the date of the last heartbeat if it is still older than the given date.
+     *
+     * @return the number of changed task executions
+     */
+    default int updateHeartbeatDateIfBefore(long id, Instant heartbeatDate, Instant heartbeatDateBefore) {
+        return 0;
     }
 }

@@ -63,6 +63,7 @@ public final class AgentRunCheckpoint {
     private Index index = Index.EMPTY;
     private final String key;
     private final ReentrantLock lock = new ReentrantLock();
+    private final boolean singleRound;
 
     /**
      * Returns {@code null} when the action does not run as a task of a job, so nothing can try it again.
@@ -80,12 +81,15 @@ public final class AgentRunCheckpoint {
 
         Object sortedInput = sort(JsonUtils.read(JsonUtils.write(input)));
 
-        return new AgentRunCheckpoint(context, KEY_PREFIX + hash(taskKey + JsonUtils.write(sortedInput)));
+        return new AgentRunCheckpoint(
+            context, KEY_PREFIX + hash(taskKey + JsonUtils.write(sortedInput)),
+            taskKey.startsWith(ActionContextAware.TASK_PATH_PREFIX));
     }
 
-    private AgentRunCheckpoint(ActionContextAware context, String key) {
+    private AgentRunCheckpoint(ActionContextAware context, String key, boolean singleRound) {
         this.context = context;
         this.key = key;
+        this.singleRound = singleRound;
     }
 
     /**
@@ -118,8 +122,15 @@ public final class AgentRunCheckpoint {
 
     /**
      * Forgets the results, because the run has succeeded. The next round of a loop runs the same task again.
+     * <p>
+     * The results of a run that has a key for its round stay until the job completes: a restart repeats the loop from
+     * its first round, and the rounds that succeeded do not ask the models again.
      */
-    public void remove() {
+    public void removeAfterSuccess() {
+        if (singleRound) {
+            return;
+        }
+
         lock.lock();
 
         try {

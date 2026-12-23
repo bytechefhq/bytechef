@@ -9,13 +9,9 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
-import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServiceGrpc;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
-import com.bytechef.ee.remote.grpc.GrpcChannels;
+import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +42,16 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
         BoolResponse boolResponse = getStub().cancelIfUnfinished(toIdRequest(id));
 
         return boolResponse.getValue();
+    }
+
+    @Override
+    public List<TaskExecution> claimLostTaskExecutions(Instant heartbeatDateBefore) {
+        return loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/claim-lost-task-executions")
+                .build(),
+            heartbeatDateBefore.toString(), new ParameterizedTypeReference<>() {});
     }
 
     @Override
@@ -199,6 +205,28 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     }
 
     @Override
+    public String getTaskPath(long id) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/get-task-path/{id}")
+                .build(id),
+            String.class);
+    }
+
+    @Override
+    public void saveHeartbeats(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
+
+        loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/save-heartbeats")
+                .build(),
+            new SaveHeartbeatsRequest(runningTaskExecutionIds, finishedTaskExecutionIds, heartbeatDate));
+    }
+
+    @Override
     public TaskExecution update(TaskExecution taskExecution) {
         return atlasExecutionProtoMapper
             .toTaskExecution(getStub().update(atlasExecutionProtoMapper.toProto(taskExecution)));
@@ -219,11 +247,7 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
         throw new UnsupportedOperationException();
     }
 
-    private Optional<TaskExecution> toTaskExecution(TaskExecutionResult taskExecutionResult) {
-        if (!taskExecutionResult.hasTaskExecution()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(atlasExecutionProtoMapper.toTaskExecution(taskExecutionResult.getTaskExecution()));
+    private record SaveHeartbeatsRequest(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
     }
 }

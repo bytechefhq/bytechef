@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TaskExecutionServiceIntTest {
 
     private static final int CONCURRENT_UPDATES = 4;
+    private static final Instant NOW = Instant.now();
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -141,6 +143,86 @@ public class TaskExecutionServiceIntTest {
 
         assertThat(getPersistedTaskExecution(taskExecutionId).getStatus())
             .isEqualTo(TaskExecution.Status.COMPLETED);
+
+        assertRowLockReleased(taskExecutionId);
+    }
+
+    @Test
+    public void testGetTaskPathIsTheSameAfterARestart() {
+        long jobId = saveJob();
+
+        List<String> taskPaths = saveLoopAndGetTaskPaths(jobId);
+
+        assertThat(taskPaths).containsExactly("1:task1/0:child0:1/1:child1:1", "1:task1/0:child0:2/1:child1:1");
+        assertThat(saveLoopAndGetTaskPaths(jobId)).isEqualTo(taskPaths);
+    }
+
+    @Test
+    public void testClaimLostTaskExecutionsReturnsATaskExecutionWithoutARecentHeartbeatOnce() {
+        long jobId = saveJob();
+        long aliveTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        long lostTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        long unmonitoredTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+
+        taskExecutionService.saveHeartbeats(List.of(lostTaskExecutionId), List.of(), NOW.minusSeconds(600));
+        taskExecutionService.saveHeartbeats(List.of(aliveTaskExecutionId), List.of(), NOW.minusSeconds(10));
+
+        assertThat(claimLostTaskExecutionIds(jobId)).containsExactly(lostTaskExecutionId)
+            .doesNotContain(unmonitoredTaskExecutionId);
+        assertThat(claimLostTaskExecutionIds(jobId)).isEmpty();
+    }
+
+    @Test
+    public void testClaimLostTaskExecutionsSkipsEndedTaskExecutions() {
+        long jobId = saveJob();
+        long completedTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        long finishedTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        long cancelledTaskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.CANCELLED));
+
+        taskExecutionService.saveHeartbeats(
+            List.of(completedTaskExecutionId, finishedTaskExecutionId, cancelledTaskExecutionId), List.of(),
+            NOW.minusSeconds(600));
+        taskExecutionService.saveHeartbeats(List.of(), List.of(finishedTaskExecutionId), NOW.minusSeconds(570));
+
+        taskExecutionService.update(completedTaskExecutionId, taskExecution -> {
+            taskExecution.setEndDate(NOW.minusSeconds(590));
+            taskExecution.setStatus(TaskExecution.Status.COMPLETED);
+        });
+
+        assertThat(claimLostTaskExecutionIds(jobId)).isEmpty();
+    }
+
+    @Test
+    public void testClaimLostTaskExecutionsReturnsATaskExecutionThatWentOnAfterAPause() {
+        long jobId = saveJob();
+        long taskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.COMPLETED));
+
+        taskExecutionService.update(
+            taskExecutionId, taskExecution -> taskExecution.setEndDate(NOW.minusSeconds(3600)));
+        taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(600));
+
+        assertThat(claimLostTaskExecutionIds(jobId)).containsExactly(taskExecutionId);
+    }
+
+    @Test
+    public void testClaimLostTaskExecutionsSkipsJobsThatDoNotRun() {
+        long jobId = saveJob();
+        long taskExecutionId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+
+        taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(600));
+
+        jdbcTemplate.update("UPDATE job SET status = ? WHERE id = ?", Job.Status.STOPPED.ordinal(), jobId);
+
+        assertThat(claimLostTaskExecutionIds(jobId)).isEmpty();
+    }
+
+    @Test
+    public void testCompleteIfNotCancelledLeavesFailedTaskExecution() {
+        long taskExecutionId = getId(saveTaskExecution(saveJob(), TaskExecution.Status.FAILED));
+
+        assertThat(taskExecutionService.completeIfNotCancelled(taskExecutionId)).isFalse();
+
+        assertThat(getPersistedTaskExecution(taskExecutionId).getStatus()).isEqualTo(TaskExecution.Status.FAILED);
 
         assertRowLockReleased(taskExecutionId);
     }
@@ -530,6 +612,29 @@ public class TaskExecutionServiceIntTest {
 
             throw new IllegalStateException(interruptedException);
         }
+    }
+
+    private List<Long> claimLostTaskExecutionIds(long jobId) {
+        return taskExecutionService.claimLostTaskExecutions(NOW.minusSeconds(300))
+            .stream()
+            .filter(taskExecution -> Objects.equals(taskExecution.getJobId(), jobId))
+            .map(TaskExecution::getId)
+            .toList();
+    }
+
+    private List<String> saveLoopAndGetTaskPaths(long jobId) {
+        long loopId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
+        List<String> taskPaths = new ArrayList<>();
+
+        for (int round = 0; round < 2; round++) {
+            long conditionId = getId(saveChild(jobId, loopId, 0, TaskExecution.Status.STARTED));
+
+            taskPaths.add(
+                taskExecutionService.getTaskPath(
+                    getId(saveChild(jobId, conditionId, 1, TaskExecution.Status.STARTED))));
+        }
+
+        return taskPaths;
     }
 
     private static long getId(TaskExecution taskExecution) {
