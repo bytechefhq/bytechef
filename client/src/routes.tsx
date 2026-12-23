@@ -57,6 +57,7 @@ import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import PlatformTypeRoute from '@/shared/navigation/PlatformTypeRoute';
+import {redirectWhenPlatformTypeDisabled} from '@/shared/navigation/platformMode';
 import {
     AI_HUB_MEMORIES_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
@@ -1730,6 +1731,7 @@ export const getRouter = (queryClient: QueryClient) =>
                             ],
                             element: <PlatformTypeRoute type={PlatformType.AUTOMATION} />,
                             errorElement: <ErrorPage />,
+                            loader: ({request}) => redirectWhenPlatformTypeDisabled(PlatformType.AUTOMATION, request),
                             path: 'automation',
                         },
                         {
@@ -2266,6 +2268,7 @@ export const getRouter = (queryClient: QueryClient) =>
                             ],
                             element: <PlatformTypeRoute type={PlatformType.EMBEDDED} />,
                             errorElement: <ErrorPage />,
+                            loader: ({request}) => redirectWhenPlatformTypeDisabled(PlatformType.EMBEDDED, request),
                             path: 'embedded',
                         },
                         {

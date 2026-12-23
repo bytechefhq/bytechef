@@ -193,8 +193,8 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             },
                         },
                         platformType: {
-                            automationEnabled: json.platformType?.automationEnabled !== 'false',
-                            embeddedEnabled: json.platformType?.embeddedEnabled !== 'false',
+                            automationEnabled: json.platformType?.automationEnabled !== false,
+                            embeddedEnabled: json.platformType?.embeddedEnabled !== false,
                         },
                         script: {
                             injectConnections: json.script?.injectConnections !== 'false',

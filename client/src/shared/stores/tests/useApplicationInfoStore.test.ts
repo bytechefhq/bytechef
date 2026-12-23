@@ -67,7 +67,7 @@ describe('applicationInfoStore', () => {
         });
 
         it('maps a disabled part of the platform from the actuator info', async () => {
-            mockActuatorInfo({...ACTUATOR_INFO, platformType: {automationEnabled: 'true', embeddedEnabled: 'false'}});
+            mockActuatorInfo({...ACTUATOR_INFO, platformType: {automationEnabled: true, embeddedEnabled: false}});
 
             await applicationInfoStore.getState().getApplicationInfo();
 
