@@ -46,9 +46,8 @@ class AiHubConfigurationToolSetTest {
 
     private static final Pattern CAMEL_CASE_NAME_PATTERN = Pattern.compile("(?<![\\w/])[a-z]+[A-Z][A-Za-z0-9]*");
     private static final Set<String> APP_ANSWER_AND_ARGUMENT_NAMES = Set.of(
-        "additionalProperties", "appId", "contentKey", "expectedPlanSha256", "inputSchema", "nextStep", "outputSchema",
-        "pendingWorkflowKeys", "planSha256", "projectDeploymentId", "projectId", "sourceSha256", "textFromApp",
-        "unreadKey", "workflowUuids");
+        "additionalProperties", "inputSchema", "nextStep", "outputSchema", "pendingWorkflowKeys", "sourceSha256",
+        "textFromApp");
 
     @Test
     void testAskPinsOnlyItsCoreTools() throws AGUIException {
@@ -221,6 +220,33 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(contributedToolNames(buildToolCallbacks.toolCallbacks()))
             .containsAll(getAppsPromptToolNames("prompt_ai_hub_build.txt"));
+    }
+
+    @Test
+    void testAppsPromptOfBuildKeepsTheRulesTheToolsDoNotState() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(appsPrompt).contains(
+            "A request for a new app means createByteChefApp, also when a similar app exists.",
+            "Call requestByteChefAppChange only after buildByteChefAppUi or deployByteChefAppWorkflows answered that " +
+                "this chat has not worked on the app.",
+            "Never write it with updateAssetFileContent.",
+            "call selectConnection even when only one connection exists",
+            "at most two repair rounds",
+            "Only when the user asks to publish",
+            "The source stays unread until a person confirms it on that card; you cannot do that for them.",
+            "Never say that an app is published or live unless an answer says so.");
+    }
+
+    @Test
+    void testAppsPromptOfBuildKeepsTheOrderOfTheSteps() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(StringUtils.substringAfter(appsPrompt, "1. New app")).containsSubsequence(
+            "reviewByteChefAppPlan", "createByteChefApp", "Existing app: getByteChefApp first", "updateByteChefAppPlan",
+            "2. ", "createProjectWorkflow", "buildWorkflow", "3. deployByteChefAppWorkflows",
+            "4. buildByteChefAppUi", "5. openByteChefAppTab", "getByteChefAppPreviewErrors",
+            "6. ", "getProjectPublishReview", "publishProjectWithApps", "nextStep");
     }
 
     @Test
