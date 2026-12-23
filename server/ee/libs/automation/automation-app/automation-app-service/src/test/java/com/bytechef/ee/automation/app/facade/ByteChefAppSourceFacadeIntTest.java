@@ -844,7 +844,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         assertThat(sha256).isEqualTo(sha256(SOURCE));
         assertThat(assetFile.getEnvironment()).isEqualTo(Environment.DEVELOPMENT);
-        assertThat(assetFile.getName()).isEqualTo("App.tsx");
+        assertThat(assetFile.getName()).isEqualTo("requests-app.tsx");
         assertThat(assetFile.getSource()).isEqualTo(AssetFileSource.AI_GENERATED);
         assertThat(getRunnableSource()).isEqualTo(SOURCE);
         assertThat(isSourceUnread()).isTrue();
@@ -853,6 +853,30 @@ class ByteChefAppSourceFacadeIntTest {
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.sourceUnread()).isTrue();
+    }
+
+    @Test
+    void testFirstSaveNamesTheFileAfterTheApp() {
+        assertThat(saveFirstSource("Requests: IT / Office")).isEqualTo("Requests_ IT _ Office.tsx");
+        assertThat(saveFirstSource("Zahtjevi \u017eup.")).isEqualTo("Zahtjevi \u017eup.tsx");
+        assertThat(saveFirstSource(" ...")).isEqualTo("App.tsx");
+        assertThat(saveFirstSource("n".repeat(250))).isEqualTo("n".repeat(100) + ".tsx");
+        assertThat(saveFirstSource("Requests? IT * Office")).isEqualTo("Requests_ IT _ Office-2.tsx");
+    }
+
+    @Test
+    void testALaterSaveKeepsTheNameOfTheFile() {
+        acceptNeeds();
+
+        byteChefAppSourceFacade.setDraft(appId, createFile(SOURCE));
+
+        accept(sha256(SOURCE));
+
+        byteChefAppSourceFacade.saveSource(appId, SOURCE + SOURCE, sha256(SOURCE));
+
+        AssetFile assetFile = assetFileFacade.findById(getSourceAssetFileId());
+
+        assertThat(assetFile.getName()).isEqualTo("app.jsx");
     }
 
     @Test
@@ -1570,6 +1594,19 @@ class ByteChefAppSourceFacadeIntTest {
         } catch (IOException ioException) {
             throw new UncheckedIOException(ioException);
         }
+    }
+
+    private String saveFirstSource(String appName) {
+        appId = createApp(appName, WORKSPACE_ID);
+        appInstanceId = createPreview(appId);
+
+        acceptNeeds();
+
+        byteChefAppSourceFacade.saveSource(appId, SOURCE, null);
+
+        AssetFile assetFile = assetFileFacade.findById(getSourceAssetFileId());
+
+        return assetFile.getName();
     }
 
     private void runWhileUncommitted(Runnable runnable, Runnable waitingRunnable) throws Throwable {

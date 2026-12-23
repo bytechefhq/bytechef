@@ -33,6 +33,9 @@ import java.io.ByteArrayInputStream;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -52,7 +55,10 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
-    private static final String SOURCE_FILE_NAME = "App.tsx";
+    private static final String DEFAULT_SOURCE_FILE_NAME = "App";
+    private static final int MAX_SOURCE_FILE_NAME_LENGTH = 100;
+    private static final String SOURCE_FILE_EXTENSION = ".tsx";
+    private static final Pattern UNSAFE_FILE_NAME_CHARACTERS = Pattern.compile("[^\\p{L}\\p{M}\\p{N} ._()-]");
 
     private final AppAuditPublisher appAuditPublisher;
     private final AppInstanceService appInstanceService;
@@ -150,7 +156,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         if (draftAssetFile == null) {
             assetFile = assetFileFacade.createFromAi(
-                app.getWorkspaceId(), Environment.DEVELOPMENT.ordinal(), SOURCE_FILE_NAME,
+                app.getWorkspaceId(), Environment.DEVELOPMENT.ordinal(), getSourceFileName(app.getName()),
                 ByteChefAppDraftFiles.SOURCE_CONTENT_TYPE, source);
         } else {
             assetFile = replaceDraft(
@@ -309,6 +315,15 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         } catch (ConfigurationException configurationException) {
             return null;
         }
+    }
+
+    private static String getSourceFileName(String appName) {
+        Matcher matcher = UNSAFE_FILE_NAME_CHARACTERS.matcher(appName);
+
+        String fileName = StringUtils.strip(
+            StringUtils.left(matcher.replaceAll("_"), MAX_SOURCE_FILE_NAME_LENGTH), " .");
+
+        return StringUtils.defaultIfEmpty(fileName, DEFAULT_SOURCE_FILE_NAME) + SOURCE_FILE_EXTENSION;
     }
 
     private static StoredVersion getStoredVersion(
