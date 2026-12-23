@@ -74,6 +74,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -414,6 +415,54 @@ class ByteChefAppToolsTest {
             reset(byteChefAppBuilderFacade);
 
             beforeEach();
+        }
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void testCyclicCausesBelowTheExceptionEnd() {
+        IllegalStateException firstCause = new IllegalStateException("first");
+        IllegalStateException secondCause = new IllegalStateException("second", firstCause);
+
+        firstCause.initCause(secondCause);
+
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(
+            new IllegalArgumentException("App 5 is archived", firstCause));
+
+        assertThat(callAsModel(getToolCallback("getByteChefApp"))).contains("App 5 is archived");
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void testCyclicCausesBackToTheExceptionEnd() {
+        IllegalArgumentException exception = new IllegalArgumentException("App 5 is archived");
+
+        exception.initCause(new IllegalArgumentException("App 5 is archived", exception));
+
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(exception);
+
+        assertThat(callAsModel(getToolCallback("getByteChefApp"))).contains("App 5 is archived");
+    }
+
+    @Test
+    void testBlankMessageIsReplacedByTheClassName() {
+        for (String message : Arrays.asList(null, "", " ")) {
+            for (RuntimeException exception : List.of(
+                new IllegalArgumentException(message),
+                new ConfigurationException(message, AppErrorType.APP_PLAN_INVALID),
+                new ExecutionException(message, AppErrorType.APP_PLAN_INVALID))) {
+
+                Class<? extends RuntimeException> exceptionClass = exception.getClass();
+
+                when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(exception);
+
+                assertThat(callAsModel(getToolCallback("getByteChefApp"))).contains("get the app")
+                    .contains(exceptionClass.getSimpleName());
+
+                reset(byteChefAppBuilderFacade);
+
+                beforeEach();
+            }
         }
     }
 
