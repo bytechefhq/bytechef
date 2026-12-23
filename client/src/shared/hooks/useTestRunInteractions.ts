@@ -21,7 +21,7 @@ import {getTestRunResumeRequest} from '@/shared/util/testWorkflow-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
-const TEST_RUN_EXPIRED_MESSAGE = 'This test run expired. Send the message again.';
+const TEST_RUN_EXPIRED_MESSAGE = 'This test run has ended or expired. Send the message again.';
 const TEST_RUN_OWNER_REQUIRED_MESSAGE = 'Only the person who started this test run can answer it.';
 
 export interface UseTestRunInteractionsPropsI {

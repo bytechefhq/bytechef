@@ -489,14 +489,14 @@ describe('ApprovalRequestMessage', () => {
         it('shows why a decision was refused', async () => {
             const resolveApproval = vi
                 .fn()
-                .mockRejectedValue(new Error('This test run expired. Send the message again.'));
+                .mockRejectedValue(new Error('This test run has ended or expired. Send the message again.'));
 
             render(toTestRunCard(), {wrapper: toResolution(true, resolveApproval)});
 
             fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
 
             expect(await screen.findByRole('alert')).toHaveTextContent(
-                'This test run expired. Send the message again.'
+                'This test run has ended or expired. Send the message again.'
             );
         });
 
