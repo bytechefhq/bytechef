@@ -20,5 +20,6 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record ByteChefAppPlanReviewDTO(
     List<String> problems, @Nullable String projectName, Map<String, String> tableNames,
-    Map<String, String> workflowNames, Map<String, List<String>> triggeredWorkflowNames) {
+    Map<String, String> workflowNames, Map<String, List<String>> triggeredWorkflowNames,
+    List<String> removals) {
 }

@@ -99,7 +99,8 @@ class ByteChefAppPlanReviewerTest {
     void testReviewReportsThatDataTablesAreTurnedOff() {
         when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
 
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(WORKSPACE_ID, null, newPlan());
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(), newPlan());
 
         assertThat(review.problems())
             .containsExactly("Data table 'requests': data tables are turned off on this server");
@@ -116,9 +117,11 @@ class ByteChefAppPlanReviewerTest {
                         DATA_TABLE_ID, "equipment", WORKSPACE_ID, null,
                         List.of(new ColumnSpec("item", ColumnType.STRING)), Instant.EPOCH)));
 
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(WORKSPACE_ID, null, newPlan());
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(), newPlan());
 
         assertThat(review.problems()).isEmpty();
+        assertThat(review.removals()).isEmpty();
         assertThat(review.tableNames()).isEqualTo(Map.of("requests", "equipment"));
         assertThat(review.triggeredWorkflowNames()).isEmpty();
     }
@@ -137,7 +140,7 @@ class ByteChefAppPlanReviewerTest {
             .thenReturn(Set.of(PROJECT_ID));
 
         ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
-            WORKSPACE_ID, null,
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
             new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, List.of(), List.of(), List.of()));
 
         assertThat(review.problems()).containsExactly("Project 6 cannot have apps");

@@ -110,7 +110,8 @@ class ByteChefAppPlanReviewer {
         this.projectWorkflowService = projectWorkflowService;
     }
 
-    ByteChefAppPlanReviewDTO review(long workspaceId, @Nullable App existingApp, ByteChefAppPlanDTO plan) {
+    ByteChefAppPlanReviewDTO review(
+        long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
         List<String> problems = new ArrayList<>();
 
         Project project = getProject(workspaceId, existingApp, plan, problems);
@@ -123,8 +124,8 @@ class ByteChefAppPlanReviewer {
                     + "of an existing project").formatted(PROJECT_CREATE));
         }
 
-        reviewName(workspaceId, existingApp, project, plan, problems);
-        reviewDescription(plan.description(), problems);
+        reviewName(workspaceId, existingApp, currentPlan, project, plan, problems);
+        reviewDescription(currentPlan, plan.description(), problems);
         reviewScreens(plan.screens(), problems);
 
         App app = existingApp == null ? newApp(workspaceId, project) : existingApp;
@@ -135,12 +136,17 @@ class ByteChefAppPlanReviewer {
         Map<String, List<String>> triggeredWorkflowNames = new LinkedHashMap<>();
 
         byteChefAppPlanTableReviewer.review(
-            appInstance, plan.tables(), tableNames, triggeredWorkflowNames, problems);
+            appInstance, currentPlan, plan.tables(), tableNames, triggeredWorkflowNames, problems);
 
-        Map<String, String> workflowNames = reviewWorkflows(app, appInstance, project, plan, problems);
+        Map<String, String> workflowNames = reviewWorkflows(
+            app, appInstance, currentPlan, project, plan, problems);
+
+        List<String> removals = problems.isEmpty()
+            ? getRemovals(appInstance, currentPlan, project, plan) : List.of();
 
         return new ByteChefAppPlanReviewDTO(
-            problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames);
+            problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames,
+            removals);
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {
@@ -186,6 +192,31 @@ class ByteChefAppPlanReviewer {
         return project;
     }
 
+    private List<String> getRemovals(
+        AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
+        ByteChefAppPlanDTO plan) {
+
+        return ByteChefAppPlanRemovals.getRemovals(
+            currentPlan.plan(), plan, table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
+            workflow -> getWorkflowName(appInstance, project, workflow));
+    }
+
+    private String getWorkflowName(AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {
+        Long projectDeploymentId = workflow.projectDeploymentId();
+        Optional<CallableWorkflow> callableWorkflow = Optional.empty();
+
+        if (projectDeploymentId != null) {
+            callableWorkflow = appCallableWorkflowResolver.resolve(
+                appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId,
+                workflow.workflowUuid());
+        } else if (project != null) {
+            callableWorkflow = fetchProjectWorkflow(project, workflow.workflowUuid());
+        }
+
+        return callableWorkflow.map(CallableWorkflow::label)
+            .orElse(workflow.key());
+    }
+
     private static boolean hasControlCharacter(String text) {
         for (int index = 0; index < text.length(); index++) {
             if (Character.isISOControl(text.charAt(index))) {
@@ -223,23 +254,30 @@ class ByteChefAppPlanReviewer {
         return appInstance;
     }
 
-    private static void reviewDescription(@Nullable String description, List<String> problems) {
-        if (description != null && hasControlCharacter(description)) {
+    private static void reviewDescription(
+        ByteChefAppCurrentPlan currentPlan, @Nullable String description, List<String> problems) {
+
+        ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
+
+        if (description != null && !description.equals(currentPlanDTO.description())
+            && hasControlCharacter(description)) {
             problems.add("The description of the app must not contain a control character, such as a line break");
         }
     }
 
     private void reviewName(
-        long workspaceId, @Nullable App existingApp, @Nullable Project project, ByteChefAppPlanDTO plan,
-        List<String> problems) {
+        long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
+        ByteChefAppPlanDTO plan, List<String> problems) {
 
         String name = plan.name();
+        ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
+        boolean unchanged = Objects.equals(name, currentPlanDTO.name());
 
         if (StringUtils.isBlank(name)) {
             problems.add("The app needs a name");
-        } else if (name.length() > MAX_NAME_LENGTH) {
+        } else if (!unchanged && name.length() > MAX_NAME_LENGTH) {
             problems.add("The name of the app must not be longer than %s characters".formatted(MAX_NAME_LENGTH));
-        } else if (hasControlCharacter(name)) {
+        } else if (!unchanged && hasControlCharacter(name)) {
             problems.add("The name of the app must not contain a control character");
         } else if (project != null) {
             reviewNameInProject(existingApp, project, name, problems);
@@ -339,17 +377,21 @@ class ByteChefAppPlanReviewer {
     }
 
     private Map<String, String> reviewWorkflows(
-        App app, AppInstance appInstance, @Nullable Project project, ByteChefAppPlanDTO plan, List<String> problems) {
+        App app, AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
+        ByteChefAppPlanDTO plan, List<String> problems) {
 
         List<PlannedWorkflow> workflows = plan.workflows();
+        List<PlannedWorkflow> currentWorkflows = currentPlan.plan()
+            .workflows();
 
-        if (workflows.size() > MAX_WORKFLOWS) {
+        if (workflows.size() > Math.max(MAX_WORKFLOWS, currentWorkflows.size())) {
             problems.add("The plan can have at most %s workflows".formatted(MAX_WORKFLOWS));
 
             return Map.of();
         }
 
         Set<String> keys = new HashSet<>();
+        Map<String, WorkflowNeed> hiddenWorkflowNeeds = currentPlan.hiddenWorkflowNeeds();
         Map<String, String> workflowNames = new LinkedHashMap<>();
         boolean projectMissing = project == null && plan.projectId() != null;
 
@@ -366,7 +408,8 @@ class ByteChefAppPlanReviewer {
 
             String label = ByteChefAppPlanProblems.getLabel(WORKFLOW, index, key);
 
-            boolean keyValid = ByteChefAppPlanProblems.checkKey(WORKFLOW, label, key, keys, problems);
+            boolean keyValid = ByteChefAppPlanProblems.checkKey(
+                WORKFLOW, label, key, keys, hiddenWorkflowNeeds.keySet(), problems);
 
             reviewPurpose(label, workflow, problems);
 
@@ -386,7 +429,7 @@ class ByteChefAppPlanReviewer {
 
             try {
                 Optional<CallableWorkflow> callableWorkflow = reviewExistingWorkflow(
-                    app, appInstance, project, workflow);
+                    app, appInstance, currentPlan, project, workflow);
 
                 if (keyValid && callableWorkflow.isPresent()) {
                     CallableWorkflow existingWorkflow = callableWorkflow.get();
@@ -402,7 +445,8 @@ class ByteChefAppPlanReviewer {
     }
 
     private Optional<CallableWorkflow> reviewExistingWorkflow(
-        App app, AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {
+        App app, AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
+        PlannedWorkflow workflow) {
 
         WorkflowNeed workflowNeed = byteChefAppPlanNeeds.toWorkflowNeed(project, workflow);
 
@@ -428,7 +472,9 @@ class ByteChefAppPlanReviewer {
                 workflow.workflowUuid());
         }
 
-        appNeedFillings.checkWorkflow(app, appInstance, workflowNeed, projectDeploymentId);
+        if (!currentPlan.isUnchangedWorkflow(workflow)) {
+            appNeedFillings.checkWorkflow(app, appInstance, workflowNeed, projectDeploymentId);
+        }
 
         return appCallableWorkflowResolver.resolve(
             appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, workflow.workflowUuid());

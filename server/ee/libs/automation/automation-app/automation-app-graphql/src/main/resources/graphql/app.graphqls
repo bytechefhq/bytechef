@@ -376,7 +376,7 @@ type ByteChefAppBuilderState {
     previewInstanceId: ID!
     projectId: ID!
     name: String!
-    plan: Map
+    plan: Map!
     pendingWorkflowKeys: [String!]!
     tables: [ByteChefAppNeededTable!]!
     workflows: [ByteChefAppNeededWorkflow!]!
@@ -384,7 +384,7 @@ type ByteChefAppBuilderState {
     draftAccepted: Boolean!
     acceptedSourceSha256: String
     sourceUnread: Boolean!
-    workflowsDeployed: Boolean!
+    workflowsDeployed: Boolean
 }
 
 type ByteChefAppNeededTable {
@@ -410,6 +410,7 @@ type ByteChefAppPlanReview {
     tableNames: Map!
     workflowNames: Map!
     triggeredWorkflowNames: Map!
+    removals: [String!]!
 }
 
 type ByteChefAppPublishSource {

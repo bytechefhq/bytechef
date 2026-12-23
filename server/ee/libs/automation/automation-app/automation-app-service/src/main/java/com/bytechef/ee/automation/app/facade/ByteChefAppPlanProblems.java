@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.exception.ConfigurationException;
 import java.util.HashSet;
 import java.util.List;
@@ -29,7 +30,8 @@ final class ByteChefAppPlanProblems {
     }
 
     static boolean checkKey(
-        String kind, String label, @Nullable String key, Set<String> keys, List<String> problems) {
+        String kind, String label, @Nullable String key, Set<String> keys, Set<String> hiddenKeys,
+        List<String> problems) {
 
         if (keys.contains(key)) {
             problems.add("%s: the key is planned more than once".formatted(label));
@@ -50,6 +52,19 @@ final class ByteChefAppPlanProblems {
         }
 
         keys.add(key);
+
+        String flatKey = AppBindingKeys.toFlatKey(key);
+
+        for (String hiddenKey : hiddenKeys) {
+            if (flatKey.equals(AppBindingKeys.toFlatKey(hiddenKey))) {
+                problems.add(
+                    ("%s: the app already uses the key '%s' for something the plan does not show, because nothing is "
+                        + "chosen for it in the preview. Use another key, or ask the person to choose it on the page "
+                        + "of the app").formatted(label, hiddenKey));
+
+                return false;
+            }
+        }
 
         return true;
     }
