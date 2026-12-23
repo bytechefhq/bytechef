@@ -5,6 +5,21 @@ import userEvent from '@testing-library/user-event';
 import {type Mock, describe, expect, it, vi} from 'vitest';
 
 import AiHubToolApprovalCard from '../AiHubToolApprovalCard';
+import {type ToolApprovalBodyProps} from '../toolApprovalBodies';
+
+vi.mock('../toolApprovalBodies', () => ({
+    TOOL_APPROVAL_BODIES: {
+        createByteChefApp: ({blockedReasonId, onBlockedChange, resolved}: ToolApprovalBodyProps) => (
+            <div>
+                <p id={blockedReasonId}>{resolved ? 'Decided plan' : 'Checking the plan.'}</p>
+
+                <button onClick={() => onBlockedChange(false)}>Finish the check</button>
+
+                <button onClick={() => onBlockedChange(true)}>Find a problem</button>
+            </div>
+        ),
+    },
+}));
 
 type RespondToApprovalType = (response: ToolApprovalResponse) => Promise<void>;
 
@@ -18,9 +33,11 @@ const artifact = (overrides: Partial<ToolApprovalArtifactI> = {}): ToolApprovalA
 const renderCard = ({
     artifactOverrides = {},
     respondToApproval = vi.fn<RespondToApprovalType>().mockResolvedValue(undefined),
+    toolName = 'sendEmail',
 }: {
     artifactOverrides?: Partial<ToolApprovalArtifactI>;
     respondToApproval?: Mock<RespondToApprovalType>;
+    toolName?: string;
 } = {}) => {
     render(
         <AiHubToolApprovalCard
@@ -28,7 +45,7 @@ const renderCard = ({
             args={{to: 'a@b.c'}}
             artifact={artifact(artifactOverrides)}
             respondToApproval={respondToApproval}
-            toolName="sendEmail"
+            toolName={toolName}
         />
     );
 
@@ -115,5 +132,78 @@ describe('AiHubToolApprovalCard', () => {
         expect(screen.getByRole('status')).toHaveTextContent(
             'This approval can no longer be decided: Approval 1234 has expired'
         );
+    });
+
+    describe('for a tool with a body of its own', () => {
+        it('replaces the list of arguments', () => {
+            renderCard({toolName: 'createByteChefApp'});
+
+            expect(screen.getByText('Checking the plan.')).toBeInTheDocument();
+            expect(screen.queryByText('a@b.c')).not.toBeInTheDocument();
+        });
+
+        it('keeps Allow off, with the reason tied to it, until the body unblocks it', async () => {
+            const respondToApproval = renderCard({toolName: 'createByteChefApp'});
+
+            const allowButton = screen.getByRole('button', {name: 'Allow'});
+
+            expect(allowButton).toBeDisabled();
+            expect(allowButton).toHaveAccessibleDescription('Checking the plan.');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Finish the check'}));
+
+            expect(allowButton).toBeEnabled();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Find a problem'}));
+
+            expect(allowButton).toBeDisabled();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Finish the check'}));
+            await userEvent.click(allowButton);
+
+            expect(respondToApproval).toHaveBeenCalledWith({approved: true, reason: undefined});
+        });
+
+        it('lets the person deny while Allow is off', async () => {
+            const respondToApproval = renderCard({toolName: 'createByteChefApp'});
+
+            await userEvent.type(screen.getByLabelText(/Comment/), 'too much');
+            await userEvent.click(screen.getByRole('button', {name: 'Deny'}));
+
+            expect(respondToApproval).toHaveBeenCalledWith({approved: false, reason: 'too much'});
+            expect(screen.queryByRole('button', {name: 'Deny'})).toBeDisabled();
+        });
+
+        it('offers the buttons again when the decision fails', async () => {
+            renderCard({
+                respondToApproval: vi.fn<RespondToApprovalType>().mockRejectedValueOnce(new Error('Access denied')),
+                toolName: 'createByteChefApp',
+            });
+
+            await userEvent.click(screen.getByRole('button', {name: 'Deny'}));
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
+            expect(screen.getByRole('button', {name: 'Deny'})).toBeEnabled();
+        });
+
+        it('tells the body that the card is resolved', () => {
+            renderCard({artifactOverrides: {resolvedStatus: 'REJECTED'}, toolName: 'createByteChefApp'});
+
+            expect(screen.getByText('Decided plan')).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Allow'})).not.toBeInTheDocument();
+        });
+
+        it('leaves a component tool of the same name and inherited names on the list of arguments', () => {
+            renderCard({artifactOverrides: {componentName: 'custom'}, toolName: 'createByteChefApp'});
+
+            expect(screen.getByText('a@b.c')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Allow'})).toBeEnabled();
+        });
+
+        it('does not take an inherited property for a body', () => {
+            renderCard({toolName: 'constructor'});
+
+            expect(screen.getByText('a@b.c')).toBeInTheDocument();
+        });
     });
 });

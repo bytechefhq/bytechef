@@ -4,7 +4,10 @@ import {Textarea} from '@/components/ui/textarea';
 import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useId, useState} from 'react';
+
+import ToolApprovalDecision from './ToolApprovalDecision';
+import {TOOL_APPROVAL_BODIES} from './toolApprovalBodies';
 
 const ARGUMENT_COLLAPSE_LENGTH = 200;
 
@@ -66,11 +69,18 @@ interface AiHubToolApprovalCardProps {
 }
 
 const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, toolName}: AiHubToolApprovalCardProps) => {
+    const [blocked, setBlocked] = useState(true);
     const [comment, setComment] = useState('');
     const [submitAttempt, setSubmitAttempt] = useState(0);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
+    const blockedReasonId = useId();
+
     const toolArguments = args ?? {};
+    const ApprovalBody =
+        !artifact.componentName && Object.hasOwn(TOOL_APPROVAL_BODIES, toolName)
+            ? TOOL_APPROVAL_BODIES[toolName]
+            : undefined;
     const statusMessage =
         artifact.resolutionNote ?? resolvedStatusMessage(artifact.resolvedStatus, artifact.executionError);
 
@@ -100,7 +110,16 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                 {artifact.componentName ? `${artifact.componentName}/${toolName}` : toolName}
             </div>
 
-            {Object.keys(toolArguments).length > 0 && (
+            {ApprovalBody && (
+                <ApprovalBody
+                    args={toolArguments}
+                    blockedReasonId={blockedReasonId}
+                    onBlockedChange={setBlocked}
+                    resolved={statusMessage !== null}
+                />
+            )}
+
+            {!ApprovalBody && Object.keys(toolArguments).length > 0 && (
                 <dl className="flex flex-col gap-1">
                     {Object.entries(toolArguments).map(([key, value]) => (
                         <ToolApprovalArgumentRow key={key} label={key} value={formatArgumentValue(value)} />
@@ -133,11 +152,20 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                         </div>
                     )}
 
-                    <ToolFallbackApproval
-                        approval={approval}
-                        key={submitAttempt}
-                        respondToApproval={respondWithComment}
-                    />
+                    {ApprovalBody ? (
+                        <ToolApprovalDecision
+                            allowBlocked={blocked}
+                            blockedReasonId={blockedReasonId}
+                            key={submitAttempt}
+                            onDecide={(approved) => void respondWithComment({approved})}
+                        />
+                    ) : (
+                        <ToolFallbackApproval
+                            approval={approval}
+                            key={submitAttempt}
+                            respondToApproval={respondWithComment}
+                        />
+                    )}
                 </>
             )}
         </div>
