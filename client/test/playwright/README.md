@@ -421,6 +421,15 @@ inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the p
 | `PLAYWRIGHT_OLLAMA_MODEL`                       | -                        | Runs the live spec with this Ollama model instead of the default model of the server |
 | `PLAYWRIGHT_OLLAMA_URL`                         | `http://127.0.0.1:11434` | The Ollama server of that model                                                      |
 
+`standaloneAppRelease.spec.ts` waits up to 30 seconds for each step of a release, and the server asks a host for the state
+of a release only every 30 seconds by default. Start the server with a shorter interval, or the spec fails:
+
+```bash
+BYTECHEF_APP_DEPLOYMENT_POLLCRON='*/3 * * * * *'
+```
+
+or `--bytechef.app.deployment.poll-cron='*/3 * * * * *'`.
+
 ```bash
 cd client
 
