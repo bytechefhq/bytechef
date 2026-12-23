@@ -734,13 +734,20 @@ memory for one hour, at most 1000 in all, on the node that took it. `getReport(a
 person, app and source.
 
 - `report` needs `APP_MANAGE` and takes preview instances of ByteChef apps only; others get the same 403 as on the call
-  endpoint. The body may have 65,536 bytes. A report does not count as a call of the app.
+  endpoint. An unknown instance, or one in a project the person cannot see, is 404 `APP_INSTANCE_NOT_FOUND`. The body may
+  have 65,536 bytes. A report does not count as a call of the app.
 - The text of an error comes from the app, so it is untrusted. The server keeps at most 10 errors, removes line breaks and
   control characters and cuts `detail` to 200 characters. A code, line or column it cannot use is left out.
-- `RUNNING` is sent once the frame has drawn something (its `rendered` message, which carries no data), never for a source
-  that already failed. An app that draws nothing has no report, which means "not seen running", not "failed".
-- `FAILED` with the place `CALL` is also sent when the app handles the failed call. `ENDED` means ByteChef stopped the app
-  because of a limit, named in the `BUDGET` error. Nothing is sent when the person stops it.
+- `RUNNING` is sent once the frame has drawn something (its `rendered` message, which carries no data), never in a run
+  that already failed. "Start again" begins a new run, whose reports replace those of the run before. An app that draws
+  nothing has no report, which means "not seen running", not "failed".
+- `FAILED` with the place `CALL` is also sent when the app handles the failed call. It covers calls refused by the frame
+  (its error message with `where: 'call'`, which the app itself cannot send), by the viewer or by the server, and answers of
+  `runWorkflow` and `getRun` with the status `FAILED`, which carry the code `WORKFLOW_FAILED`. An ended session, an
+  unreachable server and a call that the worker cannot even post, such as one with a function in it, are not reported.
+- `ENDED` means ByteChef stopped the app because of a limit, named in the `BUDGET` error. Nothing is sent when the person
+  stops it.
+- A report that fails for a network error, a timeout or a 5xx is sent once more, unless a newer one took its place.
 
 ### The published source
 
