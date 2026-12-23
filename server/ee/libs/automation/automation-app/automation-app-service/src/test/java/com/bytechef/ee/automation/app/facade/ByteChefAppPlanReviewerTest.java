@@ -12,6 +12,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
@@ -32,6 +35,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableWebhookSe
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,7 +56,11 @@ import org.springframework.beans.factory.ObjectProvider;
 class ByteChefAppPlanReviewerTest {
 
     private static final long DATA_TABLE_ID = 5L;
+    private static final long PROJECT_ID = 6L;
     private static final long WORKSPACE_ID = 1L;
+
+    @Mock
+    private AppProjectAccess appProjectAccess;
 
     private ByteChefAppPlanReviewer byteChefAppPlanReviewer;
 
@@ -66,20 +74,31 @@ class ByteChefAppPlanReviewerTest {
     private ObjectProvider<DataTableWebhookService> dataTableWebhookServiceProvider;
 
     @Mock
+    private PermissionService permissionService;
+
+    @Mock
     private ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
+
+    @Mock
+    private ProjectOwnershipService projectOwnershipService;
+
+    @Mock
+    private ProjectService projectService;
 
     @BeforeEach
     void beforeEach() {
         byteChefAppPlanReviewer = new ByteChefAppPlanReviewer(
-            mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), mock(AppProjectAccess.class),
+            mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), appProjectAccess,
             mock(AppService.class), mock(CallableWorkflowChecker.class), dataTableServiceProvider,
-            dataTableWebhookServiceProvider, projectCodeWorkflowInfoSupplierProvider,
-            mock(ProjectDeploymentService.class), mock(ProjectOwnershipService.class), mock(ProjectService.class),
+            dataTableWebhookServiceProvider, permissionService, projectCodeWorkflowInfoSupplierProvider,
+            mock(ProjectDeploymentService.class), projectOwnershipService, projectService,
             mock(ProjectWorkflowService.class), mock(WorkflowService.class));
     }
 
     @Test
     void testReviewReportsThatDataTablesAreTurnedOff() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+
         ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(WORKSPACE_ID, null, newPlan());
 
         assertThat(review.problems())
@@ -88,6 +107,7 @@ class ByteChefAppPlanReviewerTest {
 
     @Test
     void testReviewListsNoTriggeredWorkflowsWithoutWebhooks() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
         when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
         when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal()))
             .thenReturn(
@@ -101,6 +121,26 @@ class ByteChefAppPlanReviewerTest {
         assertThat(review.problems()).isEmpty();
         assertThat(review.tableNames()).isEqualTo(Map.of("requests", "equipment"));
         assertThat(review.triggeredWorkflowNames()).isEmpty();
+    }
+
+    @Test
+    void testReviewRefusesAProjectOwnedByAFeature() {
+        Project project = new Project();
+
+        project.setId(PROJECT_ID);
+        project.setName("Automation of a customer");
+        project.setWorkspaceId(WORKSPACE_ID);
+
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(appProjectAccess.isProjectAccessible(project)).thenReturn(true);
+        when(projectOwnershipService.getOwnedProjectIds(List.of(PROJECT_ID), EnumSet.allOf(ProjectOwner.class)))
+            .thenReturn(Set.of(PROJECT_ID));
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null,
+            new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, List.of(), List.of(), List.of()));
+
+        assertThat(review.problems()).containsExactly("Project 6 cannot have apps");
     }
 
     private static ByteChefAppPlanDTO newPlan() {

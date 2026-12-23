@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
@@ -33,7 +34,9 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.ByteChefAppWorkflowDeployer.WorkflowDeployment;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
@@ -58,11 +61,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -87,12 +94,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private final AppFacade appFacade;
     private final AppInstanceService appInstanceService;
     private final AppNeedFillings appNeedFillings;
+    private final AppNeedNormalizer appNeedNormalizer;
     private final AppPreviewFacade appPreviewFacade;
     private final AppProjectAccess appProjectAccess;
     private final AppService appService;
     private final ByteChefAppDraftFiles byteChefAppDraftFiles;
     private final ByteChefAppPlanNeeds byteChefAppPlanNeeds;
     private final ByteChefAppPlanReviewer byteChefAppPlanReviewer;
+    private final ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer;
     private final ObjectProvider<DataTableService> dataTableServiceProvider;
     private final ObjectProvider<ProjectFacade> projectFacadeProvider;
     private final ProjectService projectService;
@@ -106,7 +115,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         AppNeedFillings appNeedFillings, AppPreviewFacade appPreviewFacade, AppProjectAccess appProjectAccess,
         AppService appService, ObjectProvider<AssetFileService> assetFileServiceProvider,
         ObjectProvider<AssetFileSystemFacade> assetFileSystemFacadeProvider,
-        ByteChefAppPlanReviewer byteChefAppPlanReviewer, ObjectProvider<DataTableService> dataTableServiceProvider,
+        ByteChefAppPlanReviewer byteChefAppPlanReviewer, ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer,
+        CallableWorkflowChecker callableWorkflowChecker, ObjectProvider<DataTableService> dataTableServiceProvider,
         ProjectDeploymentService projectDeploymentService, ObjectProvider<ProjectFacade> projectFacadeProvider,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider) {
@@ -117,6 +127,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         this.appFacade = appFacade;
         this.appInstanceService = appInstanceService;
         this.appNeedFillings = appNeedFillings;
+        this.appNeedNormalizer = new AppNeedNormalizer(
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
         this.appPreviewFacade = appPreviewFacade;
         this.appProjectAccess = appProjectAccess;
         this.appService = appService;
@@ -124,6 +136,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             assetFileServiceProvider, assetFileSystemFacadeProvider);
         this.byteChefAppPlanNeeds = new ByteChefAppPlanNeeds(projectDeploymentService, projectService);
         this.byteChefAppPlanReviewer = byteChefAppPlanReviewer;
+        this.byteChefAppWorkflowDeployer = byteChefAppWorkflowDeployer;
         this.dataTableServiceProvider = dataTableServiceProvider;
         this.projectFacadeProvider = projectFacadeProvider;
         this.projectService = projectService;
@@ -142,9 +155,10 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             appService.lockProject(plannedProjectId);
         }
 
-        checkPlan(workspaceId, plan);
+        checkPlan(workspaceId, null, plan);
 
-        Map<String, Long> dataTableIds = createDataTables(workspaceId, plan.tables());
+        ByteChefAppPlanDTO builtPlan = ByteChefAppPlanNeeds.toBuiltPlan(
+            plan, createDataTables(workspaceId, plan.tables()));
 
         long projectId = plannedProjectId == null ? createProject(workspaceId, plan.name()) : plannedProjectId;
 
@@ -155,13 +169,45 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         Project project = projectService.getProject(projectId);
 
-        appDraftFacade.updateNeeds(appId, getNeeds(project, plan, dataTableIds));
-        appPreviewFacade.setChoices(appId, getChoices(plan, dataTableIds), null);
+        appDraftFacade.updateNeeds(appId, getNeeds(project, builtPlan));
+        appPreviewFacade.setChoices(appId, getChoices(builtPlan), null);
 
         AppBuilderPlan appBuilderPlan = appBuilderPlanService.save(
-            new AppBuilderPlan(appId, JsonUtils.write(plan), plannedProjectId == null, getWorkflowUuids(project)));
+            new AppBuilderPlan(
+                appId, JsonUtils.write(builtPlan), plannedProjectId == null, getWorkflowUuids(project)));
 
         return toState(appService.getApp(appId), appBuilderPlan);
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public ByteChefAppWorkflowDeploymentDTO deployWorkflows(long appId, Map<String, String> workflowUuids) {
+        App app = lockByteChefApp(appId);
+
+        AppBuilderPlan appBuilderPlan = fetchAppBuilderPlan(appId);
+
+        needPendingWorkflows(app, appBuilderPlan, workflowUuids);
+
+        app = appService.getApp(appId);
+
+        WorkflowDeployment workflowDeployment = byteChefAppWorkflowDeployer.deploy(
+            app, getPreview(appId), appBuilderPlan, getPlannedWorkflowUuids(app, appBuilderPlan));
+
+        Long projectDeploymentId = workflowDeployment.projectDeploymentId();
+
+        if (projectDeploymentId != null) {
+            appPreviewFacade.setChoices(appId, AppNeedChoices.empty(), projectDeploymentId);
+        }
+
+        if (appBuilderPlan != null && workflowDeployment.planUsed()) {
+            appBuilderPlan.setWorkflowsDeployed(true);
+
+            appBuilderPlan = appBuilderPlanService.save(appBuilderPlan);
+        }
+
+        return new ByteChefAppWorkflowDeploymentDTO(
+            workflowDeployment.outcome(), workflowDeployment.message(), toState(app, appBuilderPlan));
     }
 
     @Override
@@ -198,9 +244,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     public ByteChefAppBuilderStateDTO getState(long appId) {
         App app = getByteChefApp(appId);
 
-        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(appId);
-
-        return toState(app, appBuilderPlan.orElse(null));
+        return toState(app, fetchAppBuilderPlan(appId));
     }
 
     @Override
@@ -221,8 +265,51 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return byteChefAppPlanReviewer.review(workspaceId, null, plan);
     }
 
-    private void checkPlan(long workspaceId, ByteChefAppPlanDTO plan) {
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(workspaceId, null, plan);
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan) {
+        App app = lockByteChefApp(appId);
+
+        checkPlan(app.getWorkspaceId(), app, plan);
+
+        AppBuilderPlan appBuilderPlan = fetchAppBuilderPlan(appId);
+
+        ByteChefAppPlanDTO previousPlan = appBuilderPlan == null
+            ? new ByteChefAppPlanDTO(app.getName(), app.getDescription(), null, null, null, null)
+            : readPlan(appBuilderPlan);
+
+        ByteChefAppPlanDTO builtPlan = ByteChefAppPlanNeeds.toBuiltPlan(
+            plan, createDataTables(app.getWorkspaceId(), plan.tables()));
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        appDraftFacade.updateNeeds(appId, getChangedNeeds(app, project, previousPlan, builtPlan));
+
+        AppInstance preview = getPreview(appId);
+
+        appPreviewFacade.setChoices(
+            appId, getChangedChoices(preview, previousPlan, builtPlan), preview.getWorkflowProjectDeploymentId());
+
+        updateNameAndDescription(appId, previousPlan, builtPlan);
+
+        if (appBuilderPlan == null) {
+            appBuilderPlan = new AppBuilderPlan(appId, JsonUtils.write(builtPlan), false, List.of());
+        } else {
+            appBuilderPlan.setPlan(JsonUtils.write(builtPlan));
+        }
+
+        App changedApp = appService.getApp(appId);
+
+        if (hasAddedNewWorkflow(previousPlan, builtPlan)) {
+            appBuilderPlan.setKnownWorkflowUuids(getKnownWorkflowUuids(changedApp, project, appBuilderPlan));
+        }
+
+        return toState(changedApp, appBuilderPlanService.save(appBuilderPlan));
+    }
+
+    private void checkPlan(long workspaceId, @Nullable App existingApp, ByteChefAppPlanDTO plan) {
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(workspaceId, existingApp, plan);
 
         List<String> problems = review.problems();
 
@@ -270,6 +357,12 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 .build());
     }
 
+    private @Nullable AppBuilderPlan fetchAppBuilderPlan(long appId) {
+        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(appId);
+
+        return appBuilderPlan.orElse(null);
+    }
+
     private Optional<CallableWorkflow> fetchCallableWorkflow(
         Project project, AppInstance preview, ConfirmedNeeds confirmedNeeds, String key, WorkflowNeed workflowNeed) {
 
@@ -305,7 +398,82 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return app;
     }
 
-    private static AppNeedChoices getChoices(ByteChefAppPlanDTO plan, Map<String, Long> dataTableIds) {
+    private AppNeedChoices getChangedChoices(
+        AppInstance preview, ByteChefAppPlanDTO previousPlan, ByteChefAppPlanDTO plan) {
+
+        AppNeedChoices previousChoices = getChoices(previousPlan);
+        AppNeedChoices choices = getChoices(plan);
+        ConfirmedNeeds confirmedNeeds = appNeedFillings.getConfirmedNeeds(preview.getId());
+
+        return new AppNeedChoices(
+            getChangedChoices(previousChoices.tableIds(), choices.tableIds(), confirmedNeeds.tables()), Map.of(),
+            getChangedChoices(
+                previousChoices.projectDeploymentIds(), choices.projectDeploymentIds(), confirmedNeeds.workflows()),
+            Map.of());
+    }
+
+    private static Map<String, Long> getChangedChoices(
+        Map<String, Long> previousChoices, Map<String, Long> choices, Map<String, ?> confirmedNeeds) {
+
+        Map<String, Long> changedChoices = new HashMap<>();
+
+        for (Map.Entry<String, Long> entry : choices.entrySet()) {
+            String key = entry.getKey();
+
+            if (!confirmedNeeds.containsKey(key) || !Objects.equals(previousChoices.get(key), entry.getValue())) {
+                changedChoices.put(key, entry.getValue());
+            }
+        }
+
+        return changedChoices;
+    }
+
+    private AppNeeds getChangedNeeds(
+        App app, Project project, ByteChefAppPlanDTO previousPlan, ByteChefAppPlanDTO plan) {
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+        AppNeeds plannedNeeds = getNeeds(project, plan);
+
+        Map<String, TableNeed> tableNeeds = new LinkedHashMap<>(acceptedNeeds.tables());
+
+        for (PlannedTable table : previousPlan.tables()) {
+            tableNeeds.remove(table.key());
+        }
+
+        tableNeeds.putAll(plannedNeeds.tables());
+
+        Map<String, WorkflowNeed> acceptedWorkflowNeeds = acceptedNeeds.workflows();
+        Map<String, WorkflowNeed> workflowNeeds = new LinkedHashMap<>(acceptedWorkflowNeeds);
+
+        for (PlannedWorkflow workflow : previousPlan.workflows()) {
+            workflowNeeds.remove(workflow.key());
+        }
+
+        Set<String> previousNewWorkflowKeys = getNewWorkflowKeys(previousPlan);
+
+        for (String key : getNewWorkflowKeys(plan)) {
+            WorkflowNeed workflowNeed = acceptedWorkflowNeeds.get(key);
+
+            if (workflowNeed != null && previousNewWorkflowKeys.contains(key)) {
+                workflowNeeds.put(key, workflowNeed);
+            } else {
+                workflowNeeds.remove(key);
+            }
+        }
+
+        workflowNeeds.putAll(plannedNeeds.workflows());
+
+        return new AppNeeds(
+            workflowNeeds, tableNeeds, acceptedNeeds.connections(), acceptedNeeds.apiCollections());
+    }
+
+    private static AppNeedChoices getChoices(ByteChefAppPlanDTO plan) {
+        Map<String, Long> dataTableIds = new HashMap<>();
+
+        for (PlannedTable table : plan.tables()) {
+            dataTableIds.put(table.key(), table.dataTableId());
+        }
+
         Map<String, Long> projectDeploymentIds = new HashMap<>();
 
         for (PlannedWorkflow workflow : plan.workflows()) {
@@ -328,11 +496,37 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return dataTableInfo.orElseThrow(() -> AppDataTableBindingRules.newNotFoundException(dataTableId));
     }
 
-    private AppNeeds getNeeds(Project project, ByteChefAppPlanDTO plan, Map<String, Long> dataTableIds) {
+    private List<String> getKnownWorkflowUuids(App app, Project project, AppBuilderPlan appBuilderPlan) {
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        Set<String> newWorkflowUuids = new HashSet<>();
+
+        for (String key : getNewWorkflowKeys(readPlan(appBuilderPlan))) {
+            WorkflowNeed workflowNeed = workflowNeeds.get(key);
+
+            if (workflowNeed != null) {
+                newWorkflowUuids.add(workflowNeed.workflowUuid());
+            }
+        }
+
+        Set<String> knownWorkflowUuids = new LinkedHashSet<>(appBuilderPlan.getKnownWorkflowUuids());
+
+        for (String workflowUuid : getWorkflowUuids(project)) {
+            if (!newWorkflowUuids.contains(workflowUuid)) {
+                knownWorkflowUuids.add(workflowUuid);
+            }
+        }
+
+        return List.copyOf(knownWorkflowUuids);
+    }
+
+    private AppNeeds getNeeds(Project project, ByteChefAppPlanDTO plan) {
         Map<String, TableNeed> tableNeeds = new LinkedHashMap<>();
 
         for (PlannedTable table : plan.tables()) {
-            DataTableInfo dataTableInfo = getDataTableInfo(dataTableIds.get(table.key()));
+            long dataTableId = Objects.requireNonNull(table.dataTableId(), "dataTableId");
+
+            DataTableInfo dataTableInfo = getDataTableInfo(dataTableId);
 
             tableNeeds.put(table.key(), ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo));
         }
@@ -394,6 +588,18 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return neededWorkflows;
     }
 
+    private static Set<String> getNewWorkflowKeys(ByteChefAppPlanDTO plan) {
+        Set<String> keys = new LinkedHashSet<>();
+
+        for (PlannedWorkflow workflow : plan.workflows()) {
+            if (workflow.workflowUuid() == null) {
+                keys.add(workflow.key());
+            }
+        }
+
+        return keys;
+    }
+
     private static List<String> getPendingWorkflowKeys(App app, @Nullable AppBuilderPlan appBuilderPlan) {
         if (appBuilderPlan == null) {
             return List.of();
@@ -403,17 +609,36 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
 
-        ByteChefAppPlanDTO plan = readPlan(appBuilderPlan);
+        return getNewWorkflowKeys(readPlan(appBuilderPlan)).stream()
+            .filter(key -> !workflowNeeds.containsKey(key))
+            .toList();
+    }
 
-        List<String> pendingWorkflowKeys = new ArrayList<>();
+    private static Set<String> getPlannedWorkflowUuids(App app, @Nullable AppBuilderPlan appBuilderPlan) {
+        if (appBuilderPlan == null) {
+            return Set.of();
+        }
+
+        List<String> knownWorkflowUuids = appBuilderPlan.getKnownWorkflowUuids();
+        ByteChefAppPlanDTO plan = readPlan(appBuilderPlan);
+        Set<String> plannedWorkflowUuids = new HashSet<>();
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
 
         for (PlannedWorkflow workflow : plan.workflows()) {
-            if (workflow.workflowUuid() == null && !workflowNeeds.containsKey(workflow.key())) {
-                pendingWorkflowKeys.add(workflow.key());
+            String workflowUuid = workflow.workflowUuid();
+            WorkflowNeed workflowNeed = workflowNeeds.get(workflow.key());
+
+            if (workflowUuid != null) {
+                plannedWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
+            } else if (workflowNeed != null && !knownWorkflowUuids.contains(workflowNeed.workflowUuid())) {
+                plannedWorkflowUuids.add(workflowNeed.workflowUuid());
             }
         }
 
-        return pendingWorkflowKeys;
+        return plannedWorkflowUuids;
     }
 
     private AppInstance getPreview(long appId) {
@@ -437,8 +662,127 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             .toList();
     }
 
+    private static boolean hasAddedNewWorkflow(ByteChefAppPlanDTO previousPlan, ByteChefAppPlanDTO plan) {
+        Set<String> addedKeys = getNewWorkflowKeys(plan);
+
+        addedKeys.removeAll(getNewWorkflowKeys(previousPlan));
+
+        return !addedKeys.isEmpty();
+    }
+
+    private App lockByteChefApp(long appId) {
+        App app = getByteChefApp(appId);
+
+        appService.lockProject(app.getProjectId());
+        appService.lockApp(appId);
+
+        App lockedApp = getByteChefApp(appId);
+
+        if (!lockedApp.areNeedsAccepted()) {
+            throw new ConfigurationException(
+                "The needs of app %s were changed and nobody accepted them. Ask the person to review the app first"
+                    .formatted(appId),
+                AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        }
+
+        return lockedApp;
+    }
+
+    private void needPendingWorkflows(
+        App app, @Nullable AppBuilderPlan appBuilderPlan, Map<String, String> workflowUuids) {
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+
+        Map<String, WorkflowNeed> workflowNeeds = new LinkedHashMap<>(acceptedNeeds.workflows());
+
+        List<String> pendingWorkflowKeys = getPendingWorkflowKeys(app, appBuilderPlan);
+        List<String> problems = new ArrayList<>();
+
+        for (Map.Entry<String, String> entry : workflowUuids.entrySet()) {
+            String key = entry.getKey();
+            WorkflowNeed workflowNeed = workflowNeeds.get(key);
+            String neededWorkflowUuid = workflowNeed == null ? null : workflowNeed.workflowUuid();
+
+            boolean sameWorkflow = neededWorkflowUuid != null && neededWorkflowUuid.equalsIgnoreCase(entry.getValue());
+
+            if (!pendingWorkflowKeys.contains(key) && !sameWorkflow) {
+                problems.add(
+                    "Workflow '%s': the plan has no new workflow of this key that is still to be built".formatted(key));
+            }
+        }
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        for (String key : pendingWorkflowKeys) {
+            try {
+                workflowNeeds.put(
+                    key, toPendingWorkflowNeed(app, project, appBuilderPlan, workflowNeeds, workflowUuids.get(key)));
+            } catch (ConfigurationException configurationException) {
+                ByteChefAppPlanProblems.add(problems, "Workflow '" + key + "'", configurationException);
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new ConfigurationException(
+                "The workflows do not fit the plan. " + String.join("; ", problems), AppErrorType.APP_PLAN_INVALID);
+        }
+
+        if (!pendingWorkflowKeys.isEmpty()) {
+            appDraftFacade.updateNeeds(
+                app.getId(),
+                new AppNeeds(
+                    workflowNeeds, acceptedNeeds.tables(), acceptedNeeds.connections(),
+                    acceptedNeeds.apiCollections()));
+        }
+    }
+
+    private static ConfigurationException newPlanException(String message) {
+        return new ConfigurationException(message, AppErrorType.APP_PLAN_INVALID);
+    }
+
     private static ByteChefAppPlanDTO readPlan(AppBuilderPlan appBuilderPlan) {
         return JsonUtils.read(appBuilderPlan.getPlan(), ByteChefAppPlanDTO.class);
+    }
+
+    private WorkflowNeed toPendingWorkflowNeed(
+        App app, Project project, AppBuilderPlan appBuilderPlan, Map<String, WorkflowNeed> workflowNeeds,
+        @Nullable String givenWorkflowUuid) {
+
+        if (givenWorkflowUuid == null) {
+            throw newPlanException("give the workflowUuid of the workflow built for it");
+        }
+
+        String workflowUuid;
+
+        try {
+            workflowUuid = String.valueOf(UUID.fromString(givenWorkflowUuid));
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw newPlanException("'%s' is not a workflowUuid".formatted(givenWorkflowUuid));
+        }
+
+        List<String> knownWorkflowUuids = appBuilderPlan.getKnownWorkflowUuids();
+
+        if (knownWorkflowUuids.contains(workflowUuid)) {
+            throw newPlanException(
+                ("the workflow %s is not new, it was in the project when the workflow was planned. Change the plan and "
+                    + "list it there as an existing workflow, or build a new one").formatted(workflowUuid));
+        }
+
+        for (Map.Entry<String, WorkflowNeed> entry : workflowNeeds.entrySet()) {
+            WorkflowNeed otherWorkflowNeed = entry.getValue();
+
+            if (workflowUuid.equals(otherWorkflowNeed.workflowUuid())) {
+                throw newPlanException(
+                    "the workflow %s is already the workflow '%s' of the app".formatted(workflowUuid, entry.getKey()));
+            }
+        }
+
+        WorkflowNeed workflowNeed = new WorkflowNeed(UUID.fromString(project.getUuid()), workflowUuid, null, null);
+
+        appNeedNormalizer.normalize(
+            app, new AppNeeds(Map.of("workflow", workflowNeed), Map.of(), Map.of(), Map.of()));
+
+        return workflowNeed;
     }
 
     private ByteChefAppBuilderStateDTO toState(App app, @Nullable AppBuilderPlan appBuilderPlan) {
@@ -457,5 +801,15 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private static ByteChefAppSummaryDTO toSummary(App app, @Nullable AppBuilderPlan appBuilderPlan) {
         return new ByteChefAppSummaryDTO(
             app.getId(), app.getProjectId(), app.getName(), getPendingWorkflowKeys(app, appBuilderPlan));
+    }
+
+    private void updateNameAndDescription(long appId, ByteChefAppPlanDTO previousPlan, ByteChefAppPlanDTO plan) {
+        String name = Objects.equals(previousPlan.name(), plan.name()) ? null : plan.name();
+        String description = Objects.equals(previousPlan.description(), plan.description())
+            ? null : Objects.requireNonNullElse(plan.description(), "");
+
+        if (name != null || description != null) {
+            appFacade.updateApp(appId, name, description, null, null);
+        }
     }
 }
