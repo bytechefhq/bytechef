@@ -898,7 +898,7 @@ export type ByteChefAppBuilderStateQueryVariables = Exact<{
 }>;
 
 
-export type ByteChefAppBuilderStateQuery = { byteChefAppBuilderState: { appId: string, previewInstanceId: string, projectId: string, name: string, plan: any, planSha256: string, pendingWorkflowKeys: Array<string>, missingNeeds: Array<string>, draftAccepted: boolean, needsAccepted: boolean, acceptedSourceSha256: string | null, sourceUnread: boolean, sourceUndoable: boolean, workflowsDeployed: boolean | null, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }> }>, workflows: Array<{ key: string, name: string | null, inputSchema: string | null, outputSchema: string | null }> } };
+export type ByteChefAppBuilderStateQuery = { byteChefAppBuilderState: { appId: string, previewInstanceId: string, projectId: string, name: string, plan: any, planSha256: string, pendingWorkflowKeys: Array<string>, missingNeeds: Array<string>, draftAccepted: boolean, needsAccepted: boolean, acceptedSourceSha256: string | null, sourceUnread: boolean, sourceUndoable: boolean, workflowsDeployed: boolean | null, planDeploymentOpen: boolean, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }> }>, workflows: Array<{ key: string, name: string | null, inputSchema: string | null, outputSchema: string | null }> } };
 
 export type ByteChefAppPlanReviewQueryVariables = Exact<{
   workspaceId: string | number;
@@ -908,7 +908,7 @@ export type ByteChefAppPlanReviewQueryVariables = Exact<{
 }>;
 
 
-export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string> } };
+export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string> } };
 
 export type ByteChefAppPublishSourceQueryVariables = Exact<{
   appId: string | number;
@@ -8230,6 +8230,7 @@ export const ByteChefAppBuilderStateDocument = new TypedDocumentString(`
     sourceUnread
     sourceUndoable
     workflowsDeployed
+    planDeploymentOpen
   }
 }
     `);
@@ -8264,6 +8265,7 @@ export const ByteChefAppPlanReviewDocument = new TypedDocumentString(`
     workflowNames
     triggeredWorkflowNames
     changes
+    builtWorkflowKeys
   }
 }
     `);
