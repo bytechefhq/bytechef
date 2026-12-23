@@ -5,7 +5,13 @@ export const APP_DRAFT_NOT_ACCEPTED_ERROR_KEY = 180;
 
 export const APP_WORKFLOW_UNAVAILABLE_ERROR_KEY = 119;
 
-const APP_PUBLISH_REFUSAL_ERROR_KEYS = [APP_DRAFT_NOT_ACCEPTED_ERROR_KEY, APP_WORKFLOW_UNAVAILABLE_ERROR_KEY];
+export const APP_SOURCE_UNREAD_ERROR_KEY = 191;
+
+const APP_PUBLISH_REFUSAL_ERROR_KEYS = [
+    APP_DRAFT_NOT_ACCEPTED_ERROR_KEY,
+    APP_SOURCE_UNREAD_ERROR_KEY,
+    APP_WORKFLOW_UNAVAILABLE_ERROR_KEY,
+];
 
 export const isAppPublishRefusal = async (error: unknown): Promise<boolean> => {
     if (!(error instanceof ResponseError)) {

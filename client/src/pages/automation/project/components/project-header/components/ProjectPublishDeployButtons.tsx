@@ -1,6 +1,8 @@
 import {ButtonGroup} from '@/components/ui/button-group';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
-import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
+import ProjectAppPublishReview, {
+    SOURCE_REVIEW_POPOVER_CLASS_NAME,
+} from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
@@ -28,8 +30,16 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
     const [preparingPublish, setPreparingPublish] = useState(false);
     const [publishPopoverOpen, setPublishPopoverOpen] = useState(false);
 
-    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
-        useProjectAppPublishReview(project.id, publishPopoverOpen);
+    const {
+        acknowledgedContentKeys,
+        acknowledgedUnreadKeys,
+        blocked,
+        handlePublishError,
+        reviewFailed,
+        reviews,
+        toggleContentKey,
+        unreadSources,
+    } = useProjectAppPublishReview(project.id, publishPopoverOpen);
 
     const queryClient = useQueryClient();
 
@@ -76,6 +86,7 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
                 id: project.id!,
                 publishProjectRequest: {
                     ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
+                    ...(acknowledgedUnreadKeys.length > 0 ? {acknowledgedUnreadKeys} : {}),
                     description,
                 },
             },
@@ -87,6 +98,7 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
         <>
             <ButtonGroup>
                 <PublishPopover
+                    contentClassName={unreadSources && SOURCE_REVIEW_POPOVER_CLASS_NAME}
                     disabled={project.unpublishedChanges === false}
                     isPending={preparingPublish || publishProjectMutation.isPending}
                     onOpenChange={setPublishPopoverOpen}
@@ -100,6 +112,7 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
                         onContentKeyChange={toggleContentKey}
                         reviewFailed={reviewFailed}
                         reviews={reviews}
+                        unreadSources={unreadSources}
                     />
                 </PublishPopover>
 

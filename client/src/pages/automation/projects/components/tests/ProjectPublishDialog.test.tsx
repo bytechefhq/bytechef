@@ -3,6 +3,7 @@ import {ResponseError} from '@/shared/middleware/automation/configuration';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {permissionStore} from '@/shared/stores/usePermissionStore';
+import {stubGraphQl} from '@/shared/util/graphql-test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,6 +38,17 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     })),
 }));
 
+vi.mock('@/shared/middleware/graphqlFetcher', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphqlFetcher')),
+    fetcher: (await import('@/shared/util/graphql-test-utils')).stubbedFetcher,
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
+    default: () => ({workflowItems: [], workflowLabel: () => 'Billing / Approve'}),
+}));
+
+vi.mock('@/shared/components/MonacoDiffEditorWrapper', () => import('@/shared/util/monaco-test-utils'));
+
 const {useProjectAppPublishReviewQuery} = await import('@/shared/middleware/graphql');
 
 const onClose = vi.fn();
@@ -61,6 +73,22 @@ describe('ProjectPublishDialog', () => {
         vi.clearAllMocks();
 
         hoisted.reviews = [];
+
+        stubGraphQl({
+            MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']}),
+            byteChefAppPublishSource: () => ({
+                byteChefAppPublishSource: {
+                    acceptedNeeds: {apiCollections: [], connections: [], tables: [], workflows: []},
+                    acceptedSource: 'const next = 1;',
+                    appId: '5',
+                    contentKey: 'app:u5:unread:1',
+                    publishedNeeds: null,
+                    publishedProjectVersion: null,
+                    publishedSource: null,
+                    publishedSourceMissing: false,
+                },
+            }),
+        });
 
         applicationInfoStore.setState({application: {edition: EditionType.EE}} as never);
         useWorkspaceStore.setState({currentWorkspaceId: 1});
@@ -141,6 +169,28 @@ describe('ProjectPublishDialog', () => {
 
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('keeps Publish off for an unread source until it is confirmed, then sends its unread key', async () => {
+        hoisted.reviews = [
+            {appId: '5', contentKey: 'app:u5:unread:1', details: null, name: 'Requests', state: 'SOURCE_UNREAD'},
+        ];
+
+        renderDialog();
+
+        const checkbox = await screen.findByRole('checkbox', {name: 'I have read this source'});
+
+        await waitFor(() => expect(checkbox).toBeEnabled());
+
+        expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled();
+
+        await userEvent.click(checkbox);
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        expect(hoisted.mutateMock).toHaveBeenCalledWith({
+            id: 1,
+            publishProjectRequest: {acknowledgedUnreadKeys: ['app:u5:unread:1'], description: undefined},
+        });
     });
 
     it('asks nothing about apps in Community Edition', () => {

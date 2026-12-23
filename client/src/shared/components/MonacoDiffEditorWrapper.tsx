@@ -11,6 +11,7 @@ interface MonacoDiffEditorProps {
     className?: string;
     language: string;
     modified: string;
+    onMount?: () => void;
     options?: editor.IDiffEditorConstructionOptions;
     original: string;
 }
@@ -22,7 +23,14 @@ const DIFF_EDITOR_OPTIONS: editor.IDiffEditorConstructionOptions = {
     renderSideBySide: true,
 };
 
-const MonacoDiffEditorWrapper = ({className, language, modified, options, original}: MonacoDiffEditorProps) => {
+const MonacoDiffEditorWrapper = ({
+    className,
+    language,
+    modified,
+    onMount,
+    options,
+    original,
+}: MonacoDiffEditorProps) => {
     const [isReady, setIsReady] = useState(isMonacoConfigured());
 
     const diffEditorRef = useRef<MonacoDiffEditor | null>(null);
@@ -36,6 +44,8 @@ const MonacoDiffEditorWrapper = ({className, language, modified, options, origin
 
     const handleMount = (diffEditor: MonacoDiffEditor) => {
         diffEditorRef.current = diffEditor;
+
+        onMount?.();
     };
 
     useEffect(() => {

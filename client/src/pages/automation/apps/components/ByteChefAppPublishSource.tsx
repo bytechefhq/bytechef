@@ -1,0 +1,147 @@
+import Button from '@/components/Button/Button';
+import {Checkbox} from '@/components/ui/checkbox';
+import {Label} from '@/components/ui/label';
+import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
+import ByteChefAppSourceDifference from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
+import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
+import {
+    ByteChefAppPublishSourceStateI,
+    ByteChefAppPublishSourceType,
+    toPublishSourceRevision,
+} from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
+import useShownRevisionChanges, {formatChangeCount} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
+import {diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
+import {useId, useMemo, useState} from 'react';
+
+const describeComparison = ({
+    acceptedSource,
+    publishedProjectVersion,
+    publishedSource,
+    publishedSourceMissing,
+}: ByteChefAppPublishSourceType) => {
+    if (publishedSourceMissing) {
+        return `The source of project version ${publishedProjectVersion} is no longer stored, so there is nothing to compare with. All of the accepted source is shown as new.`;
+    }
+
+    if (publishedProjectVersion == null) {
+        return 'The app was never published, so all of it is new.';
+    }
+
+    return publishedSource === acceptedSource
+        ? `The source is the same as in project version ${publishedProjectVersion}.`
+        : `Compared with project version ${publishedProjectVersion}.`;
+};
+
+interface PublishSourceDifferenceProps {
+    onShown: () => void;
+    publishSource: ByteChefAppPublishSourceType;
+    workspaceId: string;
+}
+
+const PublishSourceDifference = ({onShown, publishSource, workspaceId}: PublishSourceDifferenceProps) => {
+    const {workflowLabel} = useAppWorkflowNames(workspaceId);
+
+    const needChanges = useMemo(
+        () => diffAppNeeds(publishSource.publishedNeeds, publishSource.acceptedNeeds, {workflowLabel}),
+        [publishSource, workflowLabel]
+    );
+
+    return (
+        <>
+            <p className="text-content-neutral-secondary">{describeComparison(publishSource)}</p>
+
+            <ByteChefAppSourceDifference
+                currentSource={publishSource.acceptedSource}
+                onShown={onShown}
+                previousSource={publishSource.publishedSource}
+            />
+
+            {needChanges.length > 0 ? (
+                <AppNeedChangeList changes={needChanges} />
+            ) : (
+                <p className="text-content-neutral-secondary">The needs of the app did not change.</p>
+            )}
+        </>
+    );
+};
+
+export interface PublishSourceConfirmationI {
+    checked: boolean;
+    onCheckedChange: (checked: boolean) => void;
+}
+
+interface ByteChefAppPublishSourceProps {
+    confirmation?: PublishSourceConfirmationI;
+    onSourceShown?: () => void;
+    sourceState?: ByteChefAppPublishSourceStateI;
+    workspaceId: string;
+}
+
+const ByteChefAppPublishSource = ({
+    confirmation,
+    onSourceShown,
+    sourceState,
+    workspaceId,
+}: ByteChefAppPublishSourceProps) => {
+    const [sourceShown, setSourceShown] = useState(false);
+
+    const publishSource = sourceState?.publishSource;
+
+    const changeCount = useShownRevisionChanges(publishSource && toPublishSourceRevision(publishSource));
+
+    const checkboxId = useId();
+
+    return (
+        <div className="mt-2 space-y-2">
+            <p className="text-content-warning-primary" role="status">
+                {changeCount > 0 &&
+                    `This source changed while it was shown${formatChangeCount(changeCount)}. Read it again.`}
+            </p>
+
+            {sourceState?.failed && (
+                <div className="flex items-center gap-2" role="alert">
+                    <span className="text-content-destructive-primary">The source could not be loaded.</span>
+
+                    <Button label="Retry" onClick={sourceState.retry} size="sm" type="button" variant="outline" />
+                </div>
+            )}
+
+            {!sourceState?.failed && !publishSource && (
+                <p className="text-content-neutral-secondary">Loading the source.</p>
+            )}
+
+            {publishSource && (
+                <PublishSourceDifference
+                    onShown={() => {
+                        setSourceShown(true);
+
+                        onSourceShown?.();
+                    }}
+                    publishSource={publishSource}
+                    workspaceId={workspaceId}
+                />
+            )}
+
+            {publishSource && publishSource.contentKey === null && (
+                <p className="text-content-neutral-secondary">Somebody has read this source in the meantime.</p>
+            )}
+
+            {confirmation && publishSource?.contentKey && (
+                <div className="flex items-center gap-2">
+                    <Checkbox
+                        checked={confirmation.checked}
+                        disabled={!sourceShown}
+                        id={checkboxId}
+                        onCheckedChange={(checked) => confirmation.onCheckedChange(checked === true)}
+                    />
+
+                    <Label className="font-normal" htmlFor={checkboxId}>
+                        I have read this source
+                    </Label>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default ByteChefAppPublishSource;

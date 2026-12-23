@@ -194,6 +194,39 @@ describe('AppDraftPanel', () => {
         });
     });
 
+    it('announces a draft that a refetch replaced while it was shown', () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+        hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('status')).toHaveTextContent(
+            'The draft changed while it was shown. Review it again before you accept it.'
+        );
+
+        hoisted.draft = {...changedDraft, needsSha256: 'm'.repeat(64)};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('status')).toHaveTextContent(
+            'The draft changed while it was shown (2 times). Review it again before you accept it.'
+        );
+    });
+
+    it('announces nothing when the shown draft becomes the accepted one', () => {
+        const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
+
+        hoisted.draft = {...changedDraft, accepted: true};
+        hoisted.sourceDiff = {...hoisted.sourceDiff, acceptedSha256: SOURCE_SHA256};
+
+        rerender(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
     it('lists the accepted needs and offers no Accept once the draft is accepted', () => {
         hoisted.draft = {
             ...changedDraft,

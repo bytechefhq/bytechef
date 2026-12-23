@@ -3,9 +3,8 @@ import Button from '@/components/Button/Button';
 import ComboBox from '@/components/ComboBox/ComboBox';
 import PageLoader from '@/components/PageLoader';
 import {Label} from '@/components/ui/label';
-import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
+import ByteChefAppSourceDifference from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
-import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     ByteChefAppSourceDiffQuery,
@@ -14,18 +13,7 @@ import {
     useSetByteChefAppSourceDraftMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {Suspense, lazy, useMemo, useState} from 'react';
-
-import type {editor} from 'monaco-editor';
-
-const MonacoDiffEditorWrapper = lazy(() => import('@/shared/components/MonacoDiffEditorWrapper'));
-
-const REVIEW_DIFF_OPTIONS: editor.IDiffEditorConstructionOptions = {
-    diffWordWrap: 'on',
-    ignoreTrimWhitespace: false,
-    stopRenderingLineAfter: -1,
-    wordWrap: 'on',
-};
+import {useMemo, useState} from 'react';
 
 type ByteChefAppSourceDiffType = NonNullable<ByteChefAppSourceDiffQuery['byteChefAppSourceDiff']>;
 
@@ -89,16 +77,6 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
         [assetFilesData?.assetFiles]
     );
 
-    const visibleCurrentSource = useMemo(
-        () => toVisibleSource(sourceDiff?.currentSource ?? ''),
-        [sourceDiff?.currentSource]
-    );
-
-    const visibleAcceptedSource = useMemo(
-        () => toVisibleSource(sourceDiff?.acceptedSourceAvailable ? (sourceDiff.acceptedSource ?? '') : ''),
-        [sourceDiff?.acceptedSource, sourceDiff?.acceptedSourceAvailable]
-    );
-
     const assetFileNames = useMemo(
         () => new Map((assetFilesData?.assetFiles ?? []).map((assetFile) => [assetFile.id, assetFile.name])),
         [assetFilesData?.assetFiles]
@@ -106,8 +84,6 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
 
     const currentAssetFileName = assetFileNames.get(sourceDiff?.assetFileId ?? '') || 'the current file';
     const replacementAssetFileName = assetFileNames.get(replacementAssetFileId ?? '') || 'the chosen file';
-
-    const hiddenCharacterWarning = describeHiddenCharacters(visibleCurrentSource.hiddenCharacterCount);
 
     if (!canManage) {
         return (
@@ -168,23 +144,10 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
                     <p className="text-sm text-content-neutral-secondary">{getSourceStatus(sourceDiff)}</p>
 
                     {sourceDiff && !accepted && (
-                        <>
-                            {hiddenCharacterWarning && (
-                                <p className="text-sm text-content-warning-primary">{hiddenCharacterWarning}</p>
-                            )}
-
-                            <div className="h-96 overflow-hidden rounded-md border">
-                                <Suspense fallback={<MonacoEditorLoader />}>
-                                    <MonacoDiffEditorWrapper
-                                        className="size-full"
-                                        language="typescript"
-                                        modified={visibleCurrentSource.text}
-                                        options={REVIEW_DIFF_OPTIONS}
-                                        original={visibleAcceptedSource.text}
-                                    />
-                                </Suspense>
-                            </div>
-                        </>
+                        <ByteChefAppSourceDifference
+                            currentSource={sourceDiff.currentSource}
+                            previousSource={sourceDiff.acceptedSourceAvailable ? sourceDiff.acceptedSource : undefined}
+                        />
                     )}
                 </div>
             </PageLoader>
