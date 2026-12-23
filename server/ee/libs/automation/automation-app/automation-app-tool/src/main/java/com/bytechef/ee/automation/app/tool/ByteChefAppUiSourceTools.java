@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDataTableBindingRules;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -49,38 +50,49 @@ import org.springframework.stereotype.Component;
 public class ByteChefAppUiSourceTools {
 
     static final String TOOL_CONTEXT_APP_ID_KEY = "bytechef.agentTool.byteChefAppId";
+    static final String TOOL_CONTEXT_RUN_KEY = "bytechef.agentTool.byteChefAppUiRun";
 
     private static final Logger log = LoggerFactory.getLogger(ByteChefAppUiSourceTools.class);
 
     private static final String READ_AGAIN_HINT =
         "Call getAppContext again, make the change in the source it returns and save with its sourceSha256";
+    private static final String SOURCE_KEEPS_CHANGING_HINT =
+        "Don't call getAppContext or saveAppSource again. Say in your answer that somebody else keeps changing the " +
+            "source and that the change was not saved";
     private static final String STOP_HINT = "Don't save again. Say in your answer that a person has to accept it first";
 
+    private final AppDraftFacade appDraftFacade;
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppUiSourceTools(
-        ByteChefAppBuilderFacade byteChefAppBuilderFacade, ByteChefAppSourceFacade byteChefAppSourceFacade) {
+        AppDraftFacade appDraftFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
+        ByteChefAppSourceFacade byteChefAppSourceFacade) {
 
+        this.appDraftFacade = appDraftFacade;
         this.byteChefAppBuilderFacade = byteChefAppBuilderFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
     }
 
     @Tool(
         description = "Get everything about the app whose screen you write: its planned screens, its tables with the " +
-            "columns the app may read and write and the allowed operations, its workflows with their input and " +
-            "output schemas, the current source and its hash (sourceSha256). A workflow with the status PLANNED is " +
-            "not built and deployed yet, and one with the status UNAVAILABLE can't be found now: neither can be " +
-            "called. While workflowsDeployed is false, the app's new workflows are not deployed yet and calls to " +
-            "them fail. A new app has no source: currentSource and sourceSha256 are null.")
+            "columns the app may read and write and the parts of useTable it may use (operations), its workflows " +
+            "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
+            "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
+            "now: neither can be called. While workflowsDeployed is false, the app's new workflows are not deployed " +
+            "yet and calls to them fail. When workflowsDeployed is null, only the status of each workflow counts. " +
+            "A new app has no source: currentSource and sourceSha256 are null.")
     public AppContext getAppContext(ToolContext toolContext) {
         long appId = getAppId(toolContext);
+        ByteChefAppUiRun run = getRun(toolContext);
+
+        run.recordContextRead();
 
         try {
             ByteChefAppSourceDiffDTO sourceDiff = byteChefAppSourceFacade.getDraftDiff(appId);
 
-            ByteChefAppToolChecks.checkSourceAccepted(sourceDiff);
+            ByteChefAppToolChecks.checkSourceWritable(appDraftFacade.getDraft(appId), sourceDiff);
 
             ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
 
@@ -88,9 +100,9 @@ public class ByteChefAppUiSourceTools {
 
             return new AppContext(
                 state.name(), plan == null ? null : plan.description(), plan == null ? List.of() : plan.screens(),
-                getTables(state), getWorkflows(state), state.workflowsDeployed(),
+                getTables(state), getWorkflows(state), plan == null ? null : state.workflowsDeployed(),
                 sourceDiff == null ? null : sourceDiff.currentSource(),
-                sourceDiff == null ? state.acceptedSourceSha256() : sourceDiff.currentSha256());
+                sourceDiff == null ? null : sourceDiff.currentSha256());
         } catch (RuntimeException exception) {
             throw ByteChefAppToolChecks.toFailure(log, "read the app", exception);
         }
@@ -100,7 +112,7 @@ public class ByteChefAppUiSourceTools {
         description = "Save the whole source file of the app. It replaces the current source. Returns the hash of " +
             "the saved source (sourceSha256), which the next save expects.")
     public SavedAppSource saveAppSource(
-        @ToolParam(description = "The complete content of App.tsx, never a part of it") String source,
+        @ToolParam(description = "The complete content of App.tsx, never a part of it") @Nullable String source,
         @ToolParam(
             description = "The sourceSha256 of the source you changed, from getAppContext or from your last save. " +
                 "Leave it out when getAppContext returned null",
@@ -108,14 +120,22 @@ public class ByteChefAppUiSourceTools {
         ToolContext toolContext) {
 
         long appId = getAppId(toolContext);
+        ByteChefAppUiRun run = getRun(toolContext);
+
+        if (source == null || source.isBlank()) {
+            throw ByteChefAppToolChecks.newRefusal(
+                "source is required and must be the complete content of App.tsx. Nothing was saved");
+        }
 
         try {
             String sourceSha256 = byteChefAppSourceFacade.saveSource(
                 appId, source, expectedSha256 == null || expectedSha256.isBlank() ? null : expectedSha256);
 
+            run.recordSave(sourceSha256);
+
             return new SavedAppSource(sourceSha256);
         } catch (RuntimeException exception) {
-            throw toSaveFailure(ByteChefAppToolChecks.toFailure(log, "save the source", exception));
+            throw toSaveFailure(ByteChefAppToolChecks.toFailure(log, "save the source", exception), run);
         }
     }
 
@@ -124,6 +144,33 @@ public class ByteChefAppUiSourceTools {
 
         if (context.get(TOOL_CONTEXT_APP_ID_KEY) instanceof Number appId) {
             return appId.longValue();
+        }
+
+        throw ByteChefAppToolChecks.newRefusal("No app was chosen for this run");
+    }
+
+    private static List<String> getOperations(Set<AppDataTableOperation> operations) {
+        List<String> names = new ArrayList<>();
+
+        for (AppDataTableOperation operation : AppDataTableOperation.values()) {
+            if (operations.contains(operation)) {
+                names.add(switch (operation) {
+                    case READ -> "rows";
+                    case CREATE -> "insert";
+                    case UPDATE -> "update";
+                    case DELETE -> "remove";
+                });
+            }
+        }
+
+        return names;
+    }
+
+    private static ByteChefAppUiRun getRun(ToolContext toolContext) {
+        Map<String, Object> context = toolContext.getContext();
+
+        if (context.get(TOOL_CONTEXT_RUN_KEY) instanceof ByteChefAppUiRun run) {
+            return run;
         }
 
         throw ByteChefAppToolChecks.newRefusal("No app was chosen for this run");
@@ -165,9 +212,11 @@ public class ByteChefAppUiSourceTools {
         return workflows;
     }
 
-    private static AbstractException toSaveFailure(AbstractException exception) {
+    private static AbstractException toSaveFailure(AbstractException exception, ByteChefAppUiRun run) {
         if (isAppError(exception, AppErrorType.SOURCE_CHANGED)) {
-            return withHint(exception, READ_AGAIN_HINT, AppErrorType.SOURCE_CHANGED);
+            return withHint(
+                exception, run.canReadContextAgain() ? READ_AGAIN_HINT : SOURCE_KEEPS_CHANGING_HINT,
+                AppErrorType.SOURCE_CHANGED);
         }
 
         if (isAppError(exception, AppErrorType.SOURCE_NOT_ACCEPTED)) {
@@ -196,11 +245,10 @@ public class ByteChefAppUiSourceTools {
         }
 
         boolean readable = operations.contains(AppDataTableOperation.READ);
+        Map<String, ColumnType> tableColumns = table.columns();
         List<AppContextColumn> columns = new ArrayList<>();
 
-        for (Map.Entry<String, ColumnType> entry : table.columns()
-            .entrySet()) {
-
+        for (Map.Entry<String, ColumnType> entry : tableColumns.entrySet()) {
             String columnName = AppDataTableBindingRules.toColumnKey(entry.getKey());
 
             columns.add(
@@ -210,7 +258,7 @@ public class ByteChefAppUiSourceTools {
         String ownerColumn = table.ownerColumn();
 
         return new AppContextTable(
-            table.key(), columns, operations,
+            table.key(), columns, getOperations(operations),
             ownerColumn == null ? null : AppDataTableBindingRules.toColumnKey(ownerColumn));
     }
 
@@ -221,7 +269,7 @@ public class ByteChefAppUiSourceTools {
     @SuppressFBWarnings("EI")
     public record AppContext(
         String name, @Nullable String description, List<String> screens, List<AppContextTable> tables,
-        List<AppContextWorkflow> workflows, boolean workflowsDeployed, @Nullable String currentSource,
+        List<AppContextWorkflow> workflows, @Nullable Boolean workflowsDeployed, @Nullable String currentSource,
         @Nullable String sourceSha256) {
     }
 
@@ -230,7 +278,7 @@ public class ByteChefAppUiSourceTools {
 
     @SuppressFBWarnings("EI")
     public record AppContextTable(
-        String key, List<AppContextColumn> columns, Set<AppDataTableOperation> operations,
+        String key, List<AppContextColumn> columns, List<String> operations,
         @Nullable String ownerColumn) {
     }
 

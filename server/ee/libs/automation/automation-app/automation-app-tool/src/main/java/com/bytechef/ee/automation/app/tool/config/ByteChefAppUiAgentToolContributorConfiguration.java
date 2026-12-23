@@ -16,6 +16,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.tool.ByteChefAppAgentType;
@@ -56,8 +57,9 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
 
     @Bean
     public AgentToolContributor byteChefAppUiAgentToolContributor(
-        ByteChefAppBuilderFacade byteChefAppBuilderFacade, ByteChefAppSourceFacade byteChefAppSourceFacade,
-        ByteChefAppUiSourceTools byteChefAppUiSourceTools, ChatModel chatModel,
+        AppDraftFacade appDraftFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
+        ByteChefAppSourceFacade byteChefAppSourceFacade, ByteChefAppUiSourceTools byteChefAppUiSourceTools,
+        ChatModel chatModel,
         SubAgentChatModelResolver chatModelResolver) {
 
         ChatClient defaultChatClient = buildChatClient(chatModel, byteChefAppUiSourceTools);
@@ -71,7 +73,8 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
                 Set.of(AgentToolScope.AI_HUB),
                 variant -> variant == AgentToolVariant.BUILD ? chatClientFactory : null,
                 currentChatClientFactory -> new ByteChefAppUiAgentToolCallback(
-                    byteChefAppBuilderFacade, byteChefAppSourceFacade, currentChatClientFactory, chatModelResolver),
+                    appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade, currentChatClientFactory,
+                    chatModelResolver),
                 false));
 
         return () -> definitions;

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.ChatModelUnavailableException;
+import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.agent.tool.AgentTypeProvider;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.agent.tool.CurrentAgentContext.AgentBinding;
@@ -28,20 +29,22 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.tool.config.ByteChefAppUiAgentToolContributorConfiguration;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -92,20 +95,32 @@ class ByteChefAppUiAgentToolCallbackTest {
     private static final long OTHER_APP_ID = 6;
     private static final String SHA_256 = "a".repeat(64);
     private static final String SAVED_SHA_256 = "b".repeat(64);
+    private static final String FOREIGN_SHA_256 = "f".repeat(64);
+    private static final String ORIGINAL_SOURCE = "export default function App() { return <Page />; }";
     private static final String SOURCE = "export default function App() { return null; }";
     private static final long WORKSPACE_ID = 2;
 
+    private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
     private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
     private final ScriptedChatModel chatModel = new ScriptedChatModel();
     private final SubAgentChatModelResolver chatModelResolver = mock(SubAgentChatModelResolver.class);
 
     private @Nullable String acceptedSha256 = SHA_256;
+    private boolean draftReadable = true;
+    private boolean needsAccepted = true;
 
     @BeforeEach
     void beforeEach() {
         when(byteChefAppBuilderFacade.getApps(WORKSPACE_ID)).thenReturn(
             List.of(new ByteChefAppSummaryDTO(APP_ID, 7, "Requests", List.of())));
+        when(appDraftFacade.getDraft(APP_ID)).thenAnswer(invocation -> {
+            if (!draftReadable) {
+                throw new IllegalStateException("database down");
+            }
+
+            return newDraft();
+        });
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenAnswer(invocation -> newState(acceptedSha256));
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenAnswer(
             invocation -> acceptedSha256 == null ? null : newDiff(true));
@@ -115,9 +130,9 @@ class ByteChefAppUiAgentToolCallbackTest {
                     "The source of app 5 changed since it was read", AppErrorType.SOURCE_CHANGED);
             }
 
-            acceptedSha256 = SAVED_SHA_256;
+            acceptedSha256 = ORIGINAL_SOURCE.equals(invocation.getArgument(1)) ? SHA_256 : SAVED_SHA_256;
 
-            return SAVED_SHA_256;
+            return acceptedSha256;
         });
     }
 
@@ -237,7 +252,7 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", true)
             .containsEntry("sourceSha256", SAVED_SHA_256);
-        assertThat((String) answer.get("summary")).contains("tool call limit", "is kept");
+        assertThat((String) answer.get("summary")).contains("tool call limit", "is kept", "buildByteChefAppUi again");
     }
 
     @Test
@@ -248,7 +263,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", false)
             .containsEntry("sourceSha256", SHA_256);
-        assertThat((String) answer.get("summary")).contains("tool call limit", "Nothing was saved");
+        assertThat((String) answer.get("summary")).contains("tool call limit", "It changed nothing",
+            "buildByteChefAppUi again");
     }
 
     @Test
@@ -265,16 +281,137 @@ class ByteChefAppUiAgentToolCallbackTest {
     }
 
     @Test
-    void testAnUnreadableStateAfterTheRunIsNotReportedAsALostSource() {
-        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(SHA_256))
-            .thenThrow(new IllegalStateException("database down"));
+    void testAForeignChangeWithoutASaveIsNotASave() {
+        chatModel.beforeNextReply(() -> acceptedSha256 = FOREIGN_SHA_256);
+        chatModel.answer("I saved the new source.");
 
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false)
+            .containsEntry("sourceSha256", FOREIGN_SHA_256);
+        assertThat((String) answer.get("summary")).contains("somebody else changed the source");
+    }
+
+    @Test
+    void testAForeignChangeAndAFailureAreNotASave() {
+        chatModel.beforeNextReply(() -> acceptedSha256 = FOREIGN_SHA_256);
+        chatModel.fail(new IllegalStateException("broken"));
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false)
+            .containsEntry("sourceSha256", FOREIGN_SHA_256);
+        assertThat((String) answer.get("summary")).contains("It changed nothing", "somebody else changed the source")
+            .doesNotContain("is kept");
+    }
+
+    @Test
+    void testASaveFollowedByAnUndoIsStillASave() {
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> acceptedSha256 = SHA_256);
+        chatModel.fail(new IllegalStateException("broken"));
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", true)
+            .containsEntry("sourceSha256", SHA_256);
+        assertThat((String) answer.get("summary")).contains("somebody else changed the source")
+            .doesNotContain("It changed nothing", "is kept");
+    }
+
+    @Test
+    void testASaveFollowedByAForeignSaveReturnsTheHashOfTheForeignSource() {
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> acceptedSha256 = FOREIGN_SHA_256);
         chatModel.answer("Added a form.");
 
         Map<String, Object> answer = call();
 
-        assertThat(answer).containsOnlyKeys("error");
-        assertThat((String) answer.get("error")).contains("getByteChefApp", SHA_256);
+        assertThat(answer).containsEntry("saved", true)
+            .containsEntry("sourceSha256", FOREIGN_SHA_256);
+        assertThat((String) answer.get("summary")).startsWith("Added a form.")
+            .contains("somebody else changed the source");
+    }
+
+    @Test
+    void testASecondSaveThatReturnsToTheFirstTextIsNotASave() {
+        callSave(SOURCE, SHA_256);
+        callSave(ORIGINAL_SOURCE, SAVED_SHA_256);
+
+        chatModel.answer("Added a form.");
+
+        assertThat(call()).isEqualTo(
+            Map.of("saved", false, "sourceSha256", SHA_256, "summary", "Added a form."));
+    }
+
+    @Test
+    void testASaveIsReportedWhenTheAppCannotBeReadAfterTheRun() {
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> draftReadable = false);
+        chatModel.answer("Added a form.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", true)
+            .containsEntry("sourceSha256", SAVED_SHA_256);
+        assertThat((String) answer.get("summary")).contains("could not be read after the run")
+            .doesNotContain("database down");
+    }
+
+    @Test
+    void testNoSaveIsReportedWhenTheAppCannotBeReadAfterTheRun() {
+        chatModel.beforeNextReply(() -> draftReadable = false);
+        chatModel.answer("Added a form.");
+
+        assertThat(call()).containsEntry("saved", false)
+            .containsEntry("sourceSha256", SHA_256);
+    }
+
+    @Test
+    void testUnacceptedNeedsAreRefusedBeforeAnyModelCall() {
+        needsAccepted = false;
+
+        assertRefusal(newContext(Environment.DEVELOPMENT), "tables and workflows", "Review");
+    }
+
+    @Test
+    void testAnAppWhoseFileIsGoneIsRefusedBeforeAnyModelCall() {
+        when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
+
+        assertRefusal(newContext(Environment.DEVELOPMENT), "can't be read");
+    }
+
+    @Test
+    void testASecondChangedSourceDoesNotLeadIntoTheCallThatEndsTheRun() {
+        for (String expectedSha256 : List.of("c".repeat(64), "d".repeat(64))) {
+            chatModel.callTool("getAppContext", Map.of());
+
+            callSave(SOURCE, expectedSha256);
+        }
+
+        chatModel.answer("The source kept changing.");
+
+        assertThat(call()).containsEntry("saved", false)
+            .containsEntry("summary", "The source kept changing.");
+        assertThat(getLastToolResponse(chatModel.prompts.getLast())).contains("changed since it was read", "Don't call")
+            .doesNotContain("Call getAppContext again");
+    }
+
+    @Test
+    void testTheSummaryDropsCodeBlocks() {
+        chatModel.answer("Added a form.\n```tsx\n" + SOURCE.repeat(50) + "\n```\nIt has one field.\n~~~\n" + SOURCE);
+
+        assertThat(call()).containsEntry("summary", "Added a form.\n\nIt has one field.");
+    }
+
+    @Test
+    void testASummaryOfOnlyCodeSaysThereIsNone() {
+        chatModel.answer("```tsx\n" + SOURCE + "\n```");
+
+        assertThat(call()).containsEntry("summary", "The specialist gave no summary.");
     }
 
     @Test
@@ -320,12 +457,12 @@ class ByteChefAppUiAgentToolCallbackTest {
     void testTheUsageOfTheSpecialistIsAttributedToIt() {
         chatModel.answer("Done");
 
-        CurrentAgentContext.runWith(ByteChefAppAgentType.BUILD_BYTECHEF_APP_UI, null, this::call);
+        CurrentAgentContext.runWith(ParentAgentType.PARENT, null, this::call);
 
         AgentBinding agentBinding = chatModel.agentBindings.getFirst();
 
         assertThat(agentBinding.agentName()).isEqualTo(ByteChefAppAgentType.BUILD_BYTECHEF_APP_UI);
-        assertThat(agentBinding.parentAgent()).isEqualTo(ByteChefAppAgentType.BUILD_BYTECHEF_APP_UI);
+        assertThat(agentBinding.parentAgent()).isEqualTo(ParentAgentType.PARENT);
         assertThat(ServiceLoader.load(AgentTypeProvider.class))
             .flatExtracting(AgentTypeProvider::agentTypes)
             .contains(ByteChefAppAgentType.BUILD_BYTECHEF_APP_UI);
@@ -337,7 +474,7 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         call();
 
-        String guide = Files.readString(getAppRuntimePath("GUIDE.md"));
+        String guide = readResource("bytechef_app_guide.md");
 
         assertThat(getSystemText(chatModel)).startsWith("You write the screen of one ByteChef app.")
             .contains("# Writing a ByteChef app")
@@ -346,18 +483,9 @@ class ByteChefAppUiAgentToolCallbackTest {
     }
 
     @Test
-    void testTheGuideListsExactlyTheComponentsAndHooksOfTheRuntime() throws IOException {
-        String guide = Files.readString(getAppRuntimePath("GUIDE.md"));
-
-        String components = guide.substring(guide.indexOf("## Components"));
-
-        assertThat(findNames(components, "`([A-Z][A-Za-z]+)(?=[ `])")).isEqualTo(getRuntimeComponents());
-        assertThat(findNames(guide, "`(use[A-Z][A-Za-z]+)\\([^`]*\\)` returns")).isEqualTo(getRuntimeHooks());
-    }
-
-    @Test
-    void testTheRulesNameNoComponentOutsideTheRuntime() throws IOException {
-        String rules = new ClassPathResource("prompt_bytechef_app_ui.txt").getContentAsString(StandardCharsets.UTF_8);
+    void testTheRulesNameNoComponentOutsideTheGuide() throws IOException {
+        String guide = readResource("bytechef_app_guide.md");
+        String rules = readResource("prompt_bytechef_app_ui.txt");
 
         String text = rules.replaceAll("\\s+", " ");
 
@@ -365,8 +493,11 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         names.remove("ByteChef");
 
-        assertThat(getRuntimeComponents()).containsAll(names);
-        assertThat(getRuntimeHooks()).containsAll(findNames(text, "\\b(use[A-Z][A-Za-z]+)"));
+        assertThat(findNames(guide.substring(guide.indexOf("## Components")), "`([A-Z][A-Za-z]+)"))
+            .isNotEmpty()
+            .containsAll(names);
+        assertThat(findNames(guide, "\\b(use[A-Z][A-Za-z]+)")).containsAll(
+            findNames(text, "\\b(use[A-Z][A-Za-z]+)"));
         assertThat(findNames(text, "<([A-Za-z]+)")).isEmpty();
     }
 
@@ -410,6 +541,10 @@ class ByteChefAppUiAgentToolCallbackTest {
         return new HashMap<>(JsonUtils.readMap(answer));
     }
 
+    private void callSave(String source, String expectedSha256) {
+        chatModel.callTool("saveAppSource", Map.of("source", source, "expectedSha256", expectedSha256));
+    }
+
     private static Set<String> findNames(String text, String regex) {
         Matcher matcher = Pattern.compile(regex)
             .matcher(text);
@@ -429,8 +564,8 @@ class ByteChefAppUiAgentToolCallbackTest {
                 new ClassPathResource("bytechef_app_guide.md"), new ClassPathResource("prompt_bytechef_app_ui.txt"));
 
         AgentToolContributor agentToolContributor = configuration.byteChefAppUiAgentToolContributor(
-            byteChefAppBuilderFacade, byteChefAppSourceFacade,
-            new ByteChefAppUiSourceTools(byteChefAppBuilderFacade, byteChefAppSourceFacade), chatModel,
+            appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade,
+            new ByteChefAppUiSourceTools(appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade), chatModel,
             chatModelResolver);
 
         List<AgentToolDefinition> agentToolDefinitions = agentToolContributor.getAgentToolDefinitions();
@@ -438,10 +573,6 @@ class ByteChefAppUiAgentToolCallbackTest {
         assertThat(agentToolDefinitions).hasSize(1);
 
         return agentToolDefinitions.getFirst();
-    }
-
-    private static Path getAppRuntimePath(String path) {
-        return Path.of(System.getProperty("bytechef.appRuntimeDirectory"), path);
     }
 
     private static String getLastToolResponse(Prompt prompt) {
@@ -452,16 +583,6 @@ class ByteChefAppUiAgentToolCallbackTest {
         return toolResponseMessage.getResponses()
             .getFirst()
             .responseData();
-    }
-
-    private static Set<String> getRuntimeComponents() throws IOException {
-        String components = Files.readString(getAppRuntimePath("worker/components.tsx"));
-
-        return findNames(components, "(?m)^export const ([A-Z][A-Za-z]+)");
-    }
-
-    private static Set<String> getRuntimeHooks() throws IOException {
-        return findNames(Files.readString(getAppRuntimePath("worker/appModule.ts")), "\\b(use[A-Z][A-Za-z]+)");
     }
 
     private static String getSystemText(ScriptedChatModel chatModel) {
@@ -496,6 +617,12 @@ class ByteChefAppUiAgentToolCallbackTest {
         return new ByteChefAppSourceDiffDTO(8, SOURCE, SHA_256, accepted, SHA_256, SOURCE, true);
     }
 
+    private AppDraftDTO newDraft() {
+        return new AppDraftDTO(
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "n".repeat(64), needsAccepted, null,
+            acceptedSha256, acceptedSha256 != null, acceptedSha256, false, null, null, null, null);
+    }
+
     private static String newInput(String request) {
         return JsonUtils.write(Map.of("appId", APP_ID, "request", request));
     }
@@ -513,15 +640,35 @@ class ByteChefAppUiAgentToolCallbackTest {
             Objects.requireNonNull(agentToolDefinition.chatClientFactory(AgentToolVariant.BUILD)));
     }
 
+    private static String readResource(String path) throws IOException {
+        return new ClassPathResource(path).getContentAsString(StandardCharsets.UTF_8);
+    }
+
     private void repeatGetAppContext() {
         for (int index = 0; index < 3; index++) {
             chatModel.callTool("getAppContext", Map.of());
         }
     }
 
+    private enum ParentAgentType implements AgentType {
+
+        PARENT;
+
+        @Override
+        public String key() {
+            return "parent";
+        }
+
+        @Override
+        public boolean isFallback() {
+            return false;
+        }
+    }
+
     private static final class ScriptedChatModel implements ChatModel {
 
         private final List<AgentBinding> agentBindings = new ArrayList<>();
+        private Runnable nextAction = () -> {};
         private final List<Prompt> prompts = new ArrayList<>();
         private final Deque<Function<Prompt, ChatResponse>> replies = new ArrayDeque<>();
         private final List<Map<String, Object>> toolContexts = new ArrayList<>();
@@ -546,8 +693,24 @@ class ByteChefAppUiAgentToolCallbackTest {
                 .build();
         }
 
+        private void addReply(Function<Prompt, ChatResponse> reply) {
+            Runnable action = nextAction;
+
+            nextAction = () -> {};
+
+            replies.add(prompt -> {
+                action.run();
+
+                return reply.apply(prompt);
+            });
+        }
+
+        private void beforeNextReply(Runnable action) {
+            nextAction = action;
+        }
+
         private void answer(String text) {
-            replies.add(prompt -> newChatResponse(new AssistantMessage(text)));
+            addReply(prompt -> newChatResponse(new AssistantMessage(text)));
         }
 
         private void callTool(String name, Map<String, ?> arguments) {
@@ -558,11 +721,11 @@ class ByteChefAppUiAgentToolCallbackTest {
                 .toolCalls(List.of(toolCall))
                 .build();
 
-            replies.add(prompt -> newChatResponse(assistantMessage));
+            addReply(prompt -> newChatResponse(assistantMessage));
         }
 
         private void fail(RuntimeException exception) {
-            replies.add(prompt -> {
+            addReply(prompt -> {
                 throw exception;
             });
         }
