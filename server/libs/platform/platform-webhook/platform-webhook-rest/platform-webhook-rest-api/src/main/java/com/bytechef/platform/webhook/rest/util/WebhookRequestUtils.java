@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -126,7 +127,7 @@ public class WebhookRequestUtils {
 
         String subtype = mimeType.getSubtype();
 
-        return "file.%s.%s.binary".formatted(UUID.randomUUID(), subtype.toLowerCase());
+        return "file.%s.%s.binary".formatted(UUID.randomUUID(), subtype.toLowerCase(Locale.ROOT));
     }
 
     @SuppressWarnings("unchecked")

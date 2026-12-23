@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,7 +69,7 @@ public final class Workflow implements Persistable<String>, Serializable {
                 .map(f -> f.substring(filename.lastIndexOf(".") + 1))
                 .orElse("");
 
-            return Objects.equals(extension.toLowerCase(), "json") ? JSON : YAML;
+            return Objects.equals(extension.toLowerCase(Locale.ROOT), "json") ? JSON : YAML;
         }
     }
 
