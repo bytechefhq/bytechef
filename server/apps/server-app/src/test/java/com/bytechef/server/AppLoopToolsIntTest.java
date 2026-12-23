@@ -20,6 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
@@ -84,12 +88,18 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.graphql.ExecutionGraphQlResponse;
+import org.springframework.graphql.ExecutionGraphQlService;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.support.DefaultExecutionGraphQlRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.client.RestClient;
+import reactor.core.publisher.Mono;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -195,7 +205,14 @@ class AppLoopToolsIntTest {
     private AppWorkflowFacade appWorkflowFacade;
 
     @Autowired
+    @Qualifier("byteChefAppAgentToolCallbackContributor")
+    private AgentToolCallbackContributor byteChefAppAgentToolCallbackContributor;
+
+    @Autowired
     private CallableWorkflowChecker callableWorkflowChecker;
+
+    @Autowired
+    private ExecutionGraphQlService executionGraphQlService;
 
     @Autowired
     private List<WorkflowKindChecker> workflowKindCheckers;
@@ -312,6 +329,34 @@ class AppLoopToolsIntTest {
             .isEqualTo(true);
         assertThat(isAvailable(restClient)).isTrue();
         assertThat(runGreeting(restClient)).isEqualTo("v2");
+    }
+
+    @Test
+    void testPlanValuesThatWouldChangeAreRefusedWithTheMapperOfTheApplication() {
+        List<ContributedToolCallback> contributedToolCallbacks =
+            byteChefAppAgentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB);
+
+        ToolCallback toolCallback = contributedToolCallbacks.stream()
+            .filter(contributedToolCallback -> "reviewByteChefAppPlan".equals(contributedToolCallback.name()))
+            .map(ContributedToolCallback::toolCallback)
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, String> messages = Map.of(
+            "{\"projectId\": \"\"}", "The plan is not valid at projectId",
+            "{\"projectId\": \"null\"}", "The plan is not valid at projectId",
+            "{\"projectId\": 40.7}", "The plan is not valid at projectId",
+            "{\"tables\": [{\"operations\": [3]}]}", "The plan is not valid at tables[0].operations[0]",
+            "{\"tables\": [{\"ownerColum\": \"a\"}]}", "The plan has an unknown field at tables[0].ownerColum");
+
+        for (Map.Entry<String, String> entry : messages.entrySet()) {
+            assertPlanRefusedByTool(toolCallback, entry.getKey(), entry.getValue());
+            assertPlanRefusedByGraphQl(entry.getKey(), entry.getValue());
+        }
+
+        assertThat(
+            toolCallback.call("{\"plan\": {\"name\": 7, \"projectId\": \"987654\"}}", agentToolContext()))
+                .contains("Project 987654 not found");
     }
 
     @Test
@@ -534,6 +579,38 @@ class AppLoopToolsIntTest {
             .extracting(AppWorkflowBindingDTO::available)
             .isEqualTo(true);
         assertThat(isAvailable(appRestClient(createdAppInstance.secretKey()))).isTrue();
+    }
+
+    private static ToolContext agentToolContext() {
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .environmentId((long) Environment.DEVELOPMENT.ordinal())
+            .workspaceId(Workspace.DEFAULT_WORKSPACE_ID)
+            .build();
+
+        return new ToolContext(invocationContext.toToolContext());
+    }
+
+    private static void assertPlanRefusedByTool(ToolCallback toolCallback, String planJson, String message) {
+        assertThatThrownBy(() -> toolCallback.call("{\"plan\": %s}".formatted(planJson), agentToolContext()))
+            .hasMessageContaining(message);
+    }
+
+    private void assertPlanRefusedByGraphQl(String planJson, String message) {
+        Map<String, Object> variables = jsonMapper.readValue(
+            "{\"workspaceId\": %s, \"plan\": %s}".formatted(Workspace.DEFAULT_WORKSPACE_ID, planJson),
+            new TypeReference<>() {});
+
+        Mono<ExecutionGraphQlResponse> responseMono = executionGraphQlService.execute(
+            new DefaultExecutionGraphQlRequest(
+                "query($workspaceId: ID!, $plan: Map!) { byteChefAppPlanReview(workspaceId: $workspaceId, plan: $plan) "
+                    + "{ problems } }",
+                null, variables, null, "plan-review", null));
+
+        ExecutionGraphQlResponse response = Objects.requireNonNull(responseMono.block());
+
+        assertThat(response.getErrors()).singleElement()
+            .extracting(ResponseError::getMessage)
+            .isEqualTo(message);
     }
 
     private JsonNode callAppLoopTool(String toolName, Map<String, Object> arguments) {

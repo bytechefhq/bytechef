@@ -586,6 +586,46 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testReviewPlanRefusesEmptyNames() {
+        long dataTableId = createDataTable("existing", new ColumnSpec("item", ColumnType.STRING));
+        List<PlannedColumn> newColumns = List.of(new PlannedColumn("item", ColumnType.STRING));
+        Map<String, AppServerSetValue> serverSetValues = Map.of(
+            "", new AppServerSetValue(AppServerSetValueType.CONSTANT, "x"));
+
+        for (String ownerColumn : List.of("", " ")) {
+            assertProblem(
+                newPlan(
+                    new PlannedTable("requests", null, "requests", newColumns, null, READ, ownerColumn, null, null)),
+                "Owner column '" + ownerColumn + "'");
+            assertProblem(
+                newPlan(
+                    new PlannedTable(
+                        "requests", dataTableId, null, null, List.of("item"), READ, ownerColumn, null, null)),
+                "Owner column '" + ownerColumn + "'");
+        }
+
+        assertProblem(
+            newPlan(
+                new PlannedTable("requests", null, "requests", newColumns, null, READ, null, List.of(""), null)),
+            "Writable column ''");
+        assertProblem(
+            newPlan(
+                new PlannedTable("requests", null, "requests", newColumns, null, READ, null, null, serverSetValues)),
+            "Server-set column ''");
+        assertProblem(newPlan(newExistingTable(dataTableId, List.of(""), READ)), "no column ''");
+        assertProblem(newPlan(newTable("", "requests", newColumns)), "Data table 1", "key must match");
+        assertProblem(newPlan(newTable("requests", "", newColumns)), "name must not be empty");
+        assertProblem(newPlan("", null), "needs a name");
+        assertProblem(newPlan(List.of("")), "Screen 1");
+        assertProblem(newPlan(null, List.of(), List.of(newWorkflow(""))), "Workflow 1", "key must match");
+        assertProblem(
+            newPlan(projectId, List.of(), List.of(new PlannedWorkflow("approve", "Approves", "", null))),
+            "'approve'");
+        assertProblem(
+            newPlan(null, List.of(), List.of(new PlannedWorkflow("approve", "Approves", "", null))), "'approve'");
+    }
+
+    @Test
     void testReviewPlanRefusesUnusableWorkflows() {
         ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
         DeployedWorkflow ownWorkflow = deployWorkflow(projectId, CLOSED_SCHEMA);
