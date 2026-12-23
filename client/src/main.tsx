@@ -4,10 +4,9 @@ import './styles/index.css';
 
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import I18n from '@/i18n';
-import {usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
 import {registerEnvironmentHistoryRestore} from '@/shared/navigation/environmentHistory';
-import {getOnlyEnabledPlatformType} from '@/shared/navigation/platformMode';
+import {selectOnlyEnabledPlatformType} from '@/shared/navigation/platformMode';
 import {ConditionalPostHogProvider} from '@/shared/providers/conditional-posthog-provider';
 import {ThemeProvider} from '@/shared/providers/theme-provider';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -66,11 +65,7 @@ async function renderApp() {
         await import('@/ee/shared/edition/registerEditionModules');
     }
 
-    const onlyEnabledPlatformType = getOnlyEnabledPlatformType();
-
-    if (onlyEnabledPlatformType !== undefined) {
-        usePlatformTypeStore.getState().setCurrentType(onlyEnabledPlatformType);
-    }
+    selectOnlyEnabledPlatformType();
 
     const {helpHub, userGuiding} = applicationInfoStore.getState();
 
