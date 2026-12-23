@@ -37,7 +37,7 @@ type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 type PlanReviewType = ByteChefAppPlanReviewQuery['byteChefAppPlanReview'];
 
 const DEPLOYS_SENTENCE =
-    'Allowing this also publishes the project and deploys it in Development once. If a workflow needs a connection, only the deployment asks again.';
+    'Allowing this also publishes the project and deploys it in Development once. If a workflow still needs a connection or a value, the deployment asks again.';
 
 const CHANGE_ALLOWED_SENTENCE = "Allowing this also lets the assistant change the app's screen in this chat.";
 

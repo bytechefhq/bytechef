@@ -10,7 +10,7 @@ interface OpenPlanStepsI {
 
 export const getOpenPlanStepsSentence = ({planDeploymentOpen, planPublishOpen}: OpenPlanStepsI) => {
     if (planPublishOpen && planDeploymentOpen) {
-        return 'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, only the deployment asks again.';
+        return 'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow still needs a connection or a value, the deployment asks again.';
     }
 
     if (planPublishOpen) {
@@ -18,7 +18,7 @@ export const getOpenPlanStepsSentence = ({planDeploymentOpen, planPublishOpen}: 
     }
 
     if (planDeploymentOpen) {
-        return 'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, the deployment asks again.';
+        return 'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow still needs a connection or a value, the deployment asks again.';
     }
 
     return undefined;
