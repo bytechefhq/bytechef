@@ -16,7 +16,6 @@
 
 package com.bytechef.security.web.oauth2;
 
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -33,9 +32,9 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 
 /**
- * OIDC user service for social login (Google, GitHub, ...): maps an OIDC provider user to an internal ByteChef user
- * with default provisioning ({@code autoProvision=true}, {@code ROLE_ADMIN}). External-IdP (SSO) provisioning that
- * reads {@code IdentityProvider} records is an enterprise capability and lives in the EE {@code CustomOidcUserService}.
+ * OIDC user service for social login (Google, GitHub, ...): maps an OIDC provider user to an existing ByteChef user and
+ * rejects an unknown email. External-IdP (SSO) provisioning that reads {@code IdentityProvider} records is an
+ * enterprise capability and lives in the EE {@code CustomOidcUserService}.
  *
  * @author Ivica Cardic
  */
@@ -69,9 +68,9 @@ public class SocialOidcUserService extends OidcUserService {
         String registrationId = userRequest.getClientRegistration()
             .getRegistrationId();
 
-        User user = userService.findOrCreateSocialUser(
-            email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
-            registrationId.toUpperCase(), oidcUser.getSubject(), true, AuthorityConstants.ADMIN);
+        User user = SocialUserResolver.resolveInvitedUser(
+            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
+            registrationId.toUpperCase(), oidcUser.getSubject());
 
         List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
             .stream()

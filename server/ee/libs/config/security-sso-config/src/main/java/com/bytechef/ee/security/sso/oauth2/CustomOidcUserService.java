@@ -16,6 +16,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.oauth2.CustomOidcUser;
+import com.bytechef.security.web.oauth2.SocialUserResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
@@ -75,9 +76,7 @@ public class CustomOidcUserService extends OidcUserService {
 
         String authProvider = registrationId.startsWith(SSO_PREFIX) ? "SSO" : registrationId.toUpperCase();
 
-        boolean autoProvision = true;
-        // Non-SSO OIDC registrations join an existing instance as the non-privileged ROLE_USER. SSO-configured identity
-        // providers override this with their admin-chosen defaultAuthority below.
+        boolean autoProvision = false;
         String defaultAuthority = AuthorityConstants.USER;
 
         if (registrationId.startsWith(SSO_PREFIX)) {
@@ -89,8 +88,8 @@ public class CustomOidcUserService extends OidcUserService {
             defaultAuthority = identityProvider.getDefaultAuthority();
         }
 
-        User user = userService.findOrCreateSocialUser(
-            email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(), authProvider,
+        User user = SocialUserResolver.resolveUser(
+            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(), authProvider,
             oidcUser.getSubject(), autoProvision, defaultAuthority);
 
         List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
