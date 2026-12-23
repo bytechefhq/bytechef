@@ -53,8 +53,11 @@ public final class MemberExpressions {
     private static final Pattern ACCESSOR_PATTERN = Pattern.compile("\\$\\{([^}]*)}");
     private static final String AGENTS = "agents";
     private static final String CLUSTER_ELEMENTS = "clusterElements";
+    private static final Set<String> CONDITION_KEYS = Set.of("condition", "until");
     private static final String FORMULA_PREFIX = "=";
     private static final String NAME = "name";
+    private static final String PARAMETERS = "parameters";
+    private static final Pattern PATH_ACCESSOR_PATTERN = Pattern.compile("\\$\\{[\\w.\\[\\]' -]+}");
     private static final String TASK_TYPE_PREFIX = "springAgent/";
     private static final String TOOL_TYPE_SUFFIX = "/springAgent";
     private static final String TYPE = "type";
@@ -81,6 +84,27 @@ public final class MemberExpressions {
             map, memberNames, context, memberExpressions, placeholderPrefix);
 
         return restoreMemberExpressions(evaluator.evaluate(mapWithPlaceholders, context), memberExpressions);
+    }
+
+    /**
+     * Keeps the expressions that refer to a member and leaves everything else as it is, for the extensions of a
+     * container that is written in code.
+     *
+     * <p>
+     * Code often puts text from outside into a parameter. So a text may only read the output of a member, such as
+     * {@code ${triage_1.category}}, and only the condition of a group is a formula. A formula can call functions, which
+     * text from outside must not be able to do.
+     */
+    public static Map<String, @Nullable Object> keep(String taskType, Map<String, ?> extensions) {
+        Set<String> memberNames = isMemberContainer(taskType) ? getMemberNames(extensions) : Set.of();
+
+        Map<String, @Nullable Object> keptExtensions = new LinkedHashMap<>(extensions);
+
+        if (extensions.get(CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements) {
+            keptExtensions.put(CLUSTER_ELEMENTS, keepInClusterElements(clusterElements, memberNames));
+        }
+
+        return keptExtensions;
     }
 
     /**
@@ -213,6 +237,101 @@ public final class MemberExpressions {
     private static boolean isAnyReferenced(String expression, Set<String> memberNames) {
         return memberNames.stream()
             .anyMatch(memberName -> isReferenced(expression, memberName));
+    }
+
+    /**
+     * Tells whether the text refers to a member, and all it does is to read values: without a parenthesis or an at sign
+     * it cannot call anything.
+     */
+    private static boolean isMemberText(String text, Set<String> memberNames) {
+        String textWithoutPaths = PATH_ACCESSOR_PATTERN.matcher(text)
+            .replaceAll("");
+
+        String trimmedText = text.trim();
+
+        return !trimmedText.startsWith(FORMULA_PREFIX) && !textWithoutPaths.contains("${") &&
+            isAnyReferenced(text, memberNames);
+    }
+
+    private static Map<Object, @Nullable Object> keepInClusterElement(
+        Map<?, ?> clusterElement, Set<String> memberNames) {
+
+        Map<Object, @Nullable Object> keptClusterElement = new LinkedHashMap<>(clusterElement);
+        Set<String> visibleMemberNames = addOwnMemberNames(clusterElement, memberNames);
+        boolean member = clusterElement.get(TYPE) instanceof String type && isMemberContainer(type);
+
+        if (clusterElement.get(PARAMETERS) instanceof Map<?, ?> parameters) {
+            keptClusterElement.put(PARAMETERS, keepInValue(null, parameters, visibleMemberNames, member));
+        }
+
+        if (clusterElement.get(CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements) {
+            keptClusterElement.put(CLUSTER_ELEMENTS, keepInClusterElements(clusterElements, visibleMemberNames));
+        }
+
+        return keptClusterElement;
+    }
+
+    private static Map<Object, @Nullable Object> keepInClusterElements(
+        Map<?, ?> clusterElements, Set<String> memberNames) {
+
+        Map<Object, @Nullable Object> keptClusterElements = new LinkedHashMap<>();
+
+        for (Map.Entry<?, ?> entry : clusterElements.entrySet()) {
+            Object value = entry.getValue();
+
+            if (value instanceof List<?> list) {
+                List<@Nullable Object> keptList = new ArrayList<>(list.size());
+
+                for (Object item : list) {
+                    keptList.add(item instanceof Map<?, ?> map ? keepInClusterElement(map, memberNames) : item);
+                }
+
+                keptClusterElements.put(entry.getKey(), keptList);
+            } else {
+                keptClusterElements.put(
+                    entry.getKey(), value instanceof Map<?, ?> map ? keepInClusterElement(map, memberNames) : value);
+            }
+        }
+
+        return keptClusterElements;
+    }
+
+    private static @Nullable Object keepInValue(
+        @Nullable Object key, @Nullable Object value, Set<String> memberNames, boolean member) {
+
+        if (value instanceof String string) {
+            boolean condition = member && CONDITION_KEYS.contains(String.valueOf(key));
+
+            if (isMemberText(string, memberNames) || (condition && isAnyReferenced(string, memberNames))) {
+                return Map.of(EXPRESSION, string, CONTEXT, Map.of());
+            }
+
+            return string;
+        }
+
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, @Nullable Object> keptMap = new LinkedHashMap<>();
+
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!EXPRESSION.equals(entry.getKey())) {
+                    keptMap.put(entry.getKey(), keepInValue(entry.getKey(), entry.getValue(), memberNames, member));
+                }
+            }
+
+            return keptMap;
+        }
+
+        if (value instanceof List<?> list) {
+            List<@Nullable Object> keptList = new ArrayList<>(list.size());
+
+            for (Object item : list) {
+                keptList.add(keepInValue(key, item, memberNames, member));
+            }
+
+            return keptList;
+        }
+
+        return value;
     }
 
     @SuppressWarnings("unchecked")

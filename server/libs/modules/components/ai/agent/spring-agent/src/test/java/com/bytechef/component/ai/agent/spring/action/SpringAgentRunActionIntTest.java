@@ -51,10 +51,12 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.ai.agent.AiAgentComponentHandler;
 import com.bytechef.component.ai.agent.spring.SpringAgentComponentHandler;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
@@ -134,7 +136,7 @@ import tools.jackson.databind.ObjectMapper;
     },
     properties = {
         "bytechef.file-storage.provider=jdbc", "bytechef.public-url=http://localhost:9555",
-        "bytechef.workflow.repository.classpath.enabled=true"
+        "bytechef.script.runners.graalvm.enabled=true", "bytechef.workflow.repository.classpath.enabled=true"
     })
 class SpringAgentRunActionIntTest {
 
@@ -360,6 +362,40 @@ class SpringAgentRunActionIntTest {
 
         assertThat(scriptedChatModel.getLastText("reader")).contains("Read", "buy milk");
         assertThat(scriptedChatModel.getLastText("writer")).isEqualTo("Write");
+    }
+
+    @Test
+    void testAScriptCallsAnAiAgentAndASpringAgent() {
+        scriptedChatModel.answer("planner", prompt -> text("outline of " + lastText(prompt)));
+        scriptedChatModel.answer("poet", prompt -> text("[" + lastText(prompt) + "]"));
+        scriptedChatModel.answer("narrator", prompt -> text("[" + lastText(prompt) + "]"));
+        scriptedChatModel.answer("editor", prompt -> text("edited " + lastText(prompt)));
+
+        Job job = execute("springagent_v1_script", Map.of());
+
+        assertThat(awaitAnswer(Objects.requireNonNull(job.getId()))).isEqualTo(
+            "edited [Poem for outline of Plan autumn] + [Story for outline of Plan autumn]");
+    }
+
+    @Test
+    void testAnAgentCalledFromAScriptCannotPauseTheRun() {
+        scriptedChatModel.answer("cashier", prompt -> askForApproval(prompt, "cashier"));
+
+        Job job = execute("springagent_v1_script_approval", Map.of());
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        await()
+            .atMost(Duration.ofSeconds(20))
+            .untilAsserted(() -> assertThat(jobService.getJob(jobId)
+                .getStatus()).isEqualTo(Job.Status.FAILED));
+
+        ExecutionError executionError = taskExecutionService.getJobTaskExecutions(jobId)
+            .getFirst()
+            .getError();
+
+        assertThat(executionError.getMessage()).contains("called from code cannot pause the run");
+        assertThat(scriptedChatModel.getRunCount("cashier")).isEqualTo(1);
     }
 
     private Job execute(String workflowName, Map<String, ?> inputs) {
@@ -626,7 +662,7 @@ class SpringAgentRunActionIntTest {
     }
 
     @ComponentScan({
-        "com.bytechef.component.ai.llm.facade", "com.bytechef.component.approval"
+        "com.bytechef.component.ai.llm.facade", "com.bytechef.component.approval", "com.bytechef.component.script"
     })
     @TestConfiguration
     static class SpringAgentRunActionIntTestConfiguration {
@@ -639,6 +675,15 @@ class SpringAgentRunActionIntTest {
         @Bean
         ScriptedChatModel scriptedChatModel() {
             return new ScriptedChatModel();
+        }
+
+        @Bean("aiAgent_v1_ComponentHandler")
+        AiAgentComponentHandler aiAgentComponentHandler(
+            AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+            ToolCallingManager toolCallingManager) {
+
+            return new AiAgentComponentHandler(
+                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
         }
 
         @Bean(SPRING_AGENT + "_v1_ComponentHandler")

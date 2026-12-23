@@ -89,12 +89,12 @@ class ClusterElementDslTest {
                 "agents",
                 List.of(
                     Map.of(
-                        "type", "team/v1/agent", "name", "writer", "label", "Writer", "description", "Writes",
+                        "type", "springAgent/v1/agent", "name", "writer", "label", "Writer", "description", "Writes",
                         "clusterElements", Map.of("model", Map.of("type", "openAi/v1/model"))))),
             clusterElements()
                 .elements(
                     "agents",
-                    clusterElement("team/v1/agent")
+                    clusterElement("springAgent/v1/agent")
                         .name("writer")
                         .label("Writer")
                         .description("Writes")

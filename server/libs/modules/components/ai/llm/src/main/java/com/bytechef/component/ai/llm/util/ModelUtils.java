@@ -249,6 +249,7 @@ public class ModelUtils {
         List<ChatModel.Message> chatModelMessages = new ArrayList<>();
 
         if (messageFormatRequired) {
+            // code that calls the action often leaves the format out
             Format defaultFormat = inputParameters.containsKey(MESSAGES) ? Format.ADVANCED : Format.SIMPLE;
 
             String format = Objects.requireNonNullElse(inputParameters.getString(FORMAT), defaultFormat.name());

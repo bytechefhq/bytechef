@@ -27,10 +27,7 @@ import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ComponentActionInvoker;
 import com.bytechef.platform.component.service.ActionDefinitionService;
-import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.annotation.Nullable;
@@ -86,28 +83,13 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         ActionDefinitionService actionDefinitionService = applicationContext.getBean(ActionDefinitionService.class);
 
-        CodeCallSuspension.checkClusterElements(clusterElements);
-
         ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
-            clusterElements, componentConnections, this::getClusterElementComponentConnection);
+            new WorkflowNodeType(componentDefinition.getName(), componentDefinition.getVersion(), actionName),
+            clusterElements, componentConnections, this::getFirstComponentConnection);
 
-        Map<String, ComponentConnection> callComponentConnections = composedClusterElements.connections();
-
-        if (scriptCaller.isAgent()) {
-            callComponentConnections = new HashMap<>();
-
-            checkClusterElements(
-                composedClusterElements.extensions(), composedClusterElements.connections(), callComponentConnections);
-
-            if (!componentDefinition.isClusterRoot()) {
-                callComponentConnections = Map.of();
-            }
-        }
-
-        JobContextAware callContextAware = getCallContextAware();
-
-        ActionContext newActionContext = callContextAware.toActionContext(
-            componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection);
+        ActionContext newActionContext = CodeCallSuspension.rejectSuspend(
+            jobContextAware.toActionContext(
+                componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection));
 
         Object result = actionDefinitionService.executePerformForPolyglot(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, (Map) input,

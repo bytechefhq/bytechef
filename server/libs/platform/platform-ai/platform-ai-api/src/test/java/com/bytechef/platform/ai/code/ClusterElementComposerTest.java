@@ -19,11 +19,13 @@ package com.bytechef.platform.ai.code;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.ai.code.ClusterElementComposer.ComposedClusterElements;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -58,13 +60,13 @@ class ClusterElementComposerTest {
                 "agents",
                 List.of(
                     Map.of(
-                        "type", "team/v1/agent", "name", "writer", "label", "Writer", "description", "Writes",
+                        "type", "springAgent/v1/agent", "name", "writer", "label", "Writer", "description", "Writes",
                         "parameters", Map.of("systemPrompt", "Write"), "clusterElements",
                         Map.of("model", Map.of("type", "openAi/v1/model", "connection", "first"))),
                     Map.of(
-                        "type", "team/v1/agent", "clusterElements",
+                        "type", "springAgent/v1/agent", "clusterElements",
                         Map.of("model", Map.of("type", "openAi/v1/model", "connection", "second"))),
-                    Map.of("type", "team/v1/agent"))));
+                    Map.of("type", "springAgent/v1/agent"))));
 
         List<ClusterElement> agents = ClusterElementMap.of(composedClusterElements.extensions())
             .getClusterElements(AGENTS);
@@ -88,7 +90,7 @@ class ClusterElementComposerTest {
             Map.of(
                 "agents",
                 List.of(
-                    Map.of("type", "team/v1/agent"), Map.of("type", "team/v1/agent", "name", "agent"))));
+                    Map.of("type", "springAgent/v1/agent"), Map.of("type", "springAgent/v1/agent", "name", "agent"))));
 
         List<ClusterElement> agents = ClusterElementMap.of(composedClusterElements.extensions())
             .getClusterElements(AGENTS);
@@ -105,8 +107,8 @@ class ClusterElementComposerTest {
             Map.of(
                 "agents",
                 List.of(
-                    Map.of("type", "team/v1/agent", "clusterElements", tools),
-                    Map.of("type", "team/v1/agent", "clusterElements", tools))));
+                    Map.of("type", "springAgent/v1/agent", "clusterElements", tools),
+                    Map.of("type", "springAgent/v1/agent", "clusterElements", tools))));
 
         List<ClusterElement> toolElements = ClusterElementMap.of(composedClusterElements.extensions())
             .getClusterElements(AGENTS)
@@ -133,8 +135,30 @@ class ClusterElementComposerTest {
     }
 
     @Test
+    void testComposeKeepsTheReferencesToOtherAgents() {
+        ComposedClusterElements composedClusterElements = compose(
+            Map.of(
+                "agents",
+                List.of(
+                    Map.of("type", "springAgent/v1/agent", "name", "writer"),
+                    Map.of(
+                        "type", "springAgent/v1/agent", "name", "editor", "parameters",
+                        Map.of("userPrompt", "Edit ${writer}", "systemPrompt", "Costs are in ${currency}")))));
+
+        ClusterElement editor = ClusterElementMap.of(composedClusterElements.extensions())
+            .getClusterElements(AGENTS)
+            .getLast();
+
+        Map<String, ?> parameters = editor.getParameters();
+
+        assertThat(parameters.get("userPrompt")).isEqualTo(
+            Map.of(MemberExpressions.EXPRESSION, "Edit ${writer}", MemberExpressions.CONTEXT, Map.of()));
+        assertThat(parameters.get("systemPrompt")).isEqualTo("Costs are in ${currency}");
+    }
+
+    @Test
     void testComposeRejectsWhatItCannotRead() {
-        Map<String, String> writer = Map.of("type", "team/v1/agent", "name", "writer");
+        Map<String, String> writer = Map.of("type", "springAgent/v1/agent", "name", "writer");
 
         assertThatThrownBy(() -> compose(Map.of("agents", List.of(writer, writer))))
             .hasMessage("Two cluster elements have the name writer; give them different names");
@@ -146,13 +170,13 @@ class ClusterElementComposerTest {
             () -> compose(Map.of("model", Map.of("type", "openAi/v1/model", "connection", "missing"))))
                 .hasMessage("Connection with name missing does not exist");
         assertThatThrownBy(
-            () -> compose(Map.of("agents", Map.of("type", "team/v1/agent", "clusterElements", List.of()))))
+            () -> compose(Map.of("agents", Map.of("type", "springAgent/v1/agent", "clusterElements", List.of()))))
                 .hasMessageStartingWith("The clusterElements of cluster element agents must be an object");
     }
 
     private ComposedClusterElements compose(Map<String, ?> clusterElements) {
         return ClusterElementComposer.compose(
-            clusterElements, connections,
+            WorkflowNodeType.ofType("springAgent/v1/run"), clusterElements, connections,
             componentName -> "openAi".equals(componentName) ? firstConnection : null);
     }
 
