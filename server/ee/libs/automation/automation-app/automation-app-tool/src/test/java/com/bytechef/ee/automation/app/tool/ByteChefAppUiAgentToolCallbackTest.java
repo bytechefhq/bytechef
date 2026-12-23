@@ -61,7 +61,6 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -612,7 +611,6 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(selectedChatModel.prompts).hasSize(1);
         assertThat(chatModel.prompts).isEmpty();
-        assertThat(getSystemText(selectedChatModel)).contains("# Writing a ByteChef app");
     }
 
     @Test
@@ -647,18 +645,33 @@ class ByteChefAppUiAgentToolCallbackTest {
             .contains(ByteChefAppAgentType.BUILD_BYTECHEF_APP_UI);
     }
 
-    @Test
-    void testTheSystemPromptIsTheRulesAndTheWholeGuide() throws IOException {
-        chatModel.answer("Done");
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testTheRulesAndTheGuideWithItsBracesReachEveryModelCallUnchanged(boolean modelSelected) throws IOException {
+        ScriptedChatModel calledChatModel = modelSelected ? new ScriptedChatModel() : chatModel;
 
-        call();
+        if (modelSelected) {
+            when(chatModelResolver.resolve(any())).thenReturn(calledChatModel);
+        }
+
+        calledChatModel.callTool("getAppContext", Map.of());
+        calledChatModel.answer("Done");
+
+        assertThat(call()).containsEntry("summary", NOTHING_SAVED + " The specialist wrote: Done");
 
         String guide = readResource("bytechef_app_guide.md");
+        String rules = readResource("prompt_bytechef_app_ui.txt");
 
-        assertThat(getSystemText(chatModel)).startsWith("You write the screen of one ByteChef app.")
-            .contains("# Writing a ByteChef app")
-            .endsWith(guide);
-        assertThat(getUserText(chatModel)).isEqualTo("Add a {form} with <Input>");
+        assertThat(guide).startsWith("# Writing a ByteChef app")
+            .contains("{column: {ne: null}}", "onClick={() => workflow.run({id: row.id})}");
+        assertThat(rules).startsWith("You write the screen of one ByteChef app.");
+        assertThat(calledChatModel.prompts).hasSize(2)
+            .allSatisfy(prompt -> {
+                assertThat(getTexts(prompt, SystemMessage.class)).containsExactly(rules + "\n" + guide);
+                assertThat(getTexts(prompt, UserMessage.class)).containsExactly("Add a {form} with <Input>");
+            });
     }
 
     @Test
@@ -764,22 +777,13 @@ class ByteChefAppUiAgentToolCallbackTest {
             .responseData();
     }
 
-    private static String getSystemText(ScriptedChatModel chatModel) {
-        return chatModel.prompts.getFirst()
-            .getInstructions()
-            .stream()
-            .filter(SystemMessage.class::isInstance)
-            .map(Message::getText)
-            .collect(Collectors.joining());
-    }
+    private static List<String> getTexts(Prompt prompt, Class<? extends Message> messageClass) {
+        List<Message> instructions = prompt.getInstructions();
 
-    private static String getUserText(ScriptedChatModel chatModel) {
-        return chatModel.prompts.getFirst()
-            .getInstructions()
-            .stream()
-            .filter(UserMessage.class::isInstance)
+        return instructions.stream()
+            .filter(messageClass::isInstance)
             .map(Message::getText)
-            .collect(Collectors.joining());
+            .toList();
     }
 
     private static Map<String, Object> newContext(Environment environment) {
