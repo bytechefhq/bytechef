@@ -1632,6 +1632,7 @@ export type ByteChefAppBuilderState = {
   pendingWorkflowKeys: Array<Scalars['String']['output']>;
   plan: Scalars['Map']['output'];
   planDeploymentOpen: Scalars['Boolean']['output'];
+  planPublishOpen: Scalars['Boolean']['output'];
   planSha256: Scalars['String']['output'];
   previewInstanceId: Scalars['ID']['output'];
   projectId: Scalars['ID']['output'];
@@ -1666,6 +1667,7 @@ export type ByteChefAppPlanReview = {
   builtWorkflowKeys: Array<Scalars['String']['output']>;
   changes: Array<Scalars['String']['output']>;
   planDeploymentOpen: Scalars['Boolean']['output'];
+  planPublishOpen: Scalars['Boolean']['output'];
   problems: Array<Scalars['String']['output']>;
   projectName?: Maybe<Scalars['String']['output']>;
   tableNames: Scalars['Map']['output'];
