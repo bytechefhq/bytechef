@@ -40,6 +40,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class AppPublishReviews {
 
+    static final String UNREAD_HINT =
+        "Publish the project from Studio or the chat, where a person reads the source and confirms it";
+
     private final ByteChefAppDraftFiles byteChefAppDraftFiles;
     private final CallableWorkflowChecker callableWorkflowChecker;
     private final ProjectWorkflowService projectWorkflowService;
@@ -51,6 +54,11 @@ final class AppPublishReviews {
         this.byteChefAppDraftFiles = byteChefAppDraftFiles;
         this.callableWorkflowChecker = callableWorkflowChecker;
         this.projectWorkflowService = projectWorkflowService;
+    }
+
+    static @Nullable String getUnreadKey(App app, String needsSha256) {
+        return app.isSourceUnread()
+            ? "app:%s:unread:%s".formatted(app.getUuid(), getAcceptedContentHash(app, needsSha256)) : null;
     }
 
     List<AppPublishReviewDTO> review(Project project, List<App> apps) {
@@ -84,6 +92,14 @@ final class AppPublishReviews {
                 newReview(
                     app, State.CHANGED, String.join(" and ", changedParts) + " changed since the app was accepted",
                     needsSha256, "app:%s:outdated:%s".formatted(app.getUuid(), acceptedContentHash)));
+        }
+
+        String unreadKey = getUnreadKey(app, needsSha256);
+
+        if (unreadKey != null) {
+            appPublishReviews.add(
+                newReview(
+                    app, State.SOURCE_UNREAD, "Nobody has read the accepted source yet", needsSha256, unreadKey));
         }
 
         Set<String> checkedWorkflowUuids = new HashSet<>();

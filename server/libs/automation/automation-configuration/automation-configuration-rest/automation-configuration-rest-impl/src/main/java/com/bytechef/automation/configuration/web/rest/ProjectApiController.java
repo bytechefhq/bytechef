@@ -158,7 +158,8 @@ public class ProjectApiController implements ProjectApi {
 
         projectFacade.publishProject(
             id, requestModel.getDescription(), true,
-            ProjectPublishOptions.of(requestModel.getAcknowledgedContentKeys()));
+            ProjectPublishOptions.of(
+                requestModel.getAcknowledgedContentKeys(), requestModel.getAcknowledgedUnreadKeys()));
 
         return ResponseEntity.noContent()
             .build();

@@ -90,9 +90,10 @@ class ProjectCodeWorkflowApiControllerIntTest {
 
         deploy(
             multipartBodyBuilder, "STAGING",
-            "/v1/projects/deploy?enable=true&acknowledgedContentKeys=first&acknowledgedContentKeys=second")
-                .expectStatus()
-                .isNoContent();
+            "/v1/projects/deploy?enable=true&acknowledgedContentKeys=first&acknowledgedContentKeys=second" +
+                "&acknowledgedUnreadKeys=third")
+                    .expectStatus()
+                    .isNoContent();
 
         verify(projectCodeWorkflowFacade).save(
             eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.STAGING), eq(true),

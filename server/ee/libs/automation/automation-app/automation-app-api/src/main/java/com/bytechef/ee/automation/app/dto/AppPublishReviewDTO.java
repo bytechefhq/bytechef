@@ -20,6 +20,6 @@ public record AppPublishReviewDTO(
 
     public enum State {
 
-        PUBLISHED, LEFT_OUT, CHANGED, WORKFLOW_MISSING
+        PUBLISHED, LEFT_OUT, CHANGED, SOURCE_UNREAD, WORKFLOW_MISSING
     }
 }

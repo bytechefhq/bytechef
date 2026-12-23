@@ -25,22 +25,36 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author Ivica Cardic
  */
-public record ProjectPublishOptions(Set<String> acknowledgedContentKeys) {
+public record ProjectPublishOptions(Set<String> acknowledgedContentKeys, Set<String> acknowledgedUnreadKeys) {
 
     public static final ProjectPublishOptions DEFAULT = new ProjectPublishOptions(Set.of());
 
     public ProjectPublishOptions {
         acknowledgedContentKeys = Set.copyOf(acknowledgedContentKeys);
+        acknowledgedUnreadKeys = Set.copyOf(acknowledgedUnreadKeys);
+    }
+
+    public ProjectPublishOptions(Set<String> acknowledgedContentKeys) {
+        this(acknowledgedContentKeys, Set.of());
     }
 
     public static ProjectPublishOptions of(@Nullable Collection<String> acknowledgedContentKeys) {
-        if (acknowledgedContentKeys == null) {
-            return DEFAULT;
+        return of(acknowledgedContentKeys, null);
+    }
+
+    public static ProjectPublishOptions of(
+        @Nullable Collection<String> acknowledgedContentKeys, @Nullable Collection<String> acknowledgedUnreadKeys) {
+
+        return new ProjectPublishOptions(toKeys(acknowledgedContentKeys), toKeys(acknowledgedUnreadKeys));
+    }
+
+    private static Set<String> toKeys(@Nullable Collection<String> acknowledgedKeys) {
+        if (acknowledgedKeys == null) {
+            return Set.of();
         }
 
-        return new ProjectPublishOptions(
-            acknowledgedContentKeys.stream()
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet()));
+        return acknowledgedKeys.stream()
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
     }
 }

@@ -63,6 +63,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_DRAFT_NOT_ACCEPTED.getErrorKey() ||
+            errorKey == AppErrorType.APP_SOURCE_UNREAD.getErrorKey() ||
             errorKey == AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey() ||
             errorKey == AppErrorType.APP_SWITCHED_ON.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_IN_USE.getErrorKey() ||

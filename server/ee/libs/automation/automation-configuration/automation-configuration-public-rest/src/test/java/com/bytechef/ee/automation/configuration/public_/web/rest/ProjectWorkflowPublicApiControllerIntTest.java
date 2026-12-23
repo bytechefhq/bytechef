@@ -448,6 +448,23 @@ class ProjectWorkflowPublicApiControllerIntTest {
     }
 
     @Test
+    void testPublishDoesNotTakeUnreadKeys() throws Exception {
+        ProjectPublishOptions projectPublishOptions = new ProjectPublishOptions(Set.of("first"), Set.of());
+
+        when(projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, null, false, projectPublishOptions))
+            .thenReturn(new ProjectPublishResultDTO(2, List.of()));
+
+        mockMvc
+            .perform(
+                withDevelopmentKey(post(BASE_PATH + "/projects/{projectId}/publish", PROJECT_ID))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"acknowledgedContentKeys\":[\"first\"],\"acknowledgedUnreadKeys\":[\"second\"]}"))
+            .andExpect(status().isOk());
+
+        verify(projectFacade).publishProjectWithDraftWorkflows(PROJECT_ID, null, false, projectPublishOptions);
+    }
+
+    @Test
     void testPublishWithoutBodyPublishesWithoutDescription() throws Exception {
         when(projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT))
             .thenReturn(new ProjectPublishResultDTO(2, List.of()));

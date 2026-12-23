@@ -71,6 +71,12 @@ public class AppVersionServiceImpl implements AppVersionService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AppVersion> fetchLatestAppVersion(long appId) {
+        return appVersionRepository.findFirstByAppIdOrderByProjectVersionDesc(appId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public AppVersion getAppVersion(long id) {
         return appVersionRepository.findById(id)
             .orElseThrow(() -> new ConfigurationException(
