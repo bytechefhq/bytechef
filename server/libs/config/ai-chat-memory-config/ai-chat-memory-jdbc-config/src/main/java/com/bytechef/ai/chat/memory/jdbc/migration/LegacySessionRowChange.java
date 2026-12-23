@@ -16,10 +16,13 @@
 
 package com.bytechef.ai.chat.memory.jdbc.migration;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
+import liquibase.database.core.PostgresDatabase;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.CustomChangeException;
 import liquibase.exception.ValidationErrors;
@@ -32,6 +35,9 @@ import org.springframework.ai.session.store.LegacySessionRowConverter;
  *
  * @author Ivica Cardic
  */
+@SuppressFBWarnings({
+    "SQL_INJECTION_JDBC", "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"
+})
 public class LegacySessionRowChange implements CustomTaskChange {
 
     private int convertedSessionCount;
@@ -46,13 +52,30 @@ public class LegacySessionRowChange implements CustomTaskChange {
 
         String schemaName = database.getDefaultSchemaName();
 
-        LegacySessionRowConverter legacySessionRowConverter = new LegacySessionRowConverter(
-            connection, schemaName == null ? "" : database.escapeObjectName(schemaName, Schema.class) + ".");
+        String tablePrefix = schemaName == null ? "" : database.escapeObjectName(schemaName, Schema.class) + ".";
+
+        LegacySessionRowConverter legacySessionRowConverter = new LegacySessionRowConverter(connection, tablePrefix);
 
         try {
+            if (database instanceof PostgresDatabase) {
+                lockTables(connection, tablePrefix);
+            }
+
             convertedSessionCount = legacySessionRowConverter.convert();
         } catch (SQLException sqlException) {
             throw new CustomChangeException("Failed to convert the stored chat sessions", sqlException);
+        }
+    }
+
+    /**
+     * Keeps a server of the previous version, which may still be running, from adding rows in the old format until the
+     * changeset is committed. H2 needs no lock, because only one server uses it.
+     */
+    private static void lockTables(Connection connection, String tablePrefix) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(
+                "LOCK TABLE " + tablePrefix + "AI_SESSION, " + tablePrefix
+                    + "AI_SESSION_EVENT IN ACCESS EXCLUSIVE MODE");
         }
     }
 
