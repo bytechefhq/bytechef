@@ -7,6 +7,9 @@ import {AgentFlowEdgeDataI} from '../utils/createAgentFlowEdges';
 import getAgentFlowPath, {AgentFlowBoxI} from '../utils/getAgentFlowPath';
 import AgentTransitionPopover from './AgentTransitionPopover';
 
+// The condition of a branch stands beside the arrow that leads to the agent
+const BRANCH_LABEL_OFFSET = {x: 10, y: 15};
+
 const LABEL_Z_INDEX_OFFSET = 10;
 const POPOVER_Z_INDEX_OFFSET = 1000;
 
@@ -42,7 +45,9 @@ export default function AgentFlowEdge({data, id, markerEnd, selectable, selected
         target: targetBox,
     });
 
-    const labelPosition = labelOnly ? {x: targetBox.x + targetBox.width / 2, y: targetBox.y} : {x: labelX, y: labelY};
+    const labelPosition = labelOnly
+        ? {x: targetBox.x + targetBox.width / 2 + BRANCH_LABEL_OFFSET.x, y: targetBox.y - BRANCH_LABEL_OFFSET.y}
+        : {x: labelX, y: labelY};
 
     const zIndex = Math.max(sourceNode.internals.z, targetNode.internals.z);
 
@@ -101,7 +106,7 @@ export default function AgentFlowEdge({data, id, markerEnd, selectable, selected
                     <div
                         className="nodrag nopan pointer-events-none absolute"
                         style={{
-                            transform: `translate(-50%, -50%) translate(${labelPosition.x}px, ${labelPosition.y}px)`,
+                            transform: `translate(${labelOnly ? '0' : '-50%'}, -50%) translate(${labelPosition.x}px, ${labelPosition.y}px)`,
                             zIndex: zIndex + LABEL_Z_INDEX_OFFSET,
                         }}
                     >

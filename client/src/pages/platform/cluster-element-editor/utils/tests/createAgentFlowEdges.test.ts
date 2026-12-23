@@ -1,7 +1,7 @@
 import {ClusterElementItemType, ClusterElementsType} from '@/shared/types';
 import {describe, expect, it} from 'vitest';
 
-import createAgentFlowEdges, {AgentFlowEdgeDataI} from '../createAgentFlowEdges';
+import createAgentFlowEdges, {AgentFlowEdgeDataI, getEntryAgentNames, withAgentFlow} from '../createAgentFlowEdges';
 
 const agent = (name: string): ClusterElementItemType => ({name, type: 'springAgent/v1/agent'});
 
@@ -85,5 +85,53 @@ describe('createAgentFlowEdges', () => {
 
     it('leaves other components alone', () => {
         expect(describeEdges({agents: [agent('first'), agent('second')]}, 'aiAgent/v1/chat')).toEqual([]);
+    });
+});
+
+describe('getEntryAgentNames', () => {
+    const entries = (groupType: string, parameters = {}) =>
+        getEntryAgentNames(group('group', groupType, [agent('first'), agent('second')], parameters));
+
+    it('returns the agents a group can start with', () => {
+        expect(entries('sequence')).toEqual(['first']);
+        expect(entries('loop')).toEqual(['first']);
+        expect(entries('parallel')).toEqual(['first', 'second']);
+        expect(entries('conditional', {branches: [{to: 'second'}]})).toEqual(['second']);
+        expect(entries('graph')).toEqual(['first']);
+        expect(entries('graph', {startNode: 'second'})).toEqual(['second']);
+        expect(entries('graph', {startNode: 'missing'})).toEqual([]);
+    });
+
+    it('includes the groups inside the container and ignores other components', () => {
+        const clusterElements = {agents: [agent('triage'), group('checks', 'parallel', [agent('a'), agent('b')])]};
+
+        expect(getEntryAgentNames({clusterElements, type: 'springAgent/v1/run'})).toEqual(['triage', 'a', 'b']);
+        expect(getEntryAgentNames({clusterElements, type: 'aiAgent/v1/chat'})).toEqual([]);
+    });
+});
+
+describe('withAgentFlow', () => {
+    it('points to the first agent, hides the line to a following one and keeps the others', () => {
+        const members = [agent('writer'), agent('critic'), agent('unused')];
+        const parameters = {
+            transitions: [
+                {from: 'writer', to: 'critic'},
+                {from: 'unused', to: 'unused'},
+            ],
+        };
+        const clusterElements = {agents: members};
+        const type = 'springAgent/v1/graph';
+
+        const [writerEdge, criticEdge, unusedEdge, modelEdge] = withAgentFlow(
+            ['writer', 'critic', 'unused', 'model_1'].map((target) => ({id: target, source: 'review', target})),
+            createAgentFlowEdges({clusterElements, groupName: 'review', parameters, type}),
+            getEntryAgentNames({clusterElements, parameters, type})
+        );
+
+        expect(writerEdge.markerEnd).toBeDefined();
+        expect(writerEdge.hidden).toBeUndefined();
+        expect(criticEdge.hidden).toBe(true);
+        expect(unusedEdge).toEqual({id: 'unused', source: 'review', target: 'unused'});
+        expect(modelEdge).toEqual({id: 'model_1', source: 'review', target: 'model_1'});
     });
 });

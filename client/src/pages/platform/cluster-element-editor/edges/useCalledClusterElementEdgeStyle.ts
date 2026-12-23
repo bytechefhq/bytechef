@@ -1,5 +1,6 @@
 import styles from '@/pages/platform/workflow-editor/edges/WorkflowEdge.module.css';
 import useWorkflowTestNodeStates from '@/pages/platform/workflow-editor/hooks/useWorkflowTestNodeStates';
+import {EDGE_STYLES} from '@/shared/constants';
 import {Node} from '@xyflow/react';
 import {CSSProperties} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -20,8 +21,12 @@ export default function useCalledClusterElementEdgeStyle(
               ?.status
         : undefined;
 
+    // The class wins over the inline style, so an edge with a color of its own has to go without it
+    const hasOwnColor = !!style?.stroke && style.stroke !== EDGE_STYLES.stroke;
+
     const className = twMerge(
-        'fill-none stroke-stroke-neutral-tertiary stroke-2',
+        'fill-none stroke-2',
+        !hasOwnColor && 'stroke-stroke-neutral-tertiary',
         status === 'RUNNING' && styles.runningPath,
         status === 'COMPLETED' && 'stroke-green-500',
         status === 'FAILED' && 'stroke-red-500',

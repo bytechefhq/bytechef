@@ -6,6 +6,7 @@ import useCalledClusterElementEdgeStyle from './useCalledClusterElementEdgeStyle
 
 export default function ClusterElementEdge({
     id,
+    markerEnd,
     sourcePosition,
     sourceX,
     sourceY,
@@ -31,6 +32,7 @@ export default function ClusterElementEdge({
         <BaseEdge
             className={calledClusterElementEdgeStyle.className}
             id={id}
+            markerEnd={markerEnd}
             path={edgePath}
             style={calledClusterElementEdgeStyle.style}
         />
