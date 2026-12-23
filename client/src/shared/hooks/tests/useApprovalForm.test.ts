@@ -1,5 +1,5 @@
 import {FieldType} from '@/shared/constants';
-import {ApprovalFormFromJSON} from '@/shared/middleware/platform/workflow/execution';
+import {ApprovalFormFromJSON, ResponseError} from '@/shared/middleware/platform/workflow/execution';
 import {MAX_APPROVAL_FILE_SIZE} from '@/shared/util/approval-form-files';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -10,7 +10,8 @@ const {mutateAsyncMock, resumeJobMutationState, useGetApprovalFormQueryMock} = v
     useGetApprovalFormQueryMock: vi.fn(),
 }));
 
-vi.mock('@/shared/queries/platform/approvalForms.queries', () => ({
+vi.mock('@/shared/queries/platform/approvalForms.queries', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/queries/platform/approvalForms.queries')>()),
     useGetApprovalFormQuery: useGetApprovalFormQueryMock,
 }));
 
@@ -77,6 +78,34 @@ describe('useApprovalForm', () => {
         resumeJobMutationState.isSuccess = false;
         useGetApprovalFormQueryMock.mockReset();
         useGetApprovalFormQueryMock.mockReturnValue({data: definition, error: null, isLoading: false});
+    });
+
+    it('reports a delayed pause only after the first quick attempts', () => {
+        const failureReason = new ResponseError(new Response(null, {status: 409}));
+
+        useGetApprovalFormQueryMock.mockReturnValue({
+            data: undefined,
+            error: null,
+            failureCount: 4,
+            failureReason,
+            isLoading: true,
+        });
+
+        const {rerender, result} = renderHook(() => useApprovalForm('abc123'));
+
+        expect(result.current.pauseDelayed).toBe(false);
+
+        useGetApprovalFormQueryMock.mockReturnValue({
+            data: undefined,
+            error: null,
+            failureCount: 5,
+            failureReason,
+            isLoading: true,
+        });
+
+        rerender();
+
+        expect(result.current.pauseDelayed).toBe(true);
     });
 
     it('uses a form it is given instead of fetching it', () => {
