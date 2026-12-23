@@ -2350,6 +2350,77 @@ class TestWorkflowExecutorIntTest {
     @ValueSource(booleans = {
         false, true
     })
+    void testProgressShowsAnAgentThatWaitsForAWorkflowAsRunning(boolean single) throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(single, createWorkflow(getBlockWorkflowDefinition("child"))));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown(), true);
+
+        TaskGate taskGate = taskGates.get("child");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(sseStreamBridge.awaitEvent(isEvent("progress"), TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(sseStreamBridge.getEvents("progress"))
+            .extracting(event -> ((WorkflowTestExecutionDTO) event.get("payload")).job())
+            .allSatisfy(jobDTO -> {
+                assertThat(jobDTO.status()).isEqualTo(Job.Status.STARTED);
+                assertThat(jobDTO.taskExecutions())
+                    .singleElement()
+                    .satisfies(taskExecutionDTO -> {
+                        assertThat(taskExecutionDTO.status()).isEqualTo(TaskExecution.Status.STARTED);
+                        assertThat(taskExecutionDTO.endDate()).isNull();
+                        assertThat(taskExecutionDTO.output()).isNull();
+                    });
+            });
+        assertThat(sseStreamBridge.getEventNames()).contains("task_started")
+            .doesNotContain("task_completed");
+
+        taskGate.release();
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(getResult(sseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_completed"))
+            .extracting(payload -> payload.get("name"))
+            .containsExactly("agent", "echo");
+    }
+
+    @Test
+    void testPausedStepIsReportedAsCompletedOnlyAfterTheResume() throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(createWorkflow(getSuspendThenEchoWorkflowDefinition(true)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(sseStreamBridge.getEventNames()).contains("task_started")
+            .doesNotContain("task_completed");
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+        assertThat(getTaskEventPayloads(resumeSseStreamBridge, "task_completed")).hasSize(2);
+    }
+
+    @Test
+    void testStepThatCannotPauseTheRunIsReportedAsCompleted() throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        startPausableRun(createWorkflow(getSuspendThenEchoWorkflowDefinition(false)), sseStreamBridge);
+
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_completed")).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
     void testStopWhileAWorkflowCalledByAnAgentWorksEndsTheRun(boolean single) throws InterruptedException {
         String workflowId = createWorkflow(
             getAgentThenEchoWorkflowDefinition(single, createWorkflow(getBlockWorkflowDefinition("child"))));
@@ -2375,7 +2446,8 @@ class TestWorkflowExecutorIntTest {
         JobDTO jobDTO = getResult(sseStreamBridge).job();
 
         assertThat(jobDTO.status()).isEqualTo(Job.Status.STOPPED);
-        assertThat(getTaskOutputs(jobDTO)).doesNotContainKey("echo");
+        assertThat(getTaskOutputs(jobDTO)).containsOnlyKeys("agent")
+            .containsEntry("agent", null);
         assertThat(getJobService().fetchJob(jobId)).isEmpty();
     }
 
