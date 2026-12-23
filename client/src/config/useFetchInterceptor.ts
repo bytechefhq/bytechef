@@ -54,6 +54,10 @@ function handlesErrorInline(url: string): boolean {
     );
 }
 
+function isLoginPage(): boolean {
+    return window.location.pathname === '/login';
+}
+
 function isMfaVerificationRefusal(url: string, status: number): boolean {
     return url.endsWith('/api/mfa/verify') && (status === 400 || status === 429);
 }
@@ -203,7 +207,7 @@ export default function useFetchInterceptor() {
                     clearAuthentication();
                     clearCurrentWorkspaceId();
 
-                    if (!response.url.endsWith('/api/account')) {
+                    if (!response.url.endsWith('/api/account') && !isLoginPage()) {
                         void navigate(buildLoginPath(window.location));
                     }
 
@@ -352,7 +356,7 @@ export default function useFetchInterceptor() {
                 clearAuthentication();
                 clearCurrentWorkspaceId();
 
-                if (!url.endsWith('/api/account')) {
+                if (!url.endsWith('/api/account') && !isLoginPage()) {
                     void navigate(buildLoginPath(window.location));
                 }
             }
