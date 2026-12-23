@@ -64,8 +64,19 @@ Development. Everyone else sees the published versions there.
 ## Build an app in AI Hub
 
 You can describe an app in the [AI Hub](/platform/automation/build/hub) chat, and the assistant builds it with you. It
-builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. You need
-`APP_MANAGE` in Development.
+builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows.
+
+A workspace **Admin** in Development can do all of this. With a custom role you need these scopes in Development:
+
+| To | You need |
+|---|---|
+| Chat with **Build** turned on | `AI_HUB_BUILD` |
+| Create and change the app, and confirm its source | `APP_MANAGE` |
+| Create the project, its workflows and its data tables | `PROJECT_CREATE`, `WORKFLOW_CREATE`, `WORKFLOW_EDIT`, `DATA_TABLE_CREATE` |
+| Save the page the first time | `ASSET_FILE_CREATE` |
+| Change the page later, and use **Undo** | `ASSET_FILE_EDIT` |
+| Publish the project | `PROJECT_PUBLISH`, `WORKFLOW_EDIT` |
+| Deploy it | `DEPLOYMENT_CREATE`, `DEPLOYMENT_EDIT` |
 
 1. Open **AI Hub**, start a new chat and turn on **Build**.
 2. Say what people should do in the app and what they should see. For example:
@@ -91,8 +102,12 @@ its own card. A workflow that needs a connection also shows a card, where you ch
 After publishing:
 
 - Ask the assistant to deploy the new version in Development, or to move the deployment there to it.
-- To show the app in the App Portal, open the app's page, click **⋮** and **Edit**, and turn on **Show in App Portal**. An
-  app built in the chat is not shown there at first.
+- A new app is a draft and is not in the App Portal. To let people open it there, go to the app's page, switch the app to
+  **Active**, then click **⋮** and **Edit**, and turn on **Show in App Portal**. Switching it to Active needs `APP_MANAGE`
+  in every environment. Showing it in the portal needs `APP_MANAGE` in Development.
+- Before you bring the app to Staging or Production, make sure that its data tables exist there. The promotion creates only
+  the tables that a workflow of the project uses. For any other table, open **Data Tables** and click **⋮** and **Promote
+  to environment…** first.
 - Bring the app to Staging or Production by promoting the project deployment. Then
   [confirm the needs and switch the app on](#confirm-the-needs-and-switch-the-app-on) there.
 
