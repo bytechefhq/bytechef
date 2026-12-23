@@ -941,6 +941,38 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testTransientRunIsRegisteredUnderItsSavedWorkflow() {
+        String transientWorkflowId = mockStartedTransientRun();
+
+        testWorkflowExecutor.executeTransientAsync(
+            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+            (key, future) -> {}, key -> {});
+
+        verify(testJobRegistry).register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
+
+        assertRunIsCleanedUp(transientWorkflowId);
+    }
+
+    @Test
+    void testRunIsRegisteredBeforeItsStartEventIsSent() {
+        String transientWorkflowId = mockStartedTransientRun();
+        List<String> steps = new CopyOnWriteArrayList<>();
+
+        doAnswer(invocation -> steps.add("registered"))
+            .when(testJobRegistry)
+            .register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
+
+        testWorkflowExecutor.executeTransientAsync(
+            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {},
+            key -> payload -> steps.add(String.valueOf(((Map<?, ?>) payload).get("event"))), (key, future) -> {},
+            key -> {});
+
+        assertThat(steps).startsWith("registered", "start");
+
+        assertRunIsCleanedUp(transientWorkflowId);
+    }
+
+    @Test
     void testRejectedRunIsStoppedAndCleanedUp() {
         String transientWorkflowId = mockStartedTransientRun();
 
@@ -1034,38 +1066,6 @@ class TestWorkflowExecutorTest {
         assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
 
         assertNoTestRunIsActive();
-    }
-
-    @Test
-    void testTransientRunIsRegisteredUnderItsSavedWorkflow() {
-        String transientWorkflowId = mockStartedTransientRun();
-
-        testWorkflowExecutor.executeTransientAsync(
-            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
-            (key, future) -> {}, key -> {});
-
-        verify(testJobRegistry).register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
-
-        assertRunIsCleanedUp(transientWorkflowId);
-    }
-
-    @Test
-    void testRunIsRegisteredBeforeItsStartEventIsSent() {
-        String transientWorkflowId = mockStartedTransientRun();
-        List<String> steps = new CopyOnWriteArrayList<>();
-
-        doAnswer(invocation -> steps.add("registered"))
-            .when(testJobRegistry)
-            .register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
-
-        testWorkflowExecutor.executeTransientAsync(
-            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {},
-            key -> payload -> steps.add(String.valueOf(((Map<?, ?>) payload).get("event"))), (key, future) -> {},
-            key -> {});
-
-        assertThat(steps).startsWith("registered", "start");
-
-        assertRunIsCleanedUp(transientWorkflowId);
     }
 
     @Test

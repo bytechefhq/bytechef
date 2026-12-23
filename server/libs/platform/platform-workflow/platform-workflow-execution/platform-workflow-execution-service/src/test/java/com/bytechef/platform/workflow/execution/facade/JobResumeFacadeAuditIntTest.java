@@ -39,6 +39,7 @@ import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.ee.platform.audit.service.AuditEventService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.audit.JobApprovalAuditEvents;
 import com.bytechef.platform.workflow.execution.audit.JobApprovalAuditMapper;
@@ -118,6 +119,9 @@ class JobResumeFacadeAuditIntTest {
 
     @MockitoBean
     private TaskFileStorage taskFileStorage;
+
+    @MockitoBean
+    private TempFileStorage tempFileStorage;
 
     @Autowired
     private TaskStateFacade taskStateFacade;
