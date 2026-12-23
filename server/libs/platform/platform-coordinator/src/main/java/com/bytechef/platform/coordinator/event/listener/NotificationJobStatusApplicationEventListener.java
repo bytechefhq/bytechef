@@ -23,6 +23,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.coordinator.metrics.JobExecutionCounter;
 import com.bytechef.platform.coordinator.notification.NotificationHandlerContexts;
+import com.bytechef.platform.coordinator.notification.NotificationThrottle;
 import com.bytechef.platform.notification.domain.Notification;
 import com.bytechef.platform.notification.domain.NotificationEvent;
 import com.bytechef.platform.notification.handler.NotificationHandler;
@@ -31,8 +32,11 @@ import com.bytechef.platform.notification.handler.NotificationHandlerRegistry;
 import com.bytechef.platform.notification.handler.NotificationSender;
 import com.bytechef.platform.notification.handler.NotificationSenderRegistry;
 import com.bytechef.platform.notification.service.NotificationService;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.OptionalLong;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,13 +54,15 @@ public class NotificationJobStatusApplicationEventListener implements Applicatio
     private final NotificationHandlerRegistry notificationHandlerRegistry;
     private final NotificationSenderRegistry notificationSenderRegistry;
     private final NotificationService notificationService;
+    private final NotificationThrottle notificationThrottle;
 
     @SuppressFBWarnings("EI")
     public NotificationJobStatusApplicationEventListener(
         @Nullable JobExecutionCounter jobExecutionCounter, JobService jobService,
         NotificationHandlerContexts notificationHandlerContexts,
         NotificationHandlerRegistry notificationHandlerRegistry,
-        NotificationSenderRegistry notificationSenderRegistry, NotificationService notificationService) {
+        NotificationSenderRegistry notificationSenderRegistry, NotificationService notificationService,
+        NotificationThrottle notificationThrottle) {
 
         this.jobExecutionCounter = jobExecutionCounter;
         this.jobService = jobService;
@@ -64,6 +70,7 @@ public class NotificationJobStatusApplicationEventListener implements Applicatio
         this.notificationHandlerRegistry = notificationHandlerRegistry;
         this.notificationService = notificationService;
         this.notificationSenderRegistry = notificationSenderRegistry;
+        this.notificationThrottle = notificationThrottle;
     }
 
     @SuppressWarnings({
@@ -96,9 +103,10 @@ public class NotificationJobStatusApplicationEventListener implements Applicatio
                 return;
             }
 
-            NotificationHandlerContext notificationHandlerContext =
-                notificationHandlerContexts.builder(job, status, eventType)
-                    .build();
+            NotificationHandlerContext.Builder notificationHandlerContextBuilder =
+                notificationHandlerContexts.builder(job, status, eventType);
+
+            NotificationHandlerContext notificationHandlerContext = notificationHandlerContextBuilder.build();
 
             for (Notification notification : notifications) {
                 NotificationSender notificationSender = notificationSenderRegistry.getNotificationSender(
@@ -115,14 +123,60 @@ public class NotificationJobStatusApplicationEventListener implements Applicatio
                     continue;
                 }
 
+                boolean throttled = eventType == NotificationEvent.Type.JOB_FAILED &&
+                    notification.getType() == Notification.Type.EMAIL;
+                long suppressedCount = 0;
+
+                if (throttled) {
+                    OptionalLong suppressedCountOptional = notificationThrottle.tryAcquire(
+                        notification.getId(), job.getWorkflowId());
+
+                    if (suppressedCountOptional.isEmpty()) {
+                        log.debug(
+                            "Held back notification {} for event type {} of job {}", notification.getId(), eventType,
+                            job.getId());
+
+                        continue;
+                    }
+
+                    suppressedCount = suppressedCountOptional.getAsLong();
+                }
+
                 try {
-                    notificationSender.send(notification, notificationHandler, notificationHandlerContext);
+                    CompletableFuture<Void> sendCompletableFuture = notificationSender.send(
+                        notification, notificationHandler,
+                        suppressedCount == 0
+                            ? notificationHandlerContext
+                            : notificationHandlerContextBuilder.suppressedCount(suppressedCount)
+                                .build());
+
+                    if (throttled) {
+                        releaseWhenSendFails(sendCompletableFuture, notification, job, suppressedCount);
+                    }
                 } catch (RuntimeException runtimeException) {
+                    if (throttled) {
+                        notificationThrottle.release(notification.getId(), job.getWorkflowId(), suppressedCount);
+                    }
+
                     log.error(
                         "Could not send notification {} for event type {} of job {}", notification.getId(), eventType,
                         job.getId(), runtimeException);
                 }
             }
         }
+    }
+
+    private void releaseWhenSendFails(
+        CompletableFuture<Void> sendCompletableFuture, Notification notification, Job job, long suppressedCount) {
+
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        sendCompletableFuture.whenComplete((result, throwable) -> {
+            if (throwable != null) {
+                TenantContext.runWithTenantId(
+                    tenantId,
+                    () -> notificationThrottle.release(notification.getId(), job.getWorkflowId(), suppressedCount));
+            }
+        });
     }
 }

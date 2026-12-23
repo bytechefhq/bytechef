@@ -74,6 +74,21 @@ class JobStatusEmailNotificationHandlerIntTest {
                     "Execution: https://x/automation/workflow-executions?id=42");
     }
 
+    @Test
+    void testContentSaysHowManyFailureEmailsWereHeldBack() {
+        NotificationHandlerContext notificationHandlerContext = new NotificationHandlerContext.Builder()
+            .eventType(Type.JOB_FAILED)
+            .jobId(42L)
+            .jobName("Daily sync")
+            .suppressedCount(1180)
+            .build();
+
+        assertThat(jobStatusEmailNotificationHandler.getContent(notificationHandlerContext))
+            .isEqualTo(
+                "Job Daily sync (ID: 42) execution failed.\n\n" +
+                    "Failure emails for this workflow held back since the last one: 1180");
+    }
+
     @ParameterizedTest
     @MethodSource("handledTypes")
     void testEveryHandledTypeHasEmailText(Type type) {

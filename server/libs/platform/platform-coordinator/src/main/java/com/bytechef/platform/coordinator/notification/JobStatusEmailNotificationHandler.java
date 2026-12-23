@@ -50,6 +50,16 @@ public class JobStatusEmailNotificationHandler implements EmailNotificationHandl
             Locale.getDefault());
         String details = notificationHandlerContext.toDetailsText();
 
+        long suppressedCount = notificationHandlerContext.getSuppressedCount();
+
+        if (suppressedCount > 0) {
+            message += "\n\n" + messageSource.getMessage(
+                "email.suppressed.content", new Object[] {
+                    String.valueOf(suppressedCount)
+                },
+                Locale.getDefault());
+        }
+
         if (details.isEmpty()) {
             return message;
         }
