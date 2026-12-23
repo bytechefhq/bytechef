@@ -445,6 +445,10 @@ public class App {
         return sourceUnread;
     }
 
+    public void setSourceUnread(boolean sourceUnread) {
+        this.sourceUnread = sourceUnread;
+    }
+
     public Long getWorkspaceId() {
         return workspaceId;
     }

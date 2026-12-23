@@ -32,6 +32,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -149,7 +150,8 @@ class AppDraftFacadeTest {
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
         verify(appFileStorage).storeSource("source".getBytes(StandardCharsets.UTF_8));
-        verify(appService).acceptSource(APP_ID, SOURCE_FILE, SOURCE_SHA256, SOURCE_REVISION);
+        verify(appService).acceptSource(
+            APP_ID, SOURCE_FILE, SOURCE_SHA256, SOURCE_REVISION, SourceAcceptance.REVIEWED);
     }
 
     @Test
@@ -160,7 +162,7 @@ class AppDraftFacadeTest {
             () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256.toUpperCase(Locale.ROOT), needsSha256),
             AppErrorType.SOURCE_CHANGED);
 
-        verify(appService, never()).acceptSource(anyLong(), any(), anyString(), anyString());
+        verify(appService, never()).acceptSource(anyLong(), any(), anyString(), anyString(), any());
         verify(appService, never()).acceptNeeds(anyLong());
     }
 

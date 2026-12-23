@@ -335,6 +335,12 @@ abstract class AbstractAppProjectIntTest {
         assetFileFacade.updateContent(app.getSourceAssetFileId(), "text/jsx", toInputStream(source));
     }
 
+    String getAcceptedSourceHash(long appId) {
+        App app = appService.getApp(appId);
+
+        return Objects.requireNonNull(app.getAcceptedSourceHash());
+    }
+
     AppVersion getAppVersion(long appId, int projectVersion) {
         Optional<AppVersion> appVersion = appVersionService.fetchAppVersion(appId, projectVersion);
 

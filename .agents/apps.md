@@ -1328,7 +1328,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
 | Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
-| Draft | `APP_SOURCE_DRAFT_SET`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
+| Draft | `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
 | Member removal | `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1342,7 +1342,8 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` adds
   `projectVersion`). `APP_NEED_WITHDRAWN` carries `kind`, `key` and `needHash`.
   Versions have no event of their own: the publish of the project is recorded.
-- **Draft events.** `APP_SOURCE_DRAFT_SET` carries `assetFileId` and `sha256` of the source, never its text;
+- **Draft events.** `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED` and `APP_SOURCE_UNDONE` carry `assetFileId` and
+  `sha256` of the source, never its text;
   `APP_DRAFT_ACCEPTED` the same and `needsSha256`, for a `STANDALONE` app only the latter; `APP_DRAFT_NEEDS_UPDATED` `needsSha256`
   and `accepted`; `APP_DRAFT_COMMIT_SET` `gitCommitSha` and, when there is one, `gitRef`;
   `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_RETURNED` carries `name` and `projectId`.
