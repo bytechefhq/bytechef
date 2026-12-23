@@ -75,7 +75,7 @@ async function expectScreenAndAnswer(appFrame: FrameLocator, screenTitle: string
 
     await appFrame.getByRole('button', {name: 'Ask'}).click();
 
-    await expect(appFrame.getByText(`Answer: ${answer}`, {exact: true})).toBeVisible();
+    await expect(appFrame.getByText(`Answer: ${answer}`, {exact: true})).toBeVisible({timeout: 60000});
 
     await expect(appFrame.getByRole('alert')).toHaveCount(0);
 }

@@ -14,7 +14,7 @@ export const TEST_DATABASE = {
     username: process.env.PLAYWRIGHT_DB_USER || 'postgres',
 } as const;
 
-export async function executeSql(sql: string): Promise<string> {
+export async function executeSql(sql: string, database: string = TEST_DATABASE.database): Promise<string> {
     const {stdout} = await execFileAsync(
         'psql',
         [
@@ -25,7 +25,7 @@ export async function executeSql(sql: string): Promise<string> {
             '--username',
             TEST_DATABASE.username,
             '--dbname',
-            TEST_DATABASE.database,
+            database,
             '--no-psqlrc',
             '--quiet',
             '--tuples-only',
