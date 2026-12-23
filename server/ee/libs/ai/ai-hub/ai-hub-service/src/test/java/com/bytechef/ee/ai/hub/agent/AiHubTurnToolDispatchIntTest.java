@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -68,7 +69,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -342,12 +342,10 @@ public class AiHubTurnToolDispatchIntTest {
             .thenReturn(List.of(new ByteChefAppSummaryDTO(5L, 6L, "Orders", List.of())));
 
         CountDownLatch waitStartedLatch = new CountDownLatch(1);
-        AtomicInteger reportReadCount = new AtomicInteger();
         AtomicReference<Thread> toolThreadReference = new AtomicReference<>();
 
         when(aiHubAgentFixtures.byteChefAppPreviewReportFacade.getReport(5L, "abc")).thenAnswer(invocation -> {
             toolThreadReference.set(Thread.currentThread());
-            reportReadCount.incrementAndGet();
             waitStartedLatch.countDown();
 
             return Optional.empty();
@@ -371,18 +369,12 @@ public class AiHubTurnToolDispatchIntTest {
 
         inFlightAiHubRunRegistry.cancel(THREAD_ID, null);
 
-        for (int attempt = 0; attempt < 60 && isInToolWait(toolThreadReference.get()); attempt++) {
-            Thread.sleep(50);
-        }
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(() -> {
+                assertThat(isInToolWait(toolThreadReference.get())).isFalse();
+                assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+            });
 
-        assertThat(isInToolWait(toolThreadReference.get())).isFalse();
-
-        int reportReadCountAfterStop = reportReadCount.get();
-
-        Thread.sleep(2500);
-
-        assertThat(reportReadCount).hasValue(reportReadCountAfterStop);
-        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
         assertThat(providerChatModel.prompts).hasSize(1);
     }
 

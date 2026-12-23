@@ -23,11 +23,19 @@ import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * @version ee
@@ -35,6 +43,12 @@ import org.springframework.ai.tool.ToolCallback;
  * @author Ivica Cardic
  */
 class AiHubConfigurationToolSetTest {
+
+    private static final Pattern CAMEL_CASE_NAME_PATTERN = Pattern.compile("(?<![\\w/])[a-z]+[A-Z][A-Za-z0-9]*");
+    private static final Set<String> APP_ANSWER_AND_ARGUMENT_NAMES = Set.of(
+        "additionalProperties", "appId", "contentKey", "inputSchema", "nextStep", "outputSchema",
+        "pendingWorkflowKeys", "projectDeploymentId", "projectId", "sourceSha256", "textFromApp", "unreadKey",
+        "workflowUuids");
 
     @Test
     void testAskPinsOnlyItsCoreTools() throws AGUIException {
@@ -192,6 +206,24 @@ class AiHubConfigurationToolSetTest {
     }
 
     @Test
+    void testAppsPromptOfAskNamesOnlyRegisteredTools() throws IOException {
+        AiHubModeToolCallbacks askToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
+            .askToolCallbacks();
+
+        assertThat(contributedToolNames(askToolCallbacks.toolCallbacks()))
+            .containsAll(getAppsPromptToolNames("prompt_ai_hub_ask.txt"));
+    }
+
+    @Test
+    void testAppsPromptOfBuildNamesOnlyRegisteredTools() throws IOException {
+        AiHubModeToolCallbacks buildToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
+            .buildToolCallbacks();
+
+        assertThat(contributedToolNames(buildToolCallbacks.toolCallbacks()))
+            .containsAll(getAppsPromptToolNames("prompt_ai_hub_build.txt"));
+    }
+
+    @Test
     void testBuildToolsAuthorThroughBuildWorkflowOnly() {
         AiHubModeToolCallbacks buildToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
             .buildToolCallbacks();
@@ -288,6 +320,25 @@ class AiHubConfigurationToolSetTest {
         assertThatThrownBy(aiHubAgentFixtures::buildAgent)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("bytechef.ai.hub.enabled");
+    }
+
+    private static Set<String> getAppsPromptToolNames(String promptFileName) throws IOException {
+        ClassPathResource promptResource = new ClassPathResource(promptFileName);
+
+        String prompt = promptResource.getContentAsString(StandardCharsets.UTF_8);
+
+        String appsSection = StringUtils.substringBetween(prompt, "\nApps:\n", "\n\n");
+
+        Matcher matcher = CAMEL_CASE_NAME_PATTERN.matcher(appsSection);
+
+        Set<String> toolNames = matcher.results()
+            .map(MatchResult::group)
+            .filter(name -> !APP_ANSWER_AND_ARGUMENT_NAMES.contains(name))
+            .collect(Collectors.toSet());
+
+        assertThat(toolNames).contains("getByteChefApp", "openByteChefAppTab");
+
+        return toolNames;
     }
 
     private static List<String> withoutAskOnlyDelegates(List<String> toolNames) {

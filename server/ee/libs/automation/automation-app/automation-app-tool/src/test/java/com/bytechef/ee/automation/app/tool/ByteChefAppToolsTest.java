@@ -643,7 +643,9 @@ class ByteChefAppToolsTest {
             APP_ID, SOURCE_SHA_256, newToolContext());
 
         assertThat(appPreviewErrors.status()).isEqualTo(Status.NOT_OPENED);
-        assertThat(appPreviewErrors.note()).contains("not seen running");
+        assertThat(appPreviewErrors.note())
+            .contains("not seen running", "end your turn")
+            .doesNotContain("then call this tool again");
     }
 
     @Test
