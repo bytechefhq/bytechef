@@ -108,8 +108,9 @@ class ByteChefAppWorkflowDeployerTest {
     void testUnpublishedProjectNamesCreateWithTheVersionToBePublished() {
         assertMessage(
             true, Outcome.PUBLISH_NEEDS_APPROVAL,
-            "Call getProjectPublishReview and publishProjectWithApps with projectId 6, then createProjectDeployment " +
-                "with projectId 6, projectVersion set to the publishedVersion that publishProjectWithApps answers " +
+            "Call getProjectPublishReview with projectId 6, then publishProjectWithApps with the publishArguments it " +
+                "answers, then createProjectDeployment with projectId 6, projectVersion set to the publishedVersion that publishProjectWithApps answers "
+                +
                 "and environment DEVELOPMENT, then toggleProjectDeployment with the projectDeploymentId it answers " +
                 "and enabled true. After that, deploy the workflows again");
     }
@@ -118,7 +119,7 @@ class ByteChefAppWorkflowDeployerTest {
     void testUnpublishedProjectNamesRollbackWithTheVersionToBePublished() {
         assertMessage(
             true, Outcome.PUBLISH_NEEDS_APPROVAL,
-            "publishProjectWithApps with projectId 6, then rollbackProjectDeployment with projectDeploymentId 11 " +
+            "the publishArguments it answers, then rollbackProjectDeployment with projectDeploymentId 11 " +
                 "and projectVersion set to the publishedVersion that publishProjectWithApps answers. After that",
             newProjectDeployment(11, 1, true));
     }

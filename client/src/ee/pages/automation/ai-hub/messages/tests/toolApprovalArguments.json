@@ -272,41 +272,59 @@
     {
         "arguments": "{\"projectId\": 1051}",
         "name": "a publish without lists",
-        "problem": null,
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
         "tool": "publishProjectWithApps"
     },
     {
         "arguments": "{\"contentKeys\": null, \"description\": null, \"projectId\": 1051, \"unreadKeys\": null}",
-        "name": "a publish whose optional arguments are null",
+        "name": "a publish whose lists are null",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"description\": null, \"projectId\": 1051, \"unreadKeys\": []}",
+        "name": "a publish with empty lists and no description",
         "problem": null,
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"projectId\":1051.0}",
+        "arguments": "{\"projectId\": 1051, \"unreadKeys\": [\"u\"]}",
+        "name": "a publish without content keys",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [\"c\"], \"projectId\": 1051}",
+        "name": "a publish without unread keys",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\":[],\"projectId\":1051.0,\"unreadKeys\":[]}",
         "name": "an id that is written with a fraction of zero",
         "problem": null,
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"projectId\": 1051, \"unreadKeys\": \"app:1:unread:2\"}",
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": \"app:1:unread:2\"}",
         "name": "unread keys that are text",
         "problem": "unreadKeys must be a JSON array such as [\"key\"], not text. Call the tool again.",
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"contentKeys\": \"\", \"projectId\": 1051}",
+        "arguments": "{\"contentKeys\": \"\", \"projectId\": 1051, \"unreadKeys\": []}",
         "name": "content keys that are text",
         "problem": "contentKeys must be a JSON array such as [\"key\"], not text. Call the tool again.",
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"projectId\": 1051, \"unreadKeys\": {}}",
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": {}}",
         "name": "unread keys that are an object",
         "problem": "unreadKeys must be a JSON array such as [\"key\"]. Call the tool again.",
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"projectId\": 1051, \"unreadKeys\": [\"u\", 1]}",
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": [\"u\", 1]}",
         "name": "unread keys with a number",
         "problem": "unreadKeys[1] must be text. Call the tool again.",
         "tool": "publishProjectWithApps"
@@ -318,7 +336,7 @@
         "tool": "publishProjectWithApps"
     },
     {
-        "arguments": "{\"projectId\": 1051, \"syncWithGit\": true}",
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"syncWithGit\": true, \"unreadKeys\": []}",
         "name": "an unknown argument of the publish",
         "problem": "The tool has no argument syncWithGit. Call the tool again.",
         "tool": "publishProjectWithApps"

@@ -242,7 +242,11 @@ class ByteChefAppPublishApprovalIntTest {
     void testArgumentsTheCardCannotReadAreAnsweredWithoutAnApproval() {
         Map<String, Map<String, Object>> argumentsByMessage = Map.of(
             "unreadKeys must be a JSON array such as [\\\"key\\\"], not text. Call the tool again.",
-            Map.of("projectId", projectId, "unreadKeys", unreadKey),
+            Map.of("projectId", projectId, "contentKeys", List.of(), "unreadKeys", unreadKey),
+            "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both",
+            Map.of("projectId", projectId),
+            "contentKeys and unreadKeys are not those of the current review of project " + projectId,
+            Map.of("projectId", projectId, "contentKeys", List.of(), "unreadKeys", List.of(unreadKey + "0")),
             "The plan is not valid at tables[0].columns: it must be a JSON array such as [\\\"title\\\"], not text",
             Map.of(
                 "plan",

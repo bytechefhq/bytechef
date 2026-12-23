@@ -57,10 +57,10 @@ const updateArgumentsSchema = z.strictObject({appId: idSchema, expectedPlanSha25
 const appChangeArgumentsSchema = z.strictObject({appId: idSchema, request: z.string().regex(/\S/)});
 
 const publishArgumentsSchema = z.strictObject({
-    contentKeys: listOf(z.string()),
+    contentKeys: z.array(z.string()),
     description: optionalTextSchema,
     projectId: idSchema,
-    unreadKeys: listOf(z.string()),
+    unreadKeys: z.array(z.string()),
 });
 
 export type AppChangeArgumentsType = z.infer<typeof appChangeArgumentsSchema>;

@@ -14,16 +14,20 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.tool.ByteChefAppReadTools;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +44,8 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
     private static final String[] CARD_TOOL_NAMES = {
         "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan"
     };
+
+    private final AppPublishReviewFacade appPublishReviewFacade = mock(AppPublishReviewFacade.class);
 
     @Test
     void testBuildOffersEveryTool() {
@@ -75,6 +81,28 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
     }
 
     @Test
+    void testPublishChecksItsKeysAgainstTheReview() {
+        when(appPublishReviewFacade.review(7)).thenReturn(
+            List.of(
+                new AppPublishReviewDTO(5, "Requests", State.SOURCE_UNREAD, null, "sha", "needs", false, "unread")));
+
+        ToolArgumentCheck toolArgumentCheck = getToolCallbacks(AgentToolScope.AI_HUB)
+            .stream()
+            .filter(contributedToolCallback -> "publishProjectWithApps".equals(contributedToolCallback.name()))
+            .map(ContributedToolCallback::argumentCheck)
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(toolArgumentCheck.findProblem(Map.of("projectId", 7))).contains("needs contentKeys and unreadKeys");
+        assertThat(
+            toolArgumentCheck.findProblem(Map.of("projectId", 7, "contentKeys", List.of(), "unreadKeys", List.of())))
+                .contains("not those of the current review");
+        assertThat(
+            toolArgumentCheck.findProblem(
+                Map.of("projectId", 7, "contentKeys", List.of(), "unreadKeys", List.of("unread")))).isNull();
+    }
+
+    @Test
     void testAskOffersOnlyTheReads() {
         assertThat(getToolNames(AgentToolScope.AI_HUB_ASK, contributedToolCallback -> true))
             .containsExactlyInAnyOrder("getByteChefApp", "listByteChefApps");
@@ -89,13 +117,19 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
         assertThat(getToolNames(agentToolScope, contributedToolCallback -> true)).isEmpty();
     }
 
-    private static List<String> getToolNames(
-        AgentToolScope agentToolScope, Predicate<ContributedToolCallback> predicate) {
+    private List<String> getToolNames(AgentToolScope agentToolScope, Predicate<ContributedToolCallback> predicate) {
+        return getToolCallbacks(agentToolScope)
+            .stream()
+            .filter(predicate)
+            .map(ContributedToolCallback::name)
+            .toList();
+    }
 
+    private List<ContributedToolCallback> getToolCallbacks(AgentToolScope agentToolScope) {
         ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
 
         ByteChefAppTools byteChefAppTools = new ByteChefAppTools(
-            mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, mock(ByteChefAppPreviewReportFacade.class),
+            appPublishReviewFacade, byteChefAppBuilderFacade, mock(ByteChefAppPreviewReportFacade.class),
             mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ToolArtifactRecorder.class),
             mock(ToolChangeConsents.class));
 
@@ -103,11 +137,7 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
             new ByteChefAppAgentToolCallbackContributorConfiguration().byteChefAppAgentToolCallbackContributor(
                 newProvider(new ByteChefAppReadTools(byteChefAppBuilderFacade)), newProvider(byteChefAppTools));
 
-        return agentToolCallbackContributor.getToolCallbacks(agentToolScope)
-            .stream()
-            .filter(predicate)
-            .map(ContributedToolCallback::name)
-            .toList();
+        return agentToolCallbackContributor.getToolCallbacks(agentToolScope);
     }
 
     @SuppressWarnings("unchecked")

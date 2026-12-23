@@ -60,8 +60,8 @@ public class ProjectTools {
     private static final Logger log = LoggerFactory.getLogger(ProjectTools.class);
 
     private static final String PUBLISH_WITH_APPS_HINT =
-        "If you have the tool publishProjectWithApps, call getProjectPublishReview and then publishProjectWithApps, " +
-            "which shows the person what they confirm. Without it, ask the person to publish the project in Studio.";
+        "If you have the tool publishProjectWithApps, call getProjectPublishReview and then publishProjectWithApps " +
+            "with the publishArguments it answers; it shows the person what they confirm. Without it, ask the person to publish the project in Studio.";
 
     private final ProjectCategoryFacade projectCategoryFacade;
     private final ProjectDeploymentFacade projectDeploymentFacade;
