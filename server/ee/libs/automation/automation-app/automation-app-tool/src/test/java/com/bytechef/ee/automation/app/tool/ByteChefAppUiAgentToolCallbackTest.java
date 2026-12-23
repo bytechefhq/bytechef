@@ -201,7 +201,7 @@ class ByteChefAppUiAgentToolCallbackTest {
     void testAnUnacceptedDraftIsRefusedBeforeAnyModelCall() {
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(newDiff(false));
 
-        assertRefusal(newContext(Environment.DEVELOPMENT), "Review", "app tab");
+        assertRefusal(newContext(Environment.DEVELOPMENT), "source", "app tab", "click Accept there");
     }
 
     @Test
@@ -375,14 +375,34 @@ class ByteChefAppUiAgentToolCallbackTest {
     void testUnacceptedNeedsAreRefusedBeforeAnyModelCall() {
         needsAccepted = false;
 
-        assertRefusal(newContext(Environment.DEVELOPMENT), "tables and workflows", "Review");
+        assertRefusal(
+            newContext(Environment.DEVELOPMENT), "tables and workflows", "app tab", "click Accept there");
+    }
+
+    @Test
+    void testUnacceptedNeedsOfAnAppWithoutASourceNameTheButtonThatAcceptsThemAlone() {
+        acceptedSha256 = null;
+        needsAccepted = false;
+
+        assertRefusal(
+            newContext(Environment.DEVELOPMENT), "tables and workflows", "app tab",
+            "click \"Save and accept needs\" there");
+    }
+
+    @Test
+    void testAnAppWithUnacceptedNeedsWhoseFileIsGoneAsksForTheFileFirst() {
+        needsAccepted = false;
+
+        when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
+
+        assertRefusal(newContext(Environment.DEVELOPMENT), "can't be read", "app tab", "click Accept there");
     }
 
     @Test
     void testAnAppWhoseFileIsGoneIsRefusedBeforeAnyModelCall() {
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
 
-        assertRefusal(newContext(Environment.DEVELOPMENT), "can't be read");
+        assertRefusal(newContext(Environment.DEVELOPMENT), "can't be read", "app tab", "click Accept there");
     }
 
     @Test
@@ -634,7 +654,7 @@ class ByteChefAppUiAgentToolCallbackTest {
             new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(), List.of(),
             List.of(),
             List.of(),
-            acceptedSourceSha256 != null,
+            acceptedSourceSha256 != null, true,
             acceptedSourceSha256, false, false, null);
     }
 

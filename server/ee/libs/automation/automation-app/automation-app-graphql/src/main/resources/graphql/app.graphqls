@@ -385,6 +385,7 @@ type ByteChefAppBuilderState {
     workflows: [ByteChefAppNeededWorkflow!]!
     missingNeeds: [String!]!
     draftAccepted: Boolean!
+    needsAccepted: Boolean!
     acceptedSourceSha256: String
     sourceUnread: Boolean!
     sourceUndoable: Boolean!

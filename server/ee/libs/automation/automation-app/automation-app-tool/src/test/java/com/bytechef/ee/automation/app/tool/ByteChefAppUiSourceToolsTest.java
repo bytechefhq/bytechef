@@ -151,7 +151,7 @@ class ByteChefAppUiSourceToolsTest {
                 APP_ID, 9, 7, "Requests",
                 new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
                 List.of(neededTable),
-                List.of(), List.of(), true, SHA_256,
+                List.of(), List.of(), true, true, SHA_256,
                 false, false, null));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
@@ -171,7 +171,7 @@ class ByteChefAppUiSourceToolsTest {
                 APP_ID, 9, 7, "Requests",
                 new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
                 List.of(neededTable),
-                List.of(), List.of(), true, SHA_256,
+                List.of(), List.of(), true, true, SHA_256,
                 false, false, null));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
@@ -220,7 +220,7 @@ class ByteChefAppUiSourceToolsTest {
 
         assertThatThrownBy(() -> byteChefAppUiSourceTools.getAppContext(newToolContext()))
             .hasMessageContaining("tables and workflows")
-            .hasMessageContaining("Review");
+            .hasMessageContaining("click Accept there");
     }
 
     @Test
@@ -237,7 +237,7 @@ class ByteChefAppUiSourceToolsTest {
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(newDiff(SOURCE, false));
 
         assertThatThrownBy(() -> byteChefAppUiSourceTools.getAppContext(newToolContext()))
-            .hasMessageContaining("Review");
+            .hasMessageContaining("click Accept there");
     }
 
     @Test
@@ -377,7 +377,7 @@ class ByteChefAppUiSourceToolsTest {
             List.of(
                 new NeededWorkflow("approve", "Approve", INPUT_SCHEMA, OUTPUT_SCHEMA),
                 new NeededWorkflow("broken", null, null, null)),
-            List.of(), acceptedSourceSha256 != null, acceptedSourceSha256, false, false, false);
+            List.of(), acceptedSourceSha256 != null, true, acceptedSourceSha256, false, false, false);
     }
 
     private static ToolContext newToolContext() {

@@ -103,8 +103,8 @@ class ByteChefAppBuilderGraphQlController {
             tables.stream()
                 .map(ByteChefAppBuilderGraphQlController::toResponse)
                 .toList(),
-            state.workflows(), state.missingNeeds(), state.draftAccepted(), state.acceptedSourceSha256(),
-            state.sourceUnread(), state.sourceUndoable(), state.workflowsDeployed());
+            state.workflows(), state.missingNeeds(), state.draftAccepted(), state.needsAccepted(),
+            state.acceptedSourceSha256(), state.sourceUnread(), state.sourceUndoable(), state.workflowsDeployed());
     }
 
     private static ByteChefAppNeededTableResponse toResponse(NeededTable table) {
@@ -130,7 +130,7 @@ class ByteChefAppBuilderGraphQlController {
     public record ByteChefAppBuilderStateResponse(
         long appId, long previewInstanceId, long projectId, String name, Map<String, Object> plan,
         String planSha256, List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
-        List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted,
+        List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted, boolean needsAccepted,
         @Nullable String acceptedSourceSha256, boolean sourceUnread, boolean sourceUndoable,
         @Nullable Boolean workflowsDeployed) {
     }
