@@ -71,25 +71,28 @@ In ByteChef `formula` expression starts with `=` and `${}` is used to access val
 For example:
 
 ```
-=${httpClient_1.body.amount} + 1
+=${httpClient_1.amount} + 1
 ```
 
-will access value defined in `${httpClient_1.body.amount}` nested structure and increase it for `1`.
+will access value defined in `${httpClient_1.amount}` nested structure and increase it for `1`.
+
+An HTTP Client step returns the response body itself, so `amount` is read directly from `httpClient_1`. With the
+step's **Full Response** option on, the body is under `body`: `${httpClient_1.body.amount}`.
 
 ### Text expressions
 
 Also, it is allowed to write a `text` expression like
 
 ```
-${httpClient_1.body.amount} is total amount
+${httpClient_1.amount} is total amount
 ```
 
-where value defined in `${httpClient_1.body.amount}` nested structure will be merged with `' is total amount'` literal part.
+where value defined in `${httpClient_1.amount}` nested structure will be merged with `' is total amount'` literal part.
 
 The same expression can be written as a formula expression:
 
 ```
-=${httpClient_1.body.amount} + ' is total amount'
+=${httpClient_1.amount} + ' is total amount'
 ```
 
 ## Basics
