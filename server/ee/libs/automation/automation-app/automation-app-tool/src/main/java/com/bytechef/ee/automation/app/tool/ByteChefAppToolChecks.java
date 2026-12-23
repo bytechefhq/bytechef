@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
@@ -48,11 +49,23 @@ final class ByteChefAppToolChecks {
         }
     }
 
-    static void checkSourceAccepted(@Nullable ByteChefAppSourceDiffDTO sourceDiff) {
+    static void checkSourceWritable(AppDraftDTO draft, @Nullable ByteChefAppSourceDiffDTO sourceDiff) {
         if (sourceDiff != null && !sourceDiff.accepted()) {
             throw newRefusal(
                 "The source of this app has changes that nobody accepted yet, and writing it now would overwrite " +
                     "them. Ask the person to accept them under Review in the app tab first");
+        }
+
+        if (!draft.needsAccepted()) {
+            throw newRefusal(
+                "The tables and workflows this app uses have changes that nobody accepted yet, so its source can't " +
+                    "be saved. Ask the person to accept them under Review in the app tab first");
+        }
+
+        if (sourceDiff == null && draft.acceptedSourceSha256() != null) {
+            throw newRefusal(
+                "The earlier source of this app can't be read, because its file is gone, and writing a new one would " +
+                    "lose the screen. Ask the person to choose a source file on the page of the app and accept it first");
         }
     }
 

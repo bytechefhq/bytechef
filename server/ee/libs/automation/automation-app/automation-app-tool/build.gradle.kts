@@ -1,5 +1,4 @@
-val appRuntimeDirectory = rootProject.layout.projectDirectory.dir("client/src/app-runtime")
-val appGuideFile = appRuntimeDirectory.file("GUIDE.md")
+val appGuideFile = rootProject.layout.projectDirectory.file("client/src/app-runtime/GUIDE.md")
 
 tasks.processResources {
     inputs.file(appGuideFile)
@@ -9,14 +8,6 @@ tasks.processResources {
     from(appGuideFile) {
         rename { "bytechef_app_guide.md" }
     }
-}
-
-tasks.test {
-    inputs.files(appRuntimeDirectory.file("worker/appModule.ts"), appRuntimeDirectory.file("worker/components.tsx"))
-        .withPropertyName("appRuntimeExports")
-        .withPathSensitivity(PathSensitivity.NONE)
-
-    systemProperty("bytechef.appRuntimeDirectory", appRuntimeDirectory.asFile.path)
 }
 
 dependencies {

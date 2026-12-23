@@ -19,6 +19,8 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
@@ -26,9 +28,11 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContext;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextColumn;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextTable;
@@ -71,13 +75,15 @@ class ByteChefAppUiSourceToolsTest {
     private static final String SAVED_SHA_256 = "b".repeat(64);
     private static final String SOURCE = "export default function App() { return <Page title=\"Requests\" />; }";
 
+    private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
     private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
     private final ByteChefAppUiSourceTools byteChefAppUiSourceTools = new ByteChefAppUiSourceTools(
-        byteChefAppBuilderFacade, byteChefAppSourceFacade);
+        appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade);
 
     @BeforeEach
     void beforeEach() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(SHA_256, true));
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(SHA_256));
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(newDiff(SOURCE, true));
     }
@@ -124,14 +130,14 @@ class ByteChefAppUiSourceToolsTest {
         assertThat(appContext.tables()).containsExactly(
             new AppContextTable(
                 "audit", List.of(new AppContextColumn("note", ColumnType.STRING, false, true)),
-                Set.of(AppDataTableOperation.CREATE), null),
+                List.of("insert"), null),
             new AppContextTable(
                 "requests",
                 List.of(
                     new AppContextColumn("createdat", ColumnType.DATE_TIME, true, false),
                     new AppContextColumn("item", ColumnType.STRING, true, true),
                     new AppContextColumn("requester", ColumnType.STRING, true, false)),
-                Set.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ), "requester"));
+                List.of("rows", "insert"), "requester"));
     }
 
     @Test
@@ -152,10 +158,27 @@ class ByteChefAppUiSourceToolsTest {
     }
 
     @Test
+    void testGetAppContextNamesOperationsAsTheGuideDoes() {
+        NeededTable neededTable = new NeededTable(
+            "requests", "requests", Map.of("item", ColumnType.STRING), Set.of(AppDataTableOperation.values()), null,
+            List.of("item"), List.of());
+
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
+            new ByteChefAppBuilderStateDTO(
+                APP_ID, 9, 7, "Requests", null, List.of(), List.of(neededTable), List.of(), List.of(), true, SHA_256,
+                false, false));
+
+        AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
+
+        assertThat(appContext.tables()).flatExtracting(AppContextTable::operations)
+            .containsExactly("rows", "insert", "update", "remove");
+        assertThat(appContext.workflowsDeployed()).isNull();
+    }
+
+    @Test
     void testGetAppContextTellsWhichWorkflowsCannotBeCalledYet() {
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 
-        assertThat(appContext.workflowsDeployed()).isFalse();
         assertThat(appContext.workflows()).containsExactly(
             new AppContextWorkflow("approve", "Approve", "Approve a request", Status.READY, INPUT_SCHEMA,
                 OUTPUT_SCHEMA),
@@ -165,6 +188,7 @@ class ByteChefAppUiSourceToolsTest {
 
     @Test
     void testGetAppContextOfANewAppHasNoSource() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(null, true));
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(null));
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
 
@@ -177,13 +201,20 @@ class ByteChefAppUiSourceToolsTest {
     }
 
     @Test
-    void testGetAppContextOfADeletedFileReturnsTheHashASaveNeeds() {
+    void testGetAppContextRefusesAnAppWhoseFileIsGone() {
         when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
 
-        AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
+        assertThatThrownBy(() -> byteChefAppUiSourceTools.getAppContext(newToolContext()))
+            .hasMessageContaining("can't be read");
+    }
 
-        assertThat(appContext.currentSource()).isNull();
-        assertThat(appContext.sourceSha256()).isEqualTo(SHA_256);
+    @Test
+    void testGetAppContextRefusesNeedsNobodyAccepted() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(SHA_256, false));
+
+        assertThatThrownBy(() -> byteChefAppUiSourceTools.getAppContext(newToolContext()))
+            .hasMessageContaining("tables and workflows")
+            .hasMessageContaining("Review");
     }
 
     @Test
@@ -225,6 +256,19 @@ class ByteChefAppUiSourceToolsTest {
         getToolCallback("saveAppSource").call(toolInput, newToolContext());
 
         verify(byteChefAppSourceFacade).saveSource(APP_ID, "x", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{}", "{\"source\":null}", "{\"source\":\" \\n\"}"
+    })
+    void testSaveAppSourceWithoutASourceIsRefused(String toolInput) {
+        ToolCallback toolCallback = getToolCallback("saveAppSource");
+
+        assertThatThrownBy(() -> toolCallback.call(toolInput, newToolContext()))
+            .hasMessageContaining("source is required");
+
+        verify(byteChefAppSourceFacade, never()).saveSource(anyLong(), any(), any());
     }
 
     @Test
@@ -287,6 +331,12 @@ class ByteChefAppUiSourceToolsTest {
             8, source, accepted ? SHA_256 : "c".repeat(64), accepted, SHA_256, source, true);
     }
 
+    private static AppDraftDTO newDraft(@Nullable String acceptedSha256, boolean needsAccepted) {
+        return new AppDraftDTO(
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "n".repeat(64), needsAccepted, null,
+            acceptedSha256, acceptedSha256 != null, acceptedSha256, false, null, null, null, null);
+    }
+
     private static Map<String, Object> newInvocationContext() {
         return AgentToolInvocationContext.builder()
             .environmentId((long) Environment.DEVELOPMENT.ordinal())
@@ -328,6 +378,7 @@ class ByteChefAppUiSourceToolsTest {
         Map<String, Object> context = new HashMap<>(newInvocationContext());
 
         context.put("bytechef.agentTool.byteChefAppId", APP_ID);
+        context.put("bytechef.agentTool.byteChefAppUiRun", new ByteChefAppUiRun(SHA_256));
 
         return new ToolContext(context);
     }
