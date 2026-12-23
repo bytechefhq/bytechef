@@ -27,6 +27,7 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ApprovalFormInputs;
 import com.bytechef.platform.component.definition.SuspendUtils;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -38,6 +39,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -84,6 +86,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     private final ObjectProvider<MeterRegistry> meterRegistryObjectProvider;
     private final TaskExecutionService taskExecutionService;
     private final TaskStateFacade taskStateFacade;
+    private final TempFileStorage tempFileStorage;
     private final TransactionOperations transactionOperations;
 
     @Autowired
@@ -92,11 +95,12 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         ApplicationEventPublisher applicationEventPublisher, ObjectProvider<ApprovalTokens> approvalTokensProvider,
         JobFacade jobFacade, JobService jobService, ObjectProvider<MeterRegistry> meterRegistryObjectProvider,
         PlatformTransactionManager platformTransactionManager, TaskExecutionService taskExecutionService,
-        TaskStateFacade taskStateFacade) {
+        TaskStateFacade taskStateFacade, TempFileStorage tempFileStorage) {
 
         this(
             applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryObjectProvider,
-            new TransactionTemplate(platformTransactionManager), taskExecutionService, taskStateFacade);
+            new TransactionTemplate(platformTransactionManager), taskExecutionService, taskStateFacade,
+            tempFileStorage);
     }
 
     @SuppressFBWarnings("EI")
@@ -104,7 +108,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         ApplicationEventPublisher applicationEventPublisher, ObjectProvider<ApprovalTokens> approvalTokensProvider,
         JobFacade jobFacade, JobService jobService, ObjectProvider<MeterRegistry> meterRegistryObjectProvider,
         TransactionOperations transactionOperations, TaskExecutionService taskExecutionService,
-        TaskStateFacade taskStateFacade) {
+        TaskStateFacade taskStateFacade, TempFileStorage tempFileStorage) {
 
         this.applicationEventPublisher = applicationEventPublisher;
         this.approvalTokensProvider = approvalTokensProvider;
@@ -113,6 +117,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         this.meterRegistryObjectProvider = meterRegistryObjectProvider;
         this.taskExecutionService = taskExecutionService;
         this.taskStateFacade = taskStateFacade;
+        this.tempFileStorage = tempFileStorage;
         this.transactionOperations = transactionOperations;
     }
 
@@ -710,7 +715,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             taskStateFacade, jobResumeId, taskExecutionOptional.get());
 
         ApprovalFormInputs.Resolution resolution = ApprovalFormInputs.resolve(
-            formParameters.get(ApprovalFormInputs.INPUTS), resumeData, approved);
+            formParameters.get(ApprovalFormInputs.INPUTS), resumeData, approved,
+            (name, content) -> tempFileStorage.storeFileContent(name, new ByteArrayInputStream(content)));
 
         if (!resolution.isValid()) {
             log.warn(

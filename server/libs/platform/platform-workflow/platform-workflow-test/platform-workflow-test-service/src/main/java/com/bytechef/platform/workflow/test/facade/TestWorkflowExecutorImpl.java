@@ -62,6 +62,7 @@ import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
@@ -89,6 +90,7 @@ import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import com.github.benmanes.caffeine.cache.Ticker;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -138,6 +140,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final Map<String, AtomicBoolean> activeTestRuns = new ConcurrentHashMap<>();
     private final ComponentDefinitionService componentDefinitionService;
     private final ContextService contextService;
+    private final EditorTempFileStorage editorTempFileStorage;
     private final Evaluator evaluator;
     private final JobService jobService;
     private final JobSyncExecutor jobSyncExecutor;
@@ -154,8 +157,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     @SuppressFBWarnings("EI")
     public TestWorkflowExecutorImpl(
-        ComponentDefinitionService componentDefinitionService, ContextService contextService, Evaluator evaluator,
-        JobService jobService, JobSyncExecutor jobSyncExecutor,
+        ComponentDefinitionService componentDefinitionService, ContextService contextService,
+        EditorTempFileStorage editorTempFileStorage, Evaluator evaluator, JobService jobService,
+        JobSyncExecutor jobSyncExecutor,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
@@ -164,6 +168,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         this.componentDefinitionService = componentDefinitionService;
         this.contextService = contextService;
+        this.editorTempFileStorage = editorTempFileStorage;
         this.evaluator = evaluator;
         this.jobService = jobService;
         this.jobSyncExecutor = jobSyncExecutor;
@@ -350,7 +355,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         ApprovalFormInputs.Resolution resolution = ApprovalFormInputs.resolve(
-            interaction.get(ApprovalFormInputs.INPUTS), resumeData, Boolean.TRUE.equals(resumeData.get(APPROVED)));
+            interaction.get(ApprovalFormInputs.INPUTS), resumeData, Boolean.TRUE.equals(resumeData.get(APPROVED)),
+            (name, content) -> editorTempFileStorage.storeFileContent(name, new ByteArrayInputStream(content)));
 
         if (!resolution.isValid()) {
             throw new ApprovalInputException(resolution.errors());

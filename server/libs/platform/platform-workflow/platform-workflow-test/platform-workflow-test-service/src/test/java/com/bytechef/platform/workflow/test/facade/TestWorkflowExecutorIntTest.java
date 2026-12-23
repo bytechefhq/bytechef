@@ -28,7 +28,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -38,9 +40,11 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
@@ -56,6 +60,7 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
@@ -78,6 +83,7 @@ import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -124,6 +130,9 @@ class TestWorkflowExecutorIntTest {
 
     @MockitoSpyBean
     private ComponentDefinitionService componentDefinitionService;
+
+    @Autowired
+    private EditorTempFileStorage editorTempFileStorage;
 
     @Autowired
     private EvaluationProbe evaluationProbe;
@@ -2073,6 +2082,36 @@ class TestWorkflowExecutorIntTest {
         assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
         assertThat(getTaskOutputs(jobDTO))
             .containsEntry("approve", Map.of("approved", true, "reason", "Budget"));
+    }
+
+    @Test
+    void testApprovalStoresAnUploadedFile() throws InterruptedException {
+        FileEntry fileEntry = new FileEntry("invoice.pdf", "file://invoice");
+
+        when(editorTempFileStorage.storeFileContent(eq("invoice.pdf"), any(InputStream.class))).thenReturn(fileEntry);
+
+        String workflowId = createWorkflow(
+            getApprovalFormWorkflowDefinition().replace("\"fieldType\": 6", "\"fieldType\": 4"));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        Map<String, Object> uploadedFile = Map.of("name", "invoice.pdf", "content", "aGVsbG8=");
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true, "reason", uploadedFile), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+
+        Map<?, ?> output = (Map<?, ?>) getTaskOutputs(jobDTO).get("approve");
+
+        Map<?, ?> storedFile = ConvertUtils.convertValue(output.get("reason"), Map.class);
+
+        assertThat(storedFile.get("name")).isEqualTo("invoice.pdf");
+        assertThat(storedFile.get("url")).isEqualTo("file://invoice");
     }
 
     @Test

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -81,6 +82,7 @@ import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -1702,7 +1704,7 @@ class AgentSubflowLauncherIntTest {
             jobResumeFacade = new JobResumeFacadeImpl(
                 eventPublisher, beanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
                 beanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
-                taskExecutionService, taskStateFacade);
+                taskExecutionService, taskStateFacade, mock(TempFileStorage.class));
 
             StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
 
