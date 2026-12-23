@@ -236,7 +236,11 @@ class AiHubConfigurationToolSetTest {
     void testAppsPromptOfBuildSaysHowPeopleGetToAPublishedApp() throws IOException {
         String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
 
-        assertThat(appsPrompt).contains("switch it to Active and turn on Show in App Portal");
+        assertThat(appsPrompt).contains(
+            "the App Portal never shows an app in Development. To open it to other people, a person promotes the " +
+                "project's deployment to Staging or Production, confirms there what the app needs, switches on the " +
+                "app and the deployment, and on the app's page switches the app to Active and turns on Show in App " +
+                "Portal.");
     }
 
     @Test
