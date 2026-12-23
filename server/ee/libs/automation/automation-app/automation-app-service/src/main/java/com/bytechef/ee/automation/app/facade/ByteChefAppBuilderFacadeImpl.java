@@ -734,7 +734,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         }
 
         return byteChefAppWorkflowDeployer.getOpenPlanSteps(
-            app, appBuilderPlan, deployableWorkflowUuids, newWorkflowUuids, pendingWorkflowCount > 0);
+            app, appBuilderPlan, deployableWorkflowUuids, pendingWorkflowCount > 0);
     }
 
     private OpenPlanSteps getOpenPlanStepsAfterChange(
