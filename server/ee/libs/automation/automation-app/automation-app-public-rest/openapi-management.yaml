@@ -546,11 +546,13 @@ paths:
   /projects/{id}/app-publish-review:
     get:
       description: "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing\
-        \ accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project\
-        \ is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops\
-        \ with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last\
-        \ accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that\
-        \ workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and\
+        \ accepted yet), CHANGED (changed since it was accepted), SOURCE_UNREAD (nobody has read the accepted source\
+        \ yet) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or\
+        \ WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold\
+        \ that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a\
+        \ WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. A SOURCE_UNREAD entry carries no\
+        \ contentKey and stops every publish over the API with 409: publish the project from Studio or the chat, where a\
+        \ person reads the source and confirms it. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and\
         \ PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
       summary: "Review the apps of a project before publishing it"
       tags:
@@ -2433,6 +2435,7 @@ components:
         - "PUBLISHED"
         - "LEFT_OUT"
         - "CHANGED"
+        - "SOURCE_UNREAD"
         - "WORKFLOW_MISSING"
     AppPublishReview:
       description: "What a project publish does with one app."
@@ -2453,5 +2456,6 @@ components:
           type: "boolean"
         contentKey:
           description: "The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the\
-            \ accepted content of this review only."
+            \ accepted content of this review only. SOURCE_UNREAD has none, because only a person in Studio or the chat\
+            \ can confirm that the source was read."
           type: "string"
