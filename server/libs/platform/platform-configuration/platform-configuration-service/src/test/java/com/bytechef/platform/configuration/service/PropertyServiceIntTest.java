@@ -30,11 +30,18 @@ import com.bytechef.platform.configuration.config.PlatformConfigurationIntTestCo
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
+import com.bytechef.platform.credential.store.CredentialSecret;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -199,6 +206,24 @@ class PropertyServiceIntTest {
 
     @Test
     void testConcurrentValueUpdatesKeepEveryChange() throws Exception {
+        assertConcurrentValueUpdatesKeepEveryChange(propertyService);
+    }
+
+    @Test
+    void testConcurrentValueUpdatesKeepEveryChangeInAnExternalStore() throws Exception {
+        TestExternalCredentialStore externalCredentialStore = new TestExternalCredentialStore();
+
+        assertConcurrentValueUpdatesKeepEveryChange(
+            new PropertyServiceImpl(
+                List.of(new DatabaseCredentialStore(), externalCredentialStore), platformTransactionManager,
+                propertyRepository));
+
+        assertThat(externalCredentialStore.secrets).hasSize(1);
+    }
+
+    private static void assertConcurrentValueUpdatesKeepEveryChange(PropertyService propertyService)
+        throws Exception {
+
         CyclicBarrier cyclicBarrier = new CyclicBarrier(THREAD_COUNT);
         List<Future<?>> futures = new ArrayList<>();
         List<String> names = new ArrayList<>();
@@ -251,21 +276,63 @@ class PropertyServiceIntTest {
             .when(racingPropertyRepository)
             .findByKeyAndScope(anyString(), anyInt());
 
-        return new PropertyServiceImpl(platformTransactionManager, racingPropertyRepository);
+        return new PropertyServiceImpl(
+            List.of(new DatabaseCredentialStore()), platformTransactionManager, racingPropertyRepository);
     }
 
     @ComponentScan(basePackages = "com.bytechef.encryption")
     @Configuration
     @EnableAutoConfiguration
     @Import({
-        JacksonConfiguration.class, LiquibaseConfiguration.class, PlatformConfigurationIntTestJdbcConfiguration.class,
-        PostgreSQLContainerConfiguration.class, PropertyServiceImpl.class
+        DatabaseCredentialStore.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+        PlatformConfigurationIntTestJdbcConfiguration.class, PostgreSQLContainerConfiguration.class,
+        PropertyServiceImpl.class
     })
     static class PropertyServiceIntTestConfiguration {
 
         @Bean
         EncryptionKey encryptionKey() {
             return () -> "tTB1/UBIbYLuCXVi4PPfzA==";
+        }
+    }
+
+    private static class TestExternalCredentialStore implements CredentialStore {
+
+        private final Map<String, Map<String, ?>> secrets = new ConcurrentHashMap<>();
+
+        @Override
+        public void deleteSecret(CredentialSecret secret) {
+            secrets.remove(getRequiredCredentialRef(secret));
+        }
+
+        @Override
+        public Map<String, ?> getSecret(CredentialSecret secret) {
+            return secrets.getOrDefault(getRequiredCredentialRef(secret), Map.of());
+        }
+
+        @Override
+        public CredentialStoreType getType() {
+            return CredentialStoreType.HASHICORP_VAULT;
+        }
+
+        @Override
+        public boolean isReadOnly() {
+            return false;
+        }
+
+        @Override
+        public void storeSecret(CredentialSecret secret, Map<String, ?> payload) {
+            if (secret.getCredentialRef() == null) {
+                secret.setCredentialRef(String.valueOf(UUID.randomUUID()));
+            }
+
+            secrets.put(getRequiredCredentialRef(secret), payload);
+
+            secret.setPayload(Map.of());
+        }
+
+        private static String getRequiredCredentialRef(CredentialSecret secret) {
+            return Objects.requireNonNull(secret.getCredentialRef(), "credentialRef");
         }
     }
 }

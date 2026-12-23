@@ -68,6 +68,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
 import com.bytechef.platform.mcp.service.McpToolServiceImpl;
@@ -107,7 +108,7 @@ import tools.jackson.databind.ObjectMapper;
 @Import({
     AutomationProjectConfigurationServiceImpl.class, ConnectedUserProjectConfigurationServiceImpl.class,
     ConnectedUserProjectServiceImpl.class, ConnectedUserProjectWorkflowServiceImpl.class, ConnectedUserSecurity.class,
-    ConnectionServiceImpl.class, EmbeddedOwnerContributorConfiguration.class,
+    ConnectionServiceImpl.class, DatabaseCredentialStore.class, EmbeddedOwnerContributorConfiguration.class,
     EncryptionImpl.class, IntegrationInstanceConfigurationDTOAssembler.class,
     IntegrationInstanceConfigurationFacadeImpl.class, IntegrationInstanceConfigurationServiceImpl.class,
     IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceServiceImpl.class,

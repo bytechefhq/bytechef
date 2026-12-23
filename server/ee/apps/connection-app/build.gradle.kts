@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":server:libs:core:encryption:encryption-impl"))
     implementation(project(":server:libs:core:encryption:encryption-property"))
     implementation(project(":server:libs:core:rest:rest-impl"))
+    implementation(project(":server:libs:platform:platform-credential-store:platform-credential-store-service"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-service"))
     implementation(project(":server:libs:platform:platform-swagger"))
@@ -45,6 +46,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-rest"))
+    implementation(project(":server:ee:libs:platform:platform-credential-store:credential-store-aws-secrets-manager"))
+    implementation(project(":server:ee:libs:platform:platform-credential-store:credential-store-hashicorp-vault"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-remote-client"))
 
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-client"))

@@ -13,6 +13,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URI;
@@ -28,6 +29,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnEEVersion
 public class TriggerSubscriptionWebhookSettingsAccessor {
+
+    private static final Logger log = LoggerFactory.getLogger(TriggerSubscriptionWebhookSettingsAccessor.class);
 
     private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
     private static final String LOCK_KEY_PREFIX = "trigger-subscription-webhook-settings:";
@@ -107,7 +112,7 @@ public class TriggerSubscriptionWebhookSettingsAccessor {
         save(SIGNING_SECRET_KEY, SIGNING_SECRET, signingSecret, environment);
 
         return new TriggerSubscriptionWebhookSettingsDTO(
-            fetchValue(WEBHOOK_URL_KEY, WEBHOOK_URL, environment), signingSecret);
+            fetchValueOrNullIfMissing(WEBHOOK_URL_KEY, WEBHOOK_URL, environment), signingSecret);
     }
 
     private TriggerSubscriptionWebhookSettingsDTO doSaveWebhookUrl(
@@ -115,7 +120,7 @@ public class TriggerSubscriptionWebhookSettingsAccessor {
 
         lock(environment);
 
-        String signingSecret = fetchValue(SIGNING_SECRET_KEY, SIGNING_SECRET, environment);
+        String signingSecret = fetchValueOrNullIfMissing(SIGNING_SECRET_KEY, SIGNING_SECRET, environment);
 
         if (webhookUrl == null || webhookUrl.isBlank()) {
             propertyService.delete(WEBHOOK_URL_KEY, Property.Scope.EMBEDDED, null, (long) environment.ordinal());
@@ -150,6 +155,17 @@ public class TriggerSubscriptionWebhookSettingsAccessor {
         Map<String, ?> value = property.getValue();
 
         return (String) value.get(valueKey);
+    }
+
+    @Nullable
+    private String fetchValueOrNullIfMissing(String key, String valueKey, Environment environment) {
+        try {
+            return fetchValue(key, valueKey, environment);
+        } catch (CredentialNotFoundException credentialNotFoundException) {
+            log.warn("The saved value of {} is missing in environment {}", key, environment);
+
+            return null;
+        }
     }
 
     private String generateSigningSecret() {

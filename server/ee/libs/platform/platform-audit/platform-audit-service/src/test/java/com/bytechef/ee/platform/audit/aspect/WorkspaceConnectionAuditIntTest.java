@@ -40,6 +40,7 @@ import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,7 +95,7 @@ class WorkspaceConnectionAuditIntTest {
     void beforeEach() {
         persistenceAuditEventRepository.deleteAll();
 
-        when(connectionService.getConnection(CONNECTION_ID)).thenReturn(new Connection());
+        when(connectionService.fetchConnection(CONNECTION_ID)).thenReturn(Optional.of(new Connection()));
     }
 
     @AfterEach

@@ -50,7 +50,10 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.connection.service.TestExternalConnectionCredentialStore;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.oauth2.domain.DiscoveredAuthorizationServer;
 import com.bytechef.platform.oauth2.domain.OAuth2AuthorizationContext;
 import com.bytechef.platform.oauth2.domain.RegisteredClient;
@@ -143,10 +146,16 @@ class ConnectionFacadeIntTest {
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
+    @Autowired
+    private TestExternalConnectionCredentialStore testExternalConnectionCredentialStore;
+
     @AfterEach
     void afterEach() {
         connectionRepository.deleteAll();
         tagRepository.deleteAll();
+
+        testExternalConnectionCredentialStore.clear();
+        testExternalConnectionCredentialStore.setReadOnly(false);
     }
 
     @BeforeEach
@@ -579,6 +588,117 @@ class ConnectionFacadeIntTest {
 
         Assertions.assertThat(new HashMap<String, Object>(unchangedConnection.getParameters()))
             .containsEntry("key", "original");
+    }
+
+    @Test
+    void testUnreadableSecretDoesNotBlockRenameTagsAndDelete() {
+        Connection connection = createExternalConnection();
+
+        long connectionId = connection.getId();
+
+        testExternalConnectionCredentialStore.failOnRead(connection.getCredentialRef());
+
+        connectionFacade.update(connectionId, List.of(new Tag("tag1")));
+
+        Connection taggedConnection = getStoredConnection(connectionId);
+
+        connectionFacade.update(connectionId, "renamed", List.of(), taggedConnection.getVersion());
+
+        Connection renamedConnection = getStoredConnection(connectionId);
+
+        Assertions.assertThat(renamedConnection.getName())
+            .isEqualTo("renamed");
+        Assertions.assertThat(connectionFacade.isConnectionUsed(connectionId))
+            .isFalse();
+
+        connectionFacade.delete(connectionId);
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .isEmpty();
+    }
+
+    @Test
+    void testUpdateCredentialsRestoresAMissingSecret() {
+        Connection connection = createExternalConnection();
+
+        testExternalConnectionCredentialStore.deleteSecret(connection);
+
+        connectionFacade.updateCredentials(
+            connection.getId(), Map.of("key", "restored"), getStoredConnection(connection.getId()).getVersion());
+
+        Connection updatedConnection = connectionService.getConnection(connection.getId());
+
+        Assertions.assertThat(new HashMap<String, Object>(updatedConnection.getParameters()))
+            .isEqualTo(Map.of("key", "restored"));
+    }
+
+    @Test
+    void testUpdateWithConnectionPropertiesDoesNotRecreateAMissingSecret() {
+        Connection connection = createExternalConnection();
+
+        testExternalConnectionCredentialStore.deleteSecret(connection);
+
+        int version = getStoredConnection(connection.getId()).getVersion();
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.update(connection.getId(), "renamed", Map.of("url", "value"), List.of(), version))
+            .isInstanceOf(CredentialNotFoundException.class);
+        Assertions.assertThat(testExternalConnectionCredentialStore.hasSecret(connection))
+            .isFalse();
+    }
+
+    @Test
+    void testUpdateCredentialsWithoutParametersReadsARotatedReadOnlySecret() {
+        Connection connection = createExternalConnection();
+
+        long connectionId = connection.getId();
+
+        testExternalConnectionCredentialStore.setReadOnly(true);
+
+        connectionService.getConnection(connectionId);
+        connectionService.updateConnectionCredentialStatus(connectionId, Connection.CredentialStatus.INVALID);
+
+        testExternalConnectionCredentialStore.storeSecret(connection, Map.of("key", "rotated"));
+
+        connectionFacade.updateCredentials(connectionId, Map.of(), getStoredConnection(connectionId).getVersion());
+
+        Connection updatedConnection = connectionService.getConnection(connectionId);
+
+        Assertions.assertThat(new HashMap<String, Object>(updatedConnection.getParameters()))
+            .isEqualTo(Map.of("key", "rotated"));
+        Assertions.assertThat(updatedConnection.getCredentialStatus())
+            .isEqualTo(Connection.CredentialStatus.VALID);
+    }
+
+    @Test
+    void testUpdateCredentialsWithoutParametersClearsAWritableSecret() {
+        Connection connection = createExternalConnection();
+
+        connectionFacade.updateCredentials(
+            connection.getId(), Map.of(), getStoredConnection(connection.getId()).getVersion());
+
+        Assertions.assertThat(testExternalConnectionCredentialStore.getStoredSecret(connection))
+            .isEmpty();
+    }
+
+    private Connection createExternalConnection() {
+        Connection connection = Connection.builder()
+            .authorizationType(AuthorizationType.BASIC_AUTH)
+            .componentName("componentName")
+            .connectionVersion(1)
+            .name("name")
+            .parameters(Map.of("key", "original"))
+            .type(PlatformType.AUTOMATION)
+            .build();
+
+        connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
+
+        return connectionService.create(connection);
+    }
+
+    private Connection getStoredConnection(long connectionId) {
+        return connectionRepository.findById(connectionId)
+            .orElseThrow();
     }
 
     private long createBasicAuthConnection() {

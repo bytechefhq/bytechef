@@ -53,6 +53,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
@@ -327,8 +328,10 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
         integrationInstanceConfigurationWorkflowService.updateEnabled(integrationInstanceConfigurationWorkflowId,
             false);
 
+        List<String> workflowIds = List.of(WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.createMcpIntegrationInstanceConfiguration(
-            mcpServerId, integrationInstanceConfigurationId, List.of(WORKFLOW_ID)))
+            mcpServerId, integrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(
                     "Workflow " + WORKFLOW_ID + " is turned off in integration instance configuration " +
@@ -342,8 +345,10 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
     void testCreateRejectsWorkflowMissingFromConfiguration() {
         jdbcTemplate.update("DELETE FROM integration_instance_configuration_workflow");
 
+        List<String> workflowIds = List.of(WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.createMcpIntegrationInstanceConfiguration(
-            mcpServerId, integrationInstanceConfigurationId, List.of(WORKFLOW_ID)))
+            mcpServerId, integrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(
                     "Workflow " + WORKFLOW_ID + " is turned off in integration instance configuration " +
@@ -363,8 +368,11 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
 
         createConfigurationWorkflow(SECOND_WORKFLOW_ID, false);
 
+        Long mcpIntegrationInstanceConfigurationId = mcpIntegrationInstanceConfiguration.getId();
+        List<String> workflowIds = List.of(WORKFLOW_ID, SECOND_WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.updateMcpIntegrationInstanceConfiguration(
-            mcpIntegrationInstanceConfiguration.getId(), List.of(WORKFLOW_ID, SECOND_WORKFLOW_ID)))
+            mcpIntegrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(SECOND_WORKFLOW_ID + " is turned off");
 
@@ -762,7 +770,7 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
     @Configuration
     @EnableCaching
     @Import({
-        ConnectionServiceImpl.class, IntegrationInstanceConfigurationServiceImpl.class,
+        ConnectionServiceImpl.class, DatabaseCredentialStore.class, IntegrationInstanceConfigurationServiceImpl.class,
         IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceWorkflowServiceImpl.class,
         IntegrationInstanceServiceImpl.class, IntegrationServiceImpl.class, IntegrationWorkflowServiceImpl.class,
         McpComponentServiceImpl.class, McpIntegrationInstanceConfigurationFacadeImpl.class,

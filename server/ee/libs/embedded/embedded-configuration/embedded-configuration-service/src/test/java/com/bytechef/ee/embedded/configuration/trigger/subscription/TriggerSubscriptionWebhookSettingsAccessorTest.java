@@ -25,6 +25,8 @@ import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSett
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.tenant.TenantContext;
 import java.util.Map;
 import java.util.Optional;
@@ -231,6 +233,31 @@ class TriggerSubscriptionWebhookSettingsAccessorTest {
         assertThat(TriggerSubscriptionWebhookSettingsAccessor.getLockKey("tenant1", Environment.DEVELOPMENT))
             .isEqualTo(TriggerSubscriptionWebhookSettingsAccessor.getLockKey("tenant1", Environment.DEVELOPMENT))
             .isNotEqualTo(TriggerSubscriptionWebhookSettingsAccessor.getLockKey("tenant2", Environment.DEVELOPMENT));
+    }
+
+    @Test
+    void testMissingSecretsFailOnReadButCanBeReplaced() {
+        CredentialNotFoundException credentialNotFoundException = new CredentialNotFoundException(
+            CredentialStoreType.HASHICORP_VAULT, "missing-ref");
+
+        when(propertyService.fetchProperty(SIGNING_SECRET_KEY, Property.Scope.EMBEDDED, null, environmentId))
+            .thenThrow(credentialNotFoundException);
+        when(propertyService.fetchProperty(WEBHOOK_URL_KEY, Property.Scope.EMBEDDED, null, environmentId))
+            .thenThrow(credentialNotFoundException);
+
+        assertThatThrownBy(() -> service.getSettings(Environment.DEVELOPMENT))
+            .isInstanceOf(CredentialNotFoundException.class);
+
+        TriggerSubscriptionWebhookSettingsDTO rotatedSettings = service.rotateSigningSecret(Environment.DEVELOPMENT);
+
+        assertThat(rotatedSettings.webhookUrl()).isNull();
+        assertThat(rotatedSettings.signingSecret()).startsWith("whsec_");
+
+        TriggerSubscriptionWebhookSettingsDTO savedSettings = service.saveWebhookUrl(
+            Environment.DEVELOPMENT, "https://example.com/hook");
+
+        assertThat(savedSettings.webhookUrl()).isEqualTo("https://example.com/hook");
+        assertThat(savedSettings.signingSecret()).startsWith("whsec_");
     }
 
     private void mockProperty(String key, Map<String, Object> value) {

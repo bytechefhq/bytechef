@@ -54,15 +54,16 @@ public class AiProviderConnectionSourceImpl implements AiProviderConnectionSourc
 
     @Override
     public boolean isEnabled(Provider provider, int environmentId) {
-        Optional<Property> property = propertyService.fetchProperty(
-            provider.getKey(), Scope.PLATFORM, null, (long) environmentId);
+        List<Property> properties = propertyService.getProperties(
+            List.of(provider.getKey()), Scope.PLATFORM, null, (long) environmentId);
 
-        if (property.isPresent()) {
-            return property.get()
-                .isEnabled();
+        if (properties.isEmpty()) {
+            return getApiKey(provider) != null;
         }
 
-        return getApiKey(provider) != null;
+        Property property = properties.getFirst();
+
+        return property.isEnabled();
     }
 
     @Override
