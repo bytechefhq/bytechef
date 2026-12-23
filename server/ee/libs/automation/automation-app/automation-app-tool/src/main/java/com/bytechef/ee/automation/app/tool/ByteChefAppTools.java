@@ -297,7 +297,8 @@ public class ByteChefAppTools {
         description = "Change the plan of an app after reviewByteChefAppPlan found no problem in it. The " +
             "plan replaces the one getByteChefApp returns, so change that one and keep the rest: a table, " +
             "workflow, restriction or description left out is lost to the app. If the app was changed since, call " +
-            "getByteChefApp again and apply the change to the new plan. Tables and workflows are not deleted. The person approves the change first.")
+            "getByteChefApp again and apply the change to the new plan. Tables and workflows are not deleted. The " +
+            "person approves the change first.")
     public ByteChefAppBuilderStateDTO updateByteChefAppPlan(
         @ToolParam(description = APP_ID_DESCRIPTION) long appId,
         @ToolParam(description = PLAN_DESCRIPTION) Map<String, Object> plan,
