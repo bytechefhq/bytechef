@@ -504,6 +504,10 @@ bytechef:
         max-parallel-agent-subflows: 10
       approval-expiry:
         enabled: true
+      lost-task:
+        # Fail a task, or run it again if it has retries left, when its worker has sent no heartbeat for 5 minutes
+        # default: true
+        enabled: true
     output-storage:
       # Output storage provider for workflow output data (AWS(EE) | FILESYSTEM | JDBC) default: JDBC
       provider: JDBC

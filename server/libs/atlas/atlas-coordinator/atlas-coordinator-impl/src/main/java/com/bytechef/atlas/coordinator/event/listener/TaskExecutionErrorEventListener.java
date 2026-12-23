@@ -19,6 +19,7 @@
 package com.bytechef.atlas.coordinator.event.listener;
 
 import com.bytechef.atlas.configuration.domain.Task;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
@@ -109,6 +110,13 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     .taskNumber(taskExecution.getTaskNumber())
                     .workflowTask(taskExecution.getWorkflowTask())
                     .build();
+
+                Object taskPath = taskExecution.getMetadata()
+                    .get(MetadataConstants.TASK_PATH);
+
+                if (taskPath != null) {
+                    retryTaskExecution.putMetadata(MetadataConstants.TASK_PATH, taskPath);
+                }
 
                 retryTaskExecution = taskExecutionService.create(retryTaskExecution);
 

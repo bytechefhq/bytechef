@@ -181,6 +181,18 @@ public class InMemoryTaskExecutionRepository implements TaskExecutionRepository 
     }
 
     @Override
+    public long countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
+        long parentId, int taskNumber, Instant createdDate, long id) {
+
+        return getOrderedChildren(parentId)
+            .stream()
+            .filter(taskExecution -> taskExecution.getTaskNumber() == taskNumber)
+            .filter(taskExecution -> taskExecution.getRetryAttempts() == 0)
+            .filter(taskExecution -> isBeforeOrEqual(taskExecution, createdDate, id))
+            .count();
+    }
+
+    @Override
     public void deleteById(long id) {
         String storeKey = getStoreKey();
 

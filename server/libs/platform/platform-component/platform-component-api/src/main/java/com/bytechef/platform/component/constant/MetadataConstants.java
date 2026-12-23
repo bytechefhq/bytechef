@@ -55,6 +55,7 @@ public class MetadataConstants {
     public static final String SUSPEND = "suspend";
     public static final String SYNC_EXECUTION = "__BYTECHEF_SYNC_EXECUTION__";
     public static final String TASK_EXECUTION_RESUME_ID = "taskExecutionResumeId";
+    public static final String TASK_PATH = "__taskPath";
     public static final String TEST_RUN_ENVIRONMENT_ID = "testRunEnvironmentId";
     public static final String TEST_RUN_INTERACTION = "testRunInteraction";
     public static final String TEST_RUN_WORKFLOW_ID = "testRunWorkflowId";

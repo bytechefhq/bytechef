@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +29,13 @@ import java.util.function.Consumer;
 public interface TaskExecutionService {
 
     boolean cancelIfUnfinished(long id);
+
+    /**
+     * Returns the task executions that were running, but whose worker has not sent a heartbeat since the given date. A
+     * returned task execution is not returned again until as much time passes once more, so two callers never get the
+     * same one.
+     */
+    List<TaskExecution> claimLostTaskExecutions(Instant heartbeatDateBefore);
 
     boolean completeIfNotCancelled(long id);
 
@@ -75,6 +83,13 @@ public interface TaskExecutionService {
 
     List<TaskExecution> getTaskExecutions(List<Long> ids);
 
+    /**
+     * Returns where a task execution is in its job: the tasks around it and the round of each loop. The path is the
+     * same after a restart of the job, which creates new task executions. The path of a retry counts it as a further
+     * round, so it takes over the path of the first attempt instead.
+     */
+    String getTaskPath(long id);
+
     TaskExecution getTaskExecutionForUpdate(long id);
 
     List<TaskExecution> getJobTaskExecutions(long jobId);
@@ -84,6 +99,14 @@ public interface TaskExecutionService {
     List<TaskExecution> getJobUnfinishedTaskExecutions(long jobId);
 
     List<TaskExecution> getParentTaskExecutions(long parentId);
+
+    /**
+     * Saves that a worker was running the given task executions at the given date.
+     *
+     * @param finishedTaskExecutionIds the task executions the worker is done with, so no heartbeat is expected any more
+     */
+    void saveHeartbeats(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate);
 
     TaskExecution update(TaskExecution taskExecution);
 

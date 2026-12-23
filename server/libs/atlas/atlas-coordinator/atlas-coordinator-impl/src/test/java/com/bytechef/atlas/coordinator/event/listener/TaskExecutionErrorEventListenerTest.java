@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.CancelControlTask;
 import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
@@ -134,6 +135,7 @@ public class TaskExecutionErrorEventListenerTest {
         erroredTaskExecution.setJobId(4321L);
         erroredTaskExecution.setMaxRetries(1);
         erroredTaskExecution.setParentId(99L);
+        erroredTaskExecution.putMetadata(MetadataConstants.TASK_PATH, "1:loop_1/3:task_1:2");
         erroredTaskExecution.setTaskNumber(3);
         erroredTaskExecution.setWorkflowTask(
             new WorkflowTask(
@@ -162,6 +164,8 @@ public class TaskExecutionErrorEventListenerTest {
         assertThat(retryTaskExecution.getTaskNumber()).isEqualTo(3);
         assertThat(retryTaskExecution.getParentId()).isEqualTo(99L);
         assertThat(retryTaskExecution.getRetryAttempts()).isEqualTo(1);
+        assertThat(retryTaskExecution.getMetadata()
+            .get(MetadataConstants.TASK_PATH)).isEqualTo("1:loop_1/3:task_1:2");
     }
 
     @Test

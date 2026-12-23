@@ -466,7 +466,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
         private void finish() {
             if (agentRunCheckpoint != null) {
-                agentRunCheckpoint.remove();
+                agentRunCheckpoint.removeAfterSuccess();
             }
         }
 

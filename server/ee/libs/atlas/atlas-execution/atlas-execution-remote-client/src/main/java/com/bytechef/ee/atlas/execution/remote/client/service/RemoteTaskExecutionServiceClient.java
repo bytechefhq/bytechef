@@ -11,6 +11,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +47,16 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
             null, Boolean.class);
 
         return Boolean.TRUE.equals(cancelled);
+    }
+
+    @Override
+    public List<TaskExecution> claimLostTaskExecutions(Instant heartbeatDateBefore) {
+        return loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/claim-lost-task-executions")
+                .build(),
+            heartbeatDateBefore.toString(), new ParameterizedTypeReference<>() {});
     }
 
     @Override
@@ -225,6 +236,28 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     }
 
     @Override
+    public String getTaskPath(long id) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/get-task-path/{id}")
+                .build(id),
+            String.class);
+    }
+
+    @Override
+    public void saveHeartbeats(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
+
+        loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/save-heartbeats")
+                .build(),
+            new SaveHeartbeatsRequest(runningTaskExecutionIds, finishedTaskExecutionIds, heartbeatDate));
+    }
+
+    @Override
     public TaskExecution update(TaskExecution taskExecution) {
         return loadBalancedRestClient.put(
             uriBuilder -> uriBuilder
@@ -237,5 +270,9 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     @Override
     public TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier) {
         throw new UnsupportedOperationException();
+    }
+
+    private record SaveHeartbeatsRequest(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
     }
 }

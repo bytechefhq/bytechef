@@ -20,6 +20,8 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,12 +75,28 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
     }
 
     @Override
+    public List<TaskExecution> claimLostTaskExecutions(Instant heartbeatDateBefore) {
+        Instant now = Instant.now();
+
+        List<Long> claimedIds = taskExecutionRepository.findAllUnfinishedIdsByHeartbeatDateBefore(heartbeatDateBefore)
+            .stream()
+            .filter(id -> taskExecutionRepository.updateHeartbeatDateIfBefore(id, now, heartbeatDateBefore) == 1)
+            .toList();
+
+        return taskExecutionRepository.findAllByIdIn(claimedIds);
+    }
+
+    @Override
     public boolean completeIfNotCancelled(long id) {
         TaskExecution taskExecution = taskExecutionRepository.findByIdForUpdate(id)
             .orElseThrow(() -> new IllegalStateException(String.format("TaskExecution with id '%s' not found", id)));
 
         try {
-            if (taskExecution.getStatus() == TaskExecution.Status.CANCELLED) {
+            TaskExecution.Status status = taskExecution.getStatus();
+
+            // A task is already failed here when its worker was taken for dead, and a retry may be running
+
+            if (status == TaskExecution.Status.CANCELLED || status == TaskExecution.Status.FAILED) {
                 return false;
             }
 
@@ -303,6 +321,45 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
     @Transactional(readOnly = true)
     public List<TaskExecution> getParentTaskExecutions(long parentId) {
         return taskExecutionRepository.findAllByParentIdOrderByTaskNumber(parentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String getTaskPath(long id) {
+        // the stored creation date is rounded, so the task execution is always read here
+
+        TaskExecution taskExecution = getTaskExecution(id);
+        Deque<String> segments = new ArrayDeque<>();
+
+        while (taskExecution.getParentId() != null) {
+            long parentId = taskExecution.getParentId();
+
+            long round = taskExecutionRepository.countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
+                parentId, taskExecution.getTaskNumber(),
+                Validate.notNull(taskExecution.getCreatedDate(), "createdDate"),
+                Validate.notNull(taskExecution.getId(), "id"));
+
+            segments.addFirst(taskExecution.getTaskNumber() + ":" + taskExecution.getName() + ":" + round);
+
+            taskExecution = getTaskExecution(parentId);
+        }
+
+        segments.addFirst(taskExecution.getTaskNumber() + ":" + taskExecution.getName());
+
+        return String.join("/", segments);
+    }
+
+    @Override
+    public void saveHeartbeats(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
+
+        if (!runningTaskExecutionIds.isEmpty()) {
+            taskExecutionRepository.updateHeartbeatDate(runningTaskExecutionIds, heartbeatDate);
+        }
+
+        if (!finishedTaskExecutionIds.isEmpty()) {
+            taskExecutionRepository.clearHeartbeatDate(finishedTaskExecutionIds);
+        }
     }
 
     @Override

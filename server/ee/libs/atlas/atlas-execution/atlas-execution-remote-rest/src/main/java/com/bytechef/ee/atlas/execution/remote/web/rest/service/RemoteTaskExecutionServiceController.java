@@ -11,6 +11,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +45,16 @@ public class RemoteTaskExecutionServiceController {
         })
     public ResponseEntity<Boolean> cancelIfUnfinished(@PathVariable long id) {
         return ResponseEntity.ok(taskExecutionService.cancelIfUnfinished(id));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.PUT,
+        value = "/claim-lost-task-executions",
+        produces = {
+            "application/json"
+        })
+    public ResponseEntity<List<TaskExecution>> claimLostTaskExecutions(@RequestBody String heartbeatDateBefore) {
+        return ResponseEntity.ok(taskExecutionService.claimLostTaskExecutions(Instant.parse(heartbeatDateBefore)));
     }
 
     @RequestMapping(
@@ -120,6 +131,31 @@ public class RemoteTaskExecutionServiceController {
     }
 
     @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/get-task-path/{id}",
+        produces = {
+            "text/plain"
+        })
+    public ResponseEntity<String> getTaskPath(@PathVariable long id) {
+        return ResponseEntity.ok(taskExecutionService.getTaskPath(id));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.PUT,
+        value = "/save-heartbeats",
+        consumes = {
+            "application/json"
+        })
+    public ResponseEntity<Void> saveHeartbeats(@RequestBody SaveHeartbeatsRequest saveHeartbeatsRequest) {
+        taskExecutionService.saveHeartbeats(
+            saveHeartbeatsRequest.runningTaskExecutionIds(), saveHeartbeatsRequest.finishedTaskExecutionIds(),
+            saveHeartbeatsRequest.heartbeatDate());
+
+        return ResponseEntity.noContent()
+            .build();
+    }
+
+    @RequestMapping(
         method = RequestMethod.PUT,
         value = "/update",
         consumes = {
@@ -130,5 +166,10 @@ public class RemoteTaskExecutionServiceController {
         })
     public ResponseEntity<TaskExecution> update(@RequestBody TaskExecution taskExecution) {
         return ResponseEntity.ok(taskExecutionService.update(taskExecution));
+    }
+
+    @SuppressFBWarnings("EI")
+    public record SaveHeartbeatsRequest(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate) {
     }
 }

@@ -7093,6 +7093,11 @@ public class ApplicationProperties {
 
             private ApprovalExpiry approvalExpiry = new ApprovalExpiry();
 
+            /**
+             * Detection of tasks whose worker stopped responding
+             */
+            private LostTask lostTask = new LostTask();
+
             public Agent getAgent() {
                 return agent;
             }
@@ -7101,12 +7106,20 @@ public class ApplicationProperties {
                 return approvalExpiry;
             }
 
+            public LostTask getLostTask() {
+                return lostTask;
+            }
+
             public void setAgent(Agent agent) {
                 this.agent = agent;
             }
 
             public void setApprovalExpiry(ApprovalExpiry approvalExpiry) {
                 this.approvalExpiry = approvalExpiry;
+            }
+
+            public void setLostTask(LostTask lostTask) {
+                this.lostTask = lostTask;
             }
 
             /**
@@ -7144,6 +7157,25 @@ public class ApplicationProperties {
 
             public static class ApprovalExpiry {
 
+                private boolean enabled;
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
+            }
+
+            /**
+             * Detection of tasks whose worker stopped responding.
+             */
+            public static class LostTask {
+
+                /**
+                 * Whether a task whose worker has sent no heartbeat for 5 minutes fails, or is run again if it can be
+                 */
                 private boolean enabled;
 
                 public boolean isEnabled() {

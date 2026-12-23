@@ -84,6 +84,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -150,7 +151,7 @@ class SpringAgentRunActionTest {
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
     private final List<Object> sseEvents = Collections.synchronizedList(new ArrayList<>());
-    private boolean streamed;
+    private volatile boolean streamed;
     private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
     private @Nullable Long taskExecutionId;
     private @Nullable String taskKey;
@@ -706,6 +707,22 @@ class SpringAgentRunActionTest {
                     "fast STARTED", "slow STARTED", "fast COMPLETED", "slow DISCARDED", "reply STARTED",
                     "reply FAILED"));
         }
+    }
+
+    @Test
+    void testARestartedLoopDoesNotRepeatTheRoundsThatSucceeded() throws Exception {
+        taskKey = ActionContextAware.TASK_PATH_PREFIX + "1:loop_1/0:springAgent_1:1";
+
+        AtomicInteger callCount = new AtomicInteger();
+
+        answer("writer", prompt -> "draft " + callCount.incrementAndGet());
+
+        assertThat(run("a poem", agent("writer"))).isEqualTo("draft 1");
+        assertThat(run("a poem", agent("writer"))).isEqualTo("draft 1");
+
+        taskKey = ActionContextAware.TASK_PATH_PREFIX + "1:loop_1/0:springAgent_1:2";
+
+        assertThat(run("a poem", agent("writer"))).isEqualTo("draft 2");
     }
 
     @Test

@@ -22,4 +22,9 @@ package com.bytechef.atlas.coordinator.constant;
 public class MetadataConstants {
 
     public static final String RESUME_DATA = "__resumeData";
+
+    /**
+     * Where the task runs in the job, see {@code TaskExecutionService#getTaskPath}.
+     */
+    public static final String TASK_PATH = "__taskPath";
 }

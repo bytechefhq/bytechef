@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ActionContextAware extends ActionContext, JobContextAware {
 
+    String TASK_PATH_PREFIX = "path:";
+
     Duration DEFAULT_APPROVAL_EXPIRY = Duration.ofDays(60);
 
     /**
@@ -67,8 +69,10 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
 
     /**
      * Tells the tasks of a job apart, and stays the same when the task is tried again or the failed job is restarted,
-     * while the task execution id changes. The children of a {@code map} have the same key, but not the same
-     * parameters.
+     * while the task execution id changes.
+     * <p>
+     * A key that starts with {@link #TASK_PATH_PREFIX} belongs to one round of the loops around the task. The rounds of
+     * a loop share any other key.
      *
      * @return the key, or {@code null} when the action does not run as a task of a job
      */
