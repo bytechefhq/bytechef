@@ -21,16 +21,13 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.DATA_STREA
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireSideKind;
 
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
+import com.bytechef.platform.ai.tool.util.ClusterElementDefinitionMatcher;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -81,38 +78,24 @@ class SearchDataSyncOperationsToolCallback
     @Override
     protected Object execute(SearchDataSyncOperationsInput input, @Nullable ToolContext toolContext) {
         Kind kind = requireSideKind(input.kind());
-        List<String> queryWords = toQueryWords(input.query());
+        String query = input.query();
+
+        if (StringUtils.isNotBlank(query) && !ClusterElementDefinitionMatcher.hasSearchWord(query)) {
+            throw new IllegalArgumentException(
+                "query '" + query + "' has no searchable word; name the system, or omit query to list operations");
+        }
 
         List<ClusterElementDefinition> clusterElementDefinitions =
             clusterElementDefinitionService.getRootClusterElementDefinitions(
                 DATA_STREAM_COMPONENT_NAME, DATA_STREAM_COMPONENT_VERSION, kind.name());
 
-        return clusterElementDefinitions.stream()
-            .map(definition -> new ScoredDefinition(definition, score(definition, queryWords)))
-            .filter(scoredDefinition -> queryWords.isEmpty() || scoredDefinition.score() > 0)
-            .sorted(Comparator.comparingInt(ScoredDefinition::score)
-                .reversed())
+        List<ClusterElementDefinition> matchingDefinitions = ClusterElementDefinitionMatcher.match(
+            clusterElementDefinitions, query);
+
+        return matchingDefinitions.stream()
             .limit(MAX_RESULTS)
-            .map(scoredDefinition -> toOperation(scoredDefinition.definition()))
+            .map(this::toOperation)
             .toList();
-    }
-
-    private static int score(ClusterElementDefinition definition, List<String> queryWords) {
-        String text = String.join(
-            " ", definition.getComponentName(), definition.getName(), Objects.toString(definition.getTitle(), ""),
-            Objects.toString(definition.getDescription(), ""));
-
-        String searchableText = text.toLowerCase(Locale.ROOT);
-
-        int score = 0;
-
-        for (String queryWord : queryWords) {
-            if (searchableText.contains(queryWord)) {
-                score++;
-            }
-        }
-
-        return score;
     }
 
     private DataSyncOperation toOperation(ClusterElementDefinition definition) {
@@ -126,31 +109,9 @@ class SearchDataSyncOperationsToolCallback
             definition.getTitle(), definition.getDescription(), connectionRequired);
     }
 
-    private static List<String> toQueryWords(@Nullable String query) {
-        if (StringUtils.isBlank(query)) {
-            return List.of();
-        }
-
-        String lowerCaseQuery = query.toLowerCase(Locale.ROOT);
-
-        List<String> queryWords = Arrays.stream(lowerCaseQuery.split("[^\\p{L}\\p{N}]+"))
-            .filter(word -> word.length() > 1)
-            .toList();
-
-        if (queryWords.isEmpty()) {
-            throw new IllegalArgumentException(
-                "query '" + query + "' has no searchable word; name the system, or omit query to list operations");
-        }
-
-        return queryWords;
-    }
-
     record DataSyncOperation(
         String componentName, int componentVersion, String operationName, @Nullable String title,
         @Nullable String description, boolean connectionRequired) {
-    }
-
-    private record ScoredDefinition(ClusterElementDefinition definition, int score) {
     }
 
     record SearchDataSyncOperationsInput(@Nullable Kind kind, @Nullable String query) {
