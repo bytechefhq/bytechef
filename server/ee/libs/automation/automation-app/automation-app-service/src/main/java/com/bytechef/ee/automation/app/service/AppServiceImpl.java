@@ -8,12 +8,16 @@
 package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppAcceptedSource;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.repository.AppAcceptedSourceRepository;
 import com.bytechef.ee.automation.app.repository.AppRepository;
+import com.bytechef.ee.automation.app.repository.AppVersionRepository;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -46,11 +50,18 @@ public class AppServiceImpl implements AppService {
     private static final int MAX_NAME_LENGTH = 256;
     private static final String NAME_UNIQUE_CONSTRAINT = "uk_app_project_name";
 
+    private final AppAcceptedSourceRepository appAcceptedSourceRepository;
     private final AppRepository appRepository;
+    private final AppVersionRepository appVersionRepository;
 
     @SuppressFBWarnings("EI")
-    public AppServiceImpl(AppRepository appRepository) {
+    public AppServiceImpl(
+        AppAcceptedSourceRepository appAcceptedSourceRepository, AppRepository appRepository,
+        AppVersionRepository appVersionRepository) {
+
+        this.appAcceptedSourceRepository = appAcceptedSourceRepository;
         this.appRepository = appRepository;
+        this.appVersionRepository = appVersionRepository;
     }
 
     @Override
@@ -68,10 +79,35 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
-    public App acceptSource(long id, FileEntry sourceFile, String sourceHash, String sourceRevision) {
+    public App acceptSource(
+        long id, FileEntry sourceFile, String sourceHash, String sourceRevision, SourceAcceptance sourceAcceptance) {
+
         App app = getApp(id);
 
+        recordAcceptedSource(app, sourceHash, sourceAcceptance);
+
         app.acceptSource(sourceFile, sourceHash, sourceRevision);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App acknowledgeSource(long id, String sourceHash) {
+        App app = getApp(id);
+
+        if (!AppHashes.isEqual(app.getAcceptedSourceHash(), sourceHash)) {
+            throw new ConfigurationException(
+                "The accepted source of app %s changed since it was read".formatted(id), AppErrorType.SOURCE_CHANGED);
+        }
+
+        AppAcceptedSource appAcceptedSource = appAcceptedSourceRepository.findByAppIdAndSha256(id, sourceHash)
+            .orElseGet(() -> new AppAcceptedSource(id, sourceHash, null));
+
+        appAcceptedSource.setSourceRead(true);
+
+        appAcceptedSourceRepository.save(appAcceptedSource);
+
+        app.setSourceUnread(false);
 
         return appRepository.save(app);
     }
@@ -114,6 +150,21 @@ public class AppServiceImpl implements AppService {
     @Transactional(readOnly = true)
     public Optional<App> fetchApp(long id) {
         return appRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> fetchPreviousAcceptedSourceHash(long id) {
+        App app = getApp(id);
+
+        String acceptedSourceHash = app.getAcceptedSourceHash();
+
+        if (acceptedSourceHash == null) {
+            return Optional.empty();
+        }
+
+        return appAcceptedSourceRepository.findByAppIdAndSha256(id, acceptedSourceHash)
+            .map(AppAcceptedSource::getPreviousSha256);
     }
 
     @Override
@@ -217,6 +268,12 @@ public class AppServiceImpl implements AppService {
         @Nullable String sourceRevision) {
 
         App app = getApp(id);
+
+        String sourceHash = appVersion.getSourceHash();
+
+        if (sourceFile != null && sourceHash != null) {
+            recordAcceptedSource(app, sourceHash, SourceAcceptance.UNREVIEWED);
+        }
 
         app.restore(appVersion, sourceFile, sourceAssetFileId, sourceRevision);
 
@@ -363,6 +420,50 @@ public class AppServiceImpl implements AppService {
             .ifPresent(existing -> {
                 throw nameAlreadyExists(app, null);
             });
+    }
+
+    private boolean isLatestPublishedSource(long appId, String sourceHash) {
+        return appVersionRepository.findFirstByAppIdOrderByProjectVersionDesc(appId)
+            .filter(appVersion -> AppHashes.isEqual(appVersion.getSourceHash(), sourceHash))
+            .isPresent();
+    }
+
+    private void recordAcceptedSource(App app, String sourceHash, SourceAcceptance sourceAcceptance) {
+        long appId = app.getId();
+        String previousSourceHash = app.getAcceptedSourceHash();
+
+        if (previousSourceHash != null) {
+            recordSourceAcceptedBeforeHistory(app, previousSourceHash);
+        }
+
+        AppAcceptedSource appAcceptedSource = appAcceptedSourceRepository.findByAppIdAndSha256(appId, sourceHash)
+            .orElseGet(() -> new AppAcceptedSource(appId, sourceHash, previousSourceHash));
+
+        boolean sourceRead = appAcceptedSource.isSourceRead() || isLatestPublishedSource(appId, sourceHash) ||
+            (sourceAcceptance == SourceAcceptance.REVIEWED && !app.isSourceUnread());
+
+        appAcceptedSource.setSourceRead(sourceRead);
+
+        appAcceptedSourceRepository.save(appAcceptedSource);
+
+        app.setSourceUnread(!sourceRead);
+    }
+
+    private void recordSourceAcceptedBeforeHistory(App app, String sourceHash) {
+        long appId = app.getId();
+
+        Optional<AppAcceptedSource> appAcceptedSource = appAcceptedSourceRepository.findByAppIdAndSha256(
+            appId, sourceHash);
+
+        if (appAcceptedSource.isPresent()) {
+            return;
+        }
+
+        AppAcceptedSource newAppAcceptedSource = new AppAcceptedSource(appId, sourceHash, null);
+
+        newAppAcceptedSource.setSourceRead(!app.isSourceUnread());
+
+        appAcceptedSourceRepository.save(newAppAcceptedSource);
     }
 
     private App saveTranslatingNameConflict(App app) {

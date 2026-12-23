@@ -16,6 +16,7 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORK
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -130,12 +131,41 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
         verify(appService, never()).updateSourceAssetFileId(anyLong(), anyLong());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        VIEWER, EDITOR
+    })
+    void testSaveSourceRequiresAppManage(String login) {
+        authenticate(login);
+
+        assertThatThrownBy(() -> byteChefAppSourceFacade.saveSource(APP, "source", null))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(appService, never()).acceptSource(anyLong(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        VIEWER, EDITOR
+    })
+    void testUndoRequiresAppManage(String login) {
+        authenticate(login);
+
+        assertThatThrownBy(() -> byteChefAppSourceFacade.undo(APP, "a".repeat(64)))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(appService, never()).acceptSource(anyLong(), any(), any(), any(), any());
+    }
+
     @Test
     void testAppsOutsideTheProjectsOfTheCallerAreNotFound() {
         authenticate(OUTSIDER);
 
         assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(APP), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
+            () -> byteChefAppSourceFacade.saveSource(APP, "source", null), AppErrorType.APP_NOT_FOUND);
         assertErrorType(() -> byteChefAppSourceFacade.setDraft(APP, 7L), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> byteChefAppSourceFacade.undo(APP, "a".repeat(64)), AppErrorType.APP_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
 

@@ -286,7 +286,7 @@ class AppDraftApiControllerIntTest {
 
         return new AppDraftDTO(
             1L, AppKind.STANDALONE, true, null, needs, "needs-hash", true, needs, "source-hash", false,
-            "accepted-source-hash", "main",
+            "accepted-source-hash", false, "main",
             "abc123", "main", "abc123");
     }
 }

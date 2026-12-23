@@ -51,4 +51,6 @@ public interface AppVersionRepository extends ListCrudRepository<AppVersion, Lon
         @Param("projectId") long projectId, @Param("projectVersion") int projectVersion);
 
     Optional<AppVersion> findByAppIdAndProjectVersion(long appId, int projectVersion);
+
+    Optional<AppVersion> findFirstByAppIdOrderByProjectVersionDesc(long appId);
 }

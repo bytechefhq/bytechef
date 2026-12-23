@@ -8,6 +8,8 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
+import com.bytechef.automation.assetfile.domain.AssetFileVersion;
+import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
@@ -20,16 +22,20 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.ByteArrayInputStream;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -46,9 +52,12 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
+    private static final String SOURCE_FILE_NAME = "App.tsx";
+
     private final AppAuditPublisher appAuditPublisher;
     private final AppInstanceService appInstanceService;
     private final AppService appService;
+    private final ByteChefAppSourceAcceptor byteChefAppSourceAcceptor;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final UserService userService;
@@ -63,6 +72,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         this.appService = appService;
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
+        this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(appService, byteChefAppSourceFiles);
         this.userService = userService;
     }
 
@@ -124,6 +134,43 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public String saveSource(long appId, String source, @Nullable String expectedSha256) {
+        ByteChefAppSourceContent content = ByteChefAppSourceContent.of(source);
+
+        content.checkValid();
+
+        App app = appService.getApp(appId);
+
+        AssetFile draftAssetFile = fetchAcceptedDraft(app, expectedSha256);
+
+        checkNeedsAccepted(app);
+
+        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade();
+        AssetFile assetFile;
+
+        if (draftAssetFile == null) {
+            assetFile = assetFileFacade.createFromAi(
+                app.getWorkspaceId(), Environment.DEVELOPMENT.ordinal(), SOURCE_FILE_NAME,
+                ByteChefAppDraftFiles.SOURCE_CONTENT_TYPE, source);
+        } else {
+            assetFile = replaceDraft(
+                app, draftAssetFile,
+                () -> assetFileFacade.updateContent(
+                    draftAssetFile.getId(), ByteChefAppDraftFiles.SOURCE_CONTENT_TYPE,
+                    new ByteArrayInputStream(content.getBytes())));
+        }
+
+        App lockedApp = lockUnchangedApp(app, assetFile);
+
+        checkNeedsAccepted(lockedApp);
+        acceptWrittenSource(lockedApp, assetFile, content, AppAuditEvent.APP_SOURCE_SAVED);
+
+        return content.getSha256();
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public void setDraft(long appId, long assetFileId) {
         appService.lockSourceAssetFile(assetFileId);
         appService.lockApp(appId);
@@ -170,6 +217,82 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
             Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
     }
 
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public String undo(long appId, String expectedSha256) {
+        App app = appService.getApp(appId);
+
+        AssetFile draftAssetFile = fetchAcceptedDraft(app, expectedSha256);
+
+        String previousSha256 = appService.fetchPreviousAcceptedSourceHash(appId)
+            .orElseThrow(
+                () -> new ConfigurationException(
+                    "App %s has no earlier accepted source to go back to".formatted(appId),
+                    AppErrorType.SOURCE_FILE_NOT_FOUND));
+
+        if (draftAssetFile == null) {
+            throw newVersionNotStoredException(app);
+        }
+
+        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade();
+
+        StoredVersion storedVersion = getStoredVersion(app, draftAssetFile, previousSha256, assetFileFacade);
+
+        AssetFile assetFile = replaceDraft(
+            app, draftAssetFile,
+            () -> assetFileFacade.restoreVersion(draftAssetFile.getId(), storedVersion.id()));
+
+        App lockedApp = lockUnchangedApp(app, assetFile);
+
+        acceptWrittenSource(lockedApp, assetFile, storedVersion.content(), AppAuditEvent.APP_SOURCE_UNDONE);
+
+        return previousSha256;
+    }
+
+    private void acceptWrittenSource(
+        App app, AssetFile assetFile, ByteChefAppSourceContent content, AppAuditEvent appAuditEvent) {
+
+        long appId = app.getId();
+        long assetFileId = assetFile.getId();
+
+        if (!Objects.equals(app.getSourceAssetFileId(), assetFileId)) {
+            appService.updateSourceAssetFileId(appId, assetFileId);
+        }
+
+        byteChefAppSourceAcceptor.accept(app, assetFile, content, SourceAcceptance.UNREVIEWED);
+
+        appAuditPublisher.publish(
+            appAuditEvent, appId, Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
+    }
+
+    private static void checkNeedsAccepted(App app) {
+        if (!app.areNeedsAccepted()) {
+            throw new ConfigurationException(
+                "The needs of app %s are not accepted".formatted(app.getId()), AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        }
+    }
+
+    private @Nullable AssetFile fetchAcceptedDraft(App app, @Nullable String expectedSha256) {
+        AppDraftChecks.checkInDraft(app);
+        AppInstanceByteChefRules.checkSource(app);
+
+        Long assetFileId = app.getSourceAssetFileId();
+        AssetFile assetFile = null;
+
+        if (assetFileId != null) {
+            assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
+
+            byteChefAppSourceDraftReader.readAcceptedContent(app);
+        }
+
+        if (!Objects.equals(app.getAcceptedSourceHash(), expectedSha256)) {
+            throw newSourceChangedException(app);
+        }
+
+        return assetFile;
+    }
+
     private @Nullable String fetchAcceptedSource(App app) {
         FileEntry acceptedSourceFile = app.getAcceptedSourceFile();
 
@@ -186,5 +309,76 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         } catch (ConfigurationException configurationException) {
             return null;
         }
+    }
+
+    private static StoredVersion getStoredVersion(
+        App app, AssetFile assetFile, String sha256, AssetFileFacade assetFileFacade) {
+
+        long assetFileId = assetFile.getId();
+
+        for (AssetFileVersion assetFileVersion : assetFileFacade.getVersions(assetFileId)) {
+            if (ByteChefAppSourceContent.isTooLarge(assetFileVersion.getSizeBytes())) {
+                continue;
+            }
+
+            ByteChefAppSourceContent content = ByteChefAppSourceContent.read(
+                assetFileFacade.downloadVersionContent(assetFileId, assetFileVersion.getId()));
+
+            if (content.hasSha256(sha256)) {
+                return new StoredVersion(assetFileVersion.getId(), content);
+            }
+        }
+
+        throw newVersionNotStoredException(app);
+    }
+
+    private App lockUnchangedApp(App app, AssetFile assetFile) {
+        long appId = app.getId();
+
+        appService.lockSourceAssetFile(assetFile.getId());
+        appService.lockApp(appId);
+
+        App lockedApp = appService.getApp(appId);
+
+        AppDraftChecks.checkInDraft(lockedApp);
+
+        if (!Objects.equals(lockedApp.getSourceAssetFileId(), app.getSourceAssetFileId()) ||
+            !Objects.equals(lockedApp.getAcceptedSourceHash(), app.getAcceptedSourceHash())) {
+
+            throw newSourceChangedException(app);
+        }
+
+        return lockedApp;
+    }
+
+    private static ConfigurationException newSourceChangedException(App app) {
+        return new ConfigurationException(
+            "The source of app %s changed since it was read".formatted(app.getId()), AppErrorType.SOURCE_CHANGED);
+    }
+
+    private static ConfigurationException newVersionNotStoredException(App app) {
+        return new ConfigurationException(
+            "The older version of the source of app %s is no longer stored".formatted(app.getId()),
+            AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    private static AssetFile replaceDraft(App app, AssetFile assetFile, Supplier<AssetFile> assetFileSupplier) {
+        int version = assetFile.getVersion();
+        AssetFile replacedAssetFile;
+
+        try {
+            replacedAssetFile = assetFileSupplier.get();
+        } catch (AssetFileNotFoundException | OptimisticLockingFailureException exception) {
+            throw newSourceChangedException(app);
+        }
+
+        if (replacedAssetFile.getVersion() != version + 1) {
+            throw newSourceChangedException(app);
+        }
+
+        return replacedAssetFile;
+    }
+
+    private record StoredVersion(long id, ByteChefAppSourceContent content) {
     }
 }

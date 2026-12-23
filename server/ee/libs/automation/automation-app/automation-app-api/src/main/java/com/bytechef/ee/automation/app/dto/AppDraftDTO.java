@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 public record AppDraftDTO(
     long appId, AppKind kind, boolean accepted, @Nullable Instant acceptedDate, AppNeeds needs, String needsSha256,
     boolean needsAccepted, @Nullable AppNeeds acceptedNeeds, @Nullable String sourceSha256, boolean sourceAccepted,
-    @Nullable String acceptedSourceSha256, @Nullable String gitRef, @Nullable String gitCommitSha,
+    @Nullable String acceptedSourceSha256, boolean sourceUnread, @Nullable String gitRef, @Nullable String gitCommitSha,
     @Nullable String acceptedGitRef, @Nullable String acceptedGitCommitSha) {
 
     public static AppDraftDTO of(App app, @Nullable String sourceSha256, boolean sourceAccepted) {
@@ -35,7 +35,8 @@ public record AppDraftDTO(
         return new AppDraftDTO(
             app.getId(), app.getKind(), needsAccepted && (app.getKind() == AppKind.STANDALONE || sourceAccepted),
             app.getAcceptedDate(), needs, AppNeedRules.hash(needs), needsAccepted, app.getAcceptedNeeds(),
-            sourceSha256, sourceAccepted, app.getAcceptedSourceHash(), app.getGitRef(), app.getGitCommitSha(),
+            sourceSha256, sourceAccepted, app.getAcceptedSourceHash(), app.isSourceUnread(), app.getGitRef(),
+            app.getGitCommitSha(),
             app.getAcceptedGitRef(), app.getAcceptedGitCommitSha());
     }
 }

@@ -36,7 +36,7 @@ final class ByteChefAppDraftFiles {
 
     private static final Logger log = LoggerFactory.getLogger(ByteChefAppDraftFiles.class);
 
-    private static final String SOURCE_CONTENT_TYPE = "text/plain";
+    static final String SOURCE_CONTENT_TYPE = "text/plain";
     private static final String SOURCE_FILE_EXTENSION = ".tsx";
 
     private final ObjectProvider<AssetFileService> assetFileServiceProvider;

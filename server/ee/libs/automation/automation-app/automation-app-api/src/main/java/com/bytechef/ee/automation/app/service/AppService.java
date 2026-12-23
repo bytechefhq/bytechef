@@ -27,7 +27,10 @@ public interface AppService {
 
     App acceptNeeds(long id);
 
-    App acceptSource(long id, FileEntry sourceFile, String sourceHash, String sourceRevision);
+    App acceptSource(
+        long id, FileEntry sourceFile, String sourceHash, String sourceRevision, SourceAcceptance sourceAcceptance);
+
+    App acknowledgeSource(long id, String sourceHash);
 
     App clearAcceptance(long id);
 
@@ -47,6 +50,8 @@ public interface AppService {
     Optional<App> fetchApp(long id);
 
     Optional<App> fetchApp(long projectId, String uuid);
+
+    Optional<String> fetchPreviousAcceptedSourceHash(long id);
 
     /**
      * @throws com.bytechef.exception.ConfigurationException with {@code APP_NOT_FOUND} when there is no such app
@@ -115,4 +120,8 @@ public interface AppService {
     App updateSourceAssetFileId(long id, long sourceAssetFileId);
 
     App updateStatus(long id, AppStatus status);
+
+    enum SourceAcceptance {
+        REVIEWED, UNREVIEWED
+    }
 }
