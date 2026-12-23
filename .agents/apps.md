@@ -748,6 +748,10 @@ person, app and source.
   unreachable server and a call that the worker cannot even post, such as one with a function in it, are not reported.
 - `ENDED` means ByteChef stopped the app because of a limit, named in the `BUDGET` error. Nothing is sent when the person
   stops it.
+- `ASKING` means that the tab waits for the person, who has to press "Start anyway" for an app that did not end normally
+  the last time. It has no errors and never replaces the errors reported for the same source. The viewer page sends it, never the
+  code of the app. A server that does not know the state refuses the report with 400, and the viewer goes on.
+- The viewer writes a refused report to the console of the browser, with the status only.
 - A report that fails for a network error, a timeout or a 5xx is sent once more, unless a newer one took its place.
 
 ### The published source
@@ -787,7 +791,8 @@ review and the publish `PROJECT_PUBLISH`.
   in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
   rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
   `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
-  preview's deployment is on and runs every needed workflow of the project, each switched on;
+  preview's deployment is on and runs every needed workflow of the project, each switched on and with the definition of
+  the draft. After a change of a needed workflow it is false until the project is deployed again;
   `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
   `planPublishOpen` and `planDeploymentOpen` in the state and in the review of a changed plan say which of the two steps
   can still go without another card, and the card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps`
@@ -798,7 +803,8 @@ review and the publish `PROJECT_PUBLISH`.
   unknown component cannot fail them. The card of `updateByteChefAppPlan` reads the review, which looks at the
   changed plan; the card of `requestByteChefAppChange` reads the state.
   `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
-  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
+  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first. The outcome is
+  `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
   The tools return columns and schemas, never table rows or the source.
@@ -808,7 +814,10 @@ review and the publish `PROJECT_PUBLISH`.
   the first two come from the server, the last from the model, with notes the server adds. Without a changed source the
   summary starts with the server's sentence: nothing was saved, or the last save holds the same source as before. The
   reason of the last failed save is quoted as the specialist's, without the hints for its own tools; what the calling
-  assistant can do next follows "Your next step:".
+  assistant can do next follows "Your next step:". When a save ended in an unexpected way and the accepted source
+  cannot tell whether it was stored, the summary says that this is not known and names the hash to compare. A last save
+  that failed after a good one is named too. A save whose draft file was deleted meanwhile is refused with
+  `SOURCE_FILE_NOT_FOUND`: a person has to choose a source file first.
 - **Other writers.** `updateAssetFileContent` is the only asset file tool that changes an existing file. It asks every
   `AssetFileToolChangeGuard` (asset file API, CE) after it found the file and before it writes, and
   `ByteChefAppSourceToolChangeGuard` refuses the source of an app in the draft, also in a chat that may change the app,
@@ -828,7 +837,8 @@ review and the publish `PROJECT_PUBLISH`.
   that may change it; otherwise they refuse before a model runs or anything is written, and name the two ways on:
   `createByteChefApp` for a new app, `requestByteChefAppChange` for this one. The approved `requestByteChefAppChange`
   changes nothing in the app, it only allows the change. `createByteChefApp` and `updateByteChefAppPlan` allow it too,
-  since a person approved their card; when that cannot be stored they log it and still succeed. The consent belongs to
+  since a person approved their card; when that cannot be stored they still succeed, and answer `changeAllowed` false with
+  a `nextStep` that names `requestByteChefAppChange`. The consent belongs to
   one chat and one app and is deleted with the chat (`ai_hub_chat_change_consent`). Opening, listing or reading an app,
   and picking it in the chat, allow nothing. It is no permission: the rights are checked first and stay the same. The
   tools use `ToolChangeConsents` (`ai-tool-api`); AI Hub implements it, and without AI Hub `NoOpToolChangeConsents`
@@ -839,11 +849,16 @@ review and the publish `PROJECT_PUBLISH`.
   caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread
   source** below).
 - **Preview.** `getByteChefAppPreviewErrors` waits up to 30 seconds for a report of the given source (section **Reports of
-  the preview**; with several nodes see **Known limits**). Stopping the chat interrupts the wait.
+  the preview**; with several nodes see **Known limits**). Stopping the chat interrupts the wait, which is answered as
+  `INTERRUPTED`. `WAITING_FOR_PERSON` is the report `ASKING`. `NOT_OPENED` means that no report came: the tab may be
+  closed, may show an error or may wait for the person.
 - **Approval.** `createByteChefApp`, `updateByteChefAppPlan`, `requestByteChefAppChange` and `publishProjectWithApps`
   always show an approval card. The contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`;
   `AiHubToolApprovalPolicy` ignores an `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the
   rights of the person who started the chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
+  A model sometimes sends a list or an object as JSON text. Before the card is raised, `ToolArgumentNormalizer` replaces
+  such a text by its value where the input schema of the tool declares exactly that type, so the card, the stored call and
+  the execution use the same arguments. Any other text stays as sent.
   A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted and read source
   with accepted needs, leaves out apps that were never accepted, and deploys nothing.
 
