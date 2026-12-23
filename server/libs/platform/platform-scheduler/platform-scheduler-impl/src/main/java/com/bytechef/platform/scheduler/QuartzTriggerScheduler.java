@@ -200,7 +200,8 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
 
             log.debug("Trigger job not found for jobName: {}, jobGroup: {}", jobName, jobGroup);
         } catch (SchedulerException e) {
-            log.error("Unable to delete trigger job for jobName: {}, jobGroup: {}", jobName, jobGroup, e);
+            throw new IllegalStateException(
+                "Unable to delete trigger job for jobName: %s, jobGroup: %s".formatted(jobName, jobGroup), e);
         }
     }
 

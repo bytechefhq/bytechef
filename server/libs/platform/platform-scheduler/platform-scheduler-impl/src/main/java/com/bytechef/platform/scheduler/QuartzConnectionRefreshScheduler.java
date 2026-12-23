@@ -83,9 +83,10 @@ public class QuartzConnectionRefreshScheduler implements ConnectionRefreshSchedu
                 "Refresh token job not found for connectionId: {}, tenantId: {}, triggerKey: {}", connectionId,
                 tenantId, CONNECTION_OAUTH_2_TOKEN_REFRESH);
         } catch (SchedulerException e) {
-            log.error(
-                "Unable to delete refresh token job for connectionId: {}, tenantId: {}, triggerKey: {}",
-                connectionId, tenantId, CONNECTION_OAUTH_2_TOKEN_REFRESH);
+            throw new IllegalStateException(
+                "Unable to delete refresh token job for connectionId: %s, tenantId: %s".formatted(
+                    connectionId, tenantId),
+                e);
         }
     }
 
