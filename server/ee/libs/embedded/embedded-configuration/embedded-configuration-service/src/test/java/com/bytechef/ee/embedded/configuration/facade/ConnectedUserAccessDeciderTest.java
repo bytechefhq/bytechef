@@ -231,6 +231,22 @@ class ConnectedUserAccessDeciderTest {
     }
 
     @Test
+    void testAppOfTheOwnProjectIsDenied() {
+        ResourceOwnershipResolver appResolver = resolver("App");
+
+        lenient().when(appResolver.resolveProjectId(3L))
+            .thenReturn(OptionalLong.of(OWN_PROJECT_ID));
+
+        ConnectedUserAccessDeciderImpl appDecider = new ConnectedUserAccessDeciderImpl(
+            automationProjectFacade, connectedUserConnectionService, connectedUserProjectService,
+            integrationInstanceService, projectService, projectWorkflowService, List.of(), List.of(appResolver));
+
+        for (Environment environment : Environment.values()) {
+            assertThat(appDecider.decideInEnvironment(3L, "App", "APP_MANAGE", environment)).isEqualTo(Decision.DENY);
+        }
+    }
+
+    @Test
     void testUnknownResourceTypeIsDenied() {
         assertThat(decider.decide(3L, "Unheard", "X")).isEqualTo(Decision.DENY);
     }
