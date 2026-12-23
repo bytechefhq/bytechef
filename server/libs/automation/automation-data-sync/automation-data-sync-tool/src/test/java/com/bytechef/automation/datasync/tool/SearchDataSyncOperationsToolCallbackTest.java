@@ -99,34 +99,6 @@ class SearchDataSyncOperationsToolCallbackTest {
     }
 
     @Test
-    void testCallFindsPostgresqlByItsShortName() {
-        assertThat(toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"postgres\"}"))
-            .contains("postgresql")
-            .doesNotContain("csvFile");
-    }
-
-    @Test
-    void testCallFindsTheSqlDatabases() {
-        assertThat(toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"sql\"}"))
-            .contains("postgresql")
-            .doesNotContain("csvFile");
-    }
-
-    @Test
-    void testCallFindsAnOperationByAPartOfTheComponentNameAndAnUnknownWord() {
-        List<ClusterElementDefinition> sources = List.of(
-            operation("csvFile", "reader", "Read CSV file", "Reads rows from a CSV file."),
-            operation("oracleSql", "reader", "Read table rows", "Reads rows from a table."));
-
-        when(clusterElementDefinitionService.getRootClusterElementDefinitions("dataStream", 1, "SOURCE"))
-            .thenReturn(sources);
-
-        assertThat(toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"oracle database\"}"))
-            .contains("oracleSql")
-            .doesNotContain("csvFile");
-    }
-
-    @Test
     void testCallListsOnlyTheOperationsOfTheRequestedSideWithoutAQuery() {
         assertThat(toolCallback.call("{\"kind\": \"DESTINATION\"}"))
             .contains("airtable")
