@@ -1,0 +1,11 @@
+---
+label: "An agent that a script calls asks for an approval"
+tasks:
+- name: "script_1"
+  type: "script/v1/javascript"
+  parameters:
+    script: "function perform(input, context) {\n    return context.component.aiAgent.chat({systemPrompt:\
+      \ 'cashier', userPrompt: 'Pay'}, null, {\n        model: {type: 'testModel/v1/model'},\n\
+      \        tools: [{\n            type: 'approval/v1/requestApproval',\n     \
+      \       name: 'requestApproval',\n            parameters: {formTitle: 'Approve'}\n\
+      \        }]\n    });\n}\n"

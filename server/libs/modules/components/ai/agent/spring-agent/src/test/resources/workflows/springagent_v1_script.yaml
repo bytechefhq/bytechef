@@ -1,0 +1,33 @@
+---
+label: "A script calls an AI Agent and a Spring Agent"
+outputs:
+- name: "answer"
+  value: "${script_1}"
+tasks:
+- name: "script_1"
+  type: "script/v1/javascript"
+  parameters:
+    input:
+      topic: "autumn"
+    script: "function perform(input, context) {\n    const outline = context.component.aiAgent.chat(\n\
+      \        {messages: [{role: 'system', content: 'planner'}, {role: 'user', content:\
+      \ 'Plan ' + input.topic}]}, null,\n        {model: {type: 'testModel/v1/model',\
+      \ connection: 'model_1'}});\n\n    return context.component.springAgent.run({userPrompt:\
+      \ outline}, null, {\n        model: {type: 'testModel/v1/model'},\n        agents:\
+      \ [\n            {\n                type: 'springAgent/v1/parallel',\n     \
+      \           name: 'drafts',\n                parameters: {selection: 'ALL'},\n\
+      \                clusterElements: {\n                    agents: [\n       \
+      \                 {\n                            type: 'springAgent/v1/agent',\n\
+      \                            name: 'poem',\n                            parameters:\
+      \ {systemPrompt: 'poet', userPrompt: 'Poem for ' + outline},\n             \
+      \               clusterElements: {model: {type: 'testModel/v1/model', connection:\
+      \ 'model_2'}}\n                        },\n                        {\n     \
+      \                       type: 'springAgent/v1/agent',\n                    \
+      \        name: 'story',\n                            parameters: {systemPrompt:\
+      \ 'narrator', userPrompt: 'Story for ' + outline},\n                       \
+      \     clusterElements: {model: {type: 'testModel/v1/model', connection: 'model_3'}}\n\
+      \                        }\n                    ]\n                }\n     \
+      \       },\n            {\n                type: 'springAgent/v1/agent',\n \
+      \               name: 'editor',\n                parameters: {systemPrompt:\
+      \ 'editor', userPrompt: '${drafts.poem} + ${drafts.story}'}\n            }\n\
+      \        ]\n    });\n}\n"

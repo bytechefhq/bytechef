@@ -81,4 +81,23 @@ class ClusterElementDslTest {
                 Map.of("type", "gmail/v1/sendEmail", "name", "send_email")),
             composed.get("tools"));
     }
+
+    @Test
+    void testAnElementHasElementsOfItsOwn() {
+        assertEquals(
+            Map.of(
+                "agents",
+                List.of(
+                    Map.of(
+                        "type", "springAgent/v1/agent", "name", "writer", "label", "Writer", "description", "Writes",
+                        "clusterElements", Map.of("model", Map.of("type", "openAi/v1/model"))))),
+            clusterElements()
+                .elements(
+                    "agents",
+                    clusterElement("springAgent/v1/agent")
+                        .name("writer")
+                        .label("Writer")
+                        .description("Writes")
+                        .clusterElements(clusterElements().element("model", clusterElement("openAi/v1/model")))));
+    }
 }

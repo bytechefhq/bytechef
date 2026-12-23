@@ -63,6 +63,74 @@ class MemberExpressionsTest {
     }
 
     @Test
+    void testKeepLetsTextReadTheOutputOfAMember() {
+        Map<String, Object> parameters = keepMemberParameters(
+            Map.of(
+                "prompt", "Reply about ${triage_1.items[0]['first name']}", "other", "${currency}", "attempts", 2,
+                "transitions", List.of(Map.of("condition", "=triage_1.category == 'billing'", "to", "billing"))));
+
+        assertThat(parameters).containsEntry("other", "${currency}")
+            .containsEntry("attempts", 2)
+            .containsEntry(
+                "prompt",
+                Map.of(
+                    MemberExpressions.EXPRESSION, "Reply about ${triage_1.items[0]['first name']}",
+                    MemberExpressions.CONTEXT, Map.of()))
+            .containsEntry(
+                "transitions",
+                List.of(
+                    Map.of(
+                        "condition",
+                        Map.of(
+                            MemberExpressions.EXPRESSION, "=triage_1.category == 'billing'",
+                            MemberExpressions.CONTEXT, Map.of()),
+                        "to", "billing")));
+    }
+
+    @Test
+    void testKeepDoesNotMakeAFormulaOfTextFromOutside() {
+        Map<String, Object> texts = Map.of(
+            "formula", "=config('secret') + triage_1", "call", "${config('secret')} ${triage_1}", "nested",
+            "${triage_1[config('secret')]}");
+
+        assertThat(keepMemberParameters(texts)).isEqualTo(texts);
+
+        Map<String, Object> parameters = keepMemberParameters(
+            Map.of(
+                "body",
+                Map.of(MemberExpressions.EXPRESSION, "=config('secret')", MemberExpressions.CONTEXT, Map.of())));
+
+        assertThat(MemberExpressions.isMemberExpression(parameters.get("body"))).isFalse();
+    }
+
+    @Test
+    void testKeepReadsAConditionOnlyInAGroup() {
+        Map<String, ?> tool = Map.of(
+            "name", "tool_1", "type", "database/v1/query", "parameters", Map.of("condition", "=triage_1"));
+        Map<String, ?> member = Map.of(
+            "name", "triage_1", "type", "springAgent/v1/agent", "clusterElements", Map.of("tools", List.of(tool)));
+        Map<String, ?> extensions = Map.of("clusterElements", Map.of("agents", List.of(member)));
+
+        assertThat(MemberExpressions.keep(TASK_TYPE, extensions)).isEqualTo(extensions);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> keepMemberParameters(Map<String, ?> parameters) {
+        Map<String, ?> member = Map.of("name", "triage_1", "type", "springAgent/v1/agent", "parameters", parameters);
+
+        Map<String, ?> extensions = MemberExpressions.keep(
+            TASK_TYPE, Map.of("clusterElements", Map.of("agents", List.of(member))));
+
+        Map<String, List<Map<String, Object>>> clusterElements =
+            (Map<String, List<Map<String, Object>>>) extensions.get("clusterElements");
+
+        List<Map<String, Object>> agents = clusterElements.get("agents");
+
+        return (Map<String, Object>) agents.getFirst()
+            .get("parameters");
+    }
+
+    @Test
     void testEvaluateDropsAMemberExpressionThatComesFromTheContext() {
         Map<String, Object> parameters = evaluateMemberParameters(
             Map.of("body", "${trigger_1}"),

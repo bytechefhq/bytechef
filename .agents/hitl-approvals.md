@@ -46,6 +46,10 @@ Tasks inbox section). Load-bearing pieces:
     or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
+- **A component called from code never pauses.** A script or a code workflow task that called an agent cannot be
+  continued in the middle, so `CodeCallSuspension` gives the call a context in which `mustDeferSuspend()` throws. The
+  call fails before anybody is asked. An action that suspends directly (Wait, Request Approval) fails after its perform,
+  so Request Approval has sent its request by then.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only

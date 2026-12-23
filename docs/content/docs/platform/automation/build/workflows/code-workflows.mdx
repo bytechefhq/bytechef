@@ -709,8 +709,8 @@ to other components.
 ## Calling an AI agent
 
 Some actions read more than input and a connection. The AI Agent's `chat` resolves its model, tools, memory and RAG
-from **cluster elements** - on a canvas those are the nodes you drag onto the agent. A code workflow has no such node,
-so it composes them as a third argument to the call:
+from **cluster elements** - on a canvas those are the nodes you drag onto the agent. Code has no such node, so it
+composes them as a third argument to the call:
 
 ```javascript
 {
@@ -744,9 +744,11 @@ elements takes a list. Each element is:
 | Member | | |
 | --- | --- | --- |
 | `type` | required | `<componentName>/v<version>/<elementName>`, e.g. `openAi/v1/model` |
-| `connection` | optional | names one of the **task's declared connections** |
+| `connection` | optional | names one of the **task's declared connections**; defaults to the one named after the component |
 | `name` | optional | for a tool, what the model calls it; defaults to the element name in `type` |
+| `label`, `description` | optional | the same as on the canvas |
 | `parameters` | optional | the element's own parameters |
+| `clusterElements` | optional | the elements of the element, in the same form; see [Several agents in one call](#several-agents-in-one-call) |
 
 What you cannot write here is a connection. An element *names* one the task declared, so credentials stay wired by the
 user per environment exactly as for any other task, and a name the task never declared fails the call. Naming a tool
@@ -780,9 +782,68 @@ WorkflowDsl.task("ask_agent")
     records which model a task uses, so nothing can report or govern it the way it can for a visual agent node.
 </Callout>
 
-Composing elements is supported in code workflow tasks only. The Script component shares the same
-`context.component` surface, but a script task declares no connections for an element to name, so passing elements
-there fails with an error saying so.
+### Several agents in one call
+
+An element can have elements of its own. That is how code writes a [Spring Agent](/platform/automation/build/workflows/ai/spring-agent):
+its `run` action takes the agents, and each agent takes its own model, tools and guardrails.
+
+```javascript
+return context.component.springAgent.run({userPrompt: input.message}, null, {
+    model: {type: "openAi/v1/model", connection: "openai_prod", parameters: {model: "gpt-4o"}},
+    agents: [
+        {
+            type: "springAgent/v1/parallel",
+            name: "drafts",
+            parameters: {selection: "ALL"},
+            clusterElements: {
+                agents: [
+                    {type: "springAgent/v1/agent", name: "short", parameters: {systemPrompt: "Answer in one line."}},
+                    {
+                        type: "springAgent/v1/agent",
+                        name: "detailed",
+                        parameters: {systemPrompt: "Answer in detail."},
+                        clusterElements: {
+                            model: {type: "anthropic/v1/model", connection: "anthropic_prod",
+                                    parameters: {model: "claude-sonnet-5"}}
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            type: "springAgent/v1/agent",
+            name: "editor",
+            parameters: {userPrompt: "Pick the better answer. A: ${drafts.short} B: ${drafts.detailed}"}
+        }
+    ]
+});
+```
+
+The groups are `sequence`, `parallel`, `conditional`, `loop` and `graph`, with the parameters they have on the canvas.
+An agent refers to another one by its name, so give each agent a `name`. Names are unique in the whole call, and an
+element without one gets a name from its type. In JavaScript write `${drafts.short}` in a normal string: in a template
+literal (backticks), JavaScript would replace it first.
+
+A formula, which starts with `=`, works only in the `condition` or `until` of a group, such as
+`{condition: "=triage.category == 'billing'", to: "billing"}`. Don't build a condition from text that you don't control:
+a formula can call functions. The best place for such text is the `userPrompt` of `run`, where nothing is replaced. The
+first agent gets it as its input.
+
+In Java, use `clusterElement(...).clusterElements(clusterElements()...)` for the inner elements.
+
+### What works differently from the canvas
+
+- A call from code cannot pause. When an agent wants to ask for an approval or an answer, or runs a sub-workflow as a
+  tool, the call fails with an error, and nobody is asked. Use a workflow step for such an agent.
+- The actions of the Wait component and Request Approval pause a run too, so they also fail when code calls them.
+- An action that streams its answer, such as `streamChat` or `streamRun`, cannot be called. Use `chat` or `run`.
+
+### In a Script step
+
+The JavaScript and Python actions of the [Script](#scripting-languages) component make the same call. There,
+`connection` is the name that the connection has in the script's panel, and an element without `connection` gets the
+first connection of its component. A [task runner](#running-a-step-on-a-task-runner) has no `context.component`, so a
+script that runs there cannot call an agent.
 
 ## Running a step on a task runner
 

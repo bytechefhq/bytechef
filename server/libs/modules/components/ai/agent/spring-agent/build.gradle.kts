@@ -25,6 +25,7 @@ dependencies {
     testImplementation(project(":server:libs:modules:components:ai:agent:utils"))
     testImplementation(project(":server:libs:modules:components:ai:llm"))
     testImplementation(project(":server:libs:modules:components:approval"))
+    testImplementation(project(":server:libs:modules:components:script"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))

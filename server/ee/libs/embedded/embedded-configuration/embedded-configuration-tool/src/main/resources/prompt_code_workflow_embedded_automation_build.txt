@@ -48,7 +48,7 @@ The completion value must expose these members:
               `clusterElements` (optional, THIRD argument) wires an action that reads cluster
               elements — in practice the AI Agent's chat, which resolves its model, tools, memory and
               RAG from them. Keyed by cluster element type; a type taking several elements takes a
-              list. Each element is {type, connection?, name?, parameters?} where `type` is
+              list. Each element is {type, connection?, name?, parameters?, clusterElements?} where `type` is
               "<componentName>/v<version>/<elementName>". Example:
                   context.component.aiAgent.chat({messages: messages}, null, {
                       model: {type: "openAi/v1/model", connection: "openai-prod",
@@ -63,6 +63,16 @@ The completion value must expose these members:
               for `connectionName` when the agent itself needs no connection — the elements carry
               theirs. Compose elements per CALL, not per task: one task may call several agents (draft
               with one model, review with another) and that is the point of writing it as code.
+              Several agents that work together in one call are a Spring Agent: springAgent.run({userPrompt},
+              null, {model, agents: [...]}). An agent is {type: "springAgent/v1/agent", name, parameters,
+              clusterElements: {model?, tools?, guardrails?}}; a group is "springAgent/v1/sequence",
+              "parallel", "conditional", "loop" or "graph", with its members in its own
+              clusterElements.agents. Names are unique in the whole call. An agent reads another one's
+              answer with ${name}, or ${group.name} for a member of a parallel group; in JavaScript never
+              write that inside a template literal. Pass text from users as the userPrompt of run, not
+              inside an agent's parameters. A call from code cannot pause: never put an approval gate,
+              requestApproval, askUserQuestionTool or a workflow tool on such an agent, use a workflow
+              step instead. streamChat and streamRun cannot be called from code.
               Nothing about an element is validated at save time, so a wrong type or parameter name
               only fails at run time — be exact.
             - context.input() — the workflow's inputs plus the output of every task that already
