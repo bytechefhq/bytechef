@@ -21,8 +21,10 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -30,6 +32,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,11 +52,27 @@ public class SlackInteractivityHandler {
 
     static final String ACTION_APPROVE = "approval_approve";
     static final String ACTION_DISCARD = "approval_discard";
+    static final String ACTION_FORM_SUBMIT = "form_submit";
+    static final String ACTION_QUESTION_SUBMIT = "question_submit";
     static final String CALLBACK_DISCARD_COMMENT = "approval_discard_comment";
 
+    private static final String ANSWER_ACTION_ID = "value";
+    private static final String ANSWER_BLOCK_ID_PREFIX = "answer:";
+    private static final String APPROVAL_UNAVAILABLE_TEXT = "This approval is no longer available.";
     private static final String COMMENT_ACTION_ID = "comment";
     private static final String COMMENT_BLOCK_ID = "comment_block";
-    private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String CORRECT_ANSWER_TEXT =
+        "Correct the form and send it again, or use the link in the message to answer on the page.";
+    private static final int MAX_ERROR_LENGTH = 500;
+    private static final String NO_ANSWER_TEXT = "Choose an option or type an answer first.";
+    private static final String NOT_A_DECISION_TEXT =
+        "This request cannot be approved or discarded here. Open it on the page instead.";
+    private static final String QUESTION_CLOSED_TEXT = "This question was already answered or has expired.";
+    private static final String QUESTION_NOT_READY_TEXT =
+        "The run cannot take this answer yet. Try again in a moment, or answer on the page.";
+    private static final String QUESTION_WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This request is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
     private static final long TIMESTAMP_TOLERANCE_SECONDS = 300;
@@ -117,6 +136,10 @@ public class SlackInteractivityHandler {
 
         String actionId = (String) action.get("action_id");
 
+        if (ACTION_FORM_SUBMIT.equals(actionId) || ACTION_QUESTION_SUBMIT.equals(actionId)) {
+            return handleAnswerSubmit(payload, action, rawBody, timestamp, signature);
+        }
+
         boolean approved;
 
         if (ACTION_APPROVE.equals(actionId)) {
@@ -129,36 +152,127 @@ public class SlackInteractivityHandler {
 
         String resumeId = (String) action.get("value");
 
-        Connection connection = verify(resumeId, rawBody, timestamp, signature);
+        VerifiedConnection verifiedConnection = verify(resumeId, rawBody, timestamp, signature);
 
-        if (connection == UNVERIFIED) {
+        if (verifiedConnection == UNVERIFIED) {
             return Result.UNAUTHORIZED;
         }
 
-        if (connection == UNAVAILABLE) {
+        if (verifiedConnection == UNAVAILABLE) {
             return Result.UNAVAILABLE;
         }
 
-        if (connection == UNPARSEABLE) {
+        if (verifiedConnection == UNPARSEABLE) {
             return Result.IGNORED;
         }
 
+        if (verifiedConnection == EXPIRED) {
+            return handleExpired(rawBody, timestamp, signature, (String) payload.get("response_url"),
+                APPROVAL_UNAVAILABLE_TEXT);
+        }
+
         String responseUrl = (String) payload.get("response_url");
+        Responder responder = toResponder(payload, verifiedConnection);
 
         if (!approved) {
             String triggerId = (String) payload.get("trigger_id");
 
-            if (triggerId != null && openDiscardCommentModal(connection, triggerId, resumeId, responseUrl)) {
+            if (triggerId != null &&
+                jobResumeFacade.checkResponder(resumeId, responder) == JobResumeOutcome.NOT_ALLOWED) {
+
+                postEphemeral(responseUrl, JobResumeFacade.NOT_ALLOWED_TEXT);
+
+                return Result.HANDLED;
+            }
+
+            if (triggerId != null && openDiscardCommentModal(
+                verifiedConnection.connection(), triggerId, resumeId, responseUrl)) {
                 return Result.HANDLED;
             }
         }
 
         String userName = extractUserName(payload);
 
-        JobResumeOutcome outcome = jobResumeFacade.resumeJob(
-            resumeId, Map.of("approved", approved), asApprovedBy(userName));
+        resolveDecision(
+            resumeId, Map.of("approved", approved), responseUrl, approved, userName, responder);
 
-        rewriteMessage(responseUrl, resumeId, outcome, approved, userName);
+        return Result.HANDLED;
+    }
+
+    private Result handleAnswerSubmit(
+        Map<String, ?> payload, Map<String, ?> action, String rawBody, @Nullable String timestamp,
+        @Nullable String signature) {
+
+        String resumeId = (String) action.get("value");
+
+        VerifiedConnection verifiedConnection = verify(resumeId, rawBody, timestamp, signature);
+
+        if (verifiedConnection == UNVERIFIED) {
+            return Result.UNAUTHORIZED;
+        }
+
+        if (verifiedConnection == UNAVAILABLE) {
+            return Result.UNAVAILABLE;
+        }
+
+        if (verifiedConnection == UNPARSEABLE) {
+            return Result.IGNORED;
+        }
+
+        if (verifiedConnection == EXPIRED) {
+            return handleExpired(rawBody, timestamp, signature, (String) payload.get("response_url"),
+                QUESTION_CLOSED_TEXT);
+        }
+
+        String responseUrl = (String) payload.get("response_url");
+
+        Map<String, Object> answers = extractAnswers(payload);
+
+        boolean form = ACTION_FORM_SUBMIT.equals(action.get("action_id"));
+
+        if (answers.isEmpty() && !form) {
+            postEphemeral(responseUrl, NO_ANSWER_TEXT);
+
+            return Result.HANDLED;
+        }
+
+        String userName = extractUserName(payload);
+
+        JobResumeOutcome outcome;
+
+        try {
+            outcome = jobResumeFacade.resumeJob(resumeId, answers, toResponder(payload, verifiedConnection));
+        } catch (ApprovalInputException approvalInputException) {
+            postEphemeral(
+                responseUrl, form ? invalidFormText(approvalInputException.getErrors()) : QUESTION_NOT_READY_TEXT);
+
+            return Result.HANDLED;
+        }
+
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            postEphemeral(responseUrl, JobResumeFacade.NOT_ALLOWED_TEXT);
+
+            return Result.HANDLED;
+        }
+
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
+            postEphemeral(responseUrl, QUESTION_WAITING_FOR_ANOTHER_STEP_TEXT);
+
+            return Result.HANDLED;
+        }
+
+        String closedText = switch (outcome) {
+            case OK -> answeredText(userName);
+            case GONE -> ":information_source: " + QUESTION_CLOSED_TEXT;
+            case JOB_FAILED -> ":warning: The run ended, so this question can no longer be answered.";
+            case INVALID_ID, NOT_ALLOWED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED -> null;
+        };
+
+        if (closedText == null) {
+            postEphemeral(responseUrl, QUESTION_NOT_READY_TEXT);
+        } else {
+            replaceMessage(responseUrl, closedText);
+        }
 
         return Result.HANDLED;
     }
@@ -180,18 +294,23 @@ public class SlackInteractivityHandler {
 
         String resumeId = (String) privateMetadata.get("resumeId");
 
-        Connection connection = verify(resumeId, rawBody, timestamp, signature);
+        VerifiedConnection verifiedConnection = verify(resumeId, rawBody, timestamp, signature);
 
-        if (connection == UNVERIFIED) {
+        if (verifiedConnection == UNVERIFIED) {
             return Result.UNAUTHORIZED;
         }
 
-        if (connection == UNAVAILABLE) {
+        if (verifiedConnection == UNAVAILABLE) {
             return Result.UNAVAILABLE;
         }
 
-        if (connection == UNPARSEABLE) {
+        if (verifiedConnection == UNPARSEABLE) {
             return Result.IGNORED;
+        }
+
+        if (verifiedConnection == EXPIRED) {
+            return handleExpired(rawBody, timestamp, signature, (String) privateMetadata.get("responseUrl"),
+                APPROVAL_UNAVAILABLE_TEXT);
         }
 
         String comment = extractComment(view);
@@ -205,18 +324,36 @@ public class SlackInteractivityHandler {
             data.put("comment", comment);
         }
 
-        JobResumeOutcome outcome = jobResumeFacade.resumeJob(resumeId, data, asApprovedBy(userName));
-
-        rewriteMessage((String) privateMetadata.get("responseUrl"), resumeId, outcome, false, userName);
+        resolveDecision(
+            resumeId, data, (String) privateMetadata.get("responseUrl"), false, userName,
+            toResponder(payload, verifiedConnection));
 
         return Result.HANDLED;
     }
 
-    private static final Connection UNPARSEABLE = new Connection();
-    private static final Connection UNAVAILABLE = new Connection();
-    private static final Connection UNVERIFIED = new Connection();
+    private void resolveDecision(
+        String resumeId, Map<String, Object> data, @Nullable String responseUrl, boolean approved,
+        @Nullable String userName, Responder responder) {
 
-    private Connection verify(
+        JobResumeOutcome outcome;
+
+        try {
+            outcome = jobResumeFacade.resumeJob(resumeId, data, responder);
+        } catch (ApprovalInputException approvalInputException) {
+            postEphemeral(responseUrl, NOT_A_DECISION_TEXT);
+
+            return;
+        }
+
+        rewriteMessage(responseUrl, resumeId, outcome, approved, userName);
+    }
+
+    private static final VerifiedConnection EXPIRED = VerifiedConnection.unverified();
+    private static final VerifiedConnection UNPARSEABLE = VerifiedConnection.unverified();
+    private static final VerifiedConnection UNAVAILABLE = VerifiedConnection.unverified();
+    private static final VerifiedConnection UNVERIFIED = VerifiedConnection.unverified();
+
+    private VerifiedConnection verify(
         @Nullable String resumeId, String rawBody, @Nullable String timestamp, @Nullable String signature) {
 
         if (resumeId == null) {
@@ -230,10 +367,10 @@ public class SlackInteractivityHandler {
 
         if (innerToken == null) {
             log.warn(
-                "Ignored Slack approval callback with an unverifiable or expired resume id {}",
+                "Ignored Slack interactivity callback with an unverifiable or expired resume id {}",
                 abbreviate(resumeId));
 
-            return UNPARSEABLE;
+            return EXPIRED;
         }
 
         JobResumeId jobResumeId;
@@ -241,7 +378,11 @@ public class SlackInteractivityHandler {
         try {
             jobResumeId = JobResumeId.parse(innerToken);
         } catch (Exception exception) {
-            log.warn("Ignored Slack approval callback with a malformed resume id {}", abbreviate(resumeId));
+            Class<? extends Exception> exceptionClass = exception.getClass();
+
+            log.warn(
+                "Ignored Slack interactivity callback with a malformed resume id {}: {}", abbreviate(resumeId),
+                exceptionClass.getName());
 
             return UNPARSEABLE;
         }
@@ -250,24 +391,68 @@ public class SlackInteractivityHandler {
             return UNVERIFIED;
         }
 
-        Connection connection = TenantContext.callWithTenantId(
+        VerifiedConnection verifiedConnection = TenantContext.callWithTenantId(
             jobResumeId.getTenantId(), () -> findVerifiedConnection(rawBody, timestamp, signature));
 
-        if (connection == null) {
+        if (verifiedConnection == null) {
             log.warn("Rejected Slack interactivity callback with an unverifiable signature");
 
             return UNVERIFIED;
         }
 
-        return connection;
+        return verifiedConnection;
+    }
+
+    private Result handleExpired(
+        String rawBody, @Nullable String timestamp, @Nullable String signature, @Nullable String responseUrl,
+        String text) {
+
+        if (!isTimestampFresh(timestamp) || signature == null) {
+            return Result.IGNORED;
+        }
+
+        VerifiedConnection verifiedConnection = findVerifiedConnection(rawBody, timestamp, signature);
+
+        if (verifiedConnection == null || verifiedConnection == UNAVAILABLE) {
+            return Result.IGNORED;
+        }
+
+        postEphemeral(responseUrl, text);
+
+        return Result.HANDLED;
     }
 
     private static String abbreviate(String resumeId) {
         return resumeId.length() <= 12 ? resumeId : resumeId.substring(0, 12) + "…";
     }
 
+    private static String answeredText(@Nullable String userName) {
+        return ":white_check_mark: Answered" + (userName == null ? "" : " by @" + escapeMrkdwn(userName)) + ".";
+    }
+
     private static @Nullable String asApprovedBy(@Nullable String userName) {
         return userName == null ? null : "@" + userName;
+    }
+
+    private static String escapeMrkdwn(String text) {
+        return text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;");
+    }
+
+    private static String invalidFormText(List<String> errors) {
+        String text = String.join("; ", errors);
+        String ending = ". ";
+
+        if (text.length() > MAX_ERROR_LENGTH) {
+            int end = Character.isHighSurrogate(text.charAt(MAX_ERROR_LENGTH - 1))
+                ? MAX_ERROR_LENGTH - 1 : MAX_ERROR_LENGTH;
+
+            text = text.substring(0, end);
+            ending = "... ";
+        }
+
+        return escapeMrkdwn(text) + ending + CORRECT_ANSWER_TEXT;
     }
 
     private static @Nullable Map<String, ?> parsePayload(String rawBody) {
@@ -329,14 +514,95 @@ public class SlackInteractivityHandler {
         return null;
     }
 
-    private static @Nullable String extractComment(Map<String, ?> view) {
-        Map<String, ?> state = asMap(view.get("state"));
+    private static Responder toResponder(Map<String, ?> payload, VerifiedConnection verifiedConnection) {
+        Map<String, ?> user = asMap(payload.get("user"));
 
-        if (state == null) {
+        String userId = user != null && user.get("id") instanceof String id ? id : "";
+
+        return Responder.slack(userId, asApprovedBy(extractUserName(payload)), verifiedConnection.connectionIds());
+    }
+
+    private static Map<String, Object> extractAnswers(Map<String, ?> payload) {
+        Map<String, Object> answers = new LinkedHashMap<>();
+
+        Map<String, ?> values = extractStateValues(payload);
+
+        if (values == null) {
+            return answers;
+        }
+
+        for (Map.Entry<String, ?> entry : values.entrySet()) {
+            String blockId = entry.getKey();
+
+            if (!blockId.startsWith(ANSWER_BLOCK_ID_PREFIX)) {
+                continue;
+            }
+
+            Map<String, ?> block = asMap(entry.getValue());
+
+            Map<String, ?> element = block == null ? null : asMap(block.get(ANSWER_ACTION_ID));
+
+            Object answer = element == null ? null : extractAnswer(element);
+
+            if (answer != null) {
+                answers.put(blockId.substring(ANSWER_BLOCK_ID_PREFIX.length()), answer);
+            }
+        }
+
+        return answers;
+    }
+
+    private static @Nullable Object extractAnswer(Map<String, ?> element) {
+        Object type = element.get("type");
+
+        if (Objects.equals(type, "radio_buttons") || Objects.equals(type, "static_select")) {
+            return extractOptionValue(element.get("selected_option"));
+        }
+
+        if (Objects.equals(type, "checkboxes")) {
+            return extractOptionValues(element.get("selected_options"));
+        }
+
+        if (Objects.equals(type, "plain_text_input") && element.get("value") instanceof String text
+            && !text.isBlank()) {
+
+            return text.strip();
+        }
+
+        return null;
+    }
+
+    private static @Nullable String extractOptionValue(@Nullable Object option) {
+        return option instanceof Map<?, ?> optionMap && optionMap.get("value") instanceof String value
+            && !value.isBlank() ? value : null;
+    }
+
+    private static @Nullable List<String> extractOptionValues(@Nullable Object options) {
+        if (!(options instanceof List<?> optionList)) {
             return null;
         }
 
-        Map<String, ?> values = asMap(state.get("values"));
+        List<String> optionValues = new ArrayList<>();
+
+        for (Object option : optionList) {
+            String optionValue = extractOptionValue(option);
+
+            if (optionValue != null) {
+                optionValues.add(optionValue);
+            }
+        }
+
+        return optionValues.isEmpty() ? null : optionValues;
+    }
+
+    private static @Nullable Map<String, ?> extractStateValues(Map<String, ?> container) {
+        Map<String, ?> state = asMap(container.get("state"));
+
+        return state == null ? null : asMap(state.get("values"));
+    }
+
+    private static @Nullable String extractComment(Map<String, ?> view) {
+        Map<String, ?> values = extractStateValues(view);
 
         if (values == null) {
             return null;
@@ -371,11 +637,14 @@ public class SlackInteractivityHandler {
         return Math.abs(now.getEpochSecond() - timestampSeconds) <= TIMESTAMP_TOLERANCE_SECONDS;
     }
 
-    private @Nullable Connection findVerifiedConnection(String rawBody, String timestamp, String signature) {
+    private @Nullable VerifiedConnection findVerifiedConnection(
+        String rawBody, String timestamp, String signature) {
+
         String baseString = "v0:" + timestamp + ":" + rawBody;
 
         byte[] signatureBytes = signature.getBytes(StandardCharsets.UTF_8);
         boolean enumerationFailed = false;
+        List<Connection> verifiedConnections = new ArrayList<>();
 
         for (PlatformType platformType : PlatformType.values()) {
             try {
@@ -387,7 +656,7 @@ public class SlackInteractivityHandler {
                         String expected = "v0=" + hmacSha256Hex(signingSecretString, baseString);
 
                         if (MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), signatureBytes)) {
-                            return connection;
+                            verifiedConnections.add(connection);
                         }
                     }
                 }
@@ -398,7 +667,25 @@ public class SlackInteractivityHandler {
             }
         }
 
+        if (!verifiedConnections.isEmpty()) {
+            return VerifiedConnection.of(verifiedConnections);
+        }
+
         return enumerationFailed ? UNAVAILABLE : null;
+    }
+
+    private static String getClassNames(Exception exception) {
+        Class<? extends Exception> exceptionClass = exception.getClass();
+
+        Throwable cause = exception.getCause();
+
+        if (cause == null) {
+            return exceptionClass.getName();
+        }
+
+        Class<? extends Throwable> causeClass = cause.getClass();
+
+        return exceptionClass.getName() + ", cause: " + causeClass.getName();
     }
 
     private static String hmacSha256Hex(String secret, String baseString) {
@@ -509,7 +796,8 @@ public class SlackInteractivityHandler {
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
             postToResponseUrl(
                 responseUrl,
-                Map.of("response_type", "ephemeral", "replace_original", false, "text", NOT_YET_SUSPENDED_TEXT));
+                Map.of("response_type", "ephemeral", "replace_original", false, "text",
+                    JobResumeFacade.NOT_YET_SUSPENDED_TEXT));
 
             return;
         }
@@ -518,6 +806,18 @@ public class SlackInteractivityHandler {
             postToResponseUrl(
                 responseUrl,
                 Map.of("response_type", "ephemeral", "replace_original", false, "text", REVIEWER_REQUIRED_TEXT));
+
+            return;
+        }
+
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            postEphemeral(responseUrl, JobResumeFacade.NOT_ALLOWED_TEXT);
+
+            return;
+        }
+
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isAwaitingAnswer(resumeId)) {
+            postEphemeral(responseUrl, NOT_A_DECISION_TEXT);
 
             return;
         }
@@ -531,9 +831,26 @@ public class SlackInteractivityHandler {
                 case EXPIRED -> ":hourglass: This approval expired before it was resolved.";
                 case UNAVAILABLE -> ":warning: This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_ALLOWED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 ":warning: This approval is no longer available.";
         };
+
+        postToResponseUrl(responseUrl, Map.of("replace_original", true, "text", text));
+    }
+
+    private void postEphemeral(@Nullable String responseUrl, String text) {
+        if (responseUrl == null || responseUrl.isBlank()) {
+            return;
+        }
+
+        postToResponseUrl(
+            responseUrl, Map.of("response_type", "ephemeral", "replace_original", false, "text", text));
+    }
+
+    private void replaceMessage(@Nullable String responseUrl, String text) {
+        if (responseUrl == null || responseUrl.isBlank()) {
+            return;
+        }
 
         postToResponseUrl(responseUrl, Map.of("replace_original", true, "text", text));
     }
@@ -546,7 +863,7 @@ public class SlackInteractivityHandler {
                 .retrieve()
                 .toBodilessEntity();
         } catch (Exception exception) {
-            log.warn("Could not update the Slack approval message", exception);
+            log.warn("Could not update the Slack message: {}", getClassNames(exception));
         }
     }
 }
