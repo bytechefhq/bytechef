@@ -255,6 +255,73 @@ class TriggerLifecycleFacadeIntTest {
         assertThat(triggerStateRepository.count()).isZero();
     }
 
+    @Test
+    void testExecuteTriggerDisableUnregistersTheWebhookWithTheSettingsItWasEnabledWith() {
+        mockWebhookEnable(TriggerType.DYNAMIC_WEBHOOK, new WebhookEnableOutput(Map.of("webhookId", "hook-1"), null));
+        mockEnvironmentId();
+
+        executeTriggerEnable();
+
+        triggerLifecycleFacade.executeTriggerDisable(
+            "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#changed"), 7L);
+
+        verify(triggerDefinitionFacade).executeWebhookDisable(
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(),
+            Map.of("webhookId", "hook-1"), 7L, 2L);
+
+        assertThat(triggerStateRepository.count()).isZero();
+    }
+
+    @Test
+    void testExecuteTriggerDisableStopsTheListenerWithTheSettingsItWasEnabledWith() {
+        mockTriggerDefinition(TriggerType.LISTENER);
+        mockEnvironmentId();
+
+        executeTriggerEnable();
+
+        triggerLifecycleFacade.executeTriggerDisable(
+            "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#changed"), 7L);
+
+        verify(triggerDefinitionFacade).executeListenerDisable(
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(), 7L, 2L);
+
+        assertThat(triggerStateRepository.count()).isZero();
+    }
+
+    @Test
+    void testExecuteTriggerDisableUsesTheGivenSettingsForATriggerEnabledWithoutSavedSettings() {
+        mockTriggerDefinition(TriggerType.LISTENER);
+        mockEnvironmentId();
+
+        triggerLifecycleFacade.executeTriggerDisable(
+            "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#ops"), 7L);
+
+        verify(triggerDefinitionFacade).executeListenerDisable(
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(), 7L, 2L);
+    }
+
+    @Test
+    void testExecuteTriggerEnableStopsTheListenerWhenSavingItsSettingsFails() {
+        mockTriggerDefinition(TriggerType.LISTENER);
+
+        IllegalStateException saveFailure = failTriggerStateSave();
+
+        assertThatThrownBy(this::executeTriggerEnable).isSameAs(saveFailure);
+
+        verify(triggerDefinitionFacade).executeListenerDisable(
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(), 7L, 1L);
+
+        assertThat(triggerStateRepository.count()).isZero();
+    }
+
+    private void mockEnvironmentId() {
+        JobPrincipalAccessor jobPrincipalAccessor = mock(JobPrincipalAccessor.class);
+
+        when(jobPrincipalAccessor.getEnvironmentId(1L)).thenReturn(2L);
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.EMBEDDED))
+            .thenReturn(jobPrincipalAccessor);
+    }
+
     private void executeTriggerEnable() {
         triggerLifecycleFacade.executeTriggerEnable(
             "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#ops"), 7L,

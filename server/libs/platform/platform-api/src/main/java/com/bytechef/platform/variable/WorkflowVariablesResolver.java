@@ -16,8 +16,11 @@
 
 package com.bytechef.platform.variable;
 
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
+import java.util.HashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -27,4 +30,20 @@ public interface WorkflowVariablesResolver {
     Map<String, String> resolveForJobPrincipal(long jobPrincipalId, PlatformType type);
 
     Map<String, String> resolveForWorkflow(String workflowId, long environmentId);
+
+    static Map<String, Object> withVariables(
+        @Nullable WorkflowVariablesResolver workflowVariablesResolver, @Nullable Map<String, ?> inputs,
+        long jobPrincipalId, PlatformType type) {
+
+        Map<String, Object> inputsWithVariables = inputs == null ? new HashMap<>() : new HashMap<>(inputs);
+
+        if (workflowVariablesResolver == null) {
+            return inputsWithVariables;
+        }
+
+        inputsWithVariables.put(
+            JobInputConstants.VARIABLES_INPUT, workflowVariablesResolver.resolveForJobPrincipal(jobPrincipalId, type));
+
+        return inputsWithVariables;
+    }
 }
