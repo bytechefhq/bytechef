@@ -169,6 +169,12 @@ public class AppServiceImpl implements AppService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Long> fetchSourceAppId(long assetFileId) {
+        return appRepository.findSourceAppIdInDraft(assetFileId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public App getApp(long id) {
         return appRepository.findById(id)
             .orElseThrow(

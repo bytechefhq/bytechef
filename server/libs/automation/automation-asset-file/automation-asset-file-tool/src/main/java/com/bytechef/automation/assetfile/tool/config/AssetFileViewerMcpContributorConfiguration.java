@@ -21,6 +21,7 @@ import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
@@ -47,6 +48,7 @@ public class AssetFileViewerMcpContributorConfiguration {
     @Bean
     McpServerToolCallbackContributor assetFileViewerMcpContributor(
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
+        ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider,
         ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
 
         return new McpServerToolCallbackContributor() {
@@ -66,7 +68,7 @@ public class AssetFileViewerMcpContributorConfiguration {
                 }
 
                 AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
-                    assetFileFacade, null);
+                    assetFileFacade, null, assetFileToolChangeGuardProvider);
 
                 List<ToolCallback> toolCallbacks = new ArrayList<>();
 

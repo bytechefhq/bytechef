@@ -53,6 +53,8 @@ public interface AppService {
 
     Optional<String> fetchPreviousAcceptedSourceHash(long id);
 
+    Optional<Long> fetchSourceAppId(long assetFileId);
+
     /**
      * @throws com.bytechef.exception.ConfigurationException with {@code APP_NOT_FOUND} when there is no such app
      */

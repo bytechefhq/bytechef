@@ -19,6 +19,7 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.domain.AssetFileSource;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
@@ -165,6 +166,9 @@ class ByteChefAppSourceFacadeIntTest {
 
     @Autowired
     private AssetFileSystemFacade assetFileSystemFacade;
+
+    @Autowired
+    private AssetFileToolChangeGuard assetFileToolChangeGuard;
 
     @Autowired
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
@@ -677,6 +681,38 @@ class ByteChefAppSourceFacadeIntTest {
         }
 
         assertThat(getSourceAssetFileId()).isNull();
+    }
+
+    @Test
+    void testAssetFileToolsAreRefusedForTheSourceOfAnAppOnly() {
+        long assetFileId = createFile(SOURCE);
+        long otherAssetFileId = createFile("other");
+
+        assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).isEmpty();
+
+        byteChefAppSourceFacade.setDraft(appId, assetFileId);
+
+        assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).hasValue(
+            ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi with " +
+                "appId %s instead. Without that tool, ask the person to change the app in AI Hub or to edit the file " +
+                "themselves.").formatted(assetFileId, appId, appId));
+        assertThat(assetFileToolChangeGuard.fetchRefusal(otherAssetFileId)).isEmpty();
+
+        assetFileFacade.updateContent(
+            assetFileId, "text/jsx", new ByteArrayInputStream("edited".getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(readFile(assetFileId)).isEqualTo("edited");
+    }
+
+    @Test
+    void testAssetFileToolsAreAllowedForAnAppRemovedFromTheDraft() {
+        long assetFileId = createFile(SOURCE);
+
+        byteChefAppSourceFacade.setDraft(appId, assetFileId);
+
+        appService.removeFromDraft(appId);
+
+        assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).isEmpty();
     }
 
     @Test

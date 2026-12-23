@@ -78,6 +78,9 @@ public interface AppRepository extends AppLockRepository, ListCrudRepository<App
     List<Long> findProjectIdsWithAcceptedContent(
         @Param("projectIds") Collection<Long> projectIds, @Param("standaloneKind") int standaloneKind);
 
+    @Query("SELECT MIN(id) FROM app WHERE source_asset_file_id = :assetFileId AND removed_id = 0")
+    Optional<Long> findSourceAppIdInDraft(@Param("assetFileId") long assetFileId);
+
     @Query("SELECT id FROM app WHERE id = :id FOR UPDATE")
     Optional<Long> lockApp(@Param("id") long id);
 }

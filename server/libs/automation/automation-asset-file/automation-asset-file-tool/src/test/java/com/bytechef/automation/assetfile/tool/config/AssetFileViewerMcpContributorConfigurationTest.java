@@ -28,6 +28,7 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -78,6 +79,7 @@ class AssetFileViewerMcpContributorConfigurationTest {
     void testContributesNoToolsOrViewerWhenTheFacadeIsAbsent() {
         McpServerToolCallbackContributor contributor = configuration.assetFileViewerMcpContributor(
             provider(new StaticListableBeanFactory(), AssetFileFacade.class),
+            provider(new StaticListableBeanFactory(), AssetFileToolChangeGuard.class),
             provider(new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade)), WorkspaceFacade.class));
 
         assertThat(contributor.getToolCallbacks()).isEmpty();
@@ -181,7 +183,8 @@ class AssetFileViewerMcpContributorConfigurationTest {
             Map.of("assetFileFacade", assetFileFacade, "workspaceFacade", workspaceFacade));
 
         return configuration.assetFileViewerMcpContributor(
-            provider(beanFactory, AssetFileFacade.class), provider(beanFactory, WorkspaceFacade.class));
+            provider(beanFactory, AssetFileFacade.class), provider(beanFactory, AssetFileToolChangeGuard.class),
+            provider(beanFactory, WorkspaceFacade.class));
     }
 
     private ToolCallback findToolCallback(String name) {
