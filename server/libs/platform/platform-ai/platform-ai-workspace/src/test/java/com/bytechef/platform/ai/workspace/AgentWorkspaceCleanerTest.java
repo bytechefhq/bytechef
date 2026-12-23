@@ -19,11 +19,14 @@ package com.bytechef.platform.ai.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.tenant.service.TenantService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -114,6 +117,22 @@ class AgentWorkspaceCleanerTest {
         createCleaner(null, tenantService, jobPrincipalAccessor).clean();
 
         assertThat(workspace).isDirectory();
+    }
+
+    @Test
+    void testCleanKeepsTheWorkspacesOfAnInactiveTenant() throws IOException {
+        Path workspace = createDirectory("tenant_one/automation/11/staging/21/default", Instant.now());
+        Path otherWorkspace = createDirectory("tenant_one/automation/12/staging/22/default", Instant.now());
+
+        when(jobPrincipalAccessor.isJobPrincipalPresent(anyLong()))
+            .thenThrow(new InactiveTenantException("tenant_one"));
+
+        createCleaner(null, tenantService, jobPrincipalAccessor).clean();
+
+        assertThat(workspace).isDirectory();
+        assertThat(otherWorkspace).isDirectory();
+
+        verify(jobPrincipalAccessor, times(1)).isJobPrincipalPresent(anyLong());
     }
 
     @Test
