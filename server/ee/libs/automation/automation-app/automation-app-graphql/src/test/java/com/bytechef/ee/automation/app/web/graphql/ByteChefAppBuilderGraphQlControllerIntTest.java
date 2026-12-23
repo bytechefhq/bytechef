@@ -104,6 +104,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 workspaceId: $workspaceId, appId: $appId, plan: $plan, expectedPlanSha256: $expectedPlanSha256
             ) {
                 problems projectName tableNames workflowNames triggeredWorkflowNames changes builtWorkflowKeys
+                planDeploymentOpen
             }
         }""";
 
@@ -193,7 +194,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfANewApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
-            Map.of("requests", List.of("Audit")), List.of(), List.of());
+            Map.of("requests", List.of("Audit")), List.of(), List.of(), false);
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewNewPlan(anyLong(), any());
@@ -217,7 +218,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
-            List.of("notify"));
+            List.of("notify"), true);
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewChangedPlan(anyLong(), anyLong(), any(), any());
@@ -231,7 +232,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
 
         assertThat(data).containsEntry("projectName", "Equipment")
             .containsEntry("changes", List.of("The app loses its description"))
-            .containsEntry("builtWorkflowKeys", List.of("notify"));
+            .containsEntry("builtWorkflowKeys", List.of("notify"))
+            .containsEntry("planDeploymentOpen", true);
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN, "plan-hash");
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());

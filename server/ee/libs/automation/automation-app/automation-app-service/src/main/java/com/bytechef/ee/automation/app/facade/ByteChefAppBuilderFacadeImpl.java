@@ -288,17 +288,23 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             throw new ConfigurationException("App %s not found".formatted(appId), AppErrorType.APP_NOT_FOUND);
         }
 
-        ByteChefAppCurrentPlan currentPlan = getCurrentPlan(app, fetchAppBuilderPlan(appId));
+        AppBuilderPlan appBuilderPlan = fetchAppBuilderPlan(appId);
+
+        ByteChefAppCurrentPlan currentPlan = getCurrentPlan(app, appBuilderPlan);
 
         if (!isStartedFrom(currentPlan, expectedPlanSha256)) {
             return new ByteChefAppPlanReviewDTO(
-                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of(), List.of());
+                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of(), List.of(), false);
         }
 
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
-            workspaceId, app, currentPlan, currentPlan.withBuiltWorkflows(plan));
+        ByteChefAppPlanDTO changedPlan = currentPlan.withBuiltWorkflows(plan);
 
-        return review.withBuiltWorkflowKeys(currentPlan.getKeptWorkflowKeys(plan));
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(workspaceId, app, currentPlan, changedPlan);
+
+        ByteChefAppPlanReviewDTO reviewWithKeys = review.withBuiltWorkflowKeys(currentPlan.getKeptWorkflowKeys(plan));
+
+        return reviewWithKeys.withPlanDeploymentOpen(
+            isPlanDeploymentOpenAfterChange(app, appBuilderPlan, currentPlan, changedPlan, review));
     }
 
     @Override
@@ -719,6 +725,82 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             .toList();
     }
 
+    private boolean isPlanDeploymentOpen(
+        App app, @Nullable AppBuilderPlan appBuilderPlan, int pendingWorkflowCount) {
+
+        if (appBuilderPlan == null) {
+            return false;
+        }
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        Set<String> neededWorkflowUuids = ByteChefAppWorkflowDeployer.getNeededWorkflowUuids(app, project);
+
+        return isPlanDeploymentOpen(
+            app, appBuilderPlan, project, getPlannedWorkflowUuids(app, appBuilderPlan), neededWorkflowUuids,
+            appBuilderPlan.getKnownWorkflowUuids(), pendingWorkflowCount);
+    }
+
+    private boolean isPlanDeploymentOpen(
+        App app, AppBuilderPlan appBuilderPlan, Project project, Set<String> plannedWorkflowUuids,
+        Set<String> neededWorkflowUuids, List<String> knownWorkflowUuids, int pendingWorkflowCount) {
+
+        if (neededWorkflowUuids.isEmpty() && pendingWorkflowCount == 0) {
+            return false;
+        }
+
+        Set<String> newWorkflowUuids = new HashSet<>(getWorkflowUuids(project));
+
+        newWorkflowUuids.removeAll(plannedWorkflowUuids);
+        knownWorkflowUuids.forEach(newWorkflowUuids::remove);
+
+        Set<String> deployableWorkflowUuids = new HashSet<>(plannedWorkflowUuids);
+
+        if (newWorkflowUuids.size() <= pendingWorkflowCount) {
+            deployableWorkflowUuids.addAll(newWorkflowUuids);
+        }
+
+        return byteChefAppWorkflowDeployer.isPlanDeploymentOpen(
+            app, appBuilderPlan, deployableWorkflowUuids, pendingWorkflowCount > 0);
+    }
+
+    private boolean isPlanDeploymentOpenAfterChange(
+        App app, @Nullable AppBuilderPlan appBuilderPlan, ByteChefAppCurrentPlan currentPlan,
+        ByteChefAppPlanDTO changedPlan, ByteChefAppPlanReviewDTO review) {
+
+        List<String> problems = review.problems();
+
+        if (appBuilderPlan == null || !problems.isEmpty()) {
+            return false;
+        }
+
+        Project project = projectService.getProject(app.getProjectId());
+
+        Set<String> neededWorkflowUuids = new HashSet<>();
+        Set<String> plannedWorkflowUuids = new HashSet<>();
+        int pendingWorkflowCount = 0;
+
+        for (PlannedWorkflow workflow : changedPlan.workflows()) {
+            String workflowUuid = workflow.workflowUuid();
+
+            if (workflowUuid == null) {
+                pendingWorkflowCount++;
+
+                continue;
+            }
+
+            plannedWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
+
+            if (workflow.projectDeploymentId() == null) {
+                neededWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
+            }
+        }
+
+        return isPlanDeploymentOpen(
+            app, appBuilderPlan, project, plannedWorkflowUuids, neededWorkflowUuids,
+            getKnownWorkflowUuids(project, appBuilderPlan, currentPlan, changedPlan), pendingWorkflowCount);
+    }
+
     private static boolean isStartedFrom(ByteChefAppCurrentPlan currentPlan, @Nullable String expectedPlanSha256) {
         if (StringUtils.isBlank(expectedPlanSha256)) {
             throw newPlanException("expectedPlanSha256 is missing: give the planSha256 that getByteChefApp returned");
@@ -917,15 +999,13 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 byteChefAppWorkflowDeployer.areWorkflowsDeployed(app, preview);
         }
 
-        boolean planDeploymentOpen = appBuilderPlan != null && appBuilderPlan.isProjectCreated() &&
-            !appBuilderPlan.isPlanDeploymentDone();
-
         return new ByteChefAppBuilderStateDTO(
             app.getId(), preview.getId(), app.getProjectId(), app.getName(), currentPlan.plan(),
             currentPlan.sha256(), List.copyOf(pendingWorkflowKeys), getNeededTables(acceptedNeeds),
             getNeededWorkflows(app, preview, acceptedNeeds),
             getMissingNeeds(app, preview, acceptedNeeds), draftAccepted, app.areNeedsAccepted(),
-            app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed, planDeploymentOpen);
+            app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed,
+            isPlanDeploymentOpen(app, appBuilderPlan, pendingWorkflowKeys.size()));
     }
 
     private static ByteChefAppSummaryDTO toSummary(App app, @Nullable AppBuilderPlan appBuilderPlan) {

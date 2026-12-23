@@ -418,6 +418,7 @@ type ByteChefAppPlanReview {
     triggeredWorkflowNames: Map!
     changes: [String!]!
     builtWorkflowKeys: [String!]!
+    planDeploymentOpen: Boolean!
 }
 
 type ByteChefAppPublishSource {
