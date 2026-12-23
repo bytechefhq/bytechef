@@ -35,5 +35,9 @@ dependencies {
     implementation(project(":server:libs:modules:task-dispatchers:parallel"))
     implementation(project(":server:libs:modules:task-dispatchers:subflow"))
 
+    testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-repository:atlas-execution-repository-memory"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
+    testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-impl"))
+    testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
+    testImplementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
 }

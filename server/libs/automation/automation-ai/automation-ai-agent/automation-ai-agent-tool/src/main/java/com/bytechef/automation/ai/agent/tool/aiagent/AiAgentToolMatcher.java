@@ -1,0 +1,243 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.automation.ai.agent.tool.aiagent;
+
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @author Ivica Cardic
+ */
+final class AiAgentToolMatcher {
+
+    private static final int COMPONENT_NAME_WEIGHT = 3;
+    private static final int TOOL_NAME_WEIGHT = 2;
+    private static final int DESCRIPTION_WEIGHT = 1;
+
+    private static final int ENOUGH_MATCHED_WORDS = 3;
+    private static final int MIN_STEM_LENGTH = 4;
+
+    private static final Pattern NAME_PART_BOUNDARY = Pattern.compile(
+        "(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})|(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})");
+    private static final Set<String> STOP_WORDS = Set.of(
+        "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "it", "my", "of", "on", "or", "that",
+        "the", "this", "to", "with");
+    private static final Map<String, String> SYNONYMS = Map.ofEntries(
+        Map.entry("arithmetic", "math"), Map.entry("calculat", "math"), Map.entry("calculation", "math"),
+        Map.entry("calculator", "math"), Map.entry("fetch", "get"), Map.entry("mail", "email"),
+        Map.entry("read", "get"), Map.entry("remov", "delet"), Map.entry("retriev", "get"),
+        Map.entry("spreadsheet", "sheet"), Map.entry("worksheet", "sheet"));
+    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    private AiAgentToolMatcher() {
+    }
+
+    static List<ClusterElementDefinition> match(
+        List<ClusterElementDefinition> toolDefinitions, @Nullable String query) {
+
+        Set<String> queryWords = toQueryWords(query);
+
+        if (queryWords.isEmpty()) {
+            return toolDefinitions;
+        }
+
+        List<IndexedTool> indexedTools = toolDefinitions.stream()
+            .map(AiAgentToolMatcher::toIndexedTool)
+            .toList();
+
+        Map<String, Double> rarities = toRarities(queryWords, indexedTools);
+
+        List<ScoredTool> scoredTools = indexedTools.stream()
+            .map(indexedTool -> toScoredTool(indexedTool, queryWords, rarities))
+            .filter(Objects::nonNull)
+            .sorted(Comparator.comparingDouble(ScoredTool::score)
+                .reversed())
+            .toList();
+
+        if (scoredTools.isEmpty()) {
+            return List.of();
+        }
+
+        ScoredTool bestTool = scoredTools.getFirst();
+
+        double minScore = bestTool.score() / 2;
+
+        return scoredTools.stream()
+            .filter(scoredTool -> scoredTool.score() >= minScore)
+            .map(ScoredTool::toolDefinition)
+            .toList();
+    }
+
+    private static Set<String> toQueryWords(@Nullable String query) {
+        Set<String> queryWords = new LinkedHashSet<>();
+
+        if (query == null) {
+            return queryWords;
+        }
+
+        String lowerCaseQuery = query.toLowerCase(Locale.ROOT);
+
+        String expandedQuery = lowerCaseQuery.replace("gmail", "google mail");
+
+        for (String word : WORD_SEPARATOR.split(expandedQuery)) {
+            if (word.length() > 1 && !STOP_WORDS.contains(word)) {
+                queryWords.add(toSearchWord(word));
+            }
+        }
+
+        return queryWords;
+    }
+
+    private static IndexedTool toIndexedTool(ClusterElementDefinition toolDefinition) {
+        String componentName = toolDefinition.getComponentName();
+
+        return new IndexedTool(
+            toolDefinition, toWords(componentName), toNameParts(componentName),
+            toWords(toolDefinition.getName() + " " + Objects.toString(toolDefinition.getTitle(), "")),
+            toWords(Objects.toString(toolDefinition.getDescription(), "")));
+    }
+
+    private static Set<String> toWords(String text) {
+        Set<String> words = toNameParts(text);
+
+        for (String word : WORD_SEPARATOR.split(text.toLowerCase(Locale.ROOT))) {
+            words.add(toSearchWord(word));
+        }
+
+        return words;
+    }
+
+    private static Set<String> toNameParts(String text) {
+        Set<String> nameParts = new HashSet<>();
+
+        for (String word : WORD_SEPARATOR.split(text)) {
+            for (String namePart : NAME_PART_BOUNDARY.split(word)) {
+                nameParts.add(toSearchWord(namePart.toLowerCase(Locale.ROOT)));
+            }
+        }
+
+        return nameParts;
+    }
+
+    private static String toSearchWord(String word) {
+        String stem = toStem(word);
+
+        return SYNONYMS.getOrDefault(stem, stem);
+    }
+
+    private static String toStem(String word) {
+        String stem = word;
+
+        if (stem.length() > MIN_STEM_LENGTH && stem.endsWith("ies")) {
+            return stem.substring(0, stem.length() - 3) + "y";
+        }
+
+        if (stem.length() >= MIN_STEM_LENGTH && stem.endsWith("s") && !stem.endsWith("ss")) {
+            stem = stem.substring(0, stem.length() - 1);
+        }
+
+        if (stem.endsWith("ing") && stem.length() - 3 >= MIN_STEM_LENGTH) {
+            stem = stem.substring(0, stem.length() - 3);
+        } else if (stem.endsWith("ed") && stem.length() - 2 >= MIN_STEM_LENGTH) {
+            stem = stem.substring(0, stem.length() - 2);
+        }
+
+        if (stem.endsWith("e") && stem.length() > MIN_STEM_LENGTH) {
+            stem = stem.substring(0, stem.length() - 1);
+        }
+
+        return stem;
+    }
+
+    private static Map<String, Double> toRarities(Set<String> queryWords, List<IndexedTool> indexedTools) {
+        Map<String, Double> rarities = new HashMap<>();
+
+        for (String queryWord : queryWords) {
+            long matchingToolCount = indexedTools.stream()
+                .filter(indexedTool -> indexedTool.weight(queryWord) > 0)
+                .count();
+
+            rarities.put(queryWord, Math.log1p((double) indexedTools.size() / Math.max(1, matchingToolCount)));
+        }
+
+        return rarities;
+    }
+
+    private static @Nullable ScoredTool toScoredTool(
+        IndexedTool indexedTool, Set<String> queryWords, Map<String, Double> rarities) {
+
+        double matchedRarity = 0;
+        int matchedWordCount = 0;
+        double score = 0;
+        double totalRarity = 0;
+
+        for (String queryWord : queryWords) {
+            double rarity = rarities.get(queryWord);
+            int weight = indexedTool.weight(queryWord);
+
+            totalRarity += rarity;
+
+            if (weight > 0) {
+                matchedRarity += rarity;
+                matchedWordCount++;
+                score += weight * rarity;
+            }
+        }
+
+        boolean relevant = matchedRarity > totalRarity / 2 || matchedWordCount >= ENOUGH_MATCHED_WORDS ||
+            indexedTool.isComponentNamedIn(queryWords);
+
+        return relevant ? new ScoredTool(indexedTool.toolDefinition(), score) : null;
+    }
+
+    private record IndexedTool(
+        ClusterElementDefinition toolDefinition, Set<String> componentWords, Set<String> componentNameParts,
+        Set<String> toolWords, Set<String> descriptionWords) {
+
+        boolean isComponentNamedIn(Set<String> queryWords) {
+            String componentName = toolDefinition.getComponentName();
+
+            return queryWords.contains(toSearchWord(componentName.toLowerCase(Locale.ROOT))) ||
+                queryWords.containsAll(componentNameParts);
+        }
+
+        int weight(String queryWord) {
+            if (componentWords.contains(queryWord)) {
+                return COMPONENT_NAME_WEIGHT;
+            }
+
+            if (toolWords.contains(queryWord)) {
+                return TOOL_NAME_WEIGHT;
+            }
+
+            return descriptionWords.contains(queryWord) ? DESCRIPTION_WEIGHT : 0;
+        }
+    }
+
+    private record ScoredTool(ClusterElementDefinition toolDefinition, double score) {
+    }
+}

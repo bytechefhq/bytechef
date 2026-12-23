@@ -40,6 +40,7 @@ const returnFromHook = (overrides: Record<string, unknown>) => ({
     form: formStub,
     handleSubmit: handleSubmitMock,
     loading: false,
+    pauseDelayed: false,
     submitError: null,
     submitted: false,
     submitting: false,
@@ -164,18 +165,19 @@ describe('ApprovalForm', () => {
         expect(firstComment).not.toBe(secondComment);
     });
 
-    it('says the approval is still open when the run waits for another step first', () => {
+    it('says the approval is still open while the run has not paused for it', () => {
         useApprovalFormMock.mockReturnValue(
             returnFromHook({
                 definition: undefined,
-                error: new ResponseError(new Response(null, {status: 409})),
+                loading: true,
+                pauseDelayed: true,
                 uiDefinition: null,
             })
         );
 
         render(<ApprovalForm id="abc123" />);
 
-        expect(screen.getByRole('heading', {name: 'Waiting for another step'})).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Waiting for the run'})).toBeInTheDocument();
         expect(screen.queryByText('Form no longer available')).not.toBeInTheDocument();
     });
 

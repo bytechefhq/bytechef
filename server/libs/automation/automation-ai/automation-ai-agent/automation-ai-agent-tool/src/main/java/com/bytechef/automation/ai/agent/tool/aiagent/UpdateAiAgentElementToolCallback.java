@@ -40,19 +40,19 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION =
         """
-            Update an AI Agent element's parameters and/or connectionId: pass the element id from the agent's
-            getAiAgent elements list. Only the fields you supply are changed; an omitted field keeps its current
-            value. To reconfigure a TOOL's requiresApproval flag, pass the full parameters object with the
-            updated value; parameters is replaced wholesale, not merged. A TOOL's new parameters must decide
-            every required input again, as in addAiAgentElement: a fixed value in parameters.parameters or the
-            input's name in parameters.modelFilledInputs, never both. getAiAgent shows an input the agent's LLM
-            fills as a fromAi(...) expression in parameters.parameters; pass it back unchanged to keep it, or
-            replace it with a fixed value. For an MCP server ("mcpClient"/"mcpTools") never requiresApproval:
-            change readOnlyToolsPermission, writeToolsPermission or toolPermissions ("allow", "ask" or "block") in
-            parameters.parameters, with "toolFilterType": "permissions", and pass knownReadOnlyTools back
-            unchanged, because without it every tool counts as a write tool. Changing a TOOL to a component without a connection removes its
-            connection. Returns the inputs the agent's LLM will fill (inputsTheModelFills) for new TOOL
-            parameters.""";
+            Update the parameters and/or connectionId of an AI Agent element; its id is in the agent's
+            getAiAgent elements list. An omitted field keeps its current value, but parameters is replaced
+            wholesale, not merged: pass the full object, also to change only requiresApproval. A TOOL's
+            new parameters must decide every required input again, as in addAiAgentElement: a fixed value
+            in parameters.parameters or the input's name in parameters.modelFilledInputs, never both.
+            getAiAgent shows an input the agent's LLM fills as a fromAi(...) expression in
+            parameters.parameters; pass it back unchanged to keep it, or replace it with a fixed value.
+            For an MCP server ("mcpClient"/"mcpTools") never requiresApproval: change
+            readOnlyToolsPermission, writeToolsPermission or toolPermissions ("allow", "ask" or "block")
+            in parameters.parameters, with "toolFilterType": "permissions", and pass knownReadOnlyTools
+            back unchanged, because without it every tool counts as a write tool. Changing a TOOL to a
+            component without a connection removes its connection. Returns the inputs the agent's LLM will
+            fill (inputsTheModelFills) for new TOOL parameters.""";
 
     private static final String INPUT_SCHEMA = """
         {

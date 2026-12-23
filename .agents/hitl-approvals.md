@@ -40,10 +40,24 @@ Tasks inbox section). Load-bearing pieces:
     using its saved `resumed` sample output; `approval/` and `aiAgent/` steps ignore theirs.
   - The map names the configured channels, so the card can say where a deployed run sends the request. Channels marked
     `fallback` are left out unless every channel is one.
+  - The map also carries the form `inputs`, so the card renders `ApprovalForm` from it instead of fetching the form.
+    `TestWorkflowExecutorImpl` checks an answer with `ApprovalFormInputs`, as a deployed run does. An approval with a
+    missing or invalid input answers 400 (`INVALID_APPROVAL_INPUT`) and the run stays paused.
+  - A File input is submitted as `{name, content}` with base64 content, on every card and on the hosted form
+    (`encodeApprovalFiles`), because AI Hub sends the answer through GraphQL. `ApprovalFormInputs` accepts at most 10 MB
+    and stores the file only once the whole answer is valid. A map without `content`, such as a reference to a stored
+    file, is refused.
   - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
     after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
-  - The tools of a subagent or of an agent called as a tool do not pause. Neither do the steps and tools of a workflow
-    or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
+  - A workflow or agent that a `subflow` or `callAiAgent` step calls pauses the whole run, at any depth.
+    `SubflowChildJobLauncher` keeps the flag on the child job and adds `TEST_RUN_ROOT_JOB_ID`. The root job stays
+    STARTED: `JobSyncExecutor` ends its wait with `AwaitedJob.pausedChildJob`, which it looks up in the job tree.
+    The events and endpoints use the root's job id, `resumeId` is the child's, and `workflowLabel` names the called
+    workflow. Several paused jobs are answered one after the other. The other branches keep working while a card
+    waits. When the run ends meanwhile, answering the card returns 410.
+  - The tools of a subagent, of an agent called as a tool and of a workflow called as a tool do not pause.
+  - A stop of an editor test run also stops the called workflows that still work and the other branches of a paused
+    job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
@@ -107,9 +121,12 @@ Tasks inbox section). Load-bearing pieces:
   A run waits on one suspend at a time, so a second approval raised in parallel waits in `QUEUED_SUSPENDS`. A decision
   on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
   that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
-  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
-  never edits a message, so there only the reply differs. The hosted form of a queued approval answers 409 instead of 404
-  (`ApprovalFormFacade.isQueued`), and the page says it is still open instead of no longer available.
+  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler never edits a message, so there
+  only the reply differs. The hosted form of a queued approval answers 409 instead of 404, and so does the form of an
+  approval whose run still works (`ApprovalFormFacade.isNotYetPaused`): the channels deliver before the suspend is
+  stored, so a chat card can load first. The client keeps asking on 409 and shows the form once the run pauses. A 404 is
+  final. The job keeps only its last decided resume id, so an older decided approval also answers 409 while the run
+  works.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.
@@ -182,6 +199,9 @@ Tasks inbox section). Load-bearing pieces:
   - `WebhookWorkflowExecutorImpl.executeSync` rejects a workflow with such a task anywhere in it, nested ones
     included, before the run starts (`ConfigurationException`, `SUSPENDING_TASK_IN_SYNC_EXECUTION`, unwrapped by
     `WebhookTriggerController` rather than surfacing as a 500).
+  - A workflow that a sync run calls must be created on the run's own broker: `SyncChildJobPrincipalFactory`
+    (`WebhookConfiguration`, `WorkflowSubflowSyncExecutorConfiguration`). The global `ChildJobPrincipalFactory` starts it
+    on the main engine, whose completion event never reaches the waiting `JobSyncExecutor`.
   - `SyncExecutionSuspendRejectingTaskDispatcher` (registered in `WebhookConfiguration` and
     `WorkflowSubflowSyncExecutorConfiguration`) fails a sync run before such a step is dispatched, so the step never
     delivers anything. `SyncExecutionSuspendRejectingTaskCompletionHandler`, which must sit ahead of the suspend

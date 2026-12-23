@@ -17,6 +17,7 @@ export interface AskUserQuestionEventI {
     jobId?: string;
     questions: AskUserQuestionI[];
     resumeUrl?: string;
+    workflowLabel?: string;
 }
 
 export interface ApprovalChannelI {
@@ -34,6 +35,7 @@ export interface ApprovalRequestEventI {
     inputs?: unknown[];
     jobId?: string;
     resumeId: string;
+    workflowLabel?: string;
 }
 
 export interface ResumeFailureI {
@@ -249,6 +251,10 @@ export function setLastAssistantMessageError(messages: ThreadMessageLike[], erro
     }
 
     return [...updatedMessages, {content: '', role: 'assistant', status: errorStatus} as ThreadMessageLike];
+}
+
+export function getCalledWorkflowMessage(workflowLabel: string): string {
+    return `Asked by the called workflow \u201c${workflowLabel}\u201d.`;
 }
 
 /**

@@ -33,5 +33,5 @@ public interface ApprovalFormFacade {
      */
     Optional<Map<String, ?>> fetchApprovalForm(String id);
 
-    boolean isQueued(String id);
+    boolean isNotYetPaused(String id);
 }

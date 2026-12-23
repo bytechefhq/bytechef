@@ -235,8 +235,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             closeTurn();
         },
         onRequestAbort,
-        onRequestError: (status, _request, errorCode) => {
-            if (onRequestError(status, errorCode) || !turnActiveRef.current) {
+        onRequestError: (status, _request, problemDetail) => {
+            if (onRequestError(status, problemDetail) || !turnActiveRef.current) {
                 return;
             }
 

@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.task.dispatcher.subflow;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -32,6 +33,15 @@ import org.apache.commons.lang3.StringUtils;
  * @author Ivica Cardic
  */
 public final class SubflowChildJobLauncher {
+
+    private static final List<String> SUSPEND_KEYS = List.of(
+        MetadataConstants.APPROVAL_RESUME, MetadataConstants.CANCELLED_JOB_RESUME_ID,
+        MetadataConstants.CLAIMED_JOB_RESUME_ID, MetadataConstants.CONSUMED_APPROVAL_IDS,
+        MetadataConstants.CONSUMED_JOB_RESUME_ID, MetadataConstants.EXPIRED_JOB_RESUME_ID,
+        MetadataConstants.JOB_RESUME_ID, MetadataConstants.LAST_RESUMED_TASK_EXECUTION_ID,
+        MetadataConstants.QUEUED_SUSPENDS, MetadataConstants.RESUME_DATA, MetadataConstants.STREAMING_RESUME,
+        MetadataConstants.SUBFLOW_RESUME, MetadataConstants.TASK_EXECUTION_RESUME_ID,
+        SuspendedJobs.WAIT_FOR_APPROVAL);
 
     private SubflowChildJobLauncher() {
     }
@@ -56,9 +66,14 @@ public final class SubflowChildJobLauncher {
         Map<String, Object> childMetadata = new HashMap<>(job.getMetadata());
 
         SubflowRequestConstants.AGENT_LINK_KEYS.forEach(childMetadata::remove);
+        SUSPEND_KEYS.forEach(childMetadata::remove);
 
-        childMetadata.remove(MetadataConstants.PAUSABLE_TEST_RUN);
         childMetadata.remove(MetadataConstants.TEST_RUN_WORKFLOW_ID);
+
+        if (Boolean.TRUE.equals(childMetadata.get(MetadataConstants.PAUSABLE_TEST_RUN))) {
+            childMetadata.putIfAbsent(
+                MetadataConstants.TEST_RUN_ROOT_JOB_ID, Objects.requireNonNull(job.getId()));
+        }
 
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
             workflowId, taskExecution.getId(), inputs, null, null, List.of(), childMetadata);

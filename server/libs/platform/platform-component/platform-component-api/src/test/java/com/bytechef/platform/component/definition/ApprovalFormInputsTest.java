@@ -18,15 +18,25 @@ package com.bytechef.platform.component.definition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.platform.component.definition.ApprovalFormInputs.Resolution;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author Ivica Cardic
  */
 class ApprovalFormInputsTest {
+
+    private static final List<Map<String, Object>> FILE_INPUTS = List.of(
+        Map.of("fieldLabel", "Attachment", "fieldName", "attachment", "fieldType", 4, "required", true));
+
+    private static final BiFunction<String, byte[], Object> FILE_STORER =
+        (name, content) -> name + ":" + new String(content, StandardCharsets.UTF_8);
 
     private static final List<Map<String, Object>> SELECT_OPTIONS = List.of(
         Map.of("label", "Red", "value", "red"), Map.of("label", "Blue", "value", "blue"));
@@ -178,5 +188,72 @@ class ApprovalFormInputsTest {
             .containsEntry("colors", List.of())
             .containsEntry("source", "crm")
             .containsEntry("attachment", null);
+    }
+
+    @Test
+    void testResolveStoresAnUploadedFile() {
+        Map<String, Object> data = Map.of("approved", true, "attachment", createUpload("note.txt", "aGVsbG8="));
+
+        Resolution resolution = ApprovalFormInputs.resolve(FILE_INPUTS, data, true, FILE_STORER);
+
+        assertThat(resolution.errors()).isEmpty();
+        assertThat(resolution.data()).containsEntry("attachment", "note.txt:hello");
+    }
+
+    @Test
+    void testResolveStoresNoFileWhenAnotherInputIsInvalid() {
+        List<Map<String, Object>> inputs = List.of(
+            FILE_INPUTS.getFirst(), Map.of("fieldName", "title", "fieldType", 6, "required", true));
+
+        List<String> storedNames = new ArrayList<>();
+
+        Resolution resolution = ApprovalFormInputs.resolve(
+            inputs, Map.of("attachment", createUpload("note.txt", "aGVsbG8=")), true,
+            (name, content) -> storedNames.add(name));
+
+        assertThat(resolution.errors()).containsExactly("'title' is required");
+        assertThat(storedNames).isEmpty();
+    }
+
+    @Test
+    void testResolveRejectsAValueThatIsNoUploadedFile() {
+        List<Object> values = List.of(
+            Map.of("name", "note.txt", "url", "file://note"), createUpload(" ", "aGVsbG8="),
+            createUpload("note.txt", "not base64!"), List.of(createUpload("note.txt", "aGVsbG8=")), 5);
+
+        for (Object value : values) {
+            Resolution resolution = ApprovalFormInputs.resolve(
+                FILE_INPUTS, Map.of("attachment", value), true, FILE_STORER);
+
+            assertThat(resolution.errors()).containsExactly("'Attachment' must be a file");
+        }
+    }
+
+    @Test
+    void testResolveRejectsAFileOverTheSizeLimit() {
+        String largestContent = EncodingUtils.base64EncodeToString(new byte[10 * 1024 * 1024]);
+        String tooLargeContent = EncodingUtils.base64EncodeToString(new byte[10 * 1024 * 1024 + 3]);
+
+        assertThat(
+            ApprovalFormInputs.resolve(
+                FILE_INPUTS, Map.of("attachment", createUpload("a.bin", largestContent)), true, (name, content) -> name)
+                .errors()).isEmpty();
+        assertThat(
+            ApprovalFormInputs.resolve(
+                FILE_INPUTS, Map.of("attachment", createUpload("a.bin", tooLargeContent)), true, FILE_STORER)
+                .errors()).containsExactly("'Attachment' must be a file of at most 10 MB");
+    }
+
+    @Test
+    void testResolveOfADiscardDropsAValueThatIsNoUploadedFile() {
+        Resolution resolution = ApprovalFormInputs.resolve(
+            FILE_INPUTS, Map.of("attachment", Map.of("name", "note.txt", "url", "file://note")), false, FILE_STORER);
+
+        assertThat(resolution.errors()).isEmpty();
+        assertThat(resolution.data()).containsEntry("attachment", null);
+    }
+
+    private static Map<String, Object> createUpload(String name, String content) {
+        return Map.of("name", name, "content", content);
     }
 }

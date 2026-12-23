@@ -48,6 +48,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -151,7 +153,7 @@ class ApprovalFormFacadeIntTest {
     }
 
     @Test
-    void testApprovalWaitingBehindAnotherSuspendIsQueued() {
+    void testApprovalWaitingBehindAnotherSuspendIsNotYetPaused() {
         JobResumeId activeJobResumeId = JobResumeId.of(JOB_ID);
         JobResumeId queuedJobResumeId = JobResumeId.of(JOB_ID);
 
@@ -167,17 +169,63 @@ class ApprovalFormFacadeIntTest {
 
         String signedQueuedToken = approvalTokens.toSignedToken(queuedJobResumeId.toString(), Duration.ofHours(1));
 
-        assertThat(approvalFormFacade.isQueued(signedQueuedToken)).isTrue();
-        assertThat(approvalFormFacade.isQueued(activeJobResumeId.toString())).isFalse();
-        assertThat(approvalFormFacade.isQueued(JobResumeId.of(JOB_ID)
+        assertThat(approvalFormFacade.isNotYetPaused(signedQueuedToken)).isTrue();
+        assertThat(approvalFormFacade.isNotYetPaused(JobResumeId.of(JOB_ID)
             .toString())).isFalse();
     }
 
     @Test
-    void testApprovalOfAMissingJobIsNotQueued() {
+    void testApprovalOfARunThatStillWorksIsNotYetPaused() {
+        JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
+
+        String signedToken = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(Job.Status.STARTED, Map.of())));
+
+        assertThat(approvalFormFacade.fetchApprovalForm(signedToken)).isEmpty();
+        assertThat(approvalFormFacade.isNotYetPaused(signedToken)).isTrue();
+    }
+
+    @Test
+    void testApprovalWhoseRunPausedSinceTheFormWasReadIsNotYetPaused() {
+        JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+
+        assertThat(approvalFormFacade.isNotYetPaused(jobResumeId.toString())).isTrue();
+    }
+
+    @Test
+    void testDecidedApprovalIsNotAwaitingItsPauseWhileTheRunContinues() {
+        JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(
+            Optional.of(
+                job(
+                    Job.Status.STARTED,
+                    Map.of(
+                        MetadataConstants.JOB_RESUME_ID, jobResumeId.toString(),
+                        MetadataConstants.CONSUMED_JOB_RESUME_ID, jobResumeId.toString()))));
+
+        assertThat(approvalFormFacade.isNotYetPaused(jobResumeId.toString())).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "FAILED", "STOPPED"
+    })
+    void testApprovalOfARunThatEndedIsNotAwaitingItsPause(Job.Status status) {
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(status, Map.of())));
+
+        assertThat(approvalFormFacade.isNotYetPaused(JobResumeId.of(JOB_ID)
+            .toString())).isFalse();
+    }
+
+    @Test
+    void testApprovalOfAMissingJobIsNotAwaitingItsPause() {
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.empty());
 
-        assertThat(approvalFormFacade.isQueued(JobResumeId.of(JOB_ID)
+        assertThat(approvalFormFacade.isNotYetPaused(JobResumeId.of(JOB_ID)
             .toString())).isFalse();
     }
 
@@ -304,15 +352,20 @@ class ApprovalFormFacadeIntTest {
         when(taskStateFacade.<Suspend>fetchUnlockedValue(jobResumeId)).thenReturn(Optional.empty());
     }
 
-    private static Job stoppedJob(JobResumeId storedJobResumeId) {
+    private static Job job(Job.Status status, Map<String, Object> metadata) {
         Job job = new Job(JOB_ID);
 
-        job.setStatus(Job.Status.STOPPED);
-        job.setMetadata(
+        job.setStatus(status);
+        job.setMetadata(metadata);
+
+        return job;
+    }
+
+    private static Job stoppedJob(JobResumeId storedJobResumeId) {
+        return job(
+            Job.Status.STOPPED,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, storedJobResumeId.toString(),
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID));
-
-        return job;
     }
 }

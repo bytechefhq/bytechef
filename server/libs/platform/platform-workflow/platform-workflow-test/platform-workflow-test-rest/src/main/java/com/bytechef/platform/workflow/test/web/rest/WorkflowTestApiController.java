@@ -25,6 +25,7 @@ import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
@@ -196,6 +197,8 @@ public class WorkflowTestApiController implements WorkflowTestApi {
                     resumedStreamKeys.put(key, streamKey);
                 },
                 jobKey -> whenResumedStreamComplete(key, streamKey));
+        } catch (ApprovalInputException approvalInputException) {
+            return TestRunResumeResponses.invalidApprovalInput(approvalInputException);
         } finally {
             if (testRunResumeOutcome != TestRunResumeOutcome.RESUMED) {
                 whenResumedStreamComplete(key, streamKey);

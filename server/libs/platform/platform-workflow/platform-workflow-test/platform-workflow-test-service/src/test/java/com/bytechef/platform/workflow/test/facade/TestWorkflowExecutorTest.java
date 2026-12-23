@@ -61,6 +61,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
@@ -261,7 +262,8 @@ class TestWorkflowExecutorTest {
 
         failedJob.setStatus(Job.Status.FAILED);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(failedJob));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(
+            Optional.of(createSuspendedJob()), Optional.of(createSuspendedJob()), Optional.of(failedJob));
         when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
 
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
@@ -288,6 +290,8 @@ class TestWorkflowExecutorTest {
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
             .thenReturn(new AwaitedJob(pausedJob, false, TIME_LIMIT));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID))
+            .thenReturn(TaskExecution.builder()
+                .build())
             .thenThrow(new IllegalStateException("The suspended task execution was removed"));
 
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
@@ -315,7 +319,8 @@ class TestWorkflowExecutorTest {
 
         startedJob.setStatus(Job.Status.STARTED);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(startedJob));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(
+            Optional.of(createSuspendedJob()), Optional.of(createSuspendedJob()), Optional.of(startedJob));
         when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
 
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
@@ -330,6 +335,25 @@ class TestWorkflowExecutorTest {
         taskStateFacade.save(JOB_RESUME_ID, "state");
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        assertThat(resume(key -> payload -> testWorkflowExecutor.stop(JOB_ID))).isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isEmpty();
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+        verify(jobSyncExecutor, never()).resumeJob(anyLong(), any());
+    }
+
+    @Test
+    void testStopThatFailsStillDeletesTheRun() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        doThrow(new IllegalArgumentException("Job can not be stopped")).when(jobSyncExecutor)
+            .stopJobNow(anyLong());
 
         assertThat(resume(key -> payload -> testWorkflowExecutor.stop(JOB_ID))).isEqualTo(TestRunResumeOutcome.GONE);
 
@@ -1388,8 +1412,8 @@ class TestWorkflowExecutorTest {
 
     private TestWorkflowExecutor createTestWorkflowExecutor(Executor testRunExecutor) {
         return new TestWorkflowExecutorImpl(
-            componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
+            componentDefinitionService, contextService, mock(EditorTempFileStorage.class), evaluator, jobService,
+            jobSyncExecutor, taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
             transientTestWorkflows, workflowVariablesResolverObjectProvider);
     }
@@ -1476,7 +1500,8 @@ class TestWorkflowExecutorTest {
 
     private PausedTestRun putPausedTestRun(String workflowId) {
         PausedTestRun pausedTestRun = new PausedTestRun(
-            JOB_ID, TenantContext.getCurrentTenantId(), workflowId, null, Instant.parse("2026-12-21T10:00:00Z"));
+            JOB_ID, JOB_ID, TenantContext.getCurrentTenantId(), workflowId, null,
+            Instant.parse("2026-12-21T10:00:00Z"));
 
         getPausedTestRuns().put(pausedTestRun);
 

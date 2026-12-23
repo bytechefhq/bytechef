@@ -35,6 +35,7 @@ import com.bytechef.atlas.coordinator.event.listener.TaskExecutionErrorEventList
 import com.bytechef.atlas.coordinator.event.listener.TaskStartedApplicationEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
+import com.bytechef.atlas.coordinator.task.UnfinishedTaskExecutionCanceller;
 import com.bytechef.atlas.coordinator.task.completion.DefaultTaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerChain;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
@@ -95,6 +96,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.stream.Stream;
@@ -114,6 +116,7 @@ public class JobSyncExecutor {
     private static final Logger log = LoggerFactory.getLogger(JobSyncExecutor.class);
 
     private static final int MAX_FAIL_UNFINISHED_JOB_ATTEMPTS = 3;
+    private static final int MAX_STOP_JOB_ATTEMPTS = 3;
     private static final int NO_TIMEOUT = -1;
     private static final Duration STOP_GRACE = Duration.ofSeconds(10);
     private static final Duration SUSPENDED_EVENT_DELIVERY_TIMEOUT = Duration.ofSeconds(30);
@@ -136,6 +139,8 @@ public class JobSyncExecutor {
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskExecutionCompleteEvent>>> taskExecutionCompleteListeners =
         createCache();
     private final Map<String, PendingTaskStartedEvents> pendingTaskStartedEvents = new ConcurrentHashMap<>();
+    private final Map<String, CountDownLatch> jobStopLatches = new ConcurrentHashMap<>();
+    private final ReentrantLock stopLock = new ReentrantLock();
     private final Cache<String, Boolean> stopRequests = Caffeine.newBuilder()
         .expireAfterWrite(10, TimeUnit.MINUTES)
         .maximumSize(1000)
@@ -144,6 +149,7 @@ public class JobSyncExecutor {
         .expireAfterAccess(10, TimeUnit.MINUTES)
         .maximumSize(1000)
         .build();
+    private final TaskCoordinator taskCoordinator;
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskStartedApplicationEvent>>> taskStartedListeners =
@@ -151,6 +157,7 @@ public class JobSyncExecutor {
     private final Cache<String, CopyOnWriteArrayList<com.bytechef.platform.job.sync.SseStreamBridge>> sseStreamBridges =
         createCache();
     private final long timeout;
+    private final UnfinishedTaskExecutionCanceller unfinishedTaskExecutionCanceller;
     private final WorkflowService workflowService;
 
     public JobSyncExecutor(
@@ -257,10 +264,12 @@ public class JobSyncExecutor {
                         taskCompletionHandlerChain, taskDispatcherChain)),
                 Stream.of(defaultTaskCompletionHandler)));
 
-        TaskCoordinator taskCoordinator = new TaskCoordinator(
+        this.taskCoordinator = new TaskCoordinator(
             getCoordinatorApplicationEventListeners(
                 coordinatorApplicationEventListeners, taskExecutionService, jobService, taskDispatcherChain),
             List.of(), coordinatorEventPublisher, jobExecutor, jobService, taskCompletionHandlerChain,
+            taskDispatcherChain, taskExecutionService);
+        this.unfinishedTaskExecutionCanceller = new UnfinishedTaskExecutionCanceller(
             taskDispatcherChain, taskExecutionService);
 
         receive(
@@ -274,7 +283,7 @@ public class JobSyncExecutor {
             event -> handleCoordinatorJobStartEvent((StartJobEvent) event, taskCoordinator));
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.JOB_STOP_EVENTS,
-            event -> handleCoordinatorJobStopEvent((StopJobEvent) event, taskCoordinator));
+            event -> handleCoordinatorJobStopEvent((StopJobEvent) event));
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.TASK_EXECUTION_COMPLETE_EVENTS,
             event -> handleCoordinatorTaskExecutionCompleteEvent((TaskExecutionCompleteEvent) event, taskCoordinator));
@@ -407,7 +416,8 @@ public class JobSyncExecutor {
         long timeLimitMillis = getTimeoutMillis(timeout);
 
         return new AwaitedJob(
-            job, jobWaitOutcome.timedOut(), timeLimitMillis == NO_TIMEOUT ? null : Duration.ofMillis(timeLimitMillis));
+            job, jobWaitOutcome.timedOut(), timeLimitMillis == NO_TIMEOUT ? null : Duration.ofMillis(timeLimitMillis),
+            fetchDeliveredPausedChildJob(job).orElse(null));
     }
 
     public void deleteJob(long jobId) {
@@ -468,6 +478,10 @@ public class JobSyncExecutor {
 
     public void stopJob(long jobId) {
         coordinatorEventPublisher.publishEvent(new StopJobEvent(jobId));
+    }
+
+    public void stopJobNow(long jobId) {
+        stopUnfinishedJob(jobId);
     }
 
     private static JobParametersDTO withSyncExecutionMetadata(JobParametersDTO jobParametersDTO) {
@@ -603,7 +617,9 @@ public class JobSyncExecutor {
             return;
         }
 
-        taskCoordinator.onApplicationEvent((ApplicationEvent) event);
+        if (!isStoppedAndDeleted(event)) {
+            taskCoordinator.onApplicationEvent((ApplicationEvent) event);
+        }
 
         if (event instanceof JobStatusApplicationEvent jobStatusEvent) {
             long jobId = jobStatusEvent.getJobId();
@@ -621,19 +637,54 @@ public class JobSyncExecutor {
 
                 invalidateListeners(jobId);
 
-                CountDownLatch latch = jobCompletionLatches.get(getKey(jobId));
-
-                if (latch != null) {
-                    latch.countDown();
-                }
+                releaseLatches(jobId);
 
                 if (jobStatusEvent.isSuspended()) {
+                    releaseTestRunRootJob(jobId);
+
                     CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
 
                     suspendedEventLatch.countDown();
                 }
             }
         }
+    }
+
+    private boolean isStoppedAndDeleted(Object event) {
+        if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) ||
+            (jobStatusEvent.getStatus() != Job.Status.STOPPED &&
+                jobStatusEvent.getStatus() != Job.Status.CANCELLED)) {
+
+            return false;
+        }
+
+        Optional<Job> jobOptional = jobService.fetchJob(jobStatusEvent.getJobId());
+
+        return jobOptional.isEmpty();
+    }
+
+    private void releaseLatches(long jobId) {
+        releaseLatch(jobCompletionLatches, jobId);
+        releaseLatch(jobStopLatches, jobId);
+    }
+
+    private static void releaseLatch(Map<String, CountDownLatch> latches, long jobId) {
+        CountDownLatch latch = latches.get(getKey(jobId));
+
+        if (latch != null) {
+            latch.countDown();
+        }
+    }
+
+    private Optional<Long> fetchTestRunRootJobId(long jobId) {
+        return jobService.fetchJob(jobId)
+            .map(job -> job.getMetadata(MetadataConstants.TEST_RUN_ROOT_JOB_ID))
+            .filter(Number.class::isInstance)
+            .map(rootJobId -> ((Number) rootJobId).longValue());
+    }
+
+    private void releaseTestRunRootJob(long jobId) {
+        fetchTestRunRootJobId(jobId).ifPresent(rootJobId -> releaseLatch(jobCompletionLatches, rootJobId));
     }
 
     private void handleCoordinatorTaskStartedEvent(
@@ -706,6 +757,12 @@ public class JobSyncExecutor {
     private void handleCoordinatorJobStartEvent(StartJobEvent event, TaskCoordinator taskCoordinator) {
         long jobId = event.getJobId();
 
+        if (isCallerEnded(jobId)) {
+            stopCalledJob(jobId);
+
+            return;
+        }
+
         boolean stopRequested = takeStopRequest(jobId);
 
         if (!stopRequested) {
@@ -715,11 +772,48 @@ public class JobSyncExecutor {
         }
 
         if (stopRequested) {
-            stopUnfinishedJob(jobId, taskCoordinator);
+            stopUnfinishedJob(jobId);
         }
     }
 
-    private void handleCoordinatorJobStopEvent(StopJobEvent event, TaskCoordinator taskCoordinator) {
+    private boolean isCallerEnded(long jobId) {
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty() || !isCalledInEditor(jobOptional.get())) {
+            return false;
+        }
+
+        return fetchCallerJob(jobOptional.get())
+            .filter(SuspendedJobs::canRunTasks)
+            .isEmpty();
+    }
+
+    private static boolean isCalledInEditor(Job job) {
+        return job.getParentTaskExecutionId() != null &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.EDITOR_ENVIRONMENT));
+    }
+
+    private Optional<Job> fetchCallerJob(Job job) {
+        long parentTaskExecutionId = Validate.notNull(job.getParentTaskExecutionId(), "parentTaskExecutionId");
+
+        return taskExecutionService.fetchTaskExecution(parentTaskExecutionId)
+            .map(TaskExecution::getJobId)
+            .flatMap(jobService::fetchJob);
+    }
+
+    private void stopCalledJob(long jobId) {
+        stopUnfinishedJob(jobId);
+
+        boolean callerDeleted = jobService.fetchJob(jobId)
+            .map(job -> fetchCallerJob(job).isEmpty())
+            .orElse(false);
+
+        if (callerDeleted) {
+            deleteJob(jobId);
+        }
+    }
+
+    private void handleCoordinatorJobStopEvent(StopJobEvent event) {
         long jobId = event.getJobId();
 
         stopRequests.put(getKey(jobId), true);
@@ -741,11 +835,31 @@ public class JobSyncExecutor {
         }
 
         if (takeStopRequest(jobId)) {
-            stopJob(event, taskCoordinator);
+            stopUnfinishedJob(jobId);
         }
     }
 
-    private void stopUnfinishedJob(long jobId, TaskCoordinator taskCoordinator) {
+    private void stopUnfinishedJob(long jobId) {
+        stopLock.lock();
+
+        try {
+            for (int attempt = 1;; attempt++) {
+                try {
+                    stopJobAndCalledWorkflows(jobId);
+
+                    return;
+                } catch (IllegalArgumentException | OptimisticLockingFailureException exception) {
+                    if (attempt == MAX_STOP_JOB_ATTEMPTS || isStopped(jobId)) {
+                        throw exception;
+                    }
+                }
+            }
+        } finally {
+            stopLock.unlock();
+        }
+    }
+
+    private void stopJobAndCalledWorkflows(long jobId) {
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
         if (jobOptional.isEmpty()) {
@@ -754,15 +868,32 @@ public class JobSyncExecutor {
 
         Job job = jobOptional.get();
 
-        if (job.getStatus() == Job.Status.CREATED || job.getStatus() == Job.Status.STARTED) {
-            stopJob(new StopJobEvent(jobId), taskCoordinator);
+        stopCalledWorkflows(job);
+
+        if (isUnfinished(job)) {
+            stopJobIfUnfinished(jobId);
+            stopCalledWorkflows(job);
+        } else if (isPausedPausableRun(job)) {
+            unfinishedTaskExecutionCanceller.cancel(jobId);
         }
     }
 
-    private void stopJob(StopJobEvent event, TaskCoordinator taskCoordinator) {
-        long jobId = event.getJobId();
+    private boolean isStopped(long jobId) {
+        return jobService.fetchJob(jobId)
+            .filter(job -> job.getStatus() == Job.Status.STOPPED && !SuspendedJobs.isSuspended(job))
+            .isPresent();
+    }
 
-        taskCoordinator.onStopJobEvent(event);
+    private void stopJobIfUnfinished(long jobId) {
+        boolean unfinished = jobService.fetchJob(jobId)
+            .map(JobSyncExecutor::isUnfinished)
+            .orElse(false);
+
+        if (!unfinished) {
+            return;
+        }
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
 
         boolean waitingForResume = jobService.fetchJob(jobId)
             .map(JobSyncExecutor::isPausedPausableRun)
@@ -773,6 +904,28 @@ public class JobSyncExecutor {
 
             suspendedEventLatch.countDown();
         }
+    }
+
+    private void stopCalledWorkflows(Job job) {
+        if (!Boolean.TRUE.equals(job.getMetadata(MetadataConstants.EDITOR_ENVIRONMENT))) {
+            return;
+        }
+
+        for (long childJobId : jobService.getChildJobIds(Validate.notNull(job.getId(), "id"))) {
+            boolean created = jobService.fetchJob(childJobId)
+                .map(childJob -> childJob.getStatus() == Job.Status.CREATED)
+                .orElse(false);
+
+            if (created) {
+                stopRequests.put(getKey(childJobId), true);
+            }
+
+            stopUnfinishedJob(childJobId);
+        }
+    }
+
+    private static boolean isUnfinished(Job job) {
+        return job.getStatus() == Job.Status.CREATED || job.getStatus() == Job.Status.STARTED;
     }
 
     private boolean takeStopRequest(long jobId) {
@@ -1043,9 +1196,64 @@ public class JobSyncExecutor {
         return suspendedEventLatches.get(getKey(jobId), key -> new CountDownLatch(1));
     }
 
+    private Optional<Job> fetchDeliveredPausedChildJob(Job job) {
+        if (isTerminal(job)) {
+            return Optional.empty();
+        }
+
+        Optional<Job> pausedChildJobOptional = fetchPausedChildJob(job);
+
+        if (pausedChildJobOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Job pausedChildJob = pausedChildJobOptional.get();
+
+        long pausedChildJobId = Validate.notNull(pausedChildJob.getId(), "id");
+
+        if (awaitSuspendedEvent(pausedChildJobId)) {
+            Thread.currentThread()
+                .interrupt();
+        }
+
+        return jobService.fetchJob(pausedChildJobId);
+    }
+
+    private Optional<Job> fetchPausedChildJob(Job job) {
+        if (!isPausable(job)) {
+            return Optional.empty();
+        }
+
+        for (long childJobId : jobService.getChildJobIds(Validate.notNull(job.getId(), "id"))) {
+            Optional<Job> childJobOptional = jobService.fetchJob(childJobId);
+
+            if (childJobOptional.isEmpty()) {
+                continue;
+            }
+
+            Job childJob = childJobOptional.get();
+
+            if (isTerminal(childJob) && !SuspendedJobs.isSuspended(childJob)) {
+                continue;
+            }
+
+            Optional<Job> pausedJobOptional = isPausedPausableRun(childJob)
+                ? childJobOptional : fetchPausedChildJob(childJob);
+
+            if (pausedJobOptional.isPresent()) {
+                return pausedJobOptional;
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private static boolean isPausable(Job job) {
+        return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
+    }
+
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) &&
-            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
+        return SuspendedJobs.isSuspended(job) && isPausable(job);
     }
 
     private JobWaitOutcome waitForJobCompletion(long jobId, @Nullable Duration timeout, boolean stopOnTimeout) {
@@ -1059,7 +1267,7 @@ public class JobSyncExecutor {
             return new JobWaitOutcome(false, false);
         }
 
-        if (isTerminal(job)) {
+        if (isTerminal(job) || fetchPausedChildJob(job).isPresent()) {
             jobCompletionLatches.remove(getKey(jobId));
 
             return new JobWaitOutcome(false, false);
@@ -1077,7 +1285,7 @@ public class JobSyncExecutor {
                     timedOut = true;
 
                     if (stopOnTimeout) {
-                        stopTimedOutJob(jobId, latch);
+                        stopStartedJob(jobId);
 
                         failJobOnHandlerFailure(jobId);
                     }
@@ -1109,17 +1317,25 @@ public class JobSyncExecutor {
         }
     }
 
-    private void stopTimedOutJob(long jobId, CountDownLatch latch) throws InterruptedException {
-        Job job = jobService.getJob(jobId);
+    private void stopStartedJob(long jobId) throws InterruptedException {
+        CountDownLatch latch = new CountDownLatch(1);
 
-        if (job.getStatus() != Job.Status.STARTED) {
-            return;
-        }
+        jobStopLatches.put(getKey(jobId), latch);
 
-        stopJob(jobId);
+        try {
+            Job job = jobService.getJob(jobId);
 
-        if (!latch.await(STOP_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
-            log.warn("Job {} did not stop within {} after its time limit passed", jobId, STOP_GRACE);
+            if (job.getStatus() != Job.Status.STARTED) {
+                return;
+            }
+
+            stopJob(jobId);
+
+            if (!latch.await(STOP_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("Job {} did not stop within {} after its time limit passed", jobId, STOP_GRACE);
+            }
+        } finally {
+            jobStopLatches.remove(getKey(jobId), latch);
         }
     }
 
@@ -1220,13 +1436,17 @@ public class JobSyncExecutor {
             return;
         }
 
+        recordJobFailure(jobId, runtimeException);
+
+        if (event instanceof StartJobEvent || event instanceof ResumeJobEvent) {
+            fetchTestRunRootJobId(jobId).ifPresent(rootJobId -> recordJobFailure(rootJobId, runtimeException));
+        }
+    }
+
+    private void recordJobFailure(long jobId, RuntimeException runtimeException) {
         jobFailures.put(getKey(jobId), runtimeException);
 
-        CountDownLatch latch = jobCompletionLatches.get(getKey(jobId));
-
-        if (latch != null) {
-            latch.countDown();
-        }
+        releaseLatches(jobId);
     }
 
     private static @Nullable Long fetchJobId(Object event) {

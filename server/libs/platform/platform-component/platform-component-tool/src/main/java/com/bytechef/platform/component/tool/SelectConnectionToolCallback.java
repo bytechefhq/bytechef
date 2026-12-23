@@ -57,18 +57,13 @@ public class SelectConnectionToolCallback implements ToolCallback {
     private static final Logger log = LoggerFactory.getLogger(SelectConnectionToolCallback.class);
 
     private static final String DESCRIPTION = """
-        Ask the user to PICK an existing connection for a specific component — for example to choose
-        between multiple already-configured Slack workspaces. Call this when the user has multiple
-        existing connections for the component AND the next workflow step needs exactly one. The
-        client renders a dropdown listing the workspace's existing connections for this component; the
-        user picks one and their choice is captured as their next chat message. Request connections
-        ONE AT A TIME: call this for a single component, then STOP and wait for the user's pick (it
-        arrives as their next "User picked: ..." message) before calling it again for another
-        component. Never request two connections in the same turn; the second picker's choice may
-        not register. Do NOT use this tool to create a new connection; use createConnection for
-        that. Do NOT use this tool when the workspace has zero or one matching connection; call
-        createConnection (zero existing) or just proceed with the single existing connection (one
-        existing).""";
+        Ask the user to PICK one of the existing connections of a component, for example one of several Slack
+        workspaces. Call it only when the component has more than one connection and the next step needs
+        exactly one: with none use createConnection, with one just use it. The client renders a dropdown, and
+        the pick arrives as the user's next "User picked: ..." message. Request connections ONE AT A TIME:
+        call this for a single component, then STOP and wait for the pick before calling it for another
+        component. Never request two connections in the same turn; the second picker's choice may not
+        register.""";
 
     private static final String INPUT_SCHEMA =
         """

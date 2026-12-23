@@ -135,7 +135,8 @@ public class WorkflowTestConfiguration {
     @Bean
     TestWorkflowExecutor testWorkflowExecutor(
         SubflowAiAgentDataSource subflowAiAgentDataSource,
-        ComponentDefinitionService componentDefinitionService, Environment environment, Evaluator evaluator,
+        ComponentDefinitionService componentDefinitionService, EditorTempFileStorage editorTempFileStorage,
+        Environment environment, Evaluator evaluator,
         ApplicationEventPublisher eventPublisher,
         ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, ObjectMapper objectMapper,
         SubflowResolver subflowResolver,
@@ -165,7 +166,7 @@ public class WorkflowTestConfiguration {
         WorkflowService testWorkflowService = new TransientTestWorkflowService(transientTestWorkflows, workflowService);
 
         return new TestWorkflowExecutorImpl(
-            componentDefinitionService, contextService, evaluator, jobService,
+            componentDefinitionService, contextService, editorTempFileStorage, evaluator, jobService,
             new JobSyncExecutor(
                 contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, 1000, asyncMessageBroker,
                 getApplicationEventListeners(

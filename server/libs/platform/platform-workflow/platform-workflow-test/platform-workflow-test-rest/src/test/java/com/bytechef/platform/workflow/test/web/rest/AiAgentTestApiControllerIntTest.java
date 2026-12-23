@@ -43,6 +43,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
@@ -468,6 +469,25 @@ class AiAgentTestApiControllerIntTest {
             jsonPath("$.errorCode").value("TEST_RUN_OWNER_REQUIRED"),
             jsonPath("$.title").value("Test run owner required"),
             jsonPath("$.detail").value("Only the person who started this test run can answer it."));
+    }
+
+    @Test
+    void testResumeNamesTheMissingApprovalInput() throws Exception {
+        TestStream firstStream = resumeRun();
+
+        doThrow(new ApprovalInputException(List.of("'Reason' is required"))).when(testWorkflowExecutor)
+            .resumeAsync(eq(JOB_ID), any(), any(), any(), any());
+
+        performResume(TEST_ID)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("INVALID_APPROVAL_INPUT"))
+            .andExpect(jsonPath("$.detail").value("The approval form is incomplete: 'Reason' is required."))
+            .andExpect(jsonPath("$.errors[0]").value("'Reason' is required"));
+
+        performStop(TEST_ID);
+
+        assertThat(firstStream.future()).isCancelled();
     }
 
     @Test

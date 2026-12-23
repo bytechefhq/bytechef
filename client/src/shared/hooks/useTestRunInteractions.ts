@@ -6,9 +6,14 @@ import {
     AskUserQuestionI,
     ResumeFailureI,
     formatAskUserQuestionMessage,
+    getCalledWorkflowMessage,
     getResumeFailure,
 } from '@/shared/util/assistant-message-utils';
-import {TEST_RUN_OWNER_REQUIRED_ERROR_CODE} from '@/shared/util/problem-detail-utils';
+import {
+    INVALID_APPROVAL_INPUT_ERROR_CODE,
+    type ProblemDetailI,
+    TEST_RUN_OWNER_REQUIRED_ERROR_CODE,
+} from '@/shared/util/problem-detail-utils';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getStartedRunId, withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
@@ -42,7 +47,7 @@ export interface UseTestRunInteractionsResultI {
     isTestRunActive: (resumeId: string) => boolean;
     onConnectionLost: () => void;
     onRequestAbort: (request: SSERequestType) => void;
-    onRequestError: (status: number | null, errorCode?: string) => boolean;
+    onRequestError: (status: number | null, problemDetail?: ProblemDetailI | null) => boolean;
     onRequestSuccess: () => void;
     onRunEnded: () => void;
     onRunStarted: (data: unknown) => void;
@@ -106,21 +111,25 @@ const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & 
 const isSuspendedEvent = (data: unknown): data is {jobId: string} =>
     typeof data === 'object' && data !== null && typeof (data as {jobId?: unknown}).jobId === 'string';
 
-const getStatusMessage = (status: number | null, errorCode?: string): string | undefined => {
+const getStatusMessage = (status: number | null, problemDetail?: ProblemDetailI | null): string | undefined => {
     if (status === 410) {
         return TEST_RUN_EXPIRED_MESSAGE;
     }
 
-    return status === 403 && errorCode === TEST_RUN_OWNER_REQUIRED_ERROR_CODE
+    return status === 403 && problemDetail?.errorCode === TEST_RUN_OWNER_REQUIRED_ERROR_CODE
         ? TEST_RUN_OWNER_REQUIRED_MESSAGE
         : undefined;
 };
 
-const getApprovalError = (status: number | null, errorCode?: string): Error => {
-    const statusMessage = getStatusMessage(status, errorCode);
+const getApprovalError = (status: number | null, problemDetail?: ProblemDetailI | null): Error => {
+    const statusMessage = getStatusMessage(status, problemDetail);
 
     if (statusMessage) {
         return new Error(statusMessage);
+    }
+
+    if (problemDetail?.errorCode === INVALID_APPROVAL_INPUT_ERROR_CODE && problemDetail.detail) {
+        return new Error(problemDetail.detail);
     }
 
     return status === null
@@ -128,8 +137,8 @@ const getApprovalError = (status: number | null, errorCode?: string): Error => {
         : new Error(`Failed to submit your decision (HTTP ${status}). Please try again.`);
 };
 
-const getAnswerFailure = (status: number | null, errorCode?: string): ResumeFailureI => {
-    const statusMessage = getStatusMessage(status, errorCode);
+const getAnswerFailure = (status: number | null, problemDetail?: ProblemDetailI | null): ResumeFailureI => {
+    const statusMessage = getStatusMessage(status, problemDetail);
 
     if (statusMessage) {
         return {message: statusMessage, retryable: false};
@@ -172,7 +181,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                     return;
                 }
 
-                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId} = data;
+                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId, workflowLabel} = data;
 
                 pausedJobIdRef.current = jobId;
 
@@ -190,6 +199,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                             jobId,
                             kind: 'approval-request',
                             resumeId,
+                            workflowLabel,
                         },
                         type: 'data-approval-request',
                     },
@@ -205,7 +215,13 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                 pausedJobIdRef.current = data.jobId;
                 pendingQuestionJobIdRef.current = data.jobId;
 
-                propsRef.current.placeAssistantContent(formatAskUserQuestionMessage(data));
+                const questionMessage = formatAskUserQuestionMessage(data);
+
+                propsRef.current.placeAssistantContent(
+                    data.workflowLabel
+                        ? `${getCalledWorkflowMessage(data.workflowLabel)}\n\n${questionMessage}`
+                        : questionMessage
+                );
             },
             suspended: (data: unknown) => {
                 if (isSuspendedEvent(data)) {
@@ -259,7 +275,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     }, []);
 
     const onRequestError = useCallback(
-        (status: number | null, errorCode?: string) => {
+        (status: number | null, problemDetail?: ProblemDetailI | null) => {
             const pendingResume = pendingResumeRef.current;
 
             if (!pendingResume) {
@@ -281,12 +297,12 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             onPaused();
 
             if (approval) {
-                approval.reject(getApprovalError(status, errorCode));
+                approval.reject(getApprovalError(status, problemDetail));
 
                 return true;
             }
 
-            const {message, retryable} = getAnswerFailure(status, errorCode);
+            const {message, retryable} = getAnswerFailure(status, problemDetail);
 
             if (retryable) {
                 pendingQuestionJobIdRef.current = jobId;

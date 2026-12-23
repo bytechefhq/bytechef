@@ -17,7 +17,9 @@
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
@@ -149,6 +151,26 @@ class SubflowJobStatusEventListenerIntTest {
         Map<String, ?> parentOutputs = rig.awaitJobOutputs(parentJobId);
 
         assertEquals(APPROVAL_DECISION, parentOutputs.get("childResult"));
+    }
+
+    @Test
+    void testChildLaunchedWhileTheParentWaitsSuspendsOnItsOwnTask() throws InterruptedException {
+        Rig rig = new Rig();
+
+        rig.startParent(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "parent-resume-id", MetadataConstants.TASK_EXECUTION_RESUME_ID, 1L));
+
+        long childJobId = rig.awaitChildLaunched();
+
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+
+        assertNotEquals("parent-resume-id", suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
+        assertNull(suspendedChildJob.getMetadata(MetadataConstants.QUEUED_SUSPENDS));
+
+        rig.resumeThroughCoordinator(childJobId, Map.of(DECISION, APPROVAL_DECISION));
+
+        rig.awaitJobStatus(childJobId, Job.Status.COMPLETED);
     }
 
     @Test
@@ -340,7 +362,12 @@ class SubflowJobStatusEventListenerIntTest {
         }
 
         long startParent() {
-            return jobFacade.createJob(new JobParametersDTO(encodeWorkflowId(PARENT_WORKFLOW)));
+            return startParent(Map.of());
+        }
+
+        long startParent(Map<String, ?> metadata) {
+            return jobFacade.createJob(
+                new JobParametersDTO(encodeWorkflowId(PARENT_WORKFLOW), Map.of(), metadata));
         }
 
         long awaitChildLaunched() throws InterruptedException {
