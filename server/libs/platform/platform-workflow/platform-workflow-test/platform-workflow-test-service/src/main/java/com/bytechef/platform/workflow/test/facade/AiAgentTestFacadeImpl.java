@@ -55,6 +55,11 @@ import java.util.function.Function;
  */
 public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
+    /**
+     * The caller waits for the whole answer, so an action that streams it is replaced by the one that returns it.
+     */
+    private static final Map<String, String> STREAMED_ACTION_NAMES = Map.of("streamChat", "chat", "streamRun", "run");
+
     private static final String ATTACHMENTS = "attachments";
 
     private final ActionDefinitionFacade actionDefinitionFacade;
@@ -119,8 +124,9 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             workflowTask.getType(), workflowTask.getExtensions(), context, evaluator);
 
         return actionDefinitionFacade.executePerform(
-            workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), null, null, null,
-            null, workflowId, evaluatedParameters, connectionIds, evaluatedExtensions, environmentId, null,
+            workflowNodeType.name(), workflowNodeType.version(),
+            STREAMED_ACTION_NAMES.getOrDefault(workflowNodeType.operation(), workflowNodeType.operation()), null, null,
+            null, null, workflowId, evaluatedParameters, connectionIds, evaluatedExtensions, environmentId, null,
             true, null, null, null);
     }
 
