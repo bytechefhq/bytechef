@@ -25,6 +25,13 @@ class TestWorker {
     }
 }
 
+const REFUSED_CALL = {
+    kind: 'error',
+    message: expect.stringMatching(/^A call may hold only plain data/),
+    version: 1,
+    where: 'call',
+};
+
 const workers: TestWorker[] = [];
 
 describe('main', () => {
@@ -240,7 +247,7 @@ describe('main', () => {
 
         worker.send({id: 4, key: 'requests', kind: 'call', method: 'insert', values: {item}, version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toEqual([{error: expect.any(String), id: 4, kind: 'result', version: 1}]);
     });
 
@@ -255,7 +262,7 @@ describe('main', () => {
 
         worker.send({id: 4, kind: 'call', method: 'insert', values, version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toHaveLength(1);
     });
 
@@ -271,8 +278,32 @@ describe('main', () => {
 
         worker.send({id: 2, kind: 'call', method: 'insert', values: {first: item, second: [item]}, version: 1});
 
-        expect(messages).toHaveLength(2);
+        expect(messages.slice(2)).toEqual([REFUSED_CALL]);
         expect(worker.received).toEqual([{error: expect.any(String), id: 2, kind: 'result', version: 1}]);
+    });
+
+    it('tells the viewer once that it refuses calls, also after many errors of the app', () => {
+        const worker = startApp();
+
+        for (let index = 0; index < 30; index++) {
+            worker.send({kind: 'error', message: `Broken ${index}`, version: 1, where: 'event'});
+        }
+
+        const errorCount = messages.length;
+        const item = {name: 'x'};
+
+        for (let id = 1; id <= 3; id++) {
+            worker.send({id, kind: 'call', method: 'insert', values: {first: item, second: item}, version: 1});
+        }
+
+        expect(messages.slice(errorCount)).toEqual([REFUSED_CALL]);
+        expect(worker.received).toHaveLength(3);
+    });
+
+    it('does not let the app say that a call was refused', () => {
+        startApp().send({kind: 'error', message: 'Refused', version: 1, where: 'call'});
+
+        expect(messages.slice(1)).toEqual([{kind: 'error', message: 'Refused', version: 1, where: 'script'}]);
     });
 
     it('stops reading a call whose lists are shared', () => {
@@ -293,7 +324,7 @@ describe('main', () => {
 
         worker.send({id: 1, kind: 'call', method: 'list', query: Array(990).fill(row), version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toHaveLength(1);
         expect(readCount).toBeLessThan(10_000);
     });

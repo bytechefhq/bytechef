@@ -20,7 +20,11 @@ export interface PreviewReportI {
 }
 
 export interface PreviewReportsI {
-    open: (sha256: string) => void;
+    close: () => void;
+    open: (sha256: string) => PreviewRunI;
+}
+
+export interface PreviewRunI {
     reportCallError: (error: Error) => void;
     reportCompileError: (compileError: CompileErrorI) => void;
     reportEnd: (end: AppEndI) => void;
@@ -32,13 +36,14 @@ const MAXIMUM_DETAIL_LENGTH = 500;
 const MAXIMUM_ERRORS = 10;
 const REPORT_INTERVAL = 5000;
 const REQUEST_TIMEOUT = 10_000;
+const RETRY_DELAY = 2000;
 
 export function createPreviewReports(instanceId: string): PreviewReportsI {
-    let errors: PreviewErrorI[] = [];
+    let currentRun: PreviewRunI | undefined;
     let isSending = false;
     let isWaiting = false;
-    let sha256 = '';
-    let state: PreviewReportI['state'] | undefined;
+    let report: PreviewReportI | undefined;
+    let retriedReport: PreviewReportI | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const cancelTimeout = () => {
@@ -47,10 +52,14 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
         timeoutId = undefined;
     };
 
+    const sendLater = (delay: number) => {
+        timeoutId ??= setTimeout(() => void send(), delay);
+    };
+
     const send = async () => {
         cancelTimeout();
 
-        if (!state) {
+        if (!report) {
             return;
         }
 
@@ -60,9 +69,11 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
             return;
         }
 
+        const sentReport = report;
+
         isSending = true;
 
-        await postReport(instanceId, {errors, sha256, state});
+        const isTaken = await postReport(instanceId, sentReport);
 
         isSending = false;
 
@@ -70,84 +81,94 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
             isWaiting = false;
 
             void send();
+        } else if (!isTaken && report === sentReport && retriedReport !== sentReport) {
+            retriedReport = sentReport;
+
+            sendLater(RETRY_DELAY);
         }
     };
 
-    const changeState = (newState: PreviewReportI['state']) => {
-        state = newState;
+    const close = () => {
+        cancelTimeout();
 
-        void send();
+        currentRun = undefined;
+        isWaiting = false;
+        report = undefined;
     };
 
-    const isKnown = (error: PreviewErrorI) => {
-        const errorKey = JSON.stringify(error);
+    const open = (sha256: string) => {
+        close();
 
-        return errors.some((knownError) => JSON.stringify(knownError) === errorKey);
-    };
+        let errors: PreviewErrorI[] = [];
 
-    const fail = (error: PreviewErrorI) => {
-        const isNew = errors.length < MAXIMUM_ERRORS && !isKnown(error);
-
-        if (isNew) {
-            errors = [...errors, error];
-        }
-
-        if (state !== 'FAILED') {
-            changeState('FAILED');
-        } else if (isNew) {
-            timeoutId ??= setTimeout(() => void send(), REPORT_INTERVAL);
-        }
-    };
-
-    return {
-        open: (newSha256) => {
-            if (newSha256 === sha256) {
+        const update = (state: PreviewReportI['state']) => {
+            if (currentRun !== run) {
                 return;
             }
 
-            cancelTimeout();
+            const isStateChanged = report?.state !== state;
 
-            errors = [];
-            isWaiting = false;
-            sha256 = newSha256;
-            state = undefined;
-        },
-        reportCallError: (error) => {
-            if (!(error instanceof SessionEndedError) && !(error instanceof UnreachableError)) {
+            report = {errors, sha256, state};
+
+            if (isStateChanged) {
+                void send();
+            } else {
+                sendLater(REPORT_INTERVAL);
+            }
+        };
+
+        const fail = (error: PreviewErrorI) => {
+            const errorKey = JSON.stringify(error);
+
+            const isKnown = errors.some((knownError) => JSON.stringify(knownError) === errorKey);
+
+            if (errors.length < MAXIMUM_ERRORS && !isKnown) {
+                errors = [...errors, error];
+
+                update('FAILED');
+            }
+        };
+
+        const run: PreviewRunI = {
+            reportCallError: (error) => {
+                if (!(error instanceof SessionEndedError) && !(error instanceof UnreachableError)) {
+                    fail({
+                        ...(error instanceof CallError && error.code && {code: error.code}),
+                        detail: cutDetail(error.message),
+                        place: 'CALL',
+                    });
+                }
+            },
+            reportCompileError: ({column, error, line}) =>
+                fail({...(line && {column, line}), detail: cutDetail(error), place: 'COMPILE'}),
+            reportEnd: ({budget, type}) => {
+                errors = [...errors.slice(0, MAXIMUM_ERRORS - 1), {code: budget || type, place: 'BUDGET'}];
+
+                update('ENDED');
+            },
+            reportError: ({kind, line, message, where}) => {
+                const isRenderError = kind === 'renderError' || where === 'render';
+
                 fail({
-                    ...(error instanceof CallError && error.code && {code: error.code}),
-                    detail: cutDetail(error.message),
-                    place: 'CALL',
+                    ...(!isRenderError && where && {code: where}),
+                    detail: cutDetail(message),
+                    ...(line && {line}),
+                    place: isRenderError ? 'RENDER' : 'RUNTIME',
                 });
-            }
-        },
-        reportCompileError: ({column, error, line}) =>
-            fail({...(line && {column, line}), detail: cutDetail(error), place: 'COMPILE'}),
-        reportEnd: ({budget, type}) => {
-            const error: PreviewErrorI = {code: budget || type, place: 'BUDGET'};
+            },
+            reportRendered: () => {
+                if (!report) {
+                    update('RUNNING');
+                }
+            },
+        };
 
-            if (!isKnown(error)) {
-                errors = [...errors.slice(0, MAXIMUM_ERRORS - 1), error];
-            }
+        currentRun = run;
 
-            changeState('ENDED');
-        },
-        reportError: ({kind, line, message, where}) => {
-            const isRenderError = kind === 'renderError' || where === 'render';
-
-            fail({
-                ...(!isRenderError && where && {code: where}),
-                detail: cutDetail(message),
-                ...(line && {line}),
-                place: isRenderError ? 'RENDER' : 'RUNTIME',
-            });
-        },
-        reportRendered: () => {
-            if (!state) {
-                changeState('RUNNING');
-            }
-        },
+        return run;
     };
+
+    return {close, open};
 }
 
 function cutDetail(detail: string) {
@@ -160,15 +181,17 @@ async function postReport(instanceId: string, report: PreviewReportI) {
     const timeoutId = setTimeout(() => abortController.abort(), REQUEST_TIMEOUT);
 
     try {
-        await fetch(`${INSTANCES_URL}/${instanceId}/preview-reports`, {
+        const {status} = await fetch(`${INSTANCES_URL}/${instanceId}/preview-reports`, {
             body: JSON.stringify(report),
             credentials: 'same-origin',
             headers: {'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
             method: 'POST',
             signal: abortController.signal,
         });
+
+        return status < 500;
     } catch {
-        return;
+        return false;
     } finally {
         clearTimeout(timeoutId);
     }

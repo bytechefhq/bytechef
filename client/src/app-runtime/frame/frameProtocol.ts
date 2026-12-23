@@ -9,6 +9,13 @@ export interface BudgetExceededMessageI {
     version: number;
 }
 
+export interface CallErrorMessageI {
+    kind: 'error';
+    message: string;
+    version: number;
+    where: 'call';
+}
+
 export interface PingMessageI {
     kind: 'ping';
     sequence: number;
@@ -47,7 +54,13 @@ export interface StartMessageI {
 export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 
 export type FrameMessageType =
-    CallMessageI | ErrorMessageI | PongMessageI | ReadyMessageI | RenderedMessageI | RendererMessageType;
+    | CallErrorMessageI
+    | CallMessageI
+    | ErrorMessageI
+    | PongMessageI
+    | ReadyMessageI
+    | RenderedMessageI
+    | RendererMessageType;
 
 export type ViewerMessageType = PingMessageI | ResultMessageI | StartMessageI;
 

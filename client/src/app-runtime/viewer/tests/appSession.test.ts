@@ -1,13 +1,14 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from '../appSession';
+import {CallError} from '../callSender';
 
 import type {CallRequestI} from '../../worker/protocol';
 
 const WORKER_CODE = 'worker code';
 
 describe('startAppSession', () => {
-    let callErrors: string[];
+    let callErrors: Error[];
     let container: HTMLElement;
     let ends: AppEndI[];
     let frame: HTMLIFrameElement;
@@ -46,7 +47,7 @@ describe('startAppSession', () => {
         session = startAppSession({
             container,
             frameDocument: '<!doctype html><title>app</title>',
-            onCallError: (error) => callErrors.push(error.message),
+            onCallError: (error) => callErrors.push(error),
             onEnd: (end) => ends.push(end),
             onRendered: () => renderedCount++,
             onReport: (report) => reports.push(report),
@@ -200,11 +201,57 @@ describe('startAppSession', () => {
             {error: 'The viewer does not accept this call.', id: 7, kind: 'result', version: 1},
             {error: "The app may not write the column 'owner'", id: 5, kind: 'result', version: 1},
         ]);
-        expect(callErrors).toEqual([
+        expect(callErrors.map(({message}) => message)).toEqual([
             'The viewer does not accept this call.',
             'The viewer does not accept this call.',
             "The app may not write the column 'owner'",
         ]);
+    });
+
+    it('counts a call that the frame refused, and does not show it as an error of the app', () => {
+        receiveReady();
+        receive({kind: 'error', message: 'A call may hold only plain data.', version: 1, where: 'call'});
+        receive({kind: 'error', message: 'x'.repeat(5000), version: 1, where: 'call'});
+
+        expect(callErrors.map(({message}) => message)).toEqual([
+            'A call may hold only plain data.',
+            `${'x'.repeat(500)}...`,
+        ]);
+        expect(reports).toEqual([]);
+    });
+
+    it.each([
+        ['runWorkflow', {input: {}, key: 'approve', method: 'runWorkflow'}],
+        ['getRun', {method: 'getRun', runId: 'run-1'}],
+    ])('counts a failed workflow run that %s answers, and gives the answer back unchanged', async (method, fields) => {
+        const answer = {errorMessage: 'The workflow failed. Run id: run-1', runId: 'run-1', status: 'FAILED'};
+
+        sendCall.mockResolvedValue(answer);
+
+        receiveReady();
+        receiveCall(1, fields);
+
+        await settle();
+
+        expect(getResults()).toEqual([{id: 1, kind: 'result', value: answer, version: 1}]);
+        expect(callErrors).toEqual([new CallError('The workflow failed. Run id: run-1', 'WORKFLOW_FAILED')]);
+        expect(callErrors[0]).toMatchObject({code: 'WORKFLOW_FAILED'});
+    });
+
+    it.each([
+        ['a run that goes on', {method: 'getRun', runId: 'run-1'}, {runId: 'run-1', status: 'RUNNING'}],
+        ['a cancelled run', {method: 'getRun', runId: 'run-1'}, {runId: 'run-1', status: 'CANCELLED'}],
+        ['a row with that status', {key: 'requests', method: 'insert', values: {}}, {id: 1, status: 'FAILED'}],
+    ])('does not count %s as a failed call', async (name, fields, answer) => {
+        sendCall.mockResolvedValue(answer);
+
+        receiveReady();
+        receiveCall(1, fields);
+
+        await settle();
+
+        expect(getResults()).toHaveLength(1);
+        expect(callErrors).toEqual([]);
     });
 
     it('ignores calls before the app has started and calls without a usable id', async () => {
