@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,8 +34,10 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
@@ -81,8 +84,12 @@ import com.bytechef.ee.automation.configuration.security.scope.DataTablePermissi
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
+import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
@@ -191,6 +198,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     private ComponentConnectionFacade componentConnectionFacade;
 
     @Autowired
+    private ComponentDefinitionService componentDefinitionService;
+
+    @Autowired
     private ConnectionDefinitionService connectionDefinitionService;
 
     @Autowired
@@ -201,6 +211,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private TriggerDefinitionService triggerDefinitionService;
 
     @Autowired
     private TriggerLifecycleFacade triggerLifecycleFacade;
@@ -964,6 +977,84 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(byteChefAppBuilderFacade.getState(state.appId())).isEqualTo(deployedState);
         assertThat(state.planDeploymentOpen()).isTrue();
         assertThat(deployedState.planDeploymentOpen()).isFalse();
+    }
+
+    @Test
+    void testAppIsBuiltPublishedAndDeployedAgainAfterItsPlanChanged() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+        when(componentDefinitionService.fetchComponentDefinition(anyString(), anyInt()))
+            .thenReturn(Optional.of(componentDefinition));
+
+        when(triggerDefinitionService.getTriggerDefinition(anyString(), anyInt(), anyString()))
+            .thenReturn(triggerDefinition);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(null, List.of(newRequestsTable()), List.of(newWorkflow("approve"))));
+
+        long appId = state.appId();
+        long createdProjectId = state.projectId();
+        String approveUuid = addCallableWorkflow(createdProjectId, "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        assertThat(
+            byteChefAppBuilderFacade.deployWorkflows(appId, Map.of("approve", approveUuid))
+                .outcome()).isEqualTo(Outcome.DEPLOYED);
+
+        long projectDeploymentId = getOnlyProjectDeployment(createdProjectId).getId();
+
+        byteChefAppSourceFacade.saveSource(appId, SOURCE, null);
+
+        assertThatThrownBy(() -> publishWithApps(createdProjectId, List.of()))
+            .isInstanceOf(ConfigurationException.class);
+        assertThat(getPublishedVersionCount(createdProjectId)).isEqualTo(1);
+
+        publishAndMoveDevelopment(createdProjectId, projectDeploymentId, 2);
+
+        assertThat(readSource(getAppVersion(appId, 2))).isEqualTo(SOURCE);
+        assertThat(isSourceUnread(appId)).isFalse();
+        assertWorkflowsDeployed(appId, true);
+
+        ByteChefAppBuilderStateDTO publishedState = byteChefAppBuilderFacade.getState(appId);
+
+        ByteChefAppPlanDTO publishedPlan = publishedState.plan();
+
+        List<PlannedWorkflow> plannedWorkflows = new ArrayList<>(publishedPlan.workflows());
+
+        plannedWorkflows.add(newWorkflow("notify"));
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
+            appId,
+            new ByteChefAppPlanDTO(
+                publishedPlan.name(), publishedPlan.description(), createdProjectId, publishedPlan.screens(),
+                publishedPlan.tables(), plannedWorkflows));
+
+        assertThat(changedState.pendingWorkflowKeys()).containsExactly("notify");
+        assertThat(changedState.planDeploymentOpen()).isFalse();
+
+        String notifyUuid = addCallableWorkflow(createdProjectId, "Notify", CLOSED_SCHEMA).getUuidAsString();
+
+        assertOutcome(
+            byteChefAppBuilderFacade.deployWorkflows(appId, Map.of("notify", notifyUuid)),
+            Outcome.PUBLISH_NEEDS_APPROVAL, "publishProjectWithApps",
+            "rollbackProjectDeployment with projectDeploymentId " + projectDeploymentId);
+
+        byteChefAppSourceFacade.saveSource(appId, OTHER_SOURCE, publishedState.acceptedSourceSha256());
+
+        publishAndMoveDevelopment(createdProjectId, projectDeploymentId, 3);
+
+        ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(appId, Map.of());
+
+        assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYED);
+        assertThat(deployment.state()
+            .missingNeeds()).isEmpty();
+        assertThat(deployment.state()
+            .workflowsDeployed()).isTrue();
+        assertThat(getAcceptedWorkflowUuids(appId)).isEqualTo(Map.of("approve", approveUuid, "notify", notifyUuid));
+        assertThat(getPreview(appId).getWorkflowProjectDeploymentId()).isEqualTo(projectDeploymentId);
+        assertThat(getOnlyProjectDeployment(createdProjectId).getProjectVersion()).isEqualTo(3);
+        assertThat(readSource(getAppVersion(appId, 2))).isEqualTo(SOURCE);
+        assertThat(readSource(getAppVersion(appId, 3))).isEqualTo(OTHER_SOURCE);
     }
 
     @Test
@@ -2850,6 +2941,35 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         jdbcTemplate.update(
             "UPDATE project SET visibility = ?, created_by = 'owner' WHERE id = ?",
             ResourceVisibility.PRIVATE.ordinal(), hiddenProjectId);
+    }
+
+    private void publishAndMoveDevelopment(long publishedProjectId, long projectDeploymentId, int projectVersion) {
+        List<String> unreadKeys = appPublishReviewFacade.review(publishedProjectId)
+            .stream()
+            .filter(appPublishReview -> appPublishReview.state() == AppPublishReviewDTO.State.SOURCE_UNREAD)
+            .map(AppPublishReviewDTO::contentKey)
+            .toList();
+
+        assertThat(unreadKeys).hasSize(1);
+
+        publishWithApps(publishedProjectId, unreadKeys);
+
+        assertThat(getPublishedVersionCount(publishedProjectId)).isEqualTo(projectVersion);
+
+        List<AddedWorkflow> addedWorkflows = projectDeploymentFacade.changeProjectDeploymentVersion(
+            projectDeploymentId, projectVersion);
+
+        for (AddedWorkflow addedWorkflow : addedWorkflows) {
+            assertThat(addedWorkflow.missing()).isEmpty();
+
+            projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                projectDeploymentId, addedWorkflow.workflowId(), true);
+        }
+    }
+
+    private void publishWithApps(long publishedProjectId, List<String> unreadKeys) {
+        projectFacade.publishProjectWithDraftWorkflows(
+            publishedProjectId, null, false, ProjectPublishOptions.of(List.of(), unreadKeys));
     }
 
     private ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan) {
