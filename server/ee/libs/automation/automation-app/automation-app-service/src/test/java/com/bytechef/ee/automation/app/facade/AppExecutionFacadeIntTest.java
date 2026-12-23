@@ -1600,6 +1600,12 @@ class AppExecutionFacadeIntTest {
             }
         });
 
+        server.createContext("/wake-up", exchange -> {
+            exchange.sendResponseHeaders(204, -1);
+
+            exchange.close();
+        });
+
         server.start();
 
         AtomicReference<Throwable> readFailure = new AtomicReference<>();
@@ -1642,6 +1648,13 @@ class AppExecutionFacadeIntTest {
             assertThat(laneEnded.await(3, TimeUnit.SECONDS)).as("the lane thread stopped reading the drip")
                 .isTrue();
             assertThat(readFailure.get()).hasRootCauseInstanceOf(InterruptedException.class);
+
+            HttpResponse<Void> wakeUpHttpResponse = httpClient.send(
+                HttpRequest.newBuilder(uri.resolve("/wake-up"))
+                    .build(),
+                HttpResponse.BodyHandlers.discarding());
+
+            assertThat(wakeUpHttpResponse.statusCode()).isEqualTo(204);
             assertThat(dripEnded.await(3, TimeUnit.SECONDS)).as("the upstream connection was closed")
                 .isTrue();
         } finally {
