@@ -369,6 +369,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         const requests = screen.getByRole('listitem', {name: 'Data table requests'});
 
         expect(within(requests).getByText('Create').closest('li')).toHaveTextContent(/Added$/);
+        expect(within(requests).getByText('Create').closest('li')).toHaveClass('flex-wrap');
         expect(within(requests).getByText('Read').closest('li')).toHaveTextContent(/^Read$/);
         expect(within(requests).getByText('Sync to ERP').closest('li')).toHaveTextContent(/^Sync to ERP$/);
 
