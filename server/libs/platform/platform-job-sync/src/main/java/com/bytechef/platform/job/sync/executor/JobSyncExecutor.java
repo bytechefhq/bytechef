@@ -439,7 +439,12 @@ public class JobSyncExecutor {
     public void deleteJob(long jobId) {
         releasePausedChildJob(jobId);
 
-        jobFacade.deleteJob(jobId);
+        try {
+            jobService.fetchJob(jobId)
+                .ifPresent(this::stopCalledWorkflows);
+        } finally {
+            jobFacade.deleteJob(jobId);
+        }
     }
 
     public Job execute(JobParametersDTO jobParametersDTO, boolean checkForError) {
