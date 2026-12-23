@@ -12,6 +12,7 @@ query byteChefAppPlanReview($workspaceId: ID!, $appId: ID, $plan: Map!, $expecte
         triggeredWorkflowNames
         changes
         builtWorkflowKeys
+        planPublishOpen
         planDeploymentOpen
     }
 }

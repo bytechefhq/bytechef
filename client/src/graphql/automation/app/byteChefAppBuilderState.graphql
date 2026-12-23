@@ -32,6 +32,7 @@ query byteChefAppBuilderState($appId: ID!) {
         sourceUnread
         sourceUndoable
         workflowsDeployed
+        planPublishOpen
         planDeploymentOpen
     }
 }
