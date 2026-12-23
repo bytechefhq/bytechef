@@ -16,6 +16,8 @@
 
 package com.bytechef.task.dispatcher.fork.join.constant;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
+
 /**
  * @author Ivica Cardic
  */
@@ -23,6 +25,6 @@ public class ForkJoinTaskDispatcherConstants {
 
     public static final String FORK_JOIN = "fork-join";
     public static final String BRANCHES = "branches";
-    public static final String BRANCH = "__branch";
+    public static final String BRANCH = WorkflowConstants.BRANCH_INDEX;
     public static final String BRANCH_OUTPUT_KEY_PREFIX = "branch_";
 }

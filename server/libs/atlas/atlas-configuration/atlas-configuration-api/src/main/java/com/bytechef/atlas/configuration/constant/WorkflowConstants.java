@@ -27,12 +27,21 @@ import java.util.List;
  */
 public class WorkflowConstants {
 
+    /**
+     * The parameter that holds the index of the branch in which a task of a Fork/Join runs.
+     */
+    public static final String BRANCH_INDEX = "__branch";
     public static final String DEFAULT = "default";
     public static final String DESCRIPTION = "description";
     public static final String DISABLED = "disabled";
     public static final String EVENT = "event";
     public static final String FINALIZE = "finalize";
     public static final String INPUTS = "inputs";
+
+    /**
+     * The parameter that holds the index of the item for which a task of a Map runs.
+     */
+    public static final String ITERATION_INDEX = "__iteration";
     public static final String LABEL = "label";
     public static final String MAX_RETRIES = "maxRetries";
     public static final String METADATA = "metadata";

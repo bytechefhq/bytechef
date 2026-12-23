@@ -112,6 +112,10 @@ Tasks inbox section). Load-bearing pieces:
   resumes it by itself. `CANCELLED` means stopped before it started. Decide on the status (`SuspendedJobs.isSuspended`),
   never on the resume id in the metadata, which stays after the wait ends. A synchronous run that cannot pause ends
   as STOPPED when it reaches a wait.
+- **A component called from code never pauses.** A script or a code workflow task that called an agent cannot be
+  continued in the middle, so `CodeCallSuspension` gives the call a context in which `mustDeferSuspend()` throws. The
+  call fails before anybody is asked. An action that suspends directly (Wait, Request Approval) fails after its perform,
+  so Request Approval has sent its request by then.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only
@@ -410,10 +414,10 @@ Tasks inbox section). Load-bearing pieces:
   | `bytechef.automation.approval-task.reconciliation.enabled` | `true` |
   | `bytechef.workflow.execution.agent.max-subflow-depth` | `10` |
 
-- **Only approval and question sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run
-  timeout and no retention monitor. A run that never resolves its approval ends only through expiry or stop; a run
-  that waits on a question continues when the question expires, or ends through stop. `OpenQuestionCleanupMonitor` only
-  deletes old `open_question` rows and never touches a run.
+- **Few sweeps exist.** Besides the approval and question sweeps there are `LostTaskMonitor` (worker heartbeats) and
+  `ExecutionDataMonitor` (old Data Storage values). There is no per-run timeout. A run that never resolves its approval
+  ends only through expiry or stop; a run that waits on a question continues when the question expires, or ends through
+  stop. `OpenQuestionCleanupMonitor` only deletes old `open_question` rows and never touches a run.
 
 ## Questions in a Slack conversation
 
@@ -644,6 +648,14 @@ question. It works as in Slack except for what follows. Not tried with a real nu
     retry and a restart keep), the input and the agents, because the task execution id changes. An agent that failed
     starts from its beginning: it asks for its approvals again and repeats its tool calls. The checkpoint stays until
     the job completes, and that of a Spring Agent called as a tool is removed when the call succeeds.
+    `ExecutionDataMonitor` deletes the Current Execution values of runs that failed or were stopped more than
+    `bytechef.workflow.execution.data-cleanup.retention-days` (30) ago; it skips paused runs.
+  - In the task path a child of a Map or a Fork/Join is counted by the index in its parameters
+    (`WorkflowConstants.ITERATION_INDEX`, `BRANCH_INDEX`), because the order of creation differs in every run. A new
+    dispatcher that runs its rounds in parallel must do the same.
+  - Heartbeats go to every coordinator (`TaskCoordinatorMessageRoute.HEARTBEAT_EVENTS`, a control route), so the one
+    that runs `LostTaskMonitor` does not depend on another that falls behind. AWS SQS without Redis has no broadcast:
+    there each heartbeat reaches one coordinator.
   - A restart runs a subflow as a new job, so the coordinator also sends the ids of the jobs that ran the same subflow
     before (`TaskPathTaskDispatcherPreSendProcessor`, `JobFacade.getEarlierJobIds`), and the worker reads the
     checkpoint of the latest one that has any (`ActionContextAware.fetchEarlierJobData`).

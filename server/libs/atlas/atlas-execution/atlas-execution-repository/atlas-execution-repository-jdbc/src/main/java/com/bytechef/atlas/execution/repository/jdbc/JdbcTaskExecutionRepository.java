@@ -331,6 +331,7 @@ public interface JdbcTaskExecutionRepository
     @Query("""
         UPDATE task_execution SET heartbeat_date = :heartbeatDate
         WHERE id IN (:ids) AND status NOT IN (3, 4) AND (end_date IS NULL OR end_date < :heartbeatDate)
+        AND (heartbeat_date IS NULL OR heartbeat_date < :heartbeatDate)
         """)
     void updateHeartbeatDate(@Param("ids") List<Long> ids, @Param("heartbeatDate") Instant heartbeatDate);
 

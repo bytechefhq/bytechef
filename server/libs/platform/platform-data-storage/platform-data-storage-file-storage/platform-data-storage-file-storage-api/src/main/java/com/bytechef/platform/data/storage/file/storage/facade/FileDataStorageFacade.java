@@ -20,6 +20,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -43,6 +44,11 @@ public interface FileDataStorageFacade {
 
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
+
+    /**
+     * Returns the scope ids that have a value.
+     */
+    Set<String> getScopeIds(DataStorageScope scope, PlatformType type);
 
     void put(
         String componentName, DataStorageScope scope, String scopeId, String key, Object value, long environmentId,

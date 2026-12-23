@@ -26,11 +26,8 @@ import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageUpdates;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
-import io.grpc.ManagedChannel;
-import io.grpc.Server;
-import io.grpc.inprocess.InProcessChannelBuilder;
-import io.grpc.inprocess.InProcessServerBuilder;
-import java.io.IOException;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -283,6 +280,23 @@ class RemoteJdbcDataStorageServiceClientIntTest {
         assertThat(jdbcDataStorageService.fetch(
             "github", DataStorageScope.PRINCIPAL, "5", "embeddedKey", ENVIRONMENT_ID, PlatformType.EMBEDDED))
                 .isEmpty();
+    }
+
+    @Test
+    void testGetScopeIdsThroughTheClient() {
+        jdbcDataStorageService.put(
+            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "value");
+
+        Instant now = Instant.now();
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
+                    .containsExactly("5");
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
     }
 
     @Test

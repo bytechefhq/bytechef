@@ -25,6 +25,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.cache.SharedCaches;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Workflow.Execution.DataCleanup;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.coordinator.event.listener.ExecutionDataJobCompletionListener;
@@ -37,6 +38,7 @@ import com.bytechef.platform.coordinator.event.listener.WebhookJobStatusApplicat
 import com.bytechef.platform.coordinator.event.listener.WebhookTaskStartedApplicationEventListener;
 import com.bytechef.platform.coordinator.metrics.JobExecutionCounter;
 import com.bytechef.platform.coordinator.monitor.ApprovalExpiryMonitor;
+import com.bytechef.platform.coordinator.monitor.ExecutionDataMonitor;
 import com.bytechef.platform.coordinator.monitor.LostTaskMonitor;
 import com.bytechef.platform.coordinator.notification.NotificationHandlerContexts;
 import com.bytechef.platform.coordinator.task.dispatcher.TaskPathTaskDispatcherPreSendProcessor;
@@ -175,6 +177,21 @@ public class PlatformCoordinatorConfiguration {
 
         return new LostTaskMonitor(
             eventPublisher, taskExecutionService, taskHeartbeatApplicationEventListener, tenantService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "bytechef.workflow.execution.data-cleanup.enabled", havingValue = "true")
+    ExecutionDataMonitor executionDataMonitor(
+        ApplicationProperties applicationProperties, ObjectProvider<DataStorage> dataStorageObjectProvider,
+        TenantService tenantService) {
+
+        DataCleanup dataCleanup = applicationProperties.getWorkflow()
+            .getExecution()
+            .getDataCleanup();
+
+        return new ExecutionDataMonitor(
+            dataStorageObjectProvider.getIfAvailable(), jobService, Duration.ofDays(dataCleanup.getRetentionDays()),
+            tenantService);
     }
 
     @Bean

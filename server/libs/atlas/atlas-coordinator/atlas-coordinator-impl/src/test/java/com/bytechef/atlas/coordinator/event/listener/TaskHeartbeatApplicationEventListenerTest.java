@@ -20,10 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.coordinator.event.TaskHeartbeatApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskStartedApplicationEvent;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.message.route.MessageRoute;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,31 @@ class TaskHeartbeatApplicationEventListenerTest {
         listener.onApplicationEvent(event);
 
         verify(taskExecutionService).saveHeartbeats(List.of(1L), List.of(2L), event.getCreateDate());
+    }
+
+    @Test
+    void testADelayedHeartbeatDoesNotReportATaskAsRunning() {
+        TaskHeartbeatApplicationEvent event = mock(TaskHeartbeatApplicationEvent.class);
+
+        Instant createDate = Instant.now()
+            .minusSeconds(120);
+
+        when(event.getCreateDate()).thenReturn(createDate);
+        when(event.getFinishedTaskExecutionIds()).thenReturn(List.of(2L));
+        when(event.getRunningTaskExecutionIds()).thenReturn(List.of(1L));
+
+        listener.onApplicationEvent(event);
+
+        verify(taskExecutionService).saveHeartbeats(List.of(), List.of(2L), createDate);
+    }
+
+    @Test
+    void testAHeartbeatReachesEveryCoordinator() {
+        TaskHeartbeatApplicationEvent event = new TaskHeartbeatApplicationEvent(List.of(1L), List.of());
+
+        MessageRoute messageRoute = event.getRoute();
+
+        assertThat(messageRoute.isControlExchange()).isTrue();
     }
 
     @Test

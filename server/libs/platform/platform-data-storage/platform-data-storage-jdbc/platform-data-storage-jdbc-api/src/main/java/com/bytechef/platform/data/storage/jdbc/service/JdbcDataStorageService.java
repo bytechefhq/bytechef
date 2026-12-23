@@ -20,8 +20,10 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,6 +51,11 @@ public interface JdbcDataStorageService {
 
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
+
+    /**
+     * Returns the scope ids that have a value last changed before the date.
+     */
+    Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore);
 
     void put(
         String componentName, DataStorageScope scope, String scopeId, String key, long environmentId, PlatformType type,
