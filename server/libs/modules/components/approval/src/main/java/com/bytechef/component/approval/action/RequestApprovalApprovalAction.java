@@ -239,7 +239,7 @@ public class RequestApprovalApprovalAction {
         @Nullable List<Respondent> respondents, ActionContextAware actionContextAware) {
 
         if (approvalChannels.isEmpty()) {
-            return;
+            throw new IllegalStateException("Add at least one channel to ask for approval through.");
         }
 
         List<String> deliveredComponentNames = new ArrayList<>();
