@@ -3,6 +3,9 @@ import {AppServerSetValueType} from '@/shared/middleware/graphql';
 
 import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
 
+export const DEPLOYMENT_OPEN_SENTENCE =
+    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+
 export type PlanChangeType = 'added' | 'removed';
 
 export interface PlanItemI {
@@ -49,6 +52,12 @@ const toField = (label: string, items: PlanItemI[], emptyText?: string): PlanFie
     compared: true,
     emptyText,
     items,
+    label,
+});
+
+export const toContextField = (label: string, text: string): PlanFieldI => ({
+    compared: false,
+    items: [{id: text, text}],
     label,
 });
 

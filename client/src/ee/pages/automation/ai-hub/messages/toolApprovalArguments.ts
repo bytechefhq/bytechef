@@ -54,12 +54,16 @@ const createArgumentsSchema = z.strictObject({plan: planSchema});
 
 const updateArgumentsSchema = z.strictObject({appId: idSchema, expectedPlanSha256: z.string(), plan: planSchema});
 
+const appChangeArgumentsSchema = z.strictObject({appId: idSchema, request: z.string().regex(/\S/)});
+
 const publishArgumentsSchema = z.strictObject({
     contentKeys: listOf(z.string()),
     description: optionalTextSchema,
     projectId: idSchema,
     unreadKeys: listOf(z.string()),
 });
+
+export type AppChangeArgumentsType = z.infer<typeof appChangeArgumentsSchema>;
 
 export type ByteChefAppPlanType = z.infer<typeof planSchema>;
 
@@ -89,6 +93,9 @@ const isShownAsSent = (value: unknown): boolean => {
 
 const parse = <OutputType>(schema: z.ZodType<OutputType>, value: unknown): OutputType | undefined =>
     isShownAsSent(value) ? schema.safeParse(value).data : undefined;
+
+export const parseAppChangeArguments = (args: Record<string, unknown>): AppChangeArgumentsType | undefined =>
+    parse(appChangeArgumentsSchema, args);
 
 export const parsePlan = (plan: unknown): ByteChefAppPlanType | undefined => parse(planSchema, plan);
 

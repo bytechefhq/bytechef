@@ -5,6 +5,7 @@ import {render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
 import {describe, expect, it, vi} from 'vitest';
 
 import AiHubToolApprovalCard from '../AiHubToolApprovalCard';
+import ByteChefAppChangeApprovalBody from '../ByteChefAppChangeApprovalBody';
 import {CreateByteChefAppApprovalBody, UpdateByteChefAppPlanApprovalBody} from '../ByteChefAppPlanApprovalBody';
 import ProjectWithAppsPublishApprovalBody from '../ProjectWithAppsPublishApprovalBody';
 import {TOOL_APPROVAL_BODIES} from '../toolApprovalBodies';
@@ -15,10 +16,11 @@ vi.mock('@/shared/middleware/graphqlFetcher', async () => ({
 }));
 
 describe('TOOL_APPROVAL_BODIES', () => {
-    it('has a body for each of the three tools', () => {
+    it('has a body for each of the four tools', () => {
         expect(TOOL_APPROVAL_BODIES).toEqual({
             createByteChefApp: CreateByteChefAppApprovalBody,
             publishProjectWithApps: ProjectWithAppsPublishApprovalBody,
+            requestByteChefAppChange: ByteChefAppChangeApprovalBody,
             updateByteChefAppPlan: UpdateByteChefAppPlanApprovalBody,
         });
     });
@@ -68,5 +70,37 @@ describe('TOOL_APPROVAL_BODIES', () => {
         await userEvent.click(allowButton);
 
         expect(respondToApproval).toHaveBeenCalledWith({approved: true, reason: undefined});
+    });
+
+    it('lets the person deny the change of an app that cannot be read', async () => {
+        useWorkspaceStore.setState({currentWorkspaceId: 7});
+
+        stubGraphQl({MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']})});
+
+        const respondToApproval = vi.fn().mockResolvedValue(undefined);
+
+        render(
+            <AiHubToolApprovalCard
+                approval={toToolApproval(1234, undefined)}
+                args={{appId: 5, request: 'Add a form'}}
+                artifact={{kind: 'tool-approval'}}
+                respondToApproval={respondToApproval}
+                toolName="requestByteChefAppChange"
+            />
+        );
+
+        const allowButton = screen.getByRole('button', {name: 'Allow'});
+
+        await waitFor(() =>
+            expect(allowButton).toHaveAccessibleDescription(
+                'The app could not be read, so its change cannot be allowed.'
+            )
+        );
+
+        expect(allowButton).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Deny'}));
+
+        expect(respondToApproval).toHaveBeenCalledWith({approved: false, reason: undefined});
     });
 });

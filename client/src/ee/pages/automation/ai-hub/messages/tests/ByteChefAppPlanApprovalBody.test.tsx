@@ -20,6 +20,8 @@ const DEPLOY_SENTENCE =
 const DEPLOYMENT_OPEN_SENTENCE =
     'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
 
+const CHANGE_ALLOWED_SENTENCE = "Allowing this also lets the assistant change the app's screen in this chat.";
+
 const plan = {
     description: 'Ask for equipment',
     name: 'Equipment requests',
@@ -144,6 +146,7 @@ describe('CreateByteChefAppApprovalBody', () => {
 
         expect(screen.getByText(EVERYONE_SENTENCE)).toBeInTheDocument();
         expect(screen.getByText(DEPLOY_SENTENCE)).toBeInTheDocument();
+        expect(screen.queryByText(CHANGE_ALLOWED_SENTENCE)).not.toBeInTheDocument();
         expect(getReason()).toBeNull();
     });
 
@@ -401,6 +404,12 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
         expect(screen.getByText(DEPLOYMENT_OPEN_SENTENCE)).toBeInTheDocument();
         expect(screen.queryByText(DEPLOY_SENTENCE)).not.toBeInTheDocument();
+    });
+
+    it('says that the assistant can then change the screen in this chat', () => {
+        renderUpdate(args);
+
+        expect(screen.getByText(CHANGE_ALLOWED_SENTENCE)).toBeInTheDocument();
     });
 
     it('says nothing about a deployment once the covered one is done', async () => {
