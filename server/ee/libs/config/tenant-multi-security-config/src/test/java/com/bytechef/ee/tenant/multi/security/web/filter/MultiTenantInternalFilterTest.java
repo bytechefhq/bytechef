@@ -42,6 +42,21 @@ class MultiTenantInternalFilterTest {
     }
 
     @Test
+    void testAnonymousTriggerFormRequestPassesWithoutASessionTenant() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(
+            "GET", "/api/automation/internal/trigger-form/MDAwMDAzOjA6MTA1MDp1dWlkOnRyaWdnZXJfMQ==");
+
+        AtomicReference<String> tenantId = new AtomicReference<>();
+
+        multiTenantInternalFilter.doFilter(
+            request, new MockHttpServletResponse(),
+            (servletRequest, servletResponse) -> tenantId.set(TenantContext.getCurrentTenantId()));
+
+        assertThat(tenantId.get()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     void testIconRequestRunsAsTheSessionTenant() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/icons/acme.svg");
 
