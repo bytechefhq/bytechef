@@ -79,6 +79,7 @@ dependencies {
     testImplementation("org.springframework.graphql:spring-graphql")
     testImplementation("org.springframework.security:spring-security-config")
     testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.awaitility:awaitility")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:core:evaluator:evaluator-api"))
     testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-tool"))

@@ -70,8 +70,8 @@ public class ByteChefAppTools {
             "come from an app that is fine: WORKFLOW_FAILED means that a run of the workflow failed. BUDGET means " +
             "that ByteChef stopped the app.";
     private static final String NOT_OPENED_NOTE =
-        "This source was not seen running. That does not mean that it works. The preview has to be open in the " +
-            "browser of the person; then call this tool again.";
+        "This source was not seen running. That does not mean that it works. Ask the person to open the tab of the " +
+            "app and end your turn. Do not call this tool again before the person answers.";
     private static final String PLAN_DESCRIPTION = "The whole plan, in the form reviewByteChefAppPlan describes";
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
     private static final String REBUILT_WORKFLOW_HINT =
