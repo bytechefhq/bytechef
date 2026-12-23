@@ -91,7 +91,7 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 
 A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the step. The same channels carry approvals, forms and questions. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
 
-A **Request Approval** step without channels sends no notification. The request can then be resolved only through a link to the hosted form. An **Ask and Wait** step without channels fails.
+A **Request Approval** or **Ask and Wait** step needs at least one channel. Without one, the workflow editor shows a warning on the step, and the step fails when the workflow runs.
 
 | Channel | Component | Delivery | Resolves in place |
 |---|---|---|---|
