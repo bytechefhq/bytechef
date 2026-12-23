@@ -28,7 +28,10 @@ import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.constant.TenantConstants;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,7 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -105,6 +109,27 @@ class TwoFactorVerificationFilterTest {
     }
 
     @Test
+    void testCodeIsVerifiedInTheTenantOfTheSession() throws Exception {
+        List<String> tenantIds = new ArrayList<>();
+
+        when(userService.verifyTotpCode(LOGIN, CODE)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            throw new TotpLockedException();
+        });
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute(TenantConstants.CURRENT_TENANT_ID, "000002");
+
+        MockHttpServletResponse response = verify(session);
+
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(tenantIds).containsExactly("000002");
+        assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Test
     void testCodeWithoutAPendingSignInIsUnauthorized() throws Exception {
         SecurityContextHolder.clearContext();
 
@@ -147,10 +172,15 @@ class TwoFactorVerificationFilterTest {
     }
 
     private MockHttpServletResponse verify() throws Exception {
+        return verify(new MockHttpSession());
+    }
+
+    private MockHttpServletResponse verify(MockHttpSession session) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/mfa/verify");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         request.setServletPath("/api/mfa/verify");
+        request.setSession(session);
         request.setContent(("{\"code\":\"" + CODE + "\"}").getBytes(StandardCharsets.UTF_8));
 
         twoFactorVerificationFilter.doFilter(request, response, new MockFilterChain());
