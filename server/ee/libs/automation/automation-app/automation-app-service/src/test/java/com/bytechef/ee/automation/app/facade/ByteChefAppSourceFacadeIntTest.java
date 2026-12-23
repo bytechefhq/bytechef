@@ -20,8 +20,11 @@ import com.bytechef.automation.assetfile.domain.AssetFileSource;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.AppTestFixture;
@@ -180,7 +183,13 @@ class ByteChefAppSourceFacadeIntTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    private PermissionService permissionService;
+
+    @Autowired
     private PlatformTransactionManager platformTransactionManager;
+
+    @Autowired
+    private ProjectService projectService;
 
     @Autowired
     private UserService userService;
@@ -225,7 +234,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         jdbcTemplate.update("DELETE FROM workspace");
 
-        Mockito.reset(appAuditPublisher, userService, workspaceFacade);
+        Mockito.reset(appAuditPublisher, permissionService, projectService, userService, workspaceFacade);
     }
 
     @Test
@@ -691,6 +700,9 @@ class ByteChefAppSourceFacadeIntTest {
         assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).isEmpty();
 
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
+
+        when(permissionService.isAuthorizationSkipped()).thenReturn(true);
+        when(projectService.fetchProject(WORKSPACE_ID)).thenReturn(Optional.of(new Project()));
 
         assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).hasValue(
             ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi with " +

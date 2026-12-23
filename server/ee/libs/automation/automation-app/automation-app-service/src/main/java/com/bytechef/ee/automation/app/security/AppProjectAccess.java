@@ -59,12 +59,7 @@ public class AppProjectAccess {
     }
 
     public boolean checkAppAccess(long appId) {
-        boolean accessible = appService.fetchApp(appId)
-            .map(App::getProjectId)
-            .filter(this::isProjectAccessible)
-            .isPresent();
-
-        if (!accessible) {
+        if (!isAppAccessible(appId)) {
             throw new ConfigurationException("App %s not found".formatted(appId), AppErrorType.APP_NOT_FOUND);
         }
 
@@ -128,6 +123,13 @@ public class AppProjectAccess {
         return apps.stream()
             .filter(app -> visibleProjectIds.contains(app.getProjectId()))
             .toList();
+    }
+
+    public boolean isAppAccessible(long appId) {
+        return appService.fetchApp(appId)
+            .map(App::getProjectId)
+            .filter(this::isProjectAccessible)
+            .isPresent();
     }
 
     public boolean isAppInstanceAccessible(AppInstance appInstance) {
