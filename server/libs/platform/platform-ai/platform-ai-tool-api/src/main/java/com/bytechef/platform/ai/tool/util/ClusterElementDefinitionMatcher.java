@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.agent.tool.aiagent;
+package com.bytechef.platform.ai.tool.util;
 
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import java.util.Comparator;
@@ -32,63 +32,89 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author Ivica Cardic
  */
-final class AiAgentToolMatcher {
+public final class ClusterElementDefinitionMatcher {
 
     private static final int COMPONENT_NAME_WEIGHT = 3;
-    private static final int TOOL_NAME_WEIGHT = 2;
+    private static final int ELEMENT_NAME_WEIGHT = 2;
     private static final int DESCRIPTION_WEIGHT = 1;
 
     private static final int ENOUGH_MATCHED_WORDS = 3;
     private static final int MIN_STEM_LENGTH = 4;
 
     private static final Pattern NAME_PART_BOUNDARY = Pattern.compile(
-        "(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})|(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})");
-    private static final Set<String> STOP_WORDS = Set.of(
+        "(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})|(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})|" +
+            "(?<=\\p{Ll})(?=sql$)");
+    static final Set<String> STOP_WORDS = Set.of(
         "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "it", "my", "of", "on", "or", "that",
         "the", "this", "to", "with");
     private static final Map<String, String> SYNONYMS = Map.ofEntries(
         Map.entry("arithmetic", "math"), Map.entry("calculat", "math"), Map.entry("calculation", "math"),
         Map.entry("calculator", "math"), Map.entry("fetch", "get"), Map.entry("mail", "email"),
-        Map.entry("read", "get"), Map.entry("remov", "delet"), Map.entry("retriev", "get"),
+        Map.entry("read", "get"), Map.entry("remov", "delet"),
+        Map.entry("retriev", "get"),
         Map.entry("spreadsheet", "sheet"), Map.entry("worksheet", "sheet"));
     private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
 
-    private AiAgentToolMatcher() {
+    private ClusterElementDefinitionMatcher() {
     }
 
-    static List<ClusterElementDefinition> match(
-        List<ClusterElementDefinition> toolDefinitions, @Nullable String query) {
+    public static boolean hasSearchWord(String query) {
+        Set<String> queryWords = toQueryWords(query);
+
+        return !queryWords.isEmpty();
+    }
+
+    public static List<ClusterElementDefinition> match(
+        List<ClusterElementDefinition> clusterElementDefinitions, @Nullable String query) {
 
         Set<String> queryWords = toQueryWords(query);
 
+        List<ClusterElementDefinition> latestDefinitions = toLatestVersions(clusterElementDefinitions);
+
         if (queryWords.isEmpty()) {
-            return toolDefinitions;
+            return latestDefinitions;
         }
 
-        List<IndexedTool> indexedTools = toolDefinitions.stream()
-            .map(AiAgentToolMatcher::toIndexedTool)
+        List<IndexedDefinition> indexedDefinitions = latestDefinitions.stream()
+            .map(ClusterElementDefinitionMatcher::toIndexedDefinition)
             .toList();
 
-        Map<String, Double> rarities = toRarities(queryWords, indexedTools);
+        Map<String, Double> rarities = toRarities(queryWords, indexedDefinitions);
 
-        List<ScoredTool> scoredTools = indexedTools.stream()
-            .map(indexedTool -> toScoredTool(indexedTool, queryWords, rarities))
+        List<ScoredDefinition> scoredDefinitions = indexedDefinitions.stream()
+            .map(indexedDefinition -> toScoredDefinition(indexedDefinition, queryWords, rarities))
             .filter(Objects::nonNull)
-            .sorted(Comparator.comparingDouble(ScoredTool::score)
+            .sorted(Comparator.comparingDouble(ScoredDefinition::score)
                 .reversed())
             .toList();
 
-        if (scoredTools.isEmpty()) {
+        if (scoredDefinitions.isEmpty()) {
             return List.of();
         }
 
-        ScoredTool bestTool = scoredTools.getFirst();
+        ScoredDefinition bestDefinition = scoredDefinitions.getFirst();
 
-        double minScore = bestTool.score() / 2;
+        double minScore = bestDefinition.score() / 2;
 
-        return scoredTools.stream()
-            .filter(scoredTool -> scoredTool.score() >= minScore)
-            .map(ScoredTool::toolDefinition)
+        return scoredDefinitions.stream()
+            .filter(scoredDefinition -> scoredDefinition.score() >= minScore)
+            .map(ScoredDefinition::clusterElementDefinition)
+            .toList();
+    }
+
+    private static List<ClusterElementDefinition> toLatestVersions(
+        List<ClusterElementDefinition> clusterElementDefinitions) {
+
+        Map<String, Integer> latestVersions = new HashMap<>();
+
+        for (ClusterElementDefinition clusterElementDefinition : clusterElementDefinitions) {
+            latestVersions.merge(
+                clusterElementDefinition.getComponentName(), clusterElementDefinition.getComponentVersion(), Math::max);
+        }
+
+        return clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> clusterElementDefinition.getComponentVersion() == latestVersions.get(
+                clusterElementDefinition.getComponentName()))
             .toList();
     }
 
@@ -112,13 +138,14 @@ final class AiAgentToolMatcher {
         return queryWords;
     }
 
-    private static IndexedTool toIndexedTool(ClusterElementDefinition toolDefinition) {
-        String componentName = toolDefinition.getComponentName();
+    private static IndexedDefinition toIndexedDefinition(ClusterElementDefinition clusterElementDefinition) {
+        String componentName = clusterElementDefinition.getComponentName();
 
-        return new IndexedTool(
-            toolDefinition, toWords(componentName), toNameParts(componentName),
-            toWords(toolDefinition.getName() + " " + Objects.toString(toolDefinition.getTitle(), "")),
-            toWords(Objects.toString(toolDefinition.getDescription(), "")));
+        return new IndexedDefinition(
+            clusterElementDefinition, toWords(componentName), toNameParts(componentName),
+            toWords(
+                clusterElementDefinition.getName() + " " + Objects.toString(clusterElementDefinition.getTitle(), "")),
+            toWords(Objects.toString(clusterElementDefinition.getDescription(), "")));
     }
 
     private static Set<String> toWords(String text) {
@@ -173,22 +200,23 @@ final class AiAgentToolMatcher {
         return stem;
     }
 
-    private static Map<String, Double> toRarities(Set<String> queryWords, List<IndexedTool> indexedTools) {
+    private static Map<String, Double> toRarities(Set<String> queryWords, List<IndexedDefinition> indexedDefinitions) {
         Map<String, Double> rarities = new HashMap<>();
 
         for (String queryWord : queryWords) {
-            long matchingToolCount = indexedTools.stream()
-                .filter(indexedTool -> indexedTool.weight(queryWord) > 0)
+            long matchingDefinitionCount = indexedDefinitions.stream()
+                .filter(indexedDefinition -> indexedDefinition.weight(queryWord) > 0)
                 .count();
 
-            rarities.put(queryWord, Math.log1p((double) indexedTools.size() / Math.max(1, matchingToolCount)));
+            rarities.put(queryWord,
+                Math.log1p((double) indexedDefinitions.size() / Math.max(1, matchingDefinitionCount)));
         }
 
         return rarities;
     }
 
-    private static @Nullable ScoredTool toScoredTool(
-        IndexedTool indexedTool, Set<String> queryWords, Map<String, Double> rarities) {
+    private static @Nullable ScoredDefinition toScoredDefinition(
+        IndexedDefinition indexedDefinition, Set<String> queryWords, Map<String, Double> rarities) {
 
         double matchedRarity = 0;
         int matchedWordCount = 0;
@@ -197,7 +225,7 @@ final class AiAgentToolMatcher {
 
         for (String queryWord : queryWords) {
             double rarity = rarities.get(queryWord);
-            int weight = indexedTool.weight(queryWord);
+            int weight = indexedDefinition.weight(queryWord);
 
             totalRarity += rarity;
 
@@ -208,18 +236,18 @@ final class AiAgentToolMatcher {
             }
         }
 
-        boolean relevant = matchedRarity > totalRarity / 2 || matchedWordCount >= ENOUGH_MATCHED_WORDS ||
-            indexedTool.isComponentNamedIn(queryWords);
+        boolean relevant = matchedRarity >= totalRarity / 2 || matchedWordCount >= ENOUGH_MATCHED_WORDS ||
+            indexedDefinition.isComponentNamedIn(queryWords);
 
-        return relevant ? new ScoredTool(indexedTool.toolDefinition(), score) : null;
+        return relevant ? new ScoredDefinition(indexedDefinition.clusterElementDefinition(), score) : null;
     }
 
-    private record IndexedTool(
-        ClusterElementDefinition toolDefinition, Set<String> componentWords, Set<String> componentNameParts,
-        Set<String> toolWords, Set<String> descriptionWords) {
+    private record IndexedDefinition(
+        ClusterElementDefinition clusterElementDefinition, Set<String> componentWords, Set<String> componentNameParts,
+        Set<String> elementWords, Set<String> descriptionWords) {
 
         boolean isComponentNamedIn(Set<String> queryWords) {
-            String componentName = toolDefinition.getComponentName();
+            String componentName = clusterElementDefinition.getComponentName();
 
             return queryWords.contains(toSearchWord(componentName.toLowerCase(Locale.ROOT))) ||
                 queryWords.containsAll(componentNameParts);
@@ -230,14 +258,14 @@ final class AiAgentToolMatcher {
                 return COMPONENT_NAME_WEIGHT;
             }
 
-            if (toolWords.contains(queryWord)) {
-                return TOOL_NAME_WEIGHT;
+            if (elementWords.contains(queryWord)) {
+                return ELEMENT_NAME_WEIGHT;
             }
 
             return descriptionWords.contains(queryWord) ? DESCRIPTION_WEIGHT : 0;
         }
     }
 
-    private record ScoredTool(ClusterElementDefinition toolDefinition, double score) {
+    private record ScoredDefinition(ClusterElementDefinition clusterElementDefinition, double score) {
     }
 }

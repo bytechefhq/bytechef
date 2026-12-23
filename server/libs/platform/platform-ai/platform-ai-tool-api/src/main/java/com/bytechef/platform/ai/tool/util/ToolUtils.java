@@ -81,7 +81,7 @@ public final class ToolUtils {
 
         String trim = lowerQuery.trim();
 
-        String[] queryWords = trim.split("\\s+");
+        List<String> queryWords = toQueryWords(trim);
 
         // Count matches for task 1
         TaskMatchInfo match1 = countMatches(lowerName1, lowerDescription1, lowerComponentName1, queryWords);
@@ -241,7 +241,7 @@ public final class ToolUtils {
 
         String trim = lowerCase.trim();
 
-        String[] queryWords = trim.split("\\s+");
+        List<String> queryWords = toQueryWords(trim);
 
         for (String word : queryWords) {
             if (word.isEmpty()) {
@@ -443,7 +443,7 @@ public final class ToolUtils {
      * Counts matches for each field and returns match information.
      */
     private static TaskMatchInfo countMatches(
-        String name, String description, String componentName, String[] queryWords) {
+        String name, String description, String componentName, List<String> queryWords) {
 
         int nameMatches = 0;
         int componentMatches = 0;
@@ -468,6 +468,16 @@ public final class ToolUtils {
         }
 
         return new TaskMatchInfo(nameMatches, componentMatches, descriptionMatches);
+    }
+
+    private static List<String> toQueryWords(String query) {
+        List<String> words = List.of(query.split("\\s+"));
+
+        List<String> searchWords = words.stream()
+            .filter(word -> !ClusterElementDefinitionMatcher.STOP_WORDS.contains(word))
+            .toList();
+
+        return searchWords.isEmpty() ? words : searchWords;
     }
 
     private static String safeToLowerCase(String value) {

@@ -123,7 +123,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = TestWorkflowExecutorIntTestConfiguration.class,
-    properties = "bytechef.workflow.repository.jdbc.enabled=true")
+    properties = {
+        "bytechef.workflow.execution.agent.max-subflow-depth=3", "bytechef.workflow.repository.jdbc.enabled=true"
+    })
 class TestWorkflowExecutorIntTest {
 
     private static final long ENVIRONMENT_ID = 10L;
@@ -2070,6 +2072,797 @@ class TestWorkflowExecutorIntTest {
         assertThat(jobDTO.status()).isEqualTo(Job.Status.STOPPED);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testApprovalInAWorkflowCalledByAnAgentPausesAndResumesTheRun(boolean single) throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(single, childWorkflowId));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getApprovalRequestPayloads(sseStreamBridge).getFirst())
+            .containsEntry("jobId", String.valueOf(jobId))
+            .containsEntry("toolName", "child")
+            .containsEntry("workflowLabel", "Child workflow");
+
+        JobService jobService = getJobService();
+
+        List<Long> childJobIds = jobService.getChildJobIds(jobId);
+
+        assertThat(childJobIds).hasSize(1);
+
+        JobResumeId jobResumeId = JobResumeId.parse(getResumeId(sseStreamBridge));
+
+        assertThat(getTaskStateFacade().fetchValue(jobResumeId)).isPresent();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.id()).isEqualTo(jobId);
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(jobDTO.taskExecutions())
+            .extracting(taskExecutionDTO -> taskExecutionDTO.workflowTask()
+                .getName())
+            .containsExactly("agent", "echo");
+        assertThat(getTaskOutputs(jobDTO))
+            .containsEntry("agent", getCompletedOutcome(Map.of("approved", true)))
+            .containsEntry("echo", Map.of("value", "echoed"));
+        assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+        assertThat(jobService.fetchJob(childJobIds.getFirst())).isEmpty();
+        assertThat(getTaskStateFacade().fetchValue(jobResumeId)).isEmpty();
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @Test
+    void testDiscardInAWorkflowCalledByAnAgentReachesTheAgent() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getTaskOutputs(resumeToResult(jobId, Map.of("approved", false))))
+            .containsEntry("agent", getCompletedOutcome(Map.of("approved", false)));
+    }
+
+    @Test
+    void testQuestionInAWorkflowCalledByAnAgentPausesTheRun() throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            getApprovalChildWorkflowDefinition("Child workflow", "child").replace(
+                "approval_request", "ask_user_question"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertThat(sseStreamBridge.getEventNames()).endsWith("ask_user_question", "suspended");
+        assertThat(getTaskOutputs(resumeToResult(jobId, Map.of("answers", List.of("blue")))))
+            .containsEntry("agent", getCompletedOutcome(Map.of("answers", List.of("blue"))));
+    }
+
+    @Test
+    void testAgentCallingAnAgentPausesAndResumesTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Grandchild", "grandchild"));
+        String childWorkflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, grandchildWorkflowId));
+
+        assertNestedApprovalPausesAndResumesTheRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)));
+    }
+
+    @Test
+    void testAgentCallingAWorkflowThatCallsAWorkflowPausesAndResumesTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Grandchild", "grandchild"));
+        String childWorkflowId = createWorkflow(getCallThenEchoWorkflowDefinition("subflow", grandchildWorkflowId));
+
+        assertNestedApprovalPausesAndResumesTheRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)));
+    }
+
+    @Test
+    void testWorkflowsCalledByAnAgentGetTheVariablesOfTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(
+            getApprovalChildWorkflowDefinition("Grandchild", "${vars.region}"));
+        String childWorkflowId = createWorkflow(getCallThenEchoWorkflowDefinition("subflow", grandchildWorkflowId));
+        String workflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId));
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenReturn(Map.of("region", "eu-west-1"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getToolName(sseStreamBridge)).isEqualTo("eu-west-1");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
+    void testAgentInACalledWorkflowPausesAndResumesTheRun() throws InterruptedException {
+        String grandchildWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Grandchild", "grandchild"));
+        String childWorkflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, grandchildWorkflowId));
+
+        assertNestedApprovalPausesAndResumesTheRun(
+            createWorkflow(getCallThenEchoWorkflowDefinition("subflow", childWorkflowId)));
+    }
+
+    @Test
+    void testTwoWorkflowsCalledByAnAgentPauseOneAfterTheOther() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(
+                false, createWorkflow(getApprovalChildWorkflowDefinition("Left", "left")),
+                createWorkflow(getApprovalChildWorkflowDefinition("Right", "right"))));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        String firstToolName = getToolName(sseStreamBridge);
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("answered", firstToolName), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        assertPaused(resumeSseStreamBridge);
+
+        String secondToolName = getToolName(resumeSseStreamBridge);
+
+        assertThat(List.of(firstToolName, secondToolName)).containsExactlyInAnyOrder("left", "right");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("answered", secondToolName));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getAgentOutcomes(jobDTO)).containsExactlyInAnyOrder(
+            getCompletedOutcomeEntry(Map.of("answered", "left")),
+            getCompletedOutcomeEntry(Map.of("answered", "right")));
+    }
+
+    @Test
+    void testAgentCallingWorkflowsInTwoRoundsPausesTwice() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            "{\"tasks\": [" + getAgentTaskDefinition("agent", false, 2, childWorkflowId) + "]}");
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("round", 1), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        assertPaused(resumeSseStreamBridge);
+        assertThat(getResumeId(resumeSseStreamBridge)).isNotEqualTo(getResumeId(sseStreamBridge));
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("round", 2));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("agent", getCompletedOutcome(Map.of("round", 2)));
+    }
+
+    @Test
+    void testParallelBranchGoesOnWhileAWorkflowCalledByAnAgentIsPaused() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getAgentTaskDefinition("agent", false, 1, childWorkflowId),
+                getBlockTaskDefinition("branch") + ", " + getBlockTaskDefinition("afterBranch")));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        TaskGate taskGate = taskGates.get("branch");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        taskGate.release();
+
+        TaskGate afterTaskGate = taskGates.get("afterBranch");
+
+        assertThat(afterTaskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        afterTaskGate.release();
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO))
+            .containsEntry("agent", getCompletedOutcome(Map.of("approved", true)))
+            .containsKey("branch");
+    }
+
+    @Test
+    void testApprovalOfTheRunNextToAWaitingAgentShowsAfterTheAgentResumes() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getAgentTaskDefinition("agent", false, 1, childWorkflowId),
+                getBlockTaskDefinition("beforeOwn") + ", " + getApprovalTaskDefinition("own")));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getToolName(sseStreamBridge)).isEqualTo("child");
+
+        TaskGate taskGate = taskGates.get("beforeOwn");
+
+        taskGate.release();
+
+        JobService jobService = getJobService();
+
+        assertThat(waitUntil(() -> {
+            Job job = jobService.getJob(jobId);
+
+            return job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) != null;
+        })).isTrue();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("answered", "child"), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        assertPaused(resumeSseStreamBridge);
+        assertThat(getToolName(resumeSseStreamBridge)).isEqualTo("own");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("answered", "own"));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO))
+            .containsEntry("agent", getCompletedOutcome(Map.of("answered", "child")))
+            .containsEntry("own", Map.of("answered", "own"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testAgentGetsTheFailureOfAWorkflowItCalls(boolean single) throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            "{\"tasks\": [{\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}]}");
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        startPausableRun(createWorkflow(getAgentThenEchoWorkflowDefinition(single, childWorkflowId)), sseStreamBridge);
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getAgentOutcomes(jobDTO).getFirst()).containsEntry("status", "failed");
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("echo", Map.of("value", "echoed"));
+    }
+
+    @Test
+    void testAgentGetsTheFailureOfAWorkflowThatFailsAfterItsApproval() throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            "{\"tasks\": [" + getApprovalTaskDefinition("approve") +
+                ", {\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}]}");
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getAgentOutcomes(jobDTO).getFirst()).containsEntry("status", "failed");
+    }
+
+    @Test
+    void testRunEndsWhenAPausedWorkflowCalledByAnAgentFails() throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getApprovalTaskDefinition("child"),
+                getBlockTaskDefinition("beforeFail") + ", {\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        JobService jobService = getJobService();
+
+        long childJobId = jobService.getChildJobIds(jobId)
+            .getFirst();
+
+        TaskGate taskGate = taskGates.get("beforeFail");
+
+        taskGate.release();
+
+        assertThat(waitUntil(() -> {
+            Job childJob = jobService.getJob(childJobId);
+
+            return childJob.getStatus() == Job.Status.FAILED;
+        })).isTrue();
+        assertThat(waitUntil(() -> {
+            Job job = jobService.getJob(jobId);
+
+            return job.getStatus() == Job.Status.CANCELLED;
+        })).isTrue();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()))
+            .isEqualTo(TestRunResumeOutcome.GONE);
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testProgressShowsAnAgentThatWaitsForAWorkflowAsRunning(boolean single) throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(single, createWorkflow(getBlockWorkflowDefinition("child"))));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown(), true);
+
+        TaskGate taskGate = taskGates.get("child");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(sseStreamBridge.awaitEvent(isEvent("progress"), TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(sseStreamBridge.getEvents("progress"))
+            .extracting(event -> ((WorkflowTestExecutionDTO) event.get("payload")).job())
+            .allSatisfy(jobDTO -> {
+                assertThat(jobDTO.status()).isEqualTo(Job.Status.STARTED);
+                assertThat(jobDTO.taskExecutions())
+                    .singleElement()
+                    .satisfies(taskExecutionDTO -> {
+                        assertThat(taskExecutionDTO.status()).isEqualTo(TaskExecution.Status.STARTED);
+                        assertThat(taskExecutionDTO.endDate()).isNull();
+                        assertThat(taskExecutionDTO.output()).isNull();
+                    });
+            });
+        assertThat(sseStreamBridge.getEventNames()).contains("task_started")
+            .doesNotContain("task_completed");
+
+        taskGate.release();
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(getResult(sseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_completed"))
+            .extracting(payload -> payload.get("name"))
+            .containsExactly("agent", "echo");
+    }
+
+    @Test
+    void testPausedStepIsReportedAsCompletedOnlyAfterTheResume() throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(createWorkflow(getSuspendThenEchoWorkflowDefinition(true)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(sseStreamBridge.getEventNames()).contains("task_started")
+            .doesNotContain("task_completed");
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+        assertThat(getTaskEventPayloads(resumeSseStreamBridge, "task_completed")).hasSize(2);
+    }
+
+    @Test
+    void testStepThatCannotPauseTheRunIsReportedAsCompleted() throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        startPausableRun(createWorkflow(getSuspendThenEchoWorkflowDefinition(false)), sseStreamBridge);
+
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_completed")).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testStopWhileAWorkflowCalledByAnAgentWorksEndsTheRun(boolean single) throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(single, createWorkflow(getBlockWorkflowDefinition("child"))));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown(), true);
+
+        TaskGate taskGate = taskGates.get("child");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        long jobId = getStartedJobId(sseStreamBridge);
+
+        testWorkflowExecutor.stop(jobId);
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(getTaskOutputs(jobDTO)).containsOnlyKeys("agent")
+            .containsEntry("agent", null);
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testStopWhileAWorkflowCalledByAnAgentIsPausedDeletesTheRun(boolean single) throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(getApprovalTaskDefinition("child"), getBlockTaskDefinition("working")));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(single, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        TaskGate taskGate = taskGates.get("working");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        JobService jobService = getJobService();
+
+        long childJobId = jobService.getChildJobIds(jobId)
+            .getFirst();
+
+        testWorkflowExecutor.stop(jobId);
+
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+        assertThat(jobService.fetchJob(childJobId)).isEmpty();
+        assertThat(resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()))
+            .isEqualTo(TestRunResumeOutcome.GONE);
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @Test
+    void testStopAfterTheResumeOfAWorkflowCalledByAnAgentEndsTheRun() throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            "{\"tasks\": [" + getApprovalTaskDefinition("approve") + ", " + getBlockTaskDefinition("afterApproval") +
+                "]}");
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        TestRunResumeOutcome testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("approved", true), key -> resumeSseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown());
+
+        assertThat(testRunResumeOutcome).isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        TaskGate taskGate = taskGates.get("afterApproval");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        testWorkflowExecutor.stop(jobId);
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testLaterTaskEventsAreSentAfterAnAgentWaitedForAWorkflow(boolean single) throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            "{\"tasks\": [{\"name\": \"childEcho\", \"type\": \"testComponent/v1/echo\"}]}");
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        startPausableRun(createWorkflow(getAgentThenEchoWorkflowDefinition(single, childWorkflowId)), sseStreamBridge);
+
+        assertThat(getResult(sseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_started"))
+            .extracting(payload -> payload.get("name"))
+            .contains("agent", "echo");
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_completed"))
+            .extracting(payload -> payload.get("name"))
+            .contains("echo");
+    }
+
+    @Test
+    void testAgentGetsTheFailureOfAPausedWorkflowWhoseCardWasNotShown() throws InterruptedException {
+        String childWorkflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getApprovalTaskDefinition("child"),
+                getBlockTaskDefinition("beforeFail") + ", {\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}"));
+        String workflowId = createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId));
+
+        CountDownLatch awaitReleaseLatch = new CountDownLatch(1);
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        JobService jobService = getJobService();
+        JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        ReflectionTestUtils.setField(
+            testWorkflowExecutor, "jobSyncExecutor",
+            createAwaitGatedJobSyncExecutor(jobSyncExecutor, () -> awaitLatch(awaitReleaseLatch)));
+
+        try {
+            testWorkflowExecutor.executeAsync(
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+                key -> whenCompleteLatch.countDown(), true);
+
+            assertThat(sseStreamBridge.awaitEvent(isEvent("start"), TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+            long jobId = getStartedJobId(sseStreamBridge);
+
+            assertThat(waitUntil(() -> {
+                List<Long> childJobIds = jobService.getChildJobIds(jobId);
+
+                return !childJobIds.isEmpty() && SuspendedJobs.isSuspended(jobService.getJob(childJobIds.getFirst()));
+            })).isTrue();
+
+            long childJobId = jobService.getChildJobIds(jobId)
+                .getFirst();
+
+            TaskGate taskGate = taskGates.get("beforeFail");
+
+            taskGate.release();
+
+            assertThat(waitUntil(() -> {
+                Job childJob = jobService.getJob(childJobId);
+
+                return childJob.getStatus() == Job.Status.FAILED;
+            })).isTrue();
+
+            awaitReleaseLatch.countDown();
+
+            assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            awaitReleaseLatch.countDown();
+
+            ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", jobSyncExecutor);
+        }
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getAgentOutcomes(jobDTO).getFirst()).containsEntry("status", "failed");
+        assertThat(sseStreamBridge.getEventNames()).doesNotContain("approval_request", "suspended");
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @Test
+    void testFailureOfTheRunStopsTheWorkflowItsAgentWaitsFor() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getAgentTaskDefinition("agent", false, 1, createWorkflow(getBlockWorkflowDefinition("child"))),
+                getBlockTaskDefinition("beforeFail") + ", {\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}"));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown(), true);
+
+        TaskGate childTaskGate = taskGates.get("child");
+
+        assertThat(childTaskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        TaskGate taskGate = taskGates.get("beforeFail");
+
+        taskGate.release();
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(waitUntil(childTaskGate::isInterrupted)).isTrue();
+        assertThat(getResult(sseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.FAILED);
+        assertThat(getJobService().fetchJob(getStartedJobId(sseStreamBridge))).isEmpty();
+    }
+
+    @Test
+    void testFailureOfTheRunClosesTheCardOfAWorkflowItsAgentCalls() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getAgentTaskDefinition("agent", false, 1, childWorkflowId),
+                getBlockTaskDefinition("beforeFail") + ", {\"name\": \"fail\", \"type\": \"testComponent/v1/fail\"}"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        TaskGate taskGate = taskGates.get("beforeFail");
+
+        taskGate.release();
+
+        JobService jobService = getJobService();
+
+        assertThat(waitUntil(() -> {
+            Job job = jobService.getJob(jobId);
+
+            return job.getStatus() == Job.Status.FAILED;
+        })).isTrue();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()))
+            .isEqualTo(TestRunResumeOutcome.GONE);
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @Test
+    void testStopOfAnAgentClaimedForItsResumeEndsTheRun() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(false, createWorkflow(getBlockWorkflowDefinition("child"))));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+            key -> whenCompleteLatch.countDown(), true);
+
+        TaskGate taskGate = taskGates.get("child");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        long jobId = getStartedJobId(sseStreamBridge);
+
+        JobService jobService = getJobService();
+
+        assertThat(jobService.tryClaimResume(jobService.getJob(jobId))).isTrue();
+
+        testWorkflowExecutor.stop(jobId);
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+        assertThat(getResult(sseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
+    void testDiscardWhileAWorkflowCalledByAnAgentIsPausedDeletesTheRun() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(
+            createWorkflow(getAgentThenEchoWorkflowDefinition(false, childWorkflowId)), sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+
+        JobService jobService = getJobService();
+
+        long childJobId = jobService.getChildJobIds(jobId)
+            .getFirst();
+
+        JobResumeId jobResumeId = JobResumeId.parse(getResumeId(sseStreamBridge));
+
+        getPausedTestRuns().discard(jobId);
+
+        assertThat(waitUntil(() -> {
+            Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+            return jobOptional.isEmpty();
+        })).isTrue();
+        assertThat(jobService.fetchJob(childJobId)).isEmpty();
+        assertThat(getTaskStateFacade().fetchValue(jobResumeId)).isEmpty();
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    @Test
+    void testTimeLimitEndsARunWhoseAgentWaitsForAWorkflow() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getAgentThenEchoWorkflowDefinition(false, createWorkflow(getBlockWorkflowDefinition("child"))));
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+        TaskGate taskGate = taskGates.get("child");
+
+        JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
+
+        JobSyncExecutor awaitGatedJobSyncExecutor = createAwaitGatedJobSyncExecutor(
+            jobSyncExecutor, () -> await().until(taskGate::isEntered));
+
+        ReflectionTestUtils.setField(awaitGatedJobSyncExecutor, "timeout", 1L);
+        ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", awaitGatedJobSyncExecutor);
+
+        try {
+            testWorkflowExecutor.executeAsync(
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+                key -> whenCompleteLatch.countDown(), true);
+
+            assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", jobSyncExecutor);
+        }
+
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.FAILED);
+        assertThat(jobDTO.error()
+            .getMessage()).contains("The test run was stopped after");
+        assertThat(getJobService().fetchJob(getStartedJobId(sseStreamBridge))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testTooDeepChainOfAgentsReportsTheLimitToTheAgent(boolean single) throws InterruptedException {
+        String workflowId = createWorkflow(getApprovalChildWorkflowDefinition("Too deep", "tooDeep"));
+
+        for (int depth = 0; depth < 4; depth++) {
+            workflowId = createWorkflow(
+                """
+                    {"outputs": [{"name": "answer", "value": "${agent}"}], "tasks": [AGENT]}
+                    """.replace("AGENT", getAgentTaskDefinition("agent", single, 1, workflowId)));
+        }
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        startPausableRun(workflowId, sseStreamBridge);
+
+        assertThat(sseStreamBridge.getEventNames()).doesNotContain("approval_request", "suspended");
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(String.valueOf(getTaskOutputs(jobDTO))).contains("exceeded the maximum nesting depth of 3");
+    }
+
     @Test
     void testResumeContinuesTheSameJob() throws InterruptedException {
         String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
@@ -2625,6 +3418,82 @@ class TestWorkflowExecutorIntTest {
                 }
                 """,
             getCallTaskDefinition("callWorking", workingWorkflowId));
+    }
+
+    private void assertNestedApprovalPausesAndResumesTheRun(String workflowId) throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertPaused(sseStreamBridge);
+        assertThat(getApprovalRequestPayloads(sseStreamBridge).getFirst())
+            .containsEntry("jobId", String.valueOf(jobId))
+            .containsEntry("workflowLabel", "Grandchild");
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("approved", true));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("echo", Map.of("value", "echoed"));
+        assertThat(getPausedChildJobIds()).isEmpty();
+    }
+
+    private static String getAgentTaskDefinition(
+        String name, boolean single, int rounds, String... childWorkflowIds) {
+
+        return """
+            {
+                "name": "NAME",
+                "type": "suspendTest/v1/callWorkflows",
+                "parameters": {"rounds": ROUNDS, "single": SINGLE, "workflowUuids": ["CHILDREN"]}
+            }
+            """.replace("NAME", name)
+            .replace("ROUNDS", String.valueOf(rounds))
+            .replace("SINGLE", String.valueOf(single))
+            .replace("CHILDREN", String.join("\", \"", childWorkflowIds));
+    }
+
+    private static String getAgentThenEchoWorkflowDefinition(boolean single, String... childWorkflowIds) {
+        return """
+            {
+                "tasks": [
+                    AGENT,
+                    {"name": "echo", "type": "testComponent/v1/echo", "parameters": {"value": "echoed"}}
+                ]
+            }
+            """.replace("AGENT", getAgentTaskDefinition("agent", single, 1, childWorkflowIds));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> getAgentOutcomes(JobDTO jobDTO) {
+        Map<String, Object> output = (Map<String, Object>) getTaskOutputs(jobDTO).get("agent");
+
+        return (List<Map<String, Object>>) output.get("outcomes");
+    }
+
+    private static Map<String, Object> getCompletedOutcome(Map<String, Object> decision) {
+        return Map.of("outcomes", List.of(getCompletedOutcomeEntry(decision)));
+    }
+
+    private static Map<String, Object> getCompletedOutcomeEntry(Map<String, Object> decision) {
+        return Map.of("status", "completed", "result", Map.of("decision", decision));
+    }
+
+    private Map<?, ?> getPausedChildJobIds() {
+        return (Map<?, ?>) Objects.requireNonNull(
+            ReflectionTestUtils.getField(getJobSyncExecutor(), "pausedChildJobIds"));
+    }
+
+    private static String getToolName(RecordingSseStreamBridge sseStreamBridge) {
+        return (String) getApprovalRequestPayloads(sseStreamBridge).getFirst()
+            .get("toolName");
+    }
+
+    private JobDTO resumeToResult(long jobId, Map<String, Object> resumeData) throws InterruptedException {
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, resumeData, sseStreamBridge)).isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        return getResult(sseStreamBridge).job();
     }
 
     private static void assertPaused(RecordingSseStreamBridge sseStreamBridge) {

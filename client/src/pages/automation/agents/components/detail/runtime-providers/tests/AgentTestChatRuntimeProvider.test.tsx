@@ -357,7 +357,9 @@ describe('AgentTestChatRuntimeProvider', () => {
 
         await clickApprove();
 
-        expect(await screen.findByText('This test run expired. Send the message again.')).toBeInTheDocument();
+        expect(
+            await screen.findByText('This test run has ended or expired. Send the message again.')
+        ).toBeInTheDocument();
         expect(getAssistantMessages()).toHaveLength(2);
         expect(screen.queryByText(/The test request failed/)).not.toBeInTheDocument();
         expect(screen.queryByText('Submitting…')).not.toBeInTheDocument();

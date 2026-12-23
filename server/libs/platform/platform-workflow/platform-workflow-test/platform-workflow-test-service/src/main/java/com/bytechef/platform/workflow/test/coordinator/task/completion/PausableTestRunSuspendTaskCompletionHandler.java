@@ -30,7 +30,6 @@ import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.test.util.TestRunInteractionUtils;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Map;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.springframework.context.ApplicationEventPublisher;
@@ -66,10 +65,10 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
             .map(job -> Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)))
             .orElse(false);
 
-        return pausable && hasInteraction(taskExecution);
+        return pausable && isResumable(taskExecution);
     }
 
-    private boolean hasInteraction(TaskExecution taskExecution) {
+    private boolean isResumable(TaskExecution taskExecution) {
         FileEntry outputFileEntry = taskExecution.getOutput();
 
         if (outputFileEntry == null) {
@@ -79,8 +78,6 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
         Suspend suspend = ConvertUtils.convertValue(
             taskFileStorage.readTaskExecutionOutput(outputFileEntry), Suspend.class);
 
-        Optional<Map<?, ?>> interactionOptional = TestRunInteractionUtils.fetchInteraction(suspend);
-
-        return interactionOptional.isPresent();
+        return TestRunInteractionUtils.isResumable(suspend);
     }
 }

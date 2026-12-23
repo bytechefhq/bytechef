@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
+import com.bytechef.platform.ai.tool.util.ClusterElementDefinitionMatcher;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
@@ -98,7 +99,7 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
                 .filter(toolDefinition -> !SKILLS_TOOL_NAME.equals(toolDefinition.getName()))
                 .toList();
 
-            List<ClusterElementDefinition> matchingToolDefinitions = AiAgentToolMatcher.match(
+            List<ClusterElementDefinition> matchingToolDefinitions = ClusterElementDefinitionMatcher.match(
                 selectableToolDefinitions, input.query());
 
             List<AiAgentToolOption> toolOptions = matchingToolDefinitions.stream()

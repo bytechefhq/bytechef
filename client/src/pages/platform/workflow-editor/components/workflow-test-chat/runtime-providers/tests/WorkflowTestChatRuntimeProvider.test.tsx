@@ -505,7 +505,7 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             await clickApprove();
 
             expect(await screen.findByRole('alert')).toHaveTextContent(
-                'This test run expired. Send the message again.'
+                'This test run has ended or expired. Send the message again.'
             );
             expect(screen.getAllByTestId('assistant')).toHaveLength(2);
             expect(screen.queryByText(/The request failed/)).not.toBeInTheDocument();

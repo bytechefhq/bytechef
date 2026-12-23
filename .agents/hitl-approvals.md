@@ -55,7 +55,18 @@ Tasks inbox section). Load-bearing pieces:
     The events and endpoints use the root's job id, `resumeId` is the child's, and `workflowLabel` names the called
     workflow. Several paused jobs are answered one after the other. The other branches keep working while a card
     waits. When the run ends meanwhile, answering the card returns 410.
-  - The tools of a subagent, of an agent called as a tool and of a workflow called as a tool do not pause.
+  - A workflow or agent that an agent calls through the `callWorkflow` or `callAiAgent` tool pauses the run too. The
+    agent suspends for the child job (`SUBFLOW_RESUME`), as in a deployed run, and `AgentJobResumer` resumes it when the
+    child ends. `TestRunChildJobPrincipalFactory` starts the child: it sets the agent's suspended task as the parent
+    task, so the run finds the child in its job tree, and passes on the flags of the run.
+    `SubflowJobStatusEventListener` skips a job with an `AgentSubflowLink`, because its result goes to the agent.
+  - An agent that waits for a child is neither ended nor paused for the user, so no card is shown for the wait itself.
+    An approval that the agent asks for in the same turn, or that another branch of its job asks for, is shown after
+    the agent resumes. A child that fails gives the agent an error outcome. If the child fails while its card is open,
+    the run is stopped instead and answering the card returns 410.
+  - The tools of a subagent and of an `aiAgent` element used as a tool do not pause. `buildNonSuspending` builds a
+    subagent's tools with `ActionContextAware.withoutTestRunPause()`, so `callWorkflow` and `callAiAgent` run in place.
+    An `aiAgent` element passes its tools a context that is not `ActionContextAware`, with the same result.
   - A stop of an editor test run also stops the called workflows that still work and the other branches of a paused
     job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action

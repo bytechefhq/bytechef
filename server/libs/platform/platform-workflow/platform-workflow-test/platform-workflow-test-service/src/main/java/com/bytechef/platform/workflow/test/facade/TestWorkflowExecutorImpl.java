@@ -69,6 +69,7 @@ import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
@@ -79,6 +80,7 @@ import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
@@ -680,7 +682,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) &&
+        return SuspendedJobs.isSuspended(job) && !JobSuspends.isSuspendedForSubflow(job) &&
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
@@ -1045,6 +1047,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             storeWebhookResponse(job, webhookResponse);
         }
 
+        if (job.getStatus() == Job.Status.CANCELLED && JobSuspends.isSuspendedForSubflow(job)) {
+            job.setStatus(Job.Status.STOPPED);
+        }
+
         return new JobDTO(job, getOutputs(job), getJobTaskExecutions(Validate.notNull(job.getId(), "id")));
     }
 
@@ -1056,11 +1062,16 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         List<Long> childJobIds = jobService.getChildJobIds(jobId);
         Map<Long, Job> childJobMap = jobService.getJobs(childJobIds)
             .stream()
+            .filter(childJob -> !isCalledByAgent(childJob))
             .collect(Collectors.toMap(Job::getParentTaskExecutionId, Function.identity()));
 
         List<TaskExecutionDTO> taskExecutionDTOs = CollectionUtils.map(
             taskExecutionService.getJobTaskExecutions(jobId),
             taskExecution -> {
+                if (isPaused(taskExecution)) {
+                    hidePause(taskExecution, inProgress);
+                }
+
                 DefinitionResult definitionResult = getDefinition(taskExecution.getType());
                 Object output = taskExecution.getOutput() == null
                     ? null
@@ -1073,6 +1084,41 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             });
 
         return buildHierarchy(taskExecutionDTOs);
+    }
+
+    private static void hidePause(TaskExecution taskExecution, boolean inProgress) {
+        taskExecution.setOutput(null);
+
+        if (inProgress && taskExecution.getStatus() == TaskExecution.Status.COMPLETED) {
+            taskExecution.setEndDate(null);
+            taskExecution.setStatus(TaskExecution.Status.STARTED);
+        }
+    }
+
+    private static boolean isPaused(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+
+        return JobSuspends.isSuspending(taskExecution) && metadata.containsKey(MetadataConstants.SUSPEND);
+    }
+
+    private boolean isPausing(long jobId, TaskExecution taskExecution) {
+        if (!JobSuspends.isSuspending(taskExecution) || taskExecution.getOutput() == null) {
+            return false;
+        }
+
+        boolean pausable = jobService.fetchJob(jobId)
+            .map(job -> Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)))
+            .orElse(false);
+
+        return pausable && TestRunInteractionUtils.isResumable(
+            ConvertUtils.convertValue(
+                taskFileStorage.readTaskExecutionOutput(taskExecution.getOutput()), Suspend.class));
+    }
+
+    private static boolean isCalledByAgent(Job job) {
+        Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
+
+        return agentSubflowLinkOptional.isPresent();
     }
 
     private Map<String, ?> getParameters(TaskExecution taskExecution, boolean inProgress) {
@@ -1104,6 +1150,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return null;
         }
 
+        if (inProgress) {
+            showSuspendedAsStarted(job);
+        }
+
         return new JobDTO(
             job, CollectionUtils.asMap(job.getOutputs(), taskFileStorage::readJobOutputs),
             getJobTaskExecutions(Validate.notNull(job.getId(), "id"), inProgress));
@@ -1112,7 +1162,15 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private WorkflowTestExecutionDTO getJobProgressSnapshot(long jobId) {
         Job job = jobService.getJob(jobId);
 
+        showSuspendedAsStarted(job);
+
         return new WorkflowTestExecutionDTO(new JobDTO(job, Map.of(), getJobTaskExecutions(jobId, true)), null);
+    }
+
+    private static void showSuspendedAsStarted(Job job) {
+        if (SuspendedJobs.isSuspended(job)) {
+            job.setStatus(Job.Status.STARTED);
+        }
     }
 
     private JobDTO execute(JobParametersDTO jobParametersDTO) {
@@ -1422,8 +1480,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 jobId, (event) -> {
                     TaskExecution taskExecution = event.getTaskExecution();
 
-                    sseStreamBridge.onEvent(
-                        Map.of("event", "task_completed", "payload", getTaskLifecyclePayload(taskExecution)));
+                    if (!isPausing(jobId, taskExecution)) {
+                        sseStreamBridge.onEvent(
+                            Map.of("event", "task_completed", "payload", getTaskLifecyclePayload(taskExecution)));
+                    }
 
                     jobProgressPublisher.requestSnapshot();
                 }));
