@@ -126,8 +126,9 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         try {
             aiHubToolApproval = aiHubToolApprovalService.createPending(
                 toApproval(
-                    aiHubChat, userId, toolName, toolInput, invocationContext, toolContext,
-                    clusterElementToolCallback));
+                    aiHubChat, userId, toolName,
+                    ToolArgumentNormalizer.normalize(toolDefinition.inputSchema(), toolInput), invocationContext,
+                    toolContext, clusterElementToolCallback));
         } catch (ConflictException conflictException) {
             return DEFERRED_RESULT;
         } catch (RuntimeException exception) {
