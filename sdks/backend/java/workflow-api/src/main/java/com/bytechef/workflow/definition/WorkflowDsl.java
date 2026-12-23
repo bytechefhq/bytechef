@@ -112,7 +112,10 @@ public class WorkflowDsl {
 
     public static class ModifiableClusterElement extends AbstractMap<String, Object> {
 
+        private static final String CLUSTER_ELEMENTS = "clusterElements";
         private static final String CONNECTION = "connection";
+        private static final String DESCRIPTION = "description";
+        private static final String LABEL = "label";
         private static final String NAME = "name";
         private static final String PARAMETERS = "parameters";
         private static final String TYPE = "type";
@@ -124,8 +127,29 @@ public class WorkflowDsl {
             clusterElement.put(TYPE, type);
         }
 
+        /**
+         * The elements of this element, such as the vector store of a RAG element.
+         */
+        public ModifiableClusterElement clusterElements(ModifiableClusterElements clusterElements) {
+            clusterElement.put(CLUSTER_ELEMENTS, clusterElements);
+
+            return this;
+        }
+
         public ModifiableClusterElement connection(String connectionName) {
             clusterElement.put(CONNECTION, connectionName);
+
+            return this;
+        }
+
+        public ModifiableClusterElement description(String description) {
+            clusterElement.put(DESCRIPTION, description);
+
+            return this;
+        }
+
+        public ModifiableClusterElement label(String label) {
+            clusterElement.put(LABEL, label);
 
             return this;
         }
