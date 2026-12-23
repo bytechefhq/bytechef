@@ -12,6 +12,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatChangeConsent;
 import com.bytechef.ee.ai.hub.repository.AiHubChatChangeConsentRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,6 +33,7 @@ public class AiHubChatChangeConsentServiceImpl implements AiHubChatChangeConsent
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void allowChange(long chatId, String resourceType, String resourceId) {
         if (!isChangeAllowed(chatId, resourceType, resourceId)) {
             aiHubChatChangeConsentRepository.save(new AiHubChatChangeConsent(chatId, resourceType, resourceId));
