@@ -18,42 +18,61 @@ package com.bytechef.component.ai.agent.utils.cluster;
 
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.ASK_USER_QUESTION;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.EVENT_TYPE;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
 import com.bytechef.component.definition.ClusterElementDefinition;
-import com.bytechef.component.definition.Context;
-import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.ai.tool.constant.ToolConstants;
+import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
-import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -61,6 +80,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -72,6 +93,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsAskUserQuestionToolTest {
 
+    private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
+        "https://example.com", "abc123", "https://example.com/job/resume/abc123", "https://example.com/resume/abc123");
     private static final long JOB_ID = 17L;
     private static final String RESUME_URL = "https://example.com/api/job/resume/abc";
 
@@ -100,7 +123,18 @@ class AiAgentUtilsAskUserQuestionToolTest {
                 Map.of("description", "Use beta", "label", "Beta")),
             "question", "Which library should we use?"));
 
+    private static final String LINK_ONLY_MESSAGE =
+        "The people on the Who Can Answer list cannot answer this request in a Slack message. Add a ByteChef account, "
+            +
+            "which can answer on the page.";
+    private static final List<Map<String, String>> RESPONDENTS = List.of(
+        Map.of("place", "SLACK", "id", "U1ABC", "name", "Ana"), Map.of("place", "BYTECHEF", "id", "ana@example.com"));
+
+    private static final ComponentConnection SLACK_CONNECTION = new ComponentConnection(
+        "slack", 1, 10L, Map.of(), null);
+
     private ActionContext actionContext;
+    private ClusterElementDefinitionService clusterElementDefinitionService;
     private Job job;
     private JobService jobService;
     private final AtomicReference<Suspend> suspendReference = new AtomicReference<>();
@@ -128,13 +162,11 @@ class AiAgentUtilsAskUserQuestionToolTest {
         when(jobService.getJob(JOB_ID)).thenReturn(job);
         when(((ActionContextAware) actionContext).getJobId()).thenReturn(JOB_ID);
 
-        ClusterElementDefinition<ToolCallbackProviderFunction> clusterElementDefinition =
-            AiAgentUtilsAskUserQuestionTool.of(jobService);
+        when(((ActionContextAware) actionContext).getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
 
-        ToolCallbackProvider toolCallbackProvider = clusterElementDefinition.getElement()
-            .apply(mock(Parameters.class), mock(Parameters.class), mock(Context.class));
+        clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
 
-        toolCallback = toolCallbackProvider.getToolCallbacks()[0];
+        toolCallback = createToolCallback(Map.of(), Map.of());
     }
 
     @Test
@@ -271,6 +303,17 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
         assertPausedForTheQuestion(result);
         assertTrue(getBufferedEvents(sseTransport).isEmpty());
+    }
+
+    @Test
+    void testPausableRunWithAChannelPausesWithoutUsingTheChannel() throws Exception {
+        stubEditorRun(true);
+
+        ToolCallback toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        assertPausedForTheQuestion(toolCallback.call(TOOL_INPUT, createToolContext()));
+
+        verifyNoInteractions(clusterElementDefinitionService);
     }
 
     @Test
@@ -533,6 +576,725 @@ class AiAgentUtilsAskUserQuestionToolTest {
         assertEquals(toolDefinition, callback.getToolDefinition());
     }
 
+    @Test
+    void testAsksOverTheChannelInAScheduledRun() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of("channel", "C1")));
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspend)).isTrue();
+        assertThat(getBufferedEvents(sseTransport)).isEmpty();
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters.get(MetadataConstants.QUESTION_RESUME)).isEqualTo(true);
+        assertThat(continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isNull();
+        assertThat(continueParameters.get(MetadataConstants.STREAMING_RESUME)).isNull();
+
+        Map<String, ?> inputParameters = getSlackInputParameters();
+
+        assertThat(inputParameters.get("channel")).isEqualTo("C1");
+        assertThat(inputParameters.get(ApprovalChannelFunction.FORM_TITLE)).isEqualTo("The AI agent has a question");
+        assertThat(inputParameters.get(ApprovalChannelFunction.REQUEST_KIND))
+            .isEqualTo(ApprovalChannelFunction.REQUEST_KIND_QUESTION);
+        assertThat(inputParameters.get(ApprovalChannelFunction.RESUME_ID)).isEqualTo(APPROVAL_LINKS.resumeId());
+        assertThat(inputParameters.get(ApprovalChannelFunction.EXPIRES_AT)).isEqualTo(
+            String.valueOf(suspend.expiresAt()));
+
+        Map<?, ?> approvalFormParameters = (Map<?, ?>) continueParameters.get(
+            MetadataConstants.APPROVAL_FORM_PARAMETERS);
+
+        assertThat((List<?>) inputParameters.get(ApprovalChannelFunction.INPUTS))
+            .hasSize(2)
+            .isEqualTo(approvalFormParameters.get(ApprovalChannelFunction.INPUTS));
+
+        InOrder inOrder = inOrder(clusterElementDefinitionService, actionContext);
+
+        inOrder.verify(clusterElementDefinitionService)
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+        inOrder.verify(actionContext, times(2))
+            .suspend(any());
+    }
+
+    @Test
+    void testAsksFromTheNonStreamingAction() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getSlackInputParameters()).isNotEmpty();
+    }
+
+    @Test
+    void testStreamedChatSendsNoChannelMessage() throws Exception {
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspend)).isTrue();
+        assertThat(getBufferedEvents(sseTransport)).hasSize(1);
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters.get(MetadataConstants.STREAMING_RESUME)).isEqualTo(true);
+        assertThat(continueParameters.get(MetadataConstants.QUESTION_RESUME)).isNull();
+
+        verifyNoInteractions(clusterElementDefinitionService);
+    }
+
+    @Test
+    void testSynchronousRunDoesNotPause() throws Exception {
+        job.setMetadata(Map.of(MetadataConstants.SYNC_EXECUTION, true));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(new SseTransport()));
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_CHAT_RESULT);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testEditorRunSendsNoChannelMessage() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(((ActionContextAware) actionContext).isEditorEnvironment()).thenReturn(true);
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_RESUME_URL_RESULT);
+        assertThat(getBufferedEvents(sseTransport)).hasSize(1);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testSubagentCannotAsk() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        assertThat(toolCallback.call(TOOL_INPUT)).isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_EVENT_TRANSPORT_RESULT);
+        assertThat(toolCallback.call(TOOL_INPUT, new ToolContext(Map.of())))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_EVENT_TRANSPORT_RESULT);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testSubflowBatchIsDeferred() throws Exception {
+        job.setMetadata(Map.of());
+
+        suspendReference.set(
+            new Suspend(
+                Map.of(
+                    MetadataConstants.SUBFLOW_RESUME, true, ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("marker-1")),
+                null));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testEveryChannelFailing() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("channel_not_found"));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+        assertThat(getSlackInputParameters()).isNotEmpty();
+
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testChatChannelInAScheduledRunLeavesNothingWaiting() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("The chat approval channel requires a run with a chat origin"));
+
+        toolCallback = createToolCallback(Map.of(), createChatChannelExtensions());
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), eq(1), eq("chat"), any(), eq(APPROVAL_LINKS.formUrl()), any(),
+            eq((ActionContextAware) actionContext));
+        verify(actionContext, never()).suspend(any());
+
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testChatChannelInAStreamedRunIsNotUsed() throws Exception {
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        toolCallback = createToolCallback(Map.of(), createChatChannelExtensions());
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspend)).isTrue();
+
+        List<Map<String, @Nullable Object>> events = getBufferedEvents(sseTransport);
+
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst()).containsEntry(EVENT_TYPE, ASK_USER_QUESTION);
+        assertThat(suspend.continueParameters()
+            .get(MetadataConstants.QUESTION_RESUME)).isNull();
+
+        verify(clusterElementDefinitionService, never())
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testNoResumeLink() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(((ActionContextAware) actionContext).getApprovalLinks(any())).thenReturn(null);
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testDefaultExpiryIsADay() throws Exception {
+        assertExpiry(Map.of(), Duration.ofHours(24));
+    }
+
+    @Test
+    void testExpiryInHours() throws Exception {
+        assertExpiry(Map.of("answerExpiresIn", 3), Duration.ofHours(3));
+    }
+
+    @Test
+    void testExpiryInDays() throws Exception {
+        assertExpiry(Map.of("answerExpiresIn", 3, "answerExpiresInUnit", "DAYS"), Duration.ofDays(3));
+    }
+
+    @Test
+    void testExpiryWrittenAsTextIsRead() throws Exception {
+        assertExpiry(Map.of("answerExpiresIn", "48"), Duration.ofHours(48));
+    }
+
+    @Test
+    void testExpiryThatIsNotAPositiveNumberIsADay() throws Exception {
+        for (Object answerExpiresIn : List.of("soon", "", "0", "-3", 0, -3)) {
+            assertExpiry(Map.of("answerExpiresIn", answerExpiresIn), Duration.ofHours(24));
+            assertExpiry(
+                Map.of("answerExpiresIn", answerExpiresIn, "answerExpiresInUnit", "DAYS"), Duration.ofHours(24));
+        }
+    }
+
+    @Test
+    void testHugeExpiryIsLimitedToAYear() throws Exception {
+        for (Object answerExpiresIn : List.of(Long.MAX_VALUE, 1_000_000_000_000L, "99999999999999999999", 366 * 24)) {
+            assertExpiry(Map.of("answerExpiresIn", answerExpiresIn), Duration.ofDays(365));
+            assertExpiry(
+                Map.of("answerExpiresIn", answerExpiresIn, "answerExpiresInUnit", "DAYS"), Duration.ofDays(365));
+        }
+    }
+
+    @Test
+    void testHugeExpiryDoesNotBreakAStreamedChat() throws Exception {
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        toolCallback = createToolCallback(
+            Map.of("answerExpiresIn", Long.MAX_VALUE, "answerExpiresInUnit", "DAYS"), Map.of());
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getBufferedEvents(sseTransport)).hasSize(1);
+    }
+
+    @Test
+    void testOneFailingChannelDoesNotKeepTheOthersFromAsking() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("chat"), anyInt(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("channel_not_found"));
+
+        toolCallback = createToolCallback(
+            Map.of(),
+            createChannelExtensions(
+                Map.of("name", "chat_1", "type", "chat/v1/chat", "parameters", Map.of()),
+                Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", Map.of())));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getSlackInputParameters()).isNotEmpty();
+
+        verify(clusterElementDefinitionService, times(2))
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testOnlyTheChannelOfThisTriggerIsUsedBesideOneOfAnotherTrigger() throws Exception {
+        job.setMetadata(Map.of());
+        job.setInputs(Map.of(JobInputConstants.TRIGGER_NAME_INPUT, "schedule_1"));
+
+        toolCallback = createToolCallback(
+            Map.of(),
+            createChannelExtensions(
+                Map.of(
+                    "name", "slack_1", "type", "slack/v1/slack", "parameters",
+                    Map.of("channel", "C1", ToolConstants.QUESTION_TRIGGER_NAME, "schedule_1")),
+                Map.of(
+                    "name", "slack_2", "type", "slack/v1/slack", "parameters",
+                    Map.of("channel", "C2", ToolConstants.QUESTION_TRIGGER_NAME, "schedule_2"))));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getSlackInputParameters().get("channel")).isEqualTo("C1");
+
+        verify(clusterElementDefinitionService, times(1))
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testNothingIsDeliveredWithoutInputs() {
+        ApprovalChannel approvalChannel = new ApprovalChannel("slack", 1, "slack", Map.of(), SLACK_CONNECTION);
+
+        boolean asked = AiAgentUtilsAskUserQuestionTool.askOverChannels(
+            List.of(), List.of(approvalChannel), Duration.ofHours(24), clusterElementDefinitionService,
+            (ActionContextAware) actionContext);
+
+        assertThat(asked).isFalse();
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testChannelOfAnotherTriggerIsNotUsed() throws Exception {
+        job.setMetadata(Map.of());
+        job.setInputs(Map.of(JobInputConstants.TRIGGER_NAME_INPUT, "telegram_1"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ToolConstants.QUESTION_TRIGGER_NAME, "schedule_1")));
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(new SseTransport()));
+
+        assertThat(result).isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_CHAT_RESULT);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testChannelOfThisTriggerIsUsed() throws Exception {
+        job.setMetadata(Map.of());
+        job.setInputs(Map.of(JobInputConstants.TRIGGER_NAME_INPUT, "schedule_1"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ToolConstants.QUESTION_TRIGGER_NAME, "schedule_1")));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getSlackInputParameters()).isNotEmpty();
+    }
+
+    @Test
+    void testUnmarkedChannelIsUsedForEveryTrigger() throws Exception {
+        job.setMetadata(Map.of());
+        job.setInputs(Map.of(JobInputConstants.TRIGGER_NAME_INPUT, "telegram_1"));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        assertThat(getSlackInputParameters()).isNotEmpty();
+    }
+
+    @Test
+    void testTriggerNameParameterMatchesTheAgentConstant() {
+        assertThat(ToolConstants.QUESTION_TRIGGER_NAME).isEqualTo(AiAgentConstants.QUESTION_TRIGGER_NAME_PARAM);
+    }
+
+    private void assertExpiry(Map<String, ?> parameters, Duration expectedExpiry) throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(parameters, createSlackChannelExtensions(Map.of()));
+
+        Instant before = Instant.now();
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        Suspend suspend = suspendReference.get();
+
+        Instant expiresAt = suspend.expiresAt();
+
+        assertThat(expiresAt).isBetween(before.plus(expectedExpiry), before.plus(expectedExpiry.plusMinutes(1)));
+
+        verify((ActionContextAware) actionContext).getApprovalLinks(expiresAt);
+
+        suspendReference.set(null);
+    }
+
+    @Test
+    void testListIsStoredWithThePausedRun() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(
+            Map.of("respondents", RESPONDENTS), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspend)).isTrue();
+        assertThat(result).doesNotContain("U1ABC");
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters.get(MetadataConstants.RESPONDENTS)).isEqualTo(RESPONDENTS);
+        assertThat(continueParameters.get(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isEqualTo(List.of(10L));
+        assertThat(continueParameters.get(MetadataConstants.QUESTION_RESUME)).isEqualTo(true);
+        assertThat(String.valueOf(continueParameters.get(MetadataConstants.APPROVAL_FORM_PARAMETERS)))
+            .doesNotContain("U1ABC", "respondentConnectionIds");
+        assertThat(result).doesNotContain("respondentConnectionIds");
+    }
+
+    @Test
+    void testRestrictedFlagReachesTheChannel() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(
+            Map.of("respondents", RESPONDENTS), createSlackChannelExtensions(Map.of()));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        Map<String, ?> inputParameters = getSlackInputParameters();
+
+        assertThat(inputParameters.get(ApprovalChannelFunction.RESPONDENTS_RESTRICTED)).isEqualTo(true);
+        assertThat(inputParameters.get(ApprovalChannelFunction.RESPONDENT_PLACES))
+            .isEqualTo(List.of("SLACK", "BYTECHEF"));
+        assertThat(inputParameters.containsKey("respondents")).isFalse();
+        assertThat(inputParameters.containsKey("respondentConnectionIds")).isFalse();
+    }
+
+    @Test
+    void testNoListBehavesAsBefore() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(Map.of()));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        Map<String, ?> inputParameters = getSlackInputParameters();
+
+        assertThat(inputParameters.containsKey("respondents")).isFalse();
+        assertThat(inputParameters.containsKey(ApprovalChannelFunction.RESPONDENT_PLACES)).isFalse();
+        assertThat(inputParameters.containsKey(ApprovalChannelFunction.RESPONDENTS_RESTRICTED)).isFalse();
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(
+            suspend.continueParameters()
+                .containsKey(MetadataConstants.RESPONDENTS)).isFalse();
+        assertThat(
+            suspend.continueParameters()
+                .containsKey(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isFalse();
+    }
+
+    @Test
+    void testEmptyListTellsTheAgentNothingWasDelivered() throws Exception {
+        assertNothingIsDeliveredOverTheChannel(List.of(), "Who Can Answer lists nobody, so nobody could answer.");
+    }
+
+    @Test
+    void testUnreachableListTellsTheAgentNothingWasDelivered() throws Exception {
+        assertNothingIsDeliveredOverTheChannel(
+            List.of(Map.of("place", "TELEGRAM", "id", "42")),
+            "Nobody on the Who Can Answer list can answer through the chosen channels.");
+    }
+
+    @Test
+    void testMalformedListTellsTheAgentNothingWasDelivered() throws Exception {
+        assertNothingIsDeliveredOverTheChannel(
+            List.of(Map.of("place", "SLACK")), "Who Can Answer has an entry without a known place or without an ID.");
+    }
+
+    @Test
+    void testNullListTellsTheAgentNothingWasDelivered() throws Exception {
+        assertNothingIsDeliveredOverTheChannel(null, "Who Can Answer lists nobody, so nobody could answer.");
+    }
+
+    @Test
+    void testStreamedChatAsksNothingWhenAListIsSet() throws Exception {
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        assertStreamedChatAsksNothing(RESPONDENTS);
+        assertStreamedChatAsksNothing(List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com")));
+        assertStreamedChatAsksNothing(List.of(Map.of("place", "SLACK", "id", "U1ABC")));
+        assertStreamedChatAsksNothing(List.of(Map.of("place", "SLACK")));
+        assertStreamedChatAsksNothing(List.of());
+        assertStreamedChatAsksNothing(null);
+    }
+
+    @Test
+    void testStreamedChatWithoutAResumeUrlAsksNothingWhenAListIsSet() throws Exception {
+        assertStreamedChatAsksNothing(RESPONDENTS);
+    }
+
+    @Test
+    void testHelpSaysThatAListStopsTheQuestionsInAStreamedChat() {
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition =
+            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService);
+
+        List<? extends Property> properties = clusterElementDefinition.getProperties();
+
+        ModifiableArrayProperty sharedProperty = Respondents.property();
+
+        String sharedDescription = sharedProperty.getDescription()
+            .orElseThrow();
+
+        assertThat(properties)
+            .filteredOn(property -> "respondents".equals(property.getName()))
+            .singleElement()
+            .extracting(Property::getDescription)
+            .isEqualTo(
+                Optional.of(
+                    sharedDescription + " In a streamed chat the agent asks nothing when this is set, because a " +
+                        "chat cannot recognize the person."));
+    }
+
+    @Test
+    void testALinkThatNobodyOnTheListCanAnswerTellsTheAgentNothingWasDelivered() throws Exception {
+        job.setMetadata(Map.of());
+
+        refuseALinkWithoutAByteChefAccount();
+
+        toolCallback = createToolCallback(
+            createRespondentsParameters(List.of(Map.of("place", "SLACK", "id", "U1"))),
+            createSlackChannelExtensions(Map.of()));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verify(actionContext, never()).suspend(any());
+
+        toolCallback = createToolCallback(
+            Map.of("respondents", RESPONDENTS), createSlackChannelExtensions(Map.of()));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+    }
+
+    @Test
+    void testOnlyAChannelNobodyOnTheListAnswersThroughDeliveringTellsTheAgentNothingWasDelivered() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("channel_not_found"));
+
+        Map<String, ?> extensions = createChannelExtensions(
+            Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", Map.of()),
+            Map.of("name", "email_1", "type", "email/v1/email", "parameters", Map.of()));
+
+        toolCallback = createToolCallback(
+            createRespondentsParameters(List.of(Map.of("place", "SLACK", "id", "U1"))), extensions);
+
+        ToolCallResult toolCallResult = callAndCaptureLog(createToolContext());
+
+        assertThat(toolCallResult.result()).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+        assertThat(toolCallResult.messages())
+            .anyMatch(message -> message.contains("nobody on the Who Can Answer list can answer"));
+
+        verify(actionContext, never()).suspend(any());
+
+        toolCallback = createToolCallback(Map.of("respondents", RESPONDENTS), extensions);
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+    }
+
+    private void assertStreamedChatAsksNothing(@Nullable List<Map<String, String>> respondents) throws Exception {
+        toolCallback = createToolCallback(createRespondentsParameters(respondents), Map.of());
+
+        SseTransport sseTransport = new SseTransport();
+
+        ToolCallResult toolCallResult = callAndCaptureLog(createStreamingToolContext(sseTransport));
+
+        assertThat(toolCallResult.result()).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+        assertThat(toolCallResult.messages())
+            .anyMatch(message -> message.contains("a chat cannot recognize the person"));
+        assertThat(getBufferedEvents(sseTransport)).isEmpty();
+
+        verify(actionContext, never()).suspend(any());
+    }
+
+    private void assertNothingIsDeliveredOverTheChannel(
+        @Nullable List<Map<String, String>> respondents, String reason) throws Exception {
+
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(
+            createRespondentsParameters(respondents), createSlackChannelExtensions(Map.of()));
+
+        ToolCallResult toolCallResult = callAndCaptureLog(createToolContext());
+
+        assertThat(toolCallResult.result()).isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+        assertThat(toolCallResult.messages()).anyMatch(message -> message.contains(reason));
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify((ActionContextAware) actionContext, never()).getApprovalLinks(any());
+        verify(actionContext, never()).suspend(any());
+    }
+
+    private ToolCallResult callAndCaptureLog(ToolContext toolContext) {
+        Logger logger = (Logger) LoggerFactory.getLogger(AiAgentUtilsAskUserQuestionTool.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        try {
+            String result = toolCallback.call(TOOL_INPUT, toolContext);
+
+            return new ToolCallResult(
+                result, listAppender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList());
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+    }
+
+    private void refuseALinkWithoutAByteChefAccount() {
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    Map<String, ?> channelInputParameters = invocation.getArgument(3);
+
+                    List<?> places = (List<?>) channelInputParameters.get(ApprovalChannelFunction.RESPONDENT_PLACES);
+
+                    if (places != null && !places.contains("BYTECHEF")) {
+                        throw new IllegalStateException(LINK_ONLY_MESSAGE);
+                    }
+
+                    return null;
+                });
+    }
+
+    private static Map<String, Object> createRespondentsParameters(@Nullable List<Map<String, String>> respondents) {
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("respondents", respondents);
+
+        return parameters;
+    }
+
+    private ToolCallback createToolCallback(Map<String, ?> parameters, Map<String, ?> extensions) throws Exception {
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition =
+            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService);
+
+        MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
+            clusterElementDefinition.getElement();
+
+        ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+            ParametersFactory.create(parameters), ParametersFactory.create(Map.of()),
+            ParametersFactory.create(extensions), Map.of("slack_1", SLACK_CONNECTION), actionContext);
+
+        return toolCallbackProvider.getToolCallbacks()[0];
+    }
+
+    private static Map<String, ?> createSlackChannelExtensions(Map<String, ?> parameters) {
+        return Map.of(
+            "clusterElements",
+            Map.of(
+                "approvalChannels",
+                List.of(Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", parameters))));
+    }
+
+    @SafeVarargs
+    private static Map<String, ?> createChannelExtensions(Map<String, ?>... channels) {
+        return Map.of("clusterElements", Map.of("approvalChannels", List.of(channels)));
+    }
+
+    private static Map<String, ?> createChatChannelExtensions() {
+        return Map.of(
+            "clusterElements",
+            Map.of(
+                "approvalChannels",
+                List.of(Map.of("name", "chat_1", "type", "chat/v1/chat", "parameters", Map.of()))));
+    }
+
+    private ToolContext createToolContext() {
+        return new ToolContext(new AiAgentToolContext(actionContext).toMap());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, ?> getSlackInputParameters() {
+        ArgumentCaptor<Map<String, ?>> inputParametersCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("slack"), eq(1), eq("slack"), inputParametersCaptor.capture(), eq(APPROVAL_LINKS.formUrl()),
+            eq(SLACK_CONNECTION), eq((ActionContextAware) actionContext));
+
+        return inputParametersCaptor.getValue();
+    }
+
     private static ActionContextAware createChatActionContext() {
         ActionContextAware actionContextAware = mock(ActionContextAware.class);
 
@@ -605,4 +1367,6 @@ class AiAgentUtilsAskUserQuestionToolTest {
             .build();
     }
 
+    private record ToolCallResult(String result, List<String> messages) {
+    }
 }

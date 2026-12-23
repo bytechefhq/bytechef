@@ -40,6 +40,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -263,6 +264,88 @@ class AiAgentToolFacadeTest {
         assertThat(toolDefinition.inputSchema()).doesNotContain("\"x\"");
 
         verifyNoInteractions(evaluator);
+    }
+
+    @Test
+    void testModelCannotSetWhoCanAnswerAnApproval() {
+        Map<String, Object> toolParameters = callRequestApprovalTool(Map.of("formTitle", "Refund"));
+
+        assertThat(toolParameters)
+            .doesNotContainKey("respondents")
+            .containsEntry("formTitle", "Refund")
+            .containsEntry("comment", "Please");
+    }
+
+    @Test
+    void testWhoCanAnswerAnApprovalReachesTheToolAsTheBuilderSetIt() {
+        List<Map<String, String>> respondents = List.of(Map.of("place", "SLACK", "id", "U1ABC"));
+
+        assertThat(callRequestApprovalTool(Map.of("respondents", respondents)))
+            .containsEntry("respondents", respondents);
+        assertThat(callRequestApprovalTool(Map.of("respondents", List.of())))
+            .containsEntry("respondents", List.of());
+    }
+
+    @Test
+    void testNullWhoCanAnswerReachesTheApprovalTool() {
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("respondents", null);
+
+        assertThat(callRequestApprovalTool(parameters)).containsEntry("respondents", null);
+    }
+
+    @Test
+    void testModelCannotFillInAnEntryOfWhoCanAnswerAnApproval() {
+        List<Map<String, Object>> respondents = List.of(
+            Map.of("place", "SLACK", "id", new FromAiResult("respondents", "STRING", null, null, null, false)));
+
+        assertThat(callRequestApprovalTool(Map.of("respondents", respondents)))
+            .containsEntry("respondents", respondents);
+    }
+
+    @Test
+    void testAnotherToolKeepsItsOwnRespondentsParameter() {
+        assertThat(callMultipleConnectionsTool(Map.of("respondents", List.of("U1ABC")), null))
+            .containsEntry("respondents", List.of("U1ABC"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> callRequestApprovalTool(Map<String, ?> parameters) {
+        ClusterElementDefinitionService approvalClusterElementDefinitionService =
+            mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("approval");
+        when(clusterElementDefinition.getName()).thenReturn("requestApproval");
+        when(clusterElementDefinition.getDescription()).thenReturn("Sends an approval request.");
+        when(approvalClusterElementDefinitionService.getClusterElementDefinition("approval", 1, "requestApproval"))
+            .thenReturn(clusterElementDefinition);
+        when(approvalClusterElementDefinitionService.executeTool(
+            eq("approval"), eq(1), eq("requestApproval"), anyMap(), anyMap(), anyMap(), isNull(), isNull(),
+            anyBoolean()))
+                .thenReturn("suspended");
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "An approval", Map.of(),
+            "Request Approval", "approval/v1/requestApproval", parameters, "approval_1");
+
+        AiAgentToolFacade approvalAiAgentToolFacade = new AiAgentToolFacade(
+            approvalClusterElementDefinitionService, evaluator);
+
+        ToolCallback toolCallback = approvalAiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, mock(ActionContext.class));
+
+        toolCallback.call(
+            "{\"comment\": \"Please\", \"respondents\": [{\"place\": \"SLACK\", \"id\": \"UMODEL\"}]}");
+
+        ArgumentCaptor<Map<String, Object>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(approvalClusterElementDefinitionService).executeTool(
+            eq("approval"), eq(1), eq("requestApproval"), inputParametersArgumentCaptor.capture(), anyMap(), anyMap(),
+            isNull(), isNull(), anyBoolean());
+
+        return inputParametersArgumentCaptor.getValue();
     }
 
     @SuppressWarnings("unchecked")

@@ -31,7 +31,9 @@ import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel.Binding;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
+import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.exception.ConfigurationException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -117,6 +119,70 @@ class AddAiAgentChannelToolCallbackTest {
             .asBoolean()).isTrue();
 
         verify(aiAgentFacade).addAgentChannel(eq(1L), eq("schedule"), eq(parameters), any());
+    }
+
+    @Test
+    void testScheduleWithAQuestionChannelIsAdded() {
+        Map<String, Object> parameters = Map.of(
+            "expression", "0 9 ? * MON-FRI", "prompt", "Summarize", "questionChannel",
+            Map.of(
+                "componentName", "slack", "componentVersion", 1, "clusterElementName", "slack", "parameters",
+                Map.of("channel", "C1")));
+
+        when(aiAgentFacade.isAgentChannelConnectionRequired("slack", 1, "slack")).thenReturn(true);
+        when(aiAgentFacade.addAgentChannel(1L, "schedule", parameters, 77L)).thenReturn(channel());
+
+        JsonNode result = jsonMapper.readTree(addAiAgentChannelToolCallback.call(
+            "{\"agentId\": 1, \"channelType\": \"schedule\", \"connectionId\": 77, \"parameters\": " +
+                "{\"expression\": \"0 9 ? * MON-FRI\", \"prompt\": \"Summarize\", \"questionChannel\": " +
+                "{\"componentName\": \"slack\", \"componentVersion\": 1, \"clusterElementName\": \"slack\", " +
+                "\"parameters\": {\"channel\": \"C1\"}}}}"));
+
+        assertThat(result.get("created")
+            .asBoolean()).isTrue();
+
+        verify(aiAgentFacade).addAgentChannel(1L, "schedule", parameters, 77L);
+    }
+
+    @Test
+    void testScheduleWithAQuestionChannelWithoutItsConnectionIsRefused() {
+        when(aiAgentFacade.isAgentChannelConnectionRequired("slack", 1, "slack")).thenReturn(true);
+
+        JsonNode result = jsonMapper.readTree(addAiAgentChannelToolCallback.call(
+            "{\"agentId\": 1, \"channelType\": \"schedule\", \"parameters\": " +
+                "{\"expression\": \"0 9 ? * MON-FRI\", \"prompt\": \"Summarize\", \"questionChannel\": " +
+                "{\"componentName\": \"slack\", \"componentVersion\": 1, \"clusterElementName\": \"slack\", " +
+                "\"parameters\": {\"channel\": \"C1\"}}}}"));
+
+        assertThat(result.get("error")
+            .asString()).contains("connectionId", "slack");
+
+        verify(aiAgentFacade, never()).addAgentChannel(anyLong(), anyString(), anyMap(), any());
+    }
+
+    @Test
+    void testScheduleWithAQuestionChannelOfAWrongComponentIsRefused() {
+        when(aiAgentFacade.addAgentChannel(eq(1L), eq("schedule"), anyMap(), any()))
+            .thenThrow(
+                new ConfigurationException(
+                    "Component 'chat' cannot ask the questions of a schedule.",
+                    AiAgentErrorType.QUESTION_CHANNEL_INVALID));
+
+        JsonNode result = jsonMapper.readTree(addAiAgentChannelToolCallback.call(
+            "{\"agentId\": 1, \"channelType\": \"schedule\", \"parameters\": " +
+                "{\"expression\": \"0 9 ? * MON-FRI\", \"prompt\": \"Summarize\", \"questionChannel\": " +
+                "{\"componentName\": \"chat\", \"componentVersion\": 1, \"clusterElementName\": \"chat\"}}}"));
+
+        assertThat(result.get("error")
+            .asString()).contains("Component 'chat' cannot ask the questions of a schedule.");
+    }
+
+    @Test
+    void testToolDefinitionExplainsTheQuestionChannel() {
+        ToolDefinition toolDefinition = addAiAgentChannelToolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("parameters.questionChannel", "clusterElementName")
+            .doesNotContain("never needs one");
     }
 
     private static ResolvedAgentChannel channelDefinition(String name, boolean connectionRequired) {

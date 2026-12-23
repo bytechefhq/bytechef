@@ -65,9 +65,9 @@ returned excerpts, citing their document titles when it helps.
 
 AI Agents:
 An AI Agent is a chat-first automation: a persona (model, instructions) reachable through
-channels (chat, workflowCall, schedule, slack, telegram, rocketchat, twilio, infobip; twilio
-and infobip are WhatsApp) and equipped with elements (tools, skills, sub-agents, knowledge
-bases, chat memory, HITL approvals).
+channels (chat, workflowCall, schedule, slack, telegram, rocketchat, microsoftTeamsBot, twilio,
+infobip; twilio and infobip are WhatsApp) and equipped with elements (tools, skills, sub-agents,
+knowledge bases, chat memory, HITL approvals).
 - listAiAgents resolves a name to an id; getAiAgent reads the full configuration of one agent. An
   Active Tab context with kind=aiAgent is the agent the user means by "this agent".
 - Approvals have no channel configuration of their own: they are delivered over the agent's own

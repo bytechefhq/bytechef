@@ -34,7 +34,6 @@ import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
-import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -172,14 +171,14 @@ class ClusterElementSubagentExecutorTest {
     @Test
     void testSubagentAskUserQuestionDoesNotPause() throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
-        ClusterElementDefinition<ToolCallbackProviderFunction> askUserQuestionToolDefinition =
-            AiAgentUtilsAskUserQuestionTool.of(mock(JobService.class));
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> askUserQuestionToolDefinition =
+            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, mock(JobService.class));
         QuestionAskingChatModel chatModel = new QuestionAskingChatModel();
         ModelFunction modelFunction = (inputParameters, connectionParameters, responseFormatRequired) -> chatModel;
 
         when(clusterElementDefinitionService.<ModelFunction>getClusterElement("openAi", 1, "model"))
             .thenReturn(modelFunction);
-        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+        when(clusterElementDefinitionService.<MultipleConnectionsToolCallbackProviderFunction>getClusterElement(
             "aiAgentUtils", 1, "askUserQuestionTool"))
                 .thenReturn(askUserQuestionToolDefinition.getElement());
 

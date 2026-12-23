@@ -36,11 +36,14 @@ import static com.bytechef.component.definition.ComponentDsl.trigger;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
@@ -67,9 +70,9 @@ public final class TestComponentDefinitions {
         for (ModifiableComponentDefinition modifiableComponentDefinition : List.of(
             chatComponentDefinition(), workflowComponentDefinition(), slackComponentDefinition(),
             telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
-            mathHelperComponentDefinition(), gmailComponentDefinition(), a2aComponentDefinition(),
-            mcpClientComponentDefinition(),
-            weatherComponentDefinition(), modelComponentDefinition("anthropic"),
+            mathHelperComponentDefinition(), gmailComponentDefinition(), emailComponentDefinition(),
+            a2aComponentDefinition(), mcpClientComponentDefinition(), weatherComponentDefinition(),
+            modelComponentDefinition("anthropic"),
             modelComponentDefinition("liteLlm"), modelComponentDefinitionWithoutOptions("groq"),
             modelComponentDefinitionWithoutOptions("openAi"), modelComponentDefinitionWithoutOptions("openRouter"))) {
 
@@ -129,6 +132,7 @@ public final class TestComponentDefinitions {
             .title("Chat")
             .triggers(triggerDefinition)
             .actions(actionDefinition)
+            .clusterElements(approvalChannel("chat"))
             .agentChannels(
                 agentChannel("chat", triggerDefinition, actionDefinition).title("Chat")
                     .approvalChannel("chat"));
@@ -174,7 +178,11 @@ public final class TestComponentDefinitions {
             .connection(connection())
             .triggers(triggerDefinition)
             .actions(actionDefinition, sendMessageActionDefinition)
-            .clusterElements(tool(actionDefinition), tool(sendMessageActionDefinition))
+            .clusterElements(
+                tool(actionDefinition), tool(sendMessageActionDefinition), approvalChannel(
+                    "slack", string("channel").required(true),
+                    string("threadTs").displayCondition("inThread == true")
+                        .required(true)))
             .agentChannels(
                 agentChannel("slack", triggerDefinition, actionDefinition).title("Slack")
                     .approvalChannel("slack"));
@@ -189,6 +197,25 @@ public final class TestComponentDefinitions {
             .connection(connection())
             .actions(actionDefinition)
             .clusterElements(tool(actionDefinition));
+    }
+
+    private static ModifiableComponentDefinition emailComponentDefinition() {
+        return component("email")
+            .title("Email")
+            .connection(connection())
+            .clusterElements(approvalChannel(
+                "email", integer("port").defaultValue(25)
+                    .required(true),
+                string("to").required(true), string("subject")));
+    }
+
+    private static ModifiableClusterElementDefinition<ApprovalChannelFunction> approvalChannel(
+        String name, Property... properties) {
+
+        return ComponentDsl.<ApprovalChannelFunction>clusterElement(name)
+            .type(ApprovalChannelFunction.APPROVAL_CHANNELS)
+            .properties(properties)
+            .object(() -> (inputParameters, connectionParameters, formUrl, context) -> null);
     }
 
     private static ModifiableComponentDefinition a2aComponentDefinition() {

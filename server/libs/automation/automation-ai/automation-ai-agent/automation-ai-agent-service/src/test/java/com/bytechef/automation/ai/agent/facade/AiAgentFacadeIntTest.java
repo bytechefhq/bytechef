@@ -2631,18 +2631,17 @@ class AiAgentFacadeIntTest {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
 
-        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
+        AiAgentChannel slackChannel = agentFacade.addAgentChannel(
+            agent.getId(), SLACK_CHANNEL_TYPE, Map.of("channel", "C1"), 77L);
 
-        agentFacade.updateAgentChannel(
-            scheduleChannel.getId(), Map.of("expression", "30 * * * ?", "prompt", "Summarize"), null);
+        agentFacade.updateAgentChannel(slackChannel.getId(), Map.of("channel", "C2"), null);
 
-        AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
+        AiAgentChannel reloaded = agentChannelRepository.findById(slackChannel.getId())
             .orElseThrow();
 
-        assertThat(reloaded.getConnectionId()).isEqualTo(42L);
+        assertThat(reloaded.getConnectionId()).isEqualTo(77L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("30 * * * ?");
+            .get("channel")).isEqualTo("C2");
     }
 
     @Test
@@ -2650,17 +2649,414 @@ class AiAgentFacadeIntTest {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
 
-        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
+        AiAgentChannel slackChannel = agentFacade.addAgentChannel(
+            agent.getId(), SLACK_CHANNEL_TYPE, Map.of("channel", "C1"), 77L);
 
-        agentFacade.updateAgentChannel(scheduleChannel.getId(), null, 99L);
+        agentFacade.updateAgentChannel(slackChannel.getId(), null, 55L);
 
-        AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
+        AiAgentChannel reloaded = agentChannelRepository.findById(slackChannel.getId())
             .orElseThrow();
 
-        assertThat(reloaded.getConnectionId()).isEqualTo(99L);
+        assertThat(reloaded.getConnectionId()).isEqualTo(55L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("0 * * * ?");
+            .get("channel")).isEqualTo("C1");
+    }
+
+    @Test
+    void testUnknownQuestionChannelIsRefused() {
+        AiAgent agent = createAgent();
+
+        assertConfigurationError(
+            () -> addSchedule(agent, questionChannel("pager", "pager", Map.of()), null),
+            AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        assertConfigurationError(
+            () -> addSchedule(agent, questionChannel("slack", "sendMessage", Map.of()), null),
+            AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+        assertConfigurationError(
+            () -> addSchedule(agent, Map.of("componentName", "slack"), null),
+            AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+
+        assertThat(scheduleChannels(agent)).isEmpty();
+    }
+
+    @Test
+    void testChatQuestionChannelIsRefused() {
+        AiAgent agent = createAgent();
+
+        assertThatThrownBy(() -> addSchedule(agent, questionChannel("chat", "chat", Map.of()), null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("chat")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.QUESTION_CHANNEL_INVALID.getErrorKey()));
+
+        assertThat(scheduleChannels(agent)).isEmpty();
+    }
+
+    @Test
+    void testConnectionOfAnotherComponentIsRefused() {
+        AiAgent agent = createAgent();
+
+        assertConfigurationError(
+            () -> addSchedule(agent, slackQuestionChannel(), 42L), AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
+        assertConfigurationError(
+            () -> addSchedule(agent, null, 77L), AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        assertConfigurationError(
+            () -> agentFacade.updateAgentChannel(scheduleChannel.getId(), null, 88L),
+            AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
+        assertConfigurationError(
+            () -> agentFacade.updateAgentChannel(
+                scheduleChannel.getId(), scheduleParameters("Summarize", emailQuestionChannel()), 77L),
+            AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isEqualTo(77L));
+    }
+
+    @Test
+    void testPublishWithoutTheNeededConnectionIsRefused() {
+        AiAgentDTO agentDTO = createPublishableAgent("Scheduled Bot");
+
+        addSchedule(agentDTO.agent(), slackQuestionChannel(), null);
+
+        assertThatThrownBy(() -> agentFacade.prepareProjectPublish(agentDTO.projectId()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("slack")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.CHANNEL_CONNECTION_MISSING.getErrorKey()));
+    }
+
+    @Test
+    void testPublishDoesNotCheckTheQuestionChannelWhenTheToolIsOff() {
+        AiAgentDTO agentDTO = createPublishableAgent("Scheduled Bot");
+        AiAgent agent = agentDTO.agent();
+
+        addSchedule(agent, questionChannel("slack", "slack", Map.of()), null);
+
+        agentFacade.updateAgentSettings(agent.getId(), Map.of("builtInTools", Map.of("askUserQuestion", false)));
+
+        publishProject(agent, "First release");
+
+        Project project = projectService.getProject(agentDTO.projectId());
+
+        assertThat(project.getLastPublishedProjectVersion()).isNotNull();
+    }
+
+    @Test
+    void testPublishWithoutARequiredQuestionChannelParameterIsRefused() {
+        AiAgentDTO agentDTO = createPublishableAgent("Scheduled Bot");
+
+        AiAgentChannel scheduleChannel = addSchedule(
+            agentDTO.agent(), questionChannel("slack", "slack", Map.of()), 77L);
+
+        assertThatThrownBy(() -> agentFacade.prepareProjectPublish(agentDTO.projectId()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Agent 'Scheduled Bot' has a schedule that asks its questions in 'slack' without parameter " +
+                    "'channel' set, which the channel requires.")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.CHANNEL_PARAMETER_MISSING.getErrorKey()));
+
+        agentFacade.updateAgentChannel(
+            scheduleChannel.getId(),
+            scheduleParameters("Summarize", questionChannel("slack", "slack", Map.of("channel", ""))), null);
+
+        assertConfigurationError(
+            () -> agentFacade.prepareProjectPublish(agentDTO.projectId()), AiAgentErrorType.CHANNEL_PARAMETER_MISSING);
+
+        agentFacade.updateAgentChannel(
+            scheduleChannel.getId(),
+            scheduleParameters("Summarize", questionChannel("email", "email", Map.of("to", "ops@example.com"))), 120L);
+
+        assertThatThrownBy(() -> agentFacade.prepareProjectPublish(agentDTO.projectId()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("'port'");
+    }
+
+    @Test
+    void testPublishAcceptsAnExpressionAsQuestionChannelParameter() {
+        AiAgentDTO agentDTO = createPublishableAgent("Scheduled Bot");
+
+        addSchedule(
+            agentDTO.agent(), questionChannel("slack", "slack", Map.of("channel", "${schedule_1.channel}")), 77L);
+
+        assertThatCode(() -> agentFacade.prepareProjectPublish(agentDTO.projectId())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testTwoSchedulesKeepTheirOwnQuestionConnections() {
+        AiAgent agent = createAgent();
+
+        addSchedule(agent, slackQuestionChannel(), 77L);
+        addSchedule(agent, questionChannel("slack", "slack", Map.of("channel", "C2")), 55L);
+
+        assertThat(draftTestConnections(agent))
+            .extracting(
+                WorkflowTestConfigurationConnection::getWorkflowNodeName,
+                WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
+                WorkflowTestConfigurationConnection::getConnectionId)
+            .contains(
+                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "schedule_1_question", 77L),
+                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "schedule_2_question", 55L));
+    }
+
+    @Test
+    void testSwitchingTheQuestionChannelClearsADeletedConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addScheduleWithDeletedConnection(agent);
+
+        agentFacade.updateAgentChannel(
+            scheduleChannel.getId(), scheduleParameters("Summarize", emailQuestionChannel()), null);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+    }
+
+    @Test
+    void testUpdateFromExportClearsADeletedConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addScheduleWithDeletedConnection(agent);
+
+        agentFacade.updateAgentFromExport(agent.getId(), agentFacade.exportAgent(agent.getId()));
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+    }
+
+    @Test
+    void testRemovingTheQuestionChannelClearsTheConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        agentFacade.updateAgentChannel(scheduleChannel.getId(), scheduleParameters("Summarize", null), null);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+        assertThat(draftDefinition(agent)).doesNotContain("schedule_1_question");
+        assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
+            .doesNotContain(77L);
+    }
+
+    @Test
+    void testSwitchingFromSlackToEmailClearsTheSlackConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        agentFacade.updateAgentChannel(
+            scheduleChannel.getId(), scheduleParameters("Summarize", emailQuestionChannel()), null);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+        assertThat(draftDefinition(agent)).contains("\"email/v1/email\"");
+        assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
+            .doesNotContain(77L);
+
+        agentFacade.updateAgentChannel(scheduleChannel.getId(), null, 120L);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isEqualTo(120L));
+    }
+
+    @Test
+    void testChangingOnlyThePromptKeepsTheConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        agentFacade.updateAgentChannel(
+            scheduleChannel.getId(), scheduleParameters("Summarize the week", slackQuestionChannel()), null);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isEqualTo(77L));
+        assertThat(draftTestConnections(agent))
+            .extracting(
+                WorkflowTestConfigurationConnection::getWorkflowNodeName,
+                WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
+                WorkflowTestConfigurationConnection::getConnectionId)
+            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "schedule_1_question", 77L));
+    }
+
+    @Test
+    void testPublishedAgentGetsTheQuestionConnection() {
+        AiAgentDTO agentDTO = createPublishableAgent("Scheduled Bot");
+        AiAgent agent = agentDTO.agent();
+
+        addSchedule(agent, slackQuestionChannel(), 77L);
+
+        assertThat(draftTestConnections(agent))
+            .extracting(
+                WorkflowTestConfigurationConnection::getWorkflowNodeName,
+                WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
+                WorkflowTestConfigurationConnection::getConnectionId)
+            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "schedule_1_question", 77L));
+
+        publishProject(agent, "First release");
+
+        Project project = projectService.getProject(agentDTO.projectId());
+        ProjectVersion publishedVersion = project.getLastPublishedProjectVersion();
+
+        List<String> publishedWorkflowIds = projectWorkflowService.getProjectWorkflowIds(
+            agentDTO.projectId(), publishedVersion.getVersion());
+
+        Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowIds.get(0));
+
+        Map<String, Object> questionChannelElement = findNode(
+            JsonUtils.readMap(publishedWorkflow.getDefinition()), "schedule_1_question");
+
+        assertThat(questionChannelElement)
+            .containsEntry("type", "slack/v1/slack")
+            .containsEntry(
+                "connections", Map.of("schedule_1_question", Map.of("componentName", "slack", "componentVersion", 1)));
+    }
+
+    @Test
+    void testExportAndImportKeepTheQuestionChannel() {
+        AiAgent agent = createAgent();
+
+        addSchedule(agent, slackQuestionChannel(), 77L);
+
+        String exported = agentFacade.exportAgent(agent.getId());
+
+        assertThat(exported).contains("questionChannel")
+            .doesNotContain("77");
+
+        AiAgentDTO importedDTO = agentFacade.importAgent(workspaceId, exported, null);
+
+        AiAgentChannel importedScheduleChannel = importedDTO.channels()
+            .stream()
+            .filter(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()))
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, ?> importedParameters = importedScheduleChannel.getParameters();
+
+        assertThat(importedParameters.get("questionChannel")).isEqualTo(slackQuestionChannel());
+        assertThat(importedScheduleChannel.getConnectionId()).isNull();
+        assertThat(draftDefinition(importedDTO.agent())).contains("schedule_1_question");
+
+        String exportedWithChat = exported.replace("\"slack\"", "\"chat\"");
+
+        assertConfigurationError(
+            () -> agentFacade.importAgent(workspaceId, exportedWithChat, null),
+            AiAgentErrorType.QUESTION_CHANNEL_INVALID);
+    }
+
+    @Test
+    void testUpdateFromExportWithAnotherQuestionChannelClearsTheConnection() {
+        AiAgent agent = createAgent();
+
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        String exported = agentFacade.exportAgent(agent.getId());
+
+        agentFacade.updateAgentFromExport(agent.getId(), exported);
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isEqualTo(77L));
+
+        Map<String, Object> exportedAgent = new HashMap<>(JsonUtils.readMap(exported));
+
+        exportedAgent.put(
+            "channels",
+            List.of(
+                Map.of(
+                    "channelType", AiAgentChannelType.SCHEDULE, "nodeName", "schedule_1", "parameters",
+                    scheduleParameters("Summarize", emailQuestionChannel()))));
+
+        agentFacade.updateAgentFromExport(agent.getId(), JsonUtils.write(exportedAgent));
+
+        assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
+            .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+    }
+
+    private AiAgentChannel addSchedule(AiAgent agent, Map<String, Object> questionChannel, Long connectionId) {
+        return agentFacade.addAgentChannel(
+            agent.getId(), AiAgentChannelType.SCHEDULE, scheduleParameters("Summarize", questionChannel),
+            connectionId);
+    }
+
+    private AiAgentChannel addScheduleWithDeletedConnection(AiAgent agent) {
+        AiAgentChannel scheduleChannel = addSchedule(agent, slackQuestionChannel(), 77L);
+
+        AiAgentChannel storedChannel = agentChannelRepository.findById(scheduleChannel.getId())
+            .orElseThrow();
+
+        storedChannel.setConnectionId(AutomationAiAgentIntTestConfiguration.DELETED_CONNECTION_ID);
+
+        return agentChannelRepository.save(storedChannel);
+    }
+
+    private List<AiAgentChannel> scheduleChannels(AiAgent agent) {
+        return agentChannelRepository.findAllByAgentIdOrderByPositionAsc(agent.getId())
+            .stream()
+            .filter(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()))
+            .toList();
+    }
+
+    private static void assertConfigurationError(ThrowingCallable throwingCallable, AiAgentErrorType errorType) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(errorType.getErrorKey()));
+    }
+
+    private static Map<String, Object> scheduleParameters(String prompt, Map<String, Object> questionChannel) {
+        Map<String, Object> parameters = new HashMap<>(Map.of("expression", "0 9 * * ?", "prompt", prompt));
+
+        if (questionChannel != null) {
+            parameters.put("questionChannel", questionChannel);
+        }
+
+        return parameters;
+    }
+
+    private static Map<String, Object> slackQuestionChannel() {
+        return questionChannel("slack", "slack", Map.of("channel", "C1"));
+    }
+
+    private static Map<String, Object> emailQuestionChannel() {
+        return questionChannel("email", "email", Map.of("to", "ops@example.com"));
+    }
+
+    private static Map<String, Object> questionChannel(
+        String componentName, String clusterElementName, Map<String, Object> parameters) {
+
+        return Map.of(
+            "componentName", componentName, "componentVersion", 1, "clusterElementName", clusterElementName,
+            "parameters", parameters);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> findNode(Object value, String name) {
+        if (value instanceof Map<?, ?> map) {
+            if (name.equals(map.get("name"))) {
+                return (Map<String, Object>) map;
+            }
+
+            for (Object child : map.values()) {
+                Map<String, Object> node = findNode(child, name);
+
+                if (node != null) {
+                    return node;
+                }
+            }
+        } else if (value instanceof List<?> list) {
+            for (Object child : list) {
+                Map<String, Object> node = findNode(child, name);
+
+                if (node != null) {
+                    return node;
+                }
+            }
+        }
+
+        return null;
     }
 
     @Test
