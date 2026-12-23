@@ -38,7 +38,9 @@ import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Data.Scope;
 import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
 import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
@@ -53,6 +55,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
+import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
@@ -75,6 +78,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -103,6 +107,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -111,10 +116,12 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.ai.tool.resolution.DelegatingToolCallbackResolver;
+import reactor.core.publisher.Flux;
 
 /**
  * Runs whole tasks with a scripted model. The system prompt of an agent names the agent, and the script tells what an
@@ -142,6 +149,8 @@ class SpringAgentRunActionTest {
     private final List<String> payments = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
+    private final List<Object> sseEvents = Collections.synchronizedList(new ArrayList<>());
+    private boolean streamed;
     private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
     private @Nullable Long taskExecutionId;
     private @Nullable String taskKey;
@@ -951,6 +960,161 @@ class SpringAgentRunActionTest {
             () -> runWith("go", Map.of("model", Map.of()), agent("a"))).hasMessageContaining("Agent 'a' has no model");
     }
 
+    @Test
+    void testOnlyTheLastAgentIsStreamed() throws Exception {
+        streamed = true;
+
+        answer("writer", prompt -> "a draft");
+        answer("editor", prompt -> "a better draft");
+
+        assertThat(run("a poem", agent("writer"), agent("editor"))).isEqualTo("a better draft");
+        assertThat(sseEvents).containsExactly("a ", "better ", "draft");
+        assertThat(dataStorage).isEmpty();
+    }
+
+    @Test
+    void testTheLastAgentOfABranchAndOfAGraphIsStreamed() throws Exception {
+        streamed = true;
+
+        answer("first", prompt -> "not streamed");
+        answer("second", prompt -> "streamed answer");
+
+        Map<String, Object> graph = group(
+            "graph", "flow", Map.of("transitions", List.of(Map.of("from", "first", "to", "second"))), agent("first"),
+            agent("second"));
+
+        assertThat(
+            run(
+                "go", group("conditional", "route", Map.of("branches", List.of(Map.of("to", "flow"))), graph)))
+                    .isEqualTo("streamed answer");
+        assertThat(sseEvents).containsExactly("streamed ", "answer");
+    }
+
+    @Test
+    void testAnAnswerThatMayNotBeTheLastOneComesAtOnce() throws Exception {
+        streamed = true;
+
+        answer("writer", prompt -> "draft " + (runCount("writer") + 1));
+
+        assertThat(run("a poem", group("loop", "refine", Map.of("maxRounds", 2), agent("writer")))).isEqualTo(
+            "draft 2");
+        assertThat(sseEvents).containsExactly("draft 2");
+    }
+
+    @Test
+    void testStructuredOutputIsNotStreamedInPieces() throws Exception {
+        streamed = true;
+
+        answer("triage", prompt -> "```json\n{\"category\": \"billing\"}\n```");
+
+        assertThat(
+            run(
+                "I paid twice",
+                agent(
+                    "triage", Map.of("response", Map.of("responseFormat", "JSON", "responseSchema", CATEGORY_SCHEMA)))))
+                        .isEqualTo(Map.of("category", "billing"));
+        assertThat(sseEvents).containsExactly("{\"category\": \"billing\"}");
+    }
+
+    @Test
+    void testAStreamedRunPausesAndGoesOn() throws Exception {
+        streamed = true;
+
+        ChatMemory chatMemory = setChatMemory();
+
+        setPayTool();
+
+        answer("triage", prompt -> "billing");
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(runWith("refund", chatMemoryElements(), agent("triage"), payer("payer"))).isNull();
+        assertThat(sseEvents).isEmpty();
+        assertThat(
+            run("refund", chatMemoryElements(), Map.of("approved", true), agent("triage"), payer("payer"))).isEqualTo(
+                "payer got paid payer");
+        assertThat(sseEvents.stream()
+            .filter(String.class::isInstance)).containsExactly("payer ", "got ", "paid ", "payer");
+        assertThat(agentRuns).containsExactly("triage", "payer", "payer");
+        assertThat(
+            chatMemory.get("conversation_1")
+                .stream()
+                .map(Message::getText)).containsExactly("refund", "payer got paid payer");
+    }
+
+    @Test
+    void testAFailedStreamFailsTheRun() {
+        streamed = true;
+
+        answer("writer", prompt -> {
+            throw new IllegalStateException("model is down");
+        });
+
+        assertThatThrownBy(() -> run("a poem", agent("writer"))).hasStackTraceContaining("model is down");
+    }
+
+    @Test
+    void testFilesOfTheRunReachTheAgentsThatShareTheConversation() throws Exception {
+        inputParameters = Map.of("attachments", List.of(file("photo.png", "image/png"), file("a.txt", "text/plain")));
+
+        answer("look", prompt -> "a cat");
+        answer("shared", prompt -> texts(prompt));
+        answer("isolated", prompt -> texts(prompt));
+
+        run(
+            "what is it", agent("look", Map.of("userPrompt", "Describe it")), agent("shared"),
+            agent("isolated", Map.of("conversation", "ISOLATED", "userPrompt", "Say hi")));
+
+        assertThat(getImageNumbers("look")).containsExactly(1);
+        assertThat(texts(prompts.get("look")
+            .getFirst())).isEqualTo("Describe it\ncontent of a.txt");
+        assertThat(getImageNumbers("shared")).containsExactly(1);
+        assertThat(texts(prompts.get("shared")
+            .getFirst())).isEqualTo("Describe it\ncontent of a.txt|a cat|a cat");
+        assertThat(getImageNumbers("isolated")).containsExactly(0);
+        assertThat(texts(prompts.get("isolated")
+            .getFirst())).isEqualTo("Say hi");
+    }
+
+    @Test
+    void testAPausedRunReadsItsFilesAgain() throws Exception {
+        inputParameters = Map.of("attachments", List.of(file("photo.png", "image/png")));
+
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(run("refund", payer("payer"))).isNull();
+
+        ActionContext.Suspend suspend = Objects.requireNonNull(suspendReference.get());
+
+        assertThat(JsonUtils.write(suspend.continueParameters())).doesNotContain("image/png");
+        assertThat(resume("refund", Map.of("approved", true), payer("payer"))).isEqualTo("payer got paid payer");
+        assertThat(getImageNumbers("payer")).containsExactly(1, 1);
+    }
+
+    private static FileEntry file(String name, String mimeType) {
+        FileEntry fileEntry = mock(FileEntry.class);
+
+        when(fileEntry.getMimeType()).thenReturn(mimeType);
+        when(fileEntry.getName()).thenReturn(name);
+
+        return fileEntry;
+    }
+
+    private List<Integer> getImageNumbers(String agentName) {
+        return prompts.get(agentName)
+            .stream()
+            .map(prompt -> prompt.getInstructions()
+                .stream()
+                .filter(UserMessage.class::isInstance)
+                .map(UserMessage.class::cast)
+                .mapToInt(
+                    userMessage -> userMessage.getMedia()
+                        .size())
+                .sum())
+            .toList();
+    }
+
     private static Map<String, ?> chatMemoryElements() {
         Map<String, Object> chatMemoryElement = new HashMap<>(
             element("testComponent/v1/testChatMemory", "chatMemory_1"));
@@ -1197,12 +1361,17 @@ class SpringAgentRunActionTest {
             "springAgent/v1/run", Map.of("clusterElements", clusterElements),
             Map.of("trigger_1", Map.of("expected", "billing", "text", text)), EVALUATOR);
 
-        ActionDefinition actionDefinition = SpringAgentRunAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService,
-            DefaultToolCallingManager.builder()
-                .toolCallbackResolver(new DelegatingToolCallbackResolver(List.of()))
-                .build(),
-            List.of(), EVALUATOR);
+        ToolCallingManager toolCallingManager = DefaultToolCallingManager.builder()
+            .toolCallbackResolver(new DelegatingToolCallbackResolver(List.of()))
+            .build();
+
+        ActionDefinition actionDefinition = streamed
+            ? SpringAgentRunAction.streamOf(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, toolCallingManager, List.of(),
+                EVALUATOR)
+            : SpringAgentRunAction.of(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, toolCallingManager, List.of(),
+                EVALUATOR);
 
         Map<String, Object> inputParameterMap = new HashMap<>(inputParameters);
 
@@ -1211,6 +1380,18 @@ class SpringAgentRunActionTest {
         Parameters parameters = MockParametersFactory.create(inputParameterMap);
         Map<String, ComponentConnection> connectionParameters = Map.of(
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
+
+        if (resumeData == null && streamed) {
+            MultipleConnectionsStreamPerformFunction performFunction =
+                (MultipleConnectionsStreamPerformFunction) actionDefinition.getPerform()
+                    .orElseThrow();
+
+            return noteApprovalRequest(
+                receive(
+                    performFunction.apply(
+                        parameters, connectionParameters, MockParametersFactory.create(extensions),
+                        createActionContext())));
+        }
 
         if (resumeData == null) {
             MultipleConnectionsPerformFunction performFunction =
@@ -1229,11 +1410,51 @@ class SpringAgentRunActionTest {
 
         ActionContext.Suspend suspend = Objects.requireNonNull(suspendReference.getAndSet(null));
 
+        Object output = resumePerformFunction.apply(
+            parameters, connectionParameters, MockParametersFactory.create(extensions),
+            ParametersFactory.create(JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()))),
+            ParametersFactory.create(resumeData), createActionContext());
+
         return noteApprovalRequest(
-            resumePerformFunction.apply(
-                parameters, connectionParameters, MockParametersFactory.create(extensions),
-                ParametersFactory.create(JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()))),
-                ParametersFactory.create(resumeData), createActionContext()));
+            output instanceof SseEmitterHandler sseEmitterHandler ? receive(sseEmitterHandler) : output);
+    }
+
+    /**
+     * Receives the stream, and returns the output of the task.
+     */
+    private @Nullable Object receive(SseEmitterHandler sseEmitterHandler) throws Exception {
+        CompletableFuture<@Nullable Object> completableFuture = new CompletableFuture<>();
+        AtomicReference<@Nullable Object> outputReference = new AtomicReference<>();
+
+        sseEmitterHandler.handle(new SseEmitterHandler.SseEmitter() {
+
+            @Override
+            public void addTimeoutListener(Runnable timeoutListener) {
+                assertThat(timeoutListener).isNotNull();
+            }
+
+            @Override
+            public void complete() {
+                completableFuture.complete(outputReference.get());
+            }
+
+            @Override
+            public void error(Throwable throwable) {
+                completableFuture.completeExceptionally(throwable);
+            }
+
+            @Override
+            public void send(Object data) {
+                sseEvents.add(data);
+            }
+
+            @Override
+            public void setOutput(Object output) {
+                outputReference.set(output);
+            }
+        });
+
+        return completableFuture.get(20, TimeUnit.SECONDS);
     }
 
     private @Nullable Object noteApprovalRequest(@Nullable Object output) {
@@ -1343,6 +1564,20 @@ class SpringAgentRunActionTest {
             return null;
         }).when(actionContext)
             .suspend(any());
+        when(actionContext.file(any())).thenAnswer(invocation -> {
+            Context.File contextFile = mock(Context.File.class);
+
+            when(contextFile.readToString(any())).thenAnswer(
+                fileInvocation -> "content of " + fileInvocation.<FileEntry>getArgument(0)
+                    .getName());
+            when(contextFile.readAllBytes(any())).thenReturn(new byte[] {
+                1, 2, 3
+            });
+
+            Context.ContextFunction<Context.File, Object> contextFunction = invocation.getArgument(0);
+
+            return contextFunction.apply(contextFile);
+        });
         when(actionContext.isEditorEnvironment()).thenReturn(true);
         when(actionContext.isPausableTestRun()).thenReturn(true);
         when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
@@ -1435,6 +1670,21 @@ class SpringAgentRunActionTest {
                         .usage(new DefaultUsage(10, 2))
                         .build())
                 .build();
+        }
+
+        @Override
+        public Flux<ChatResponse> stream(Prompt prompt) {
+            return Flux.defer(() -> {
+                ChatResponse chatResponse = call(prompt);
+
+                AssistantMessage assistantMessage = Objects.requireNonNull(chatResponse.getResult())
+                    .getOutput();
+
+                String text = Objects.requireNonNullElse(assistantMessage.getText(), "");
+
+                return text.isEmpty() ? Flux.just(chatResponse) : Flux.fromArray(text.split("(?<= )"))
+                    .map(word -> new ChatResponse(List.of(new Generation(new AssistantMessage(word)))));
+            });
         }
 
         @Override

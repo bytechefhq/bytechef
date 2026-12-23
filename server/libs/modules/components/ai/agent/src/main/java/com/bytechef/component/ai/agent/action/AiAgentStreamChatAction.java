@@ -59,6 +59,7 @@ import java.util.Optional;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.reactivestreams.FlowAdapters;
@@ -146,7 +147,9 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         }
 
         return stream(
-            chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters,
+            chatClientRequestSpec, sseTransport, turnTextSeparator,
+            text -> ModelUtils.toChatResponse(
+                text, inputParameters, isResponseFormatRequired(inputParameters), context),
             () -> startTypingIndicators(connectionParameters, extensions, context), context);
     }
 
@@ -170,13 +173,19 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
             createToolExecutionListener(sseTransport, turnTextSeparator, context), context);
 
         return stream(
-            chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters,
+            chatClientRequestSpec, sseTransport, turnTextSeparator,
+            text -> ModelUtils.toChatResponse(
+                text, inputParameters, isResponseFormatRequired(inputParameters), context),
             () -> startTypingIndicators(connectionParameters, extensions, context), context);
     }
 
-    private static SseEmitterHandler stream(
+    /**
+     * @param responseFunction turns the text of the answer into the response of the action
+     */
+    public static SseEmitterHandler stream(
         ChatClientRequestSpec chatClientRequestSpec, SseTransport sseTransport, TurnTextSeparator turnTextSeparator,
-        Parameters inputParameters, Supplier<TypingIndicatorRefresher> typingIndicatorRefresherSupplier,
+        Function<String, @Nullable Object> responseFunction,
+        Supplier<TypingIndicatorRefresher> typingIndicatorRefresherSupplier,
         ActionContext context) {
 
         chatClientRequestSpec.toolContext(new AiAgentToolContext(context, sseTransport).toMap());
@@ -204,10 +213,7 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         return createSseHandler(
             contentFlux, sseTransport,
             () -> toOutput(
-                ModelUtils.toChatResponse(
-                    turnTextSeparator.getTurnText(), inputParameters, isResponseFormatRequired(inputParameters),
-                    context),
-                guardrailMetadataReference.get()),
+                responseFunction.apply(turnTextSeparator.getTurnText()), guardrailMetadataReference.get()),
             context);
     }
 
@@ -224,7 +230,7 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         return output;
     }
 
-    static ToolExecutionListener createToolExecutionListener(
+    public static ToolExecutionListener createToolExecutionListener(
         SseTransport sseTransport, TurnTextSeparator turnTextSeparator, ActionContext context) {
 
         return toolExecutionEvent -> {
@@ -367,7 +373,7 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         return sseEmitterHandler;
     }
 
-    static Flux<Object> withExecutionContext(Flux<Object> flux) {
+    public static <T> Flux<T> withExecutionContext(Flux<T> flux) {
         reactor.util.context.Context reactorContext = reactor.util.context.Context.of(
             TenantContextThreadLocalAccessor.KEY, TenantContext.getCurrentTenantId());
 
@@ -430,7 +436,7 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         return events;
     }
 
-    static final class TurnTextSeparator {
+    public static final class TurnTextSeparator {
 
         private static final String SEPARATOR = "\n\n";
 

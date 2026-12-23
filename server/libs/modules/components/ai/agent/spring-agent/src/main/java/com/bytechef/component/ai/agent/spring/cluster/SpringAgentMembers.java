@@ -28,10 +28,12 @@ import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstan
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.TO;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.TRANSITIONS;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.UNTIL;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.ATTACHMENTS;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_PROPERTY;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SYSTEM_PROMPT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.USER_PROMPT;
 import static com.bytechef.component.definition.ComponentDsl.array;
+import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.option;
@@ -76,6 +78,13 @@ public final class SpringAgentMembers {
                     "What the agent is asked. Leave it empty to pass on the output of the member before it, or the " +
                         "prompt of the Spring Agent when this agent is the first one.")
                 .controlType(ControlType.TEXT_AREA)
+                .required(false),
+            array(ATTACHMENTS)
+                .label("Attachments")
+                .description(
+                    "Text files and images for this agent only. Images need a model that supports them. The files of " +
+                        "the Spring Agent do not have to be repeated here.")
+                .items(fileEntry())
                 .required(false),
             string(CONVERSATION)
                 .label("Conversation")
