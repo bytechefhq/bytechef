@@ -57,6 +57,7 @@ describe('TOOL_APPROVAL_BODIES', () => {
             byteChefAppPlanReview: {
                 builtWorkflowKeys: [],
                 changes: [],
+                planDeploymentOpen: false,
                 problems: [],
                 projectName: null,
                 tableNames: {},

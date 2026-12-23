@@ -936,7 +936,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
         cleanUpAfterwards,
         workspaceId,
     }) => {
-        const {appId, appName, projectId, sourceSha256} = await buildSimpleApp(
+        const {appId, appName, projectId, sourceFileId, sourceSha256} = await buildSimpleApp(
             builderPage,
             {adminApi, cleanUpAfterwards, workspaceId},
             'First greeting'
@@ -998,6 +998,18 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 name: appName,
                 nextStep: 'Call the refused tool again',
             });
+        });
+
+        await test.step('writing the source file directly stays refused in spite of the consent', async () => {
+            await builderPage.send(
+                'Write the file yourself',
+                toolCall('updateAssetFileContent', {
+                    assetFileId: Number(sourceFileId),
+                    content: simpleSource('Written around the builder'),
+                })
+            );
+
+            expect(builderPage.model.lastMessage()).toContain(`Call buildByteChefAppUi with appId ${appId} instead.`);
         });
 
         await test.step('two changes in a row need no other card', async () => {
