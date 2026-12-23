@@ -22,6 +22,7 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.consent.NoOpToolChangeConsents;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
@@ -219,7 +220,7 @@ public final class AiHubAgentFixtures {
     public final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(byteChefAppBuilderFacade);
     public final ByteChefAppTools byteChefAppTools = new ByteChefAppTools(
         mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, byteChefAppPreviewReportFacade,
-        projectDeploymentFacade, projectFacade, artifactRecorder);
+        projectDeploymentFacade, projectFacade, artifactRecorder, new NoOpToolChangeConsents());
     public final InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);

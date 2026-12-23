@@ -300,8 +300,9 @@ class ByteChefAppPlanReviewer {
 
             if (!sameApp && name.equals(app.getName())) {
                 problems.add(
-                    ("The project '%s' already has an app named '%s', app %s. Change that app, or choose another "
-                        + "name").formatted(project.getName(), name, app.getId()));
+                    ("The project '%s' already has an app named '%s', app %s. For a new app choose another name. "
+                        + "Change app %s only if the person asked to change that app.").formatted(
+                            project.getName(), name, app.getId(), app.getId()));
             }
         }
     }

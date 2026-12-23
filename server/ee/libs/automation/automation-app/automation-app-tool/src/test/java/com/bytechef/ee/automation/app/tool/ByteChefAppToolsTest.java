@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -117,6 +118,7 @@ class ByteChefAppToolsTest {
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectFacade projectFacade = mock(ProjectFacade.class);
     private final ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
+    private final InMemoryToolChangeConsents toolChangeConsents = new InMemoryToolChangeConsents();
 
     private final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(byteChefAppBuilderFacade);
     private final ByteChefAppTools byteChefAppTools = newTools(Duration.ofMillis(60));
@@ -134,7 +136,7 @@ class ByteChefAppToolsTest {
         ToolContext toolContext = newToolContext(environment);
         List<ToolCallback> toolCallbacks = getToolCallbacks();
 
-        assertThat(toolCallbacks).hasSize(9);
+        assertThat(toolCallbacks).hasSize(10);
 
         for (ToolCallback toolCallback : toolCallbacks) {
             assertThatThrownBy(() -> toolCallback.call(getArguments(toolCallback, APP_ID), toolContext))
@@ -171,7 +173,8 @@ class ByteChefAppToolsTest {
         ToolContext toolContext = newToolContext();
 
         for (String toolName : List.of(
-            "updateByteChefAppPlan", "deployByteChefAppWorkflows", "getByteChefAppPreviewErrors", "getByteChefApp")) {
+            "updateByteChefAppPlan", "deployByteChefAppWorkflows", "getByteChefAppPreviewErrors", "getByteChefApp",
+            "requestByteChefAppChange")) {
 
             ToolCallback toolCallback = getToolCallback(toolName);
 
@@ -414,6 +417,8 @@ class ByteChefAppToolsTest {
 
     @Test
     void testMessageOfACauseDoesNotReachTheModel() {
+        allowChange();
+
         IllegalStateException cause = new IllegalStateException("jdbc:postgresql://db/secret");
         IllegalArgumentException wrapper = new IllegalArgumentException(cause);
         IllegalStateException outerCause = new IllegalStateException("Closed", cause);
@@ -529,7 +534,104 @@ class ByteChefAppToolsTest {
     }
 
     @Test
+    void testCreatingAnAppAllowsItsChangesInThisChatOnly() {
+        givenDeployment();
+
+        when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenReturn(newState());
+
+        byteChefAppTools.createByteChefApp(PLAN, newToolContext());
+
+        assertThat(byteChefAppTools.deployByteChefAppWorkflows(APP_ID, null, newToolContext())).isNotNull();
+        assertDeployIsRefused(newToolContext("thread-2", USER_ID));
+    }
+
+    @Test
+    void testChangingThePlanAllowsTheChangesOfTheApp() {
+        givenDeployment();
+
+        when(byteChefAppBuilderFacade.updatePlan(eq(APP_ID), any(), eq(PLAN_SHA_256))).thenReturn(newState());
+
+        byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext());
+
+        assertThat(byteChefAppTools.deployByteChefAppWorkflows(APP_ID, null, newToolContext())).isNotNull();
+    }
+
+    @Test
+    void testAFailedCreateOrPlanChangeAllowsNothing() {
+        when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenThrow(new IllegalStateException("down"));
+        when(byteChefAppBuilderFacade.updatePlan(anyLong(), any(), any())).thenThrow(
+            new ConfigurationException("Changed", AppErrorType.APP_PLAN_CHANGED));
+
+        assertThatThrownBy(() -> byteChefAppTools.createByteChefApp(PLAN, newToolContext()))
+            .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(
+            () -> byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
+                .hasMessage("Changed");
+
+        assertThat(toolChangeConsents.size()).isZero();
+    }
+
+    @Test
+    void testRequestByteChefAppChangeAllowsTheChangesAndChangesNothing() {
+        givenDeployment();
+
+        assertDeployIsRefused(newToolContext());
+
+        assertThat(byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext())).isEqualTo(
+            new ByteChefAppTools.AppChangeConsent(APP_ID, "Requests", true, "Call the refused tool again"));
+
+        verify(byteChefAppBuilderFacade, never()).deployWorkflows(anyLong(), anyMap());
+        verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any(), any());
+
+        assertThat(byteChefAppTools.deployByteChefAppWorkflows(APP_ID, null, newToolContext())).isNotNull();
+    }
+
+    @Test
+    void testRequestByteChefAppChangeAllowsNothingForAnAppThatCannotBeManaged() {
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        assertThatThrownBy(() -> byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext()))
+            .isInstanceOf(RuntimeException.class);
+
+        assertThat(toolChangeConsents.size()).isZero();
+    }
+
+    @Test
+    void testOnlyRequestByteChefAppChangeFailsWhenTheConsentIsNotStored() {
+        ByteChefAppBuilderStateDTO state = newState();
+
+        when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenReturn(state);
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(state);
+        when(byteChefAppBuilderFacade.updatePlan(anyLong(), any(), any())).thenReturn(state);
+
+        for (Runnable failure : List.<Runnable>of(toolChangeConsents::stopStoring, toolChangeConsents::turnOff)) {
+            failure.run();
+
+            assertThat(byteChefAppTools.createByteChefApp(PLAN, newToolContext())).isEqualTo(state);
+            assertThat(byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
+                .isEqualTo(state);
+            assertThatThrownBy(
+                () -> byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext()))
+                    .hasMessage("The change could not be allowed in this chat");
+        }
+    }
+
+    @Test
+    void testDeployByteChefAppWorkflowsIsRefusedWithoutAThreadAUserOrALookup() {
+        allowChange();
+
+        assertDeployIsRefused(newToolContext(null, USER_ID));
+        assertDeployIsRefused(newToolContext(THREAD_ID, null));
+
+        toolChangeConsents.turnOff();
+
+        assertDeployIsRefused(newToolContext());
+    }
+
+    @Test
     void testDeployByteChefAppWorkflows() {
+        allowChange();
+
         ByteChefAppWorkflowDeploymentDTO workflowDeployment = new ByteChefAppWorkflowDeploymentDTO(
             Outcome.DEPLOYED, null, newState());
 
@@ -546,6 +648,8 @@ class ByteChefAppToolsTest {
 
     @Test
     void testDeployByteChefAppWorkflowsNamesTheWayOutForARebuiltWorkflow() {
+        allowChange();
+
         when(byteChefAppBuilderFacade.deployWorkflows(anyLong(), anyMap())).thenThrow(
             new ConfigurationException("The workflows do not fit the plan", AppErrorType.APP_PLAN_INVALID));
 
@@ -560,6 +664,8 @@ class ByteChefAppToolsTest {
 
     @Test
     void testDeployByteChefAppWorkflowsLeavesOtherRefusalsUnchanged() {
+        allowChange();
+
         when(byteChefAppBuilderFacade.deployWorkflows(anyLong(), anyMap())).thenThrow(
             new ConfigurationException("Not accepted", AppErrorType.APP_DRAFT_NOT_ACCEPTED));
 
@@ -807,6 +913,24 @@ class ByteChefAppToolsTest {
             .containsExactly(APP_ID);
     }
 
+    private void allowChange() {
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState());
+
+        byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext());
+    }
+
+    private void assertDeployIsRefused(ToolContext toolContext) {
+        clearInvocations(byteChefAppBuilderFacade);
+
+        assertThatThrownBy(() -> byteChefAppTools.deployByteChefAppWorkflows(APP_ID, null, toolContext))
+            .hasMessage(
+                "This chat has not worked on app 5 yet. If the person asked for a new app, create one with " +
+                    "createByteChefApp. If they mean this app, call requestByteChefAppChange first; the person " +
+                    "decides on a card. Do not write the source with updateAssetFileContent.");
+
+        verify(byteChefAppBuilderFacade, never()).deployWorkflows(anyLong(), anyMap());
+    }
+
     private static String callAsModel(ToolCallback toolCallback) {
         DefaultToolExecutionExceptionProcessor processor = new DefaultToolExecutionExceptionProcessor(false);
 
@@ -829,6 +953,7 @@ class ByteChefAppToolsTest {
             case "updateByteChefAppPlan" -> Map.of(
                 "appId", appId, "plan", PLAN, "expectedPlanSha256", PLAN_SHA_256);
             case "deployByteChefAppWorkflows", "getByteChefApp" -> Map.of("appId", appId);
+            case "requestByteChefAppChange" -> Map.of("appId", appId, "request", "Add a form");
             case "getByteChefAppPreviewErrors" -> Map.of("appId", appId, "sourceSha256", SOURCE_SHA_256);
             case "getProjectPublishReview" -> Map.of("projectId", PROJECT_ID);
             case "listByteChefApps" -> Map.of();
@@ -861,6 +986,12 @@ class ByteChefAppToolsTest {
 
     private List<ToolCallback> getToolCallbacks() {
         return List.of(ToolCallbacks.from(byteChefAppReadTools, byteChefAppTools));
+    }
+
+    private void givenDeployment() {
+        when(byteChefAppBuilderFacade.deployWorkflows(APP_ID, Map.of())).thenReturn(
+            new ByteChefAppWorkflowDeploymentDTO(Outcome.DEPLOYED, null, newState()));
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState());
     }
 
     private void givenDevelopmentDeployments(ProjectDeploymentDTO... projectDeployments) {
@@ -917,6 +1048,17 @@ class ByteChefAppToolsTest {
         return newToolContext(Environment.DEVELOPMENT);
     }
 
+    private static ToolContext newToolContext(@Nullable String threadId, @Nullable Long userId) {
+        return new ToolContext(
+            AgentToolInvocationContext.builder()
+                .conversationId(threadId)
+                .environmentId((long) Environment.DEVELOPMENT.ordinal())
+                .userId(userId)
+                .workspaceId(WORKSPACE_ID)
+                .build()
+                .toToolContext());
+    }
+
     private static ToolContext newToolContext(Environment environment) {
         return new ToolContext(
             AgentToolInvocationContext.builder()
@@ -931,6 +1073,6 @@ class ByteChefAppToolsTest {
     private ByteChefAppTools newTools(Duration reportTimeout) {
         return new ByteChefAppTools(
             appPublishReviewFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, projectDeploymentFacade,
-            projectFacade, toolArtifactRecorder, reportTimeout, Duration.ofMillis(5));
+            projectFacade, toolArtifactRecorder, toolChangeConsents, reportTimeout, Duration.ofMillis(5));
     }
 }

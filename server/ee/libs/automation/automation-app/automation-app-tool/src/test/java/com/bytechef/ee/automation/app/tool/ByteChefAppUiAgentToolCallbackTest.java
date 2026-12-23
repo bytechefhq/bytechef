@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.ChatModelUnavailableException;
@@ -109,6 +110,7 @@ class ByteChefAppUiAgentToolCallbackTest {
     private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
     private final ScriptedChatModel chatModel = new ScriptedChatModel();
     private final SubAgentChatModelResolver chatModelResolver = mock(SubAgentChatModelResolver.class);
+    private final InMemoryToolChangeConsents toolChangeConsents = new InMemoryToolChangeConsents();
 
     private @Nullable String acceptedSha256 = SHA_256;
     private boolean draftReadable = true;
@@ -138,6 +140,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
             return acceptedSha256;
         });
+
+        toolChangeConsents.allowChange("thread-1", 3L, "APP", String.valueOf(APP_ID));
     }
 
     @Test
@@ -273,6 +277,42 @@ class ByteChefAppUiAgentToolCallbackTest {
         when(byteChefAppBuilderFacade.getApps(WORKSPACE_ID)).thenReturn(List.of());
 
         assertRefusal(newContext(Environment.DEVELOPMENT), "App 5 not found in the current workspace");
+    }
+
+    @Test
+    void testAnAppThisChatHasNotWorkedOnIsRefusedBeforeAnyModelCall() {
+        Map<String, Object> otherChatContext = new HashMap<>(newContext(Environment.DEVELOPMENT));
+
+        otherChatContext.put(AgentToolInvocationContext.TOOL_CONTEXT_CONVERSATION_ID_KEY, "thread-2");
+
+        assertRefusal(
+            otherChatContext,
+            "This chat has not worked on app 5 yet. If the person asked for a new app, create one with " +
+                "createByteChefApp. If they mean this app, call requestByteChefAppChange first; the person decides " +
+                "on a card. Do not write the source with updateAssetFileContent.");
+
+        verifyNoInteractions(appDraftFacade, byteChefAppSourceFacade);
+    }
+
+    @Test
+    void testAChatWithoutThreadOrUserIsRefusedBeforeAnyModelCall() {
+        for (String key : List.of(
+            AgentToolInvocationContext.TOOL_CONTEXT_CONVERSATION_ID_KEY,
+            AgentToolInvocationContext.TOOL_CONTEXT_USER_ID_KEY)) {
+
+            Map<String, Object> context = new HashMap<>(newContext(Environment.DEVELOPMENT));
+
+            context.remove(key);
+
+            assertRefusal(context, "This chat has not worked on app 5 yet");
+        }
+    }
+
+    @Test
+    void testAFailedLookupOfTheConsentIsRefusedBeforeAnyModelCall() {
+        toolChangeConsents.turnOff();
+
+        assertRefusal(newContext(Environment.DEVELOPMENT), "This chat has not worked on app 5 yet");
     }
 
     @ParameterizedTest
@@ -661,7 +701,7 @@ class ByteChefAppUiAgentToolCallbackTest {
         AgentToolContributor agentToolContributor = configuration.byteChefAppUiAgentToolContributor(
             appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade,
             new ByteChefAppUiSourceTools(appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade), chatModel,
-            chatModelResolver);
+            chatModelResolver, toolChangeConsents);
 
         List<AgentToolDefinition> agentToolDefinitions = agentToolContributor.getAgentToolDefinitions();
 

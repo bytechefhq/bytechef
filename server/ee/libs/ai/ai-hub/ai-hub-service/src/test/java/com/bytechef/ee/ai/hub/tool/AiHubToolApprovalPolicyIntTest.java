@@ -117,7 +117,8 @@ public class AiHubToolApprovalPolicyIntTest {
 
     @Test
     public void testAnExemptRuleNeverLiftsTheApprovalOfTheAppTools() {
-        List<String> toolNames = List.of("createByteChefApp", "publishProjectWithApps", "updateByteChefAppPlan");
+        List<String> toolNames = List.of(
+            "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan");
 
         for (String toolName : toolNames) {
             saveRule(WORKSPACE_ID, toolName, AiHubToolApprovalRule.Mode.EXEMPT);

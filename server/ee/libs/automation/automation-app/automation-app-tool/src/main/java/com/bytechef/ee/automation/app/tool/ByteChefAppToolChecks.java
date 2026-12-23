@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.tool;
 
 import com.bytechef.ai.agent.tool.ToolFailures;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
@@ -35,7 +36,37 @@ import org.springframework.security.access.AccessDeniedException;
  */
 final class ByteChefAppToolChecks {
 
+    static final String APP_RESOURCE_TYPE = "APP";
+
     private ByteChefAppToolChecks() {
+    }
+
+    static boolean allowChange(
+        Logger log, ToolChangeConsents toolChangeConsents, @Nullable ToolContext toolContext, long appId) {
+
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
+
+        if (invocationContext == null) {
+            return false;
+        }
+
+        boolean allowed = false;
+
+        try {
+            allowed = toolChangeConsents.allowChange(
+                invocationContext.conversationId(), invocationContext.userId(), APP_RESOURCE_TYPE,
+                String.valueOf(appId));
+        } catch (RuntimeException exception) {
+            log.error("Failed to store that this chat may change app {}", appId, exception);
+        }
+
+        if (!allowed) {
+            log.warn(
+                "Changes of app {} are not allowed in the chat with threadId={}", appId,
+                invocationContext.conversationId());
+        }
+
+        return allowed;
     }
 
     static void checkApp(ByteChefAppBuilderFacade byteChefAppBuilderFacade, long workspaceId, long appId) {
@@ -46,6 +77,17 @@ final class ByteChefAppToolChecks {
 
         if (!inWorkspace) {
             throw newRefusal("App %s not found in the current workspace".formatted(appId));
+        }
+    }
+
+    static void checkChangeAllowed(
+        Logger log, ToolChangeConsents toolChangeConsents, @Nullable ToolContext toolContext, long appId) {
+
+        if (!isChangeAllowed(log, toolChangeConsents, toolContext, appId)) {
+            throw newRefusal(
+                ("This chat has not worked on app %s yet. If the person asked for a new app, create one with " +
+                    "createByteChefApp. If they mean this app, call requestByteChefAppChange first; the person " +
+                    "decides on a card. Do not write the source with updateAssetFileContent.").formatted(appId));
         }
     }
 
@@ -126,6 +168,26 @@ final class ByteChefAppToolChecks {
             throw newRefusal(
                 "Apps are built in Development only, and this chat is in %s. Ask the person to switch to Development"
                     .formatted(environment));
+        }
+    }
+
+    private static boolean isChangeAllowed(
+        Logger log, ToolChangeConsents toolChangeConsents, @Nullable ToolContext toolContext, long appId) {
+
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
+
+        if (invocationContext == null) {
+            return false;
+        }
+
+        try {
+            return toolChangeConsents.isChangeAllowed(
+                invocationContext.conversationId(), invocationContext.userId(), APP_RESOURCE_TYPE,
+                String.valueOf(appId));
+        } catch (RuntimeException exception) {
+            log.error("Failed to read whether this chat may change app {}", appId, exception);
+
+            return false;
         }
     }
 
