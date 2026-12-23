@@ -240,6 +240,20 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     }
 
     @Test
+    void testUnknownPlanFieldsAreRefused() {
+        assertInvalidPlan(
+            Map.of("name", "Requests", "tables", List.of(Map.of("key", "requests", "ownerColum", "requester"))),
+            "The plan has an unknown field at tables[0].ownerColum");
+        assertInvalidPlan(
+            Map.of("name", "Requests", "tables", List.of(Map.of("key", "requests", "serverSetValue", Map.of()))),
+            "The plan has an unknown field at tables[0].serverSetValue");
+        assertInvalidPlan(
+            Map.of("name", "Requests", "projectID", 40), "The plan has an unknown field at projectID");
+
+        verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
+    }
+
+    @Test
     void testPublishSource() {
         AppNeeds acceptedNeeds = new AppNeeds(
             Map.of(),
