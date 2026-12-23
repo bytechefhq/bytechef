@@ -90,7 +90,14 @@ public class AgentGraphChatModel implements ChatModel {
         while (true) {
             RootContextHook rootContextHook = new RootContextHook(conversationHistory);
 
-            AgentRunResult<String> agentRunResult = walk(input == null ? "" : input, rootContextHook);
+            AgentRunResult<String> agentRunResult;
+
+            try {
+                agentRunResult = walk(input == null ? "" : input, rootContextHook);
+            } catch (MemberStoppedException memberStoppedException) {
+                return createStoppedChatResponse(
+                    memberStoppedException.getGuardrailResult(), add(usage, rootContextHook.getUsage()));
+            }
 
             usage = add(usage, rootContextHook.getUsage());
 
@@ -142,6 +149,22 @@ public class AgentGraphChatModel implements ChatModel {
                 ChatResponseMetadata.builder()
                     .usage(usage)
                     .build())
+            .build();
+    }
+
+    /**
+     * Looks like the answer of a guardrail that is attached to the Spring Agent itself.
+     */
+    private static ChatResponse createStoppedChatResponse(GuardrailResult guardrailResult, Usage usage) {
+        ChatResponseMetadata.Builder metadataBuilder = ChatResponseMetadata.builder()
+            .usage(usage);
+
+        guardrailResult.metadata()
+            .forEach(metadataBuilder::keyValue);
+
+        return ChatResponse.builder()
+            .generations(List.of(new Generation(new AssistantMessage(guardrailResult.text()))))
+            .metadata(metadataBuilder.build())
             .build();
     }
 

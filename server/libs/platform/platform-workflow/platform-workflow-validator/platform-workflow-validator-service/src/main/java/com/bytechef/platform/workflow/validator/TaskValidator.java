@@ -21,6 +21,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -209,8 +210,12 @@ class TaskValidator {
 
         String elementPath = PropertyUtils.buildPropertyPath(parentPath, elementName);
 
-        validateClusterElementParameters(clusterElementJsonNode, elementPath, memberNames, context);
-        validateClusterElements(clusterElementJsonNode, elementPath, memberNames, context);
+        Set<String> visibleMemberNames = new HashSet<>(memberNames);
+
+        visibleMemberNames.addAll(getMemberNames(clusterElementJsonNode));
+
+        validateClusterElementParameters(clusterElementJsonNode, elementPath, visibleMemberNames, context);
+        validateClusterElements(clusterElementJsonNode, elementPath, visibleMemberNames, context);
     }
 
     private static boolean checkClusterElementType(

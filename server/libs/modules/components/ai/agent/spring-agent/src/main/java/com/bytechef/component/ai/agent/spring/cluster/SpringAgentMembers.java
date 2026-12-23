@@ -22,6 +22,7 @@ import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstan
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.DEFAULT_MAX_ROUNDS;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.FROM;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.MAX_ROUNDS;
+import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.ON_VIOLATION;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.SELECTION;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.START_NODE;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.TIMEOUT_SECONDS;
@@ -41,6 +42,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.AGENTS;
 
 import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.Conversation;
+import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.OnViolation;
 import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.Selection;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -61,7 +63,7 @@ public final class SpringAgentMembers {
     }
 
     public static List<ClusterElementDefinition<?>> all() {
-        return List.of(agent(), sequence(), parallel(), conditional(), loop(), graph());
+        return List.of(agent(), sequence(), parallel(), conditional(), loop(), graph(), guardrail());
     }
 
     private static ClusterElementDefinition<MemberType> agent() {
@@ -146,6 +148,25 @@ public final class SpringAgentMembers {
                                 .description(CONDITION_DESCRIPTION)
                                 .required(false)))
                 .required(false));
+    }
+
+    private static ClusterElementDefinition<MemberType> guardrail() {
+        return member(
+            MemberType.GUARDRAIL, "Guardrail",
+            "Checks or cleans the text that one member passes on to the next one. Conditions can use whether it has " +
+                "passed, for example =guardrail_1.passed.",
+            string(ON_VIOLATION)
+                .label("On Violation")
+                .description("What happens when a check finds a violation.")
+                .options(
+                    option(
+                        "End the run", OnViolation.STOP.name(),
+                        "The blocked message of the check is the answer of the Spring Agent."),
+                    option(
+                        "Continue", OnViolation.CONTINUE.name(),
+                        "The text is passed on unchanged, and a condition can choose where to go."))
+                .defaultValue(OnViolation.STOP.name())
+                .required(true));
     }
 
     private static ClusterElementDefinition<MemberType> loop() {

@@ -18,6 +18,7 @@ package com.bytechef.atlas.configuration.domain;
 
 import com.bytechef.evaluator.Evaluator;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,6 +39,10 @@ import org.jspecify.annotations.Nullable;
  * replaced by a map that holds the expression together with the context values it needs. Everything else is evaluated
  * as usual, exactly once, so text that comes from the context is never evaluated as an expression.
  *
+ * <p>
+ * A Spring Agent can also be a tool of another agent, inside a task of any type. Only the expressions within that tool
+ * can refer to its members.
+ *
  * @author Ivica Cardic
  */
 public final class MemberExpressions {
@@ -51,6 +56,8 @@ public final class MemberExpressions {
     private static final String FORMULA_PREFIX = "=";
     private static final String NAME = "name";
     private static final String TASK_TYPE_PREFIX = "springAgent/";
+    private static final String TOOL_TYPE_SUFFIX = "/springAgent";
+    private static final String TYPE = "type";
 
     private MemberExpressions() {
     }
@@ -61,13 +68,9 @@ public final class MemberExpressions {
     public static Map<String, @Nullable Object> evaluate(
         String taskType, Map<String, ?> map, Map<String, ?> context, Evaluator evaluator) {
 
-        if (!isMemberContainer(taskType)) {
-            return evaluator.evaluate(map, context);
-        }
+        Set<String> memberNames = isMemberContainer(taskType) ? getMemberNames(map) : Set.of();
 
-        Set<String> memberNames = getMemberNames(map);
-
-        if (memberNames.isEmpty()) {
+        if (memberNames.isEmpty() && !holdsMembers(map)) {
             return evaluator.evaluate(map, context);
         }
 
@@ -83,7 +86,7 @@ public final class MemberExpressions {
     /**
      * Returns the names of all members of a container, the nested ones included.
      */
-    public static Set<String> getMemberNames(Map<String, ?> map) {
+    public static Set<String> getMemberNames(Map<?, ?> map) {
         Set<String> memberNames = new HashSet<>();
 
         collectMemberNames(map, memberNames);
@@ -133,6 +136,21 @@ public final class MemberExpressions {
         return false;
     }
 
+    /**
+     * Adds the members of a Spring Agent that is a tool to the names that its expressions can use.
+     */
+    private static Set<String> addOwnMemberNames(Map<?, ?> map, Set<String> memberNames) {
+        if (!(map.get(TYPE) instanceof String type) || !isMemberContainer(type) || !type.endsWith(TOOL_TYPE_SUFFIX)) {
+            return memberNames;
+        }
+
+        Set<String> allMemberNames = new HashSet<>(memberNames);
+
+        collectMemberNames(map, allMemberNames);
+
+        return allMemberNames;
+    }
+
     private static void collectMemberNames(Map<?, ?> map, Set<String> memberNames) {
         if (!(map.get(CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements) ||
             !(clusterElements.get(AGENTS) instanceof List<?> members)) {
@@ -169,6 +187,29 @@ public final class MemberExpressions {
         return Map.of(EXPRESSION, expression, CONTEXT, expressionContext);
     }
 
+    /**
+     * Tells whether one of the cluster elements, at any depth, is a container of members.
+     */
+    private static boolean holdsMembers(Map<?, ?> map) {
+        if (!(map.get(CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements)) {
+            return false;
+        }
+
+        for (Object value : clusterElements.values()) {
+            List<?> elements = value instanceof List<?> list ? list : Collections.singletonList(value);
+
+            for (Object element : elements) {
+                if (element instanceof Map<?, ?> elementMap &&
+                    (!addOwnMemberNames(elementMap, Set.of()).isEmpty() || holdsMembers(elementMap))) {
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static boolean isAnyReferenced(String expression, Set<String> memberNames) {
         return memberNames.stream()
             .anyMatch(memberName -> isReferenced(expression, memberName));
@@ -190,12 +231,13 @@ public final class MemberExpressions {
 
         if (value instanceof Map<?, ?> map) {
             Map<Object, @Nullable Object> replacedMap = new LinkedHashMap<>();
+            Set<String> visibleMemberNames = addOwnMemberNames(map, memberNames);
 
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 replacedMap.put(
                     entry.getKey(),
                     replaceMemberExpressions(
-                        entry.getValue(), memberNames, context, memberExpressions, placeholderPrefix));
+                        entry.getValue(), visibleMemberNames, context, memberExpressions, placeholderPrefix));
             }
 
             return (T) replacedMap;

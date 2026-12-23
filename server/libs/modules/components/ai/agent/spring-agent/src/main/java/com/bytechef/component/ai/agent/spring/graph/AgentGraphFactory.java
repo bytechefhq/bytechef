@@ -22,6 +22,7 @@ import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstan
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.DEFAULT_MAX_ROUNDS;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.FROM;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.MAX_ROUNDS;
+import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.ON_VIOLATION;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.SELECTION;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.START_NODE;
 import static com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.TIMEOUT_SECONDS;
@@ -34,6 +35,7 @@ import static com.bytechef.platform.component.definition.SpringAgentComponentDef
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.spring.cluster.MemberType;
 import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants;
+import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.OnViolation;
 import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.Selection;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState.GroupRun;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState.MemberRun;
@@ -56,6 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -85,10 +88,15 @@ import org.springframework.core.ParameterizedTypeReference;
 public class AgentGraphFactory {
 
     private static final String AGENT_RUN = "agent:";
+    private static final String CLEANED = "__BYTECHEF_CLEANED__";
     private static final String FORMULA_PREFIX = "=";
     private static final String GROUP_RUN = "group:";
+    private static final String GUARDRAIL_RUN = "guardrail:";
     private static final String PAUSED_REPLY = "__BYTECHEF_PAUSED_%s__".formatted(UUID.randomUUID());
     private static final String ROUTE_RUN = "route:";
+    private static final String STOPPED_REPLY = "__BYTECHEF_STOPPED_%s__".formatted(UUID.randomUUID());
+
+    private static final String VIOLATIONS_METADATA_KEY = "guardrail.violations";
 
     private final AgentRunJournal agentRunJournal;
     private final MemberAgentFactory memberAgentFactory;
@@ -98,6 +106,8 @@ public class AgentGraphFactory {
     private final int maxAgentRuns;
     private final Map<String, String> nextMemberNames = new ConcurrentHashMap<>();
     private final Map<String, Integer> rounds = new ConcurrentHashMap<>();
+    private final AtomicReference<@Nullable MemberStoppedException> memberStoppedExceptionReference =
+        new AtomicReference<>();
     private final RunFiles runFiles;
     private final Map<String, Integer> runCounts = new ConcurrentHashMap<>();
     private final ThreadBoundContext threadBoundContext = ThreadBoundContext.capture();
@@ -119,15 +129,17 @@ public class AgentGraphFactory {
 
     /**
      * Creates the graph of the container, which runs its members one after the other.
+     *
+     * @param suspendable whether a member may pause the run
      */
-    public Graph<String, String> createGraph(List<ClusterElement> members) {
+    public Graph<String, String> createGraph(List<ClusterElement> members, boolean suspendable) {
         if (members.isEmpty()) {
             throw new IllegalStateException("The Spring Agent has no agents. Add an agent and try again.");
         }
 
         checkNames(members, new HashSet<>());
 
-        return createSequenceGraph(createSequenceNodes(members, new MemberPosition(true, true)));
+        return createSequenceGraph(createSequenceNodes(members, new MemberPosition(true, suspendable)));
     }
 
     private static void checkNames(List<ClusterElement> members, Set<String> names) {
@@ -247,6 +259,12 @@ public class AgentGraphFactory {
         return AgentNodes.subgraph(name, graph);
     }
 
+    private Node<String, String> createGuardrailNode(ClusterElement member) {
+        return createNode(
+            member.getWorkflowNodeName(),
+            (input, context) -> threadBoundContext.call(() -> runGuardrail(member, input, context)));
+    }
+
     private Node<String, String> createLoopNode(ClusterElement member, MemberPosition memberPosition) {
         String name = member.getWorkflowNodeName();
 
@@ -316,7 +334,7 @@ public class AgentGraphFactory {
 
         List<Node<String, String>> nodes = members.stream()
             .map(parallelMember -> createNode(parallelMember, membersPosition))
-            .map(AgentGraphFactory::createPauseAwareNode)
+            .map(this::createPauseAwareNode)
             .toList();
 
         Node<String, String> parallelNode = AgentNodes.parallel(
@@ -327,14 +345,19 @@ public class AgentGraphFactory {
     }
 
     /**
-     * Lets the other members of a parallel group finish when this one pauses the run. The group pauses after them.
+     * Lets the other members of a parallel group finish when this one pauses or stops the run. The group does the same
+     * after them.
      */
-    private static Node<String, String> createPauseAwareNode(Node<String, String> node) {
+    private Node<String, String> createPauseAwareNode(Node<String, String> node) {
         return createNode(node.getName(), (input, context) -> {
             try {
                 return node.execute(input, context);
             } catch (MemberPausedException memberPausedException) {
                 return PAUSED_REPLY;
+            } catch (MemberStoppedException memberStoppedException) {
+                memberStoppedExceptionReference.compareAndSet(null, memberStoppedException);
+
+                return STOPPED_REPLY;
             }
         });
     }
@@ -402,6 +425,10 @@ public class AgentGraphFactory {
 
         if (memberType == MemberType.AGENT) {
             return createAgentNode(member, memberPosition);
+        }
+
+        if (memberType == MemberType.GUARDRAIL) {
+            return createGuardrailNode(member);
         }
 
         if (getMembers(member).isEmpty()) {
@@ -550,6 +577,10 @@ public class AgentGraphFactory {
             throw new MemberPausedException(groupName);
         }
 
+        if (replies.contains(STOPPED_REPLY)) {
+            throw Objects.requireNonNull(memberStoppedExceptionReference.get());
+        }
+
         List<String> skippedMemberNames = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         Map<String, Object> values = new LinkedHashMap<>();
@@ -597,6 +628,86 @@ public class AgentGraphFactory {
         }
     }
 
+    /**
+     * Passes on the text after its guardrails have checked it.
+     */
+    @SuppressWarnings("unchecked")
+    private String runGuardrail(ClusterElement member, String input, ExecutionContext context) {
+        String name = member.getWorkflowNodeName();
+
+        String runId = nextRunId(GUARDRAIL_RUN, name);
+
+        checkRunCount();
+
+        GuardrailResult guardrailResult;
+        MemberRun finishedRun = agentRunJournal.fetchMemberRun(runId);
+
+        if (finishedRun == null) {
+            guardrailResult = checkText(member, runId, input);
+        } else {
+            guardrailResult = GuardrailResult.ofOutput(
+                finishedRun.reply(), (Map<String, ?>) Objects.requireNonNull(finishedRun.value()));
+        }
+
+        // text that a check has blocked goes on as it is, but not text that could not be cleaned
+        boolean violated = guardrailResult.metadata()
+            .containsKey(VIOLATIONS_METADATA_KEY);
+
+        String text = violated ? input : guardrailResult.text();
+
+        Map<String, Object> output = guardrailResult.toOutput(text);
+
+        memberOutputs.putValues(name, output);
+
+        if (finishedRun == null) {
+            agentRunJournal.finishMember(runId, new MemberRun(text, ConversationState.from(List.of()), output));
+        }
+
+        OnViolation onViolation = ParametersFactory.create(member.getParameters())
+            .get(ON_VIOLATION, OnViolation.class, OnViolation.STOP);
+
+        if (!guardrailResult.isPassed() && onViolation == OnViolation.STOP) {
+            throw new MemberStoppedException(name, guardrailResult);
+        }
+
+        if (!text.equals(input)) {
+            // the messages so far and the files hold what was removed from the text
+
+            context.getConversation()
+                .reset(
+                    List.of(
+                        UserMessage.builder()
+                            .text(text)
+                            .metadata(Map.of(CLEANED, true))
+                            .build()));
+        }
+
+        return text;
+    }
+
+    private GuardrailResult checkText(ClusterElement member, String runId, String input) {
+        AtomicReference<GuardrailResult> guardrailResultReference = new AtomicReference<>();
+
+        memberRunObserver.observe(member, runId, input, false, () -> {
+            GuardrailResult guardrailResult = memberAgentFactory.checkText(
+                member, memberExpressionResolver.resolveMap(member.getExtensions(), memberOutputs), input);
+
+            guardrailResultReference.set(guardrailResult);
+
+            return guardrailResult.text();
+        });
+
+        return Objects.requireNonNull(guardrailResultReference.get());
+    }
+
+    private void checkRunCount() {
+        if (getAgentRunCount() > maxAgentRuns) {
+            throw new IllegalStateException(
+                "The Spring Agent stopped after %d agent runs, the maximum that is set for it".formatted(
+                    maxAgentRuns));
+        }
+    }
+
     private String runAgent(
         ClusterElement member, String input, ExecutionContext context, MemberPosition memberPosition) {
 
@@ -620,11 +731,7 @@ public class AgentGraphFactory {
             return finishedRun.reply();
         }
 
-        if (getAgentRunCount() > maxAgentRuns) {
-            throw new IllegalStateException(
-                "The Spring Agent stopped after %d agent runs, the maximum that is set for it".formatted(
-                    maxAgentRuns));
-        }
+        checkRunCount();
 
         Parameters parameters = ParametersFactory.create(
             memberExpressionResolver.resolveMap(member.getParameters(), memberOutputs));
@@ -648,7 +755,9 @@ public class AgentGraphFactory {
     private UserMessage createPrompt(Parameters parameters, String prompt, Conversation conversation) {
         UserMessage promptMessage = memberAgentFactory.createPrompt(parameters, prompt);
 
-        if (runFiles.equals(RunFiles.EMPTY)) {
+        List<Message> messages = conversation.getMessages();
+
+        if (runFiles.equals(RunFiles.EMPTY) || isCleaned(messages)) {
             return promptMessage;
         }
 
@@ -659,8 +768,6 @@ public class AgentGraphFactory {
         }
 
         String text = promptMessage.getText();
-
-        List<Message> messages = conversation.getMessages();
 
         // later agents find the texts in the conversation
         if (messages.size() <= agentRunJournal.getHistorySize() && !text.contains(runFiles.text())) {
@@ -675,6 +782,12 @@ public class AgentGraphFactory {
             .text(text)
             .media(media)
             .build();
+    }
+
+    private static boolean isCleaned(List<Message> messages) {
+        return messages.stream()
+            .map(Message::getMetadata)
+            .anyMatch(metadata -> metadata.containsKey(CLEANED));
     }
 
     private static SpringAgentConstants.Conversation getConversation(Parameters parameters) {
@@ -752,7 +865,7 @@ public class AgentGraphFactory {
             .filter(entry -> {
                 String key = entry.getKey();
 
-                return key.startsWith(AGENT_RUN);
+                return key.startsWith(AGENT_RUN) || key.startsWith(GUARDRAIL_RUN);
             })
             .mapToInt(Map.Entry::getValue)
             .sum();

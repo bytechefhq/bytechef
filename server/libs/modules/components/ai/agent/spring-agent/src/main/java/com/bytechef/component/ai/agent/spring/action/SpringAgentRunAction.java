@@ -44,6 +44,8 @@ import com.bytechef.component.ai.agent.spring.graph.AgentGraphFactory;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunCheckpoint;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunJournal;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState;
+import com.bytechef.component.ai.agent.spring.graph.GuardrailResult;
+import com.bytechef.component.ai.agent.spring.graph.GuardrailSides;
 import com.bytechef.component.ai.agent.spring.graph.MediaAttachingChatModel;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgent;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgentFactory;
@@ -55,6 +57,7 @@ import com.bytechef.component.ai.agent.spring.graph.ReplyStream;
 import com.bytechef.component.ai.agent.spring.graph.ReplyStreamingChatModel;
 import com.bytechef.component.ai.agent.spring.graph.RunFiles;
 import com.bytechef.component.ai.agent.spring.graph.ThreadBoundContext;
+import com.bytechef.component.ai.agent.spring.tool.SpringAgentTool;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.ResumedTurn;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
@@ -64,6 +67,7 @@ import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
+import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
@@ -78,6 +82,7 @@ import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunc
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -133,6 +138,17 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
 
         return springAgentRunAction.buildStream();
+    }
+
+    public static ClusterElementDefinition<MultipleConnectionsToolFunction> toolOf(
+        AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        Evaluator evaluator) {
+
+        SpringAgentRunAction springAgentRunAction = new SpringAgentRunAction(
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
+
+        return SpringAgentTool.of(createProperties(), springAgentRunAction::performTool);
     }
 
     private SpringAgentRunAction(
@@ -197,7 +213,17 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         ActionContext context) throws Exception {
 
         return AgentStopSignal.callAgentTurn(
-            () -> run(inputParameters, connectionParameters, extensions, null, context));
+            () -> run(inputParameters, connectionParameters, extensions, null, true, context));
+    }
+
+    /**
+     * The agents of a tool cannot pause for an approval, because only the agent that calls the tool can be resumed.
+     */
+    private @Nullable Object performTool(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        ActionContext context) throws Exception {
+
+        return run(inputParameters, connectionParameters, extensions, null, false, context);
     }
 
     private @Nullable Object resumePerform(
@@ -207,7 +233,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         Resume resume = fetchResume(continueParameters, data, context);
 
         return AgentStopSignal.callAgentTurn(
-            () -> run(inputParameters, connectionParameters, extensions, resume, context));
+            () -> run(inputParameters, connectionParameters, extensions, resume, true, context));
     }
 
     private SseEmitterHandler streamPerform(
@@ -241,13 +267,13 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     private @Nullable Object run(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
-        @Nullable Resume resume, ActionContext context) throws Exception {
+        @Nullable Resume resume, boolean suspendable, ActionContext context) throws Exception {
 
         List<ToolExecutionEvent> toolExecutionEvents = Collections.synchronizedList(new ArrayList<>());
 
         AgentRun agentRun = createRun(
             inputParameters, connectionParameters, extensions, resume,
-            createToolExecutionListener(toolExecutionEvents, context), context);
+            createToolExecutionListener(toolExecutionEvents, context), suspendable, context);
 
         try (AutoCloseable _ = startTypingIndicators(connectionParameters, extensions, context)) {
             ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
@@ -285,7 +311,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
         AgentRun agentRun = createRun(
             inputParameters, connectionParameters, extensions, resume,
-            AiAgentStreamChatAction.createToolExecutionListener(sseTransport, turnTextSeparator, context), context);
+            AiAgentStreamChatAction.createToolExecutionListener(sseTransport, turnTextSeparator, context), true,
+            context);
 
         return AiAgentStreamChatAction.stream(
             agentRun.chatClientRequestSpec(), sseTransport, turnTextSeparator,
@@ -306,7 +333,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     private AgentRun createRun(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
-        @Nullable Resume resume, ToolExecutionListener toolExecutionListener, ActionContext context) {
+        @Nullable Resume resume, ToolExecutionListener toolExecutionListener, boolean suspendable,
+        ActionContext context) {
 
         Map<String, ?> extensionMap = extensions.toMap();
 
@@ -339,7 +367,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                     new MemberRunObserver(context), runFiles,
                     inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
 
-                return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));
+                return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS), suspendable);
             },
             () -> suspendIfPaused(memberAgentFactory.getPausedRun(), agentRunJournal, taskContext), replyStream);
 
@@ -426,8 +454,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 (APPROVAL.equals(tool.getComponentName()) && REQUEST_APPROVAL.equals(toolName))) {
 
                 throw new IllegalStateException(
-                    ("'%s' cannot be attached to agent '%s': the agent is in a parallel group that uses the first " +
-                        "result, so it cannot wait for an approval. Let the group wait for all results.").formatted(
+                    ("'%s' cannot be attached to agent '%s': an agent that is part of a tool, or of a parallel " +
+                        "group that uses the first result, cannot wait for an approval.").formatted(
                             tool.getWorkflowNodeName(), member.getWorkflowNodeName()));
             }
         }
@@ -435,8 +463,8 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     private static ToolSuspensionException createNotSuspendableException(ClusterElement member) {
         String message =
-            ("Agent '%s' is in a parallel group that uses the first result, so its tools cannot pause the " +
-                "run.").formatted(member.getWorkflowNodeName());
+            ("Agent '%s' is part of a tool, or of a parallel group that uses the first result, so its tools cannot " +
+                "pause the run.").formatted(member.getWorkflowNodeName());
 
         return new ToolSuspensionException(message, new IllegalStateException(message));
     }
@@ -562,6 +590,24 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             memberAgent.isPaused();
 
             return memberAgent;
+        }
+
+        @Override
+        public GuardrailResult checkText(ClusterElement member, Map<String, ?> extensions, String text) {
+            ClusterElementMap clusterElementMap = ClusterElementMap.of(GuardrailSides.withInputOnly(extensions));
+
+            if (clusterElementMap.getClusterElements(GUARDRAILS)
+                .isEmpty()) {
+
+                throw new IllegalStateException(
+                    "'%s' has no guardrails. Add one to it or remove it.".formatted(member.getWorkflowNodeName()));
+            }
+
+            ModelUtils.ChatActionResult chatActionResult = applyGuardrails(
+                text, connectionParameters, clusterElementMap, taskContext);
+
+            return new GuardrailResult(
+                String.valueOf(chatActionResult.response()), chatActionResult.guardrailMetadata());
         }
 
         @Override

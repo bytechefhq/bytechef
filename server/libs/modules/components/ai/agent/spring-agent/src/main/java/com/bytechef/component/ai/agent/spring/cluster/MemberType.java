@@ -22,7 +22,7 @@ import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.util.Arrays;
 
 /**
- * What a member of a Spring Agent is: an agent, or a group of members.
+ * What a member of a Spring Agent is: an agent, a check of the text between agents, or a group of members.
  *
  * @author Ivica Cardic
  */
@@ -31,6 +31,7 @@ public enum MemberType {
     AGENT(SpringAgentComponentDefinition.AGENT),
     CONDITIONAL(SpringAgentComponentDefinition.CONDITIONAL),
     GRAPH(SpringAgentComponentDefinition.GRAPH),
+    GUARDRAIL(SpringAgentComponentDefinition.GUARDRAIL),
     LOOP(SpringAgentComponentDefinition.LOOP),
     PARALLEL(SpringAgentComponentDefinition.PARALLEL),
     SEQUENCE(SpringAgentComponentDefinition.SEQUENCE);

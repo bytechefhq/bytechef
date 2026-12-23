@@ -84,6 +84,30 @@ class MemberExpressionsTest {
     }
 
     @Test
+    void testEvaluateKeepsTheExpressionsOfASpringAgentThatIsATool() {
+        Map<String, Object> toolAgent = Map.of(
+            "name", "expert_1", "parameters", Map.of("prompt", "${reader_1} for ${trigger_1}"), "type",
+            "springAgent/v1/agent");
+
+        Map<String, Object> tool = Map.of(
+            "clusterElements",
+            Map.of("agents", List.of(Map.of("name", "reader_1", "type", "springAgent/v1/agent"), toolAgent)), "name",
+            "springAgent_1", "type", "springAgent/v1/springAgent");
+
+        Map<String, Object> evaluated = MemberExpressions.evaluate(
+            "aiAgent/v1/chat",
+            Map.of(
+                "clusterElements", Map.of("tools", List.of(tool)), "parameters", Map.of("userPrompt", "x${reader_1}")),
+            Map.of("trigger_1", "Ana"), EVALUATOR);
+
+        assertThat(evaluated.toString())
+            .contains(MemberExpressions.EXPRESSION + "=${reader_1} for ${trigger_1}")
+            .contains(MemberExpressions.CONTEXT + "={trigger_1=Ana}");
+        assertThat(MemberExpressions.isMemberExpression(((Map<?, ?>) evaluated.get("parameters")).get("userPrompt")))
+            .isFalse();
+    }
+
+    @Test
     void testGetMemberNamesIncludesNestedMembers() {
         assertThat(MemberExpressions.getMemberNames(createTask(Map.of()))).containsExactlyInAnyOrder(
             "sequence_1", "triage_1");

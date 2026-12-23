@@ -115,7 +115,24 @@ class SpringAgentValidatorTest {
                 "parallel_1", "parallel", "'selection': 'FIRST'",
                 group("sequence_1", "sequence", "", agent("a", gate))));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent in a parallel group that waits for the first");
+        assertThat(errors.toString()).startsWith("[gate_1] An agent that is part of a tool, or of a parallel group");
+    }
+
+    @Test
+    void testRefusesAnApprovalInASpringAgentThatIsATool() {
+        String gate = "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/approvalToolGate'}";
+
+        validate(agent("a", group("tool_1", "springAgent", "", agent("b", gate))));
+
+        assertThat(errors.toString()).startsWith("[gate_1] An agent that is part of a tool");
+    }
+
+    @Test
+    void testWarnsAboutAGuardrailStepWithoutGuardrails() {
+        validate("{'name': 'guardrail_1', 'type': 'springAgent/v1/guardrail'}", agent("a", ""));
+
+        assertThat(errors).isEmpty();
+        assertThat(warnings.toString()).startsWith("[guardrail_1] It holds no guardrails");
     }
 
     private static String agent(String name, String tools) {

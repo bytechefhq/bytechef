@@ -27,6 +27,7 @@ public final class SpringAgentConstants {
     public static final String FROM = "from";
     public static final String MAX_AGENT_RUNS = "maxAgentRuns";
     public static final String MAX_ROUNDS = "maxRounds";
+    public static final String ON_VIOLATION = "onViolation";
     public static final String SELECTION = "selection";
     public static final String SPRING_AGENT = "springAgent";
     public static final String START_NODE = "startNode";
@@ -43,6 +44,13 @@ public final class SpringAgentConstants {
      */
     public enum Conversation {
         ISOLATED, SHARED
+    }
+
+    /**
+     * What happens when a guardrail finds a violation.
+     */
+    public enum OnViolation {
+        CONTINUE, STOP
     }
 
     /**

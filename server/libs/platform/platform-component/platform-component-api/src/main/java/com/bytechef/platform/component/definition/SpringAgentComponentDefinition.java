@@ -43,10 +43,12 @@ public interface SpringAgentComponentDefinition extends ClusterRootComponentDefi
     String AGENT = "agent";
     String CONDITIONAL = "conditional";
     String GRAPH = "graph";
+    String GUARDRAIL = "guardrail";
     String LOOP = "loop";
     String PARALLEL = "parallel";
     String RUN = "run";
     String SEQUENCE = "sequence";
+    String SPRING_AGENT_TOOL = "springAgent";
     String STREAM_RUN = "streamRun";
 
     ClusterElementType AGENTS = new ClusterElementType("AGENTS", "agents", "Agents", true, false);
@@ -72,9 +74,12 @@ public interface SpringAgentComponentDefinition extends ClusterRootComponentDefi
             Map.entry(AGENT, List.of(MODEL.name(), RAG.name(), GUARDRAILS.name(), TOOLS.name())),
             Map.entry(CONDITIONAL, List.of(AGENTS.name())),
             Map.entry(GRAPH, List.of(AGENTS.name())),
+            Map.entry(GUARDRAIL, List.of(GUARDRAILS.name())),
             Map.entry(LOOP, List.of(AGENTS.name())),
             Map.entry(PARALLEL, List.of(AGENTS.name())),
             Map.entry(SEQUENCE, List.of(AGENTS.name())),
+            Map.entry(
+                SPRING_AGENT_TOOL, List.of(MODEL.name(), CHAT_MEMORY.name(), GUARDRAILS.name(), AGENTS.name())),
             Map.entry(CHECK_FOR_VIOLATIONS.key(), List.of(CHECK_FOR_VIOLATIONS.name())),
             Map.entry(SANITIZE_TEXT.key(), List.of(SANITIZE_TEXT.name())),
             Map.entry(JAILBREAK, List.of(MODEL.name())),

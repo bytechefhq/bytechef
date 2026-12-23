@@ -43,6 +43,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
@@ -53,6 +54,7 @@ import com.bytechef.platform.ai.util.ToolCallHolder.AgentReply;
 import com.bytechef.platform.ai.util.ToolCallHolder.ToolCall;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
@@ -64,9 +66,12 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
@@ -86,6 +91,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -136,6 +142,7 @@ class SpringAgentRunActionTest {
     private static final String CATEGORY_SCHEMA =
         "{\"type\":\"object\",\"properties\":{\"category\":{\"type\":\"string\"}}}";
     private static final Evaluator EVALUATOR = SpelEvaluator.create();
+    private static final String VIOLATIONS = "guardrail.violations";
     private static final String SIMULATION = "simulation";
     private static final String TENANT_ID = "000001";
 
@@ -929,6 +936,103 @@ class SpringAgentRunActionTest {
     }
 
     @Test
+    void testAGuardrailBetweenAgentsEndsTheRun() throws Exception {
+        setGuardrail("secret", Map.of(VIOLATIONS, List.of(Map.of("guardrail", "test"))));
+
+        answer("first", prompt -> "a secret");
+        answer("next", prompt -> "next got " + lastText(prompt));
+
+        Object output = run("go", agent("first"), guardrail("check", "STOP"), agent("next"));
+
+        assertThat(output).asString()
+            .contains("BLOCKED")
+            .contains(VIOLATIONS);
+        assertThat(agentRuns).containsExactly("first");
+    }
+
+    @Test
+    void testAGuardrailThatEndsTheRunLetsTheOthersOfItsGroupFinish() throws Exception {
+        setGuardrail("secret", Map.of(VIOLATIONS, List.of(Map.of("guardrail", "test"))));
+
+        answer("other", prompt -> "other");
+        answer("next", prompt -> "next");
+
+        Object output = run(
+            "the secret", group("parallel", "both", Map.of(), guardrail("check", "STOP"), agent("other")),
+            agent("next"));
+
+        assertThat(output).asString()
+            .contains("BLOCKED");
+        assertThat(agentRuns).containsExactly("other");
+    }
+
+    @Test
+    void testAConditionUsesWhetherAGuardrailHasPassed() throws Exception {
+        setGuardrail("secret", Map.of(VIOLATIONS, List.of(Map.of("guardrail", "test"))));
+
+        answer("publisher", prompt -> "published");
+        answer("rewriter", prompt -> "rewrote " + lastText(prompt));
+
+        Map<String, Object> route = group(
+            "conditional", "route",
+            Map.of(
+                "branches",
+                List.of(Map.of("condition", "=check.passed", "to", "publisher"), Map.of("to", "rewriter"))),
+            agent("publisher"), agent("rewriter"));
+
+        assertThat(run("a poem", guardrail("check", "CONTINUE"), route)).isEqualTo("published");
+        assertThat(run("the secret", guardrail("check", "CONTINUE"), route)).isEqualTo("rewrote the secret");
+    }
+
+    @Test
+    void testAgentsAfterAGuardrailDoNotSeeWhatItRemoved() throws Exception {
+        setCleaningGuardrail("secret");
+
+        answer("first", prompt -> "a secret answer");
+        answer("next", prompt -> texts(prompt));
+
+        Map<String, Object> next = agent("next", Map.of("userPrompt", "Translate"));
+
+        assertThat(run("the secret", agent("first"), guardrail("check", "STOP"), next))
+            .isEqualTo("a *** answer|Translate");
+    }
+
+    @Test
+    void testASpringAgentIsAToolOfAnotherAgent() throws Exception {
+        answer("reader", prompt -> "read " + lastText(prompt));
+        answer("expert", prompt -> "knows " + lastText(prompt));
+
+        Map<String, Object> expert = agent("expert", Map.of("userPrompt", "${reader} for ${trigger_1.expected}"));
+
+        assertThat(runTool("a poem", agent("reader"), expert)).isEqualTo("knows read a poem for billing");
+    }
+
+    @Test
+    void testAnAgentOfAToolCannotWaitForAnApproval() throws Exception {
+        setPayTool();
+
+        answer("payer", prompt -> "paid");
+
+        assertThatThrownBy(() -> runTool("pay", payer("payer")))
+            .hasStackTraceContaining("cannot wait for an approval");
+    }
+
+    @Test
+    void testARetryDoesNotCheckTheSameTextAgain() throws Exception {
+        taskKey = "null/-1/springAgent_1";
+
+        AtomicInteger checkCount = setCleaningGuardrail("secret");
+
+        answerAfterFailure("next", prompt -> texts(prompt));
+
+        assertThatThrownBy(() -> run("the secret", guardrail("check", "STOP"), agent("next")))
+            .hasStackTraceContaining("model is down");
+        assertThat(run("the secret", guardrail("check", "STOP"), agent("next"))).asString()
+            .startsWith("the ***");
+        assertThat(checkCount).hasValue(1);
+    }
+
+    @Test
     void testMemoryKeepsThePromptAndTheFinalAnswer() throws Exception {
         ChatMemory chatMemory = setChatMemory();
 
@@ -1352,6 +1456,46 @@ class SpringAgentRunActionTest {
     }
 
     /**
+     * Runs the agents as a tool that an AI Agent calls.
+     */
+    @SafeVarargs
+    private Object runTool(String text, Map<String, Object>... members) throws Exception {
+        Map<String, Object> tool = Map.of(
+            "clusterElements",
+            Map.of("model", element("testComponent/v1/testModel", "model_1"), "agents", List.of(members)), "name",
+            "springAgent_1", "parameters", Map.of(), "type", "springAgent/v1/springAgent");
+
+        Map<String, Object> evaluatedTask = MemberExpressions.evaluate(
+            "aiAgent/v1/chat", Map.of("clusterElements", Map.of("tools", List.of(tool))),
+            Map.of("trigger_1", Map.of("expected", "billing")), EVALUATOR);
+
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(evaluatedTask);
+
+        List<ClusterElement> tools = clusterElementMap.getClusterElements(BaseToolFunction.TOOLS);
+
+        ClusterElement clusterElement = tools.getFirst();
+
+        MultipleConnectionsToolFunction toolFunction = SpringAgentRunAction.toolOf(
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService,
+            DefaultToolCallingManager.builder()
+                .toolCallbackResolver(new DelegatingToolCallbackResolver(List.of()))
+                .build(),
+            List.of(), EVALUATOR)
+            .getElement();
+
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+
+        ActionContext actionContext = createActionContext();
+
+        when(clusterElementContext.toActionContext("springAgent", 1, "run", null)).thenReturn(actionContext);
+
+        return toolFunction.apply(
+            MockParametersFactory.create(Map.of("userPrompt", text)), MockParametersFactory.create(Map.of()),
+            ParametersFactory.create(clusterElement.getExtensions()),
+            Map.of("model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null)), clusterElementContext);
+    }
+
+    /**
      * Resumes the paused run with what a person answered.
      */
     @SafeVarargs
@@ -1612,23 +1756,66 @@ class SpringAgentRunActionTest {
         return actionContext;
     }
 
+    private static Map<String, Object> guardrail(String name, String onViolation) {
+        return Map.of(
+            "clusterElements",
+            Map.of("guardrails", List.of(element("testComponent/v1/testGuardrail", name + "_element"))), "name", name,
+            "parameters", Map.of("onViolation", onViolation), "type", "springAgent/v1/guardrail");
+    }
+
+    private AtomicInteger setCleaningGuardrail(String removedWord) {
+        AtomicInteger callCount = new AtomicInteger();
+
+        setGuardrail((chatClientRequest, callAdvisorChain) -> {
+            callCount.incrementAndGet();
+
+            Prompt prompt = chatClientRequest.prompt();
+
+            Prompt cleanedPrompt = prompt.augmentUserMessage(
+                userMessage -> new UserMessage(userMessage.getText()
+                    .replace(removedWord, "***")));
+
+            return callAdvisorChain.nextCall(
+                chatClientRequest.mutate()
+                    .prompt(cleanedPrompt)
+                    .build());
+        });
+
+        return callCount;
+    }
+
     private void setGuardrail(String blockedWord) {
+        setGuardrail(blockedWord, Map.of());
+    }
+
+    private void setGuardrail(String blockedWord, Map<String, Object> metadata) {
+        setGuardrail((chatClientRequest, callAdvisorChain) -> {
+            Prompt prompt = chatClientRequest.prompt();
+
+            if (lastText(prompt).contains(blockedWord)) {
+                ChatResponse.Builder chatResponseBuilder = ChatResponse.builder()
+                    .generations(List.of(new Generation(new AssistantMessage("BLOCKED"))));
+
+                metadata.forEach(chatResponseBuilder::metadata);
+
+                return ChatClientResponse.builder()
+                    .chatResponse(chatResponseBuilder.build())
+                    .context(chatClientRequest.context())
+                    .build();
+            }
+
+            return callAdvisorChain.nextCall(chatClientRequest);
+        });
+    }
+
+    private void setGuardrail(BiFunction<ChatClientRequest, CallAdvisorChain, ChatClientResponse> guardrail) {
         CallAdvisor callAdvisor = new CallAdvisor() {
 
             @Override
             public ChatClientResponse adviseCall(
                 ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
 
-                Prompt prompt = chatClientRequest.prompt();
-
-                if (lastText(prompt).contains(blockedWord)) {
-                    return ChatClientResponse.builder()
-                        .chatResponse(new ChatResponse(List.of(new Generation(new AssistantMessage("BLOCKED")))))
-                        .context(chatClientRequest.context())
-                        .build();
-                }
-
-                return callAdvisorChain.nextCall(chatClientRequest);
+                return guardrail.apply(chatClientRequest, callAdvisorChain);
             }
 
             @Override
