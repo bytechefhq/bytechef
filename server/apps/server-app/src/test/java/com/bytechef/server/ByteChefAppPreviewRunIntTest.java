@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
@@ -28,6 +29,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -37,12 +39,14 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -84,6 +88,9 @@ class ByteChefAppPreviewRunIntTest {
             """;
 
     @Autowired
+    private AppFacade appFacade;
+
+    @Autowired
     private AppWorkflowExecutionFacade appWorkflowExecutionFacade;
 
     @Autowired
@@ -93,7 +100,16 @@ class ByteChefAppPreviewRunIntTest {
     private ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ProjectFacade projectFacade;
+
+    @Autowired
     private ProjectWorkflowFacade projectWorkflowFacade;
+
+    private @Nullable Long previewInstanceId;
+    private @Nullable Long projectId;
 
     @BeforeEach
     void beforeEach() {
@@ -105,7 +121,16 @@ class ByteChefAppPreviewRunIntTest {
 
     @AfterEach
     void afterEach() {
-        SecurityContextHolder.clearContext();
+        try {
+            if (projectId != null) {
+                jdbcTemplate.update(
+                    "DELETE FROM external_invocation_log WHERE app_instance_id = ?", previewInstanceId);
+                appFacade.deleteProjectApps(projectId);
+                projectFacade.deleteProject(projectId);
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -115,6 +140,10 @@ class ByteChefAppPreviewRunIntTest {
             new ByteChefAppPlanDTO(
                 "Preview run", null, null, List.of("Greeting"), List.of(),
                 List.of(new PlannedWorkflow("greet", "Greets the person", null, null))));
+
+        previewInstanceId = state.previewInstanceId();
+        projectId = state.projectId();
+
         ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(state.projectId(), DEFINITION);
 
         ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(

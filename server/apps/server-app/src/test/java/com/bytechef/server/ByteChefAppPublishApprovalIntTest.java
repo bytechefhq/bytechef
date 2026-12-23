@@ -17,15 +17,19 @@
 package com.bytechef.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.consent.AiHubToolChangeConsentsImpl;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
@@ -37,6 +41,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
@@ -51,6 +56,7 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -72,6 +78,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -89,6 +96,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 })
 class ByteChefAppPublishApprovalIntTest {
 
+    private static final String CREATE_TOOL_NAME = "createByteChefApp";
+    private static final String DEPLOY_TOOL_NAME = "deployByteChefAppWorkflows";
     private static final String PUBLISH_TOOL_NAME = "publishProjectWithApps";
     private static final String UPDATE_PLAN_TOOL_NAME = "updateByteChefAppPlan";
 
@@ -134,6 +143,18 @@ class ByteChefAppPublishApprovalIntTest {
     @Autowired
     private WorkspaceUserFacade workspaceUserFacade;
 
+    @Autowired
+    private AssetFileFacade assetFileFacade;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ToolChangeConsents toolChangeConsents;
+
+    private final List<Long> chatIds = new ArrayList<>();
+    private final List<User> users = new ArrayList<>();
+
     private User admin;
     private long appId;
     private long projectId;
@@ -163,7 +184,11 @@ class ByteChefAppPublishApprovalIntTest {
 
     @AfterEach
     void afterEach() {
-        SecurityContextHolder.clearContext();
+        try {
+            deleteCreatedRows();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -193,6 +218,55 @@ class ByteChefAppPublishApprovalIntTest {
         assertThat(aiHubToolApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
         assertThat(getDraftProjectVersion()).isEqualTo(2);
         assertThat(isSourceUnread()).isFalse();
+    }
+
+    @Test
+    void testApprovedListsThatWereSentAsTextPublish() {
+        String arguments = JsonUtils.write(
+            Map.of(
+                "projectId", String.valueOf(projectId), "unreadKeys", JsonUtils.write(List.of(unreadKey)),
+                "contentKeys", "[]"));
+
+        AiHubToolApproval aiHubToolApproval = approve(admin, PUBLISH_TOOL_NAME, arguments, () -> {});
+
+        assertThat(aiHubToolApproval.getExecutionError()).isNull();
+        assertThat(aiHubToolApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(JsonUtils.readMap(aiHubToolApproval.getArguments())).isEqualTo(
+            Map.of(
+                "projectId", String.valueOf(projectId), "unreadKeys", List.of(unreadKey), "contentKeys", List.of()));
+        assertThat(getDraftProjectVersion()).isEqualTo(2);
+        assertThat(isSourceUnread()).isFalse();
+    }
+
+    @Test
+    void testTheChatThatCreatedAnAppMayChangeIt() {
+        assertThat(toolChangeConsents).isInstanceOf(AiHubToolChangeConsentsImpl.class);
+
+        String name = "Created " + UUID.randomUUID();
+        String threadId = "thread-" + UUID.randomUUID();
+
+        AiHubToolApproval aiHubToolApproval = approve(
+            admin, threadId, CREATE_TOOL_NAME,
+            JsonUtils.write(Map.of("plan", Map.of("name", name, "screens", List.of("A greeting")))), () -> {});
+
+        assertThat(aiHubToolApproval.getExecutionError()).isNull();
+        assertThat(aiHubToolApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+
+        long createdAppId = Objects.requireNonNull(
+            jdbcTemplate.queryForObject("SELECT id FROM app WHERE name = ?", Long.class, name));
+
+        ToolCallback toolCallback = getToolCallback(DEPLOY_TOOL_NAME);
+        String arguments = JsonUtils.write(Map.of("appId", createdAppId));
+
+        assertThat(toolCallback.call(arguments, createToolContext(admin, threadId)))
+            .contains(Outcome.NOTHING_TO_DEPLOY.name());
+
+        String otherThreadId = "thread-" + UUID.randomUUID();
+
+        createChat(otherThreadId);
+
+        assertThatThrownBy(() -> toolCallback.call(arguments, createToolContext(admin, otherThreadId)))
+            .hasMessageContaining("requestByteChefAppChange");
     }
 
     @Test
@@ -231,12 +305,13 @@ class ByteChefAppPublishApprovalIntTest {
     private AiHubToolApproval approve(
         User user, String toolName, String arguments, Runnable whilePendingRunnable) {
 
-        String threadId = "thread-" + UUID.randomUUID();
+        return approve(user, "thread-" + UUID.randomUUID(), toolName, arguments, whilePendingRunnable);
+    }
 
-        AiHubChat aiHubChat = aiHubChatFacade.createChat(
-            Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), threadId);
+    private AiHubToolApproval approve(
+        User user, String threadId, String toolName, String arguments, Runnable whilePendingRunnable) {
 
-        long chatId = Objects.requireNonNull(aiHubChat.getId());
+        long chatId = createChat(threadId);
 
         ToolCallback toolCallback = getToolCallback(toolName);
 
@@ -269,6 +344,17 @@ class ByteChefAppPublishApprovalIntTest {
             .setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(
                     user.getLogin(), null, List.of(new SimpleGrantedAuthority(authorityName))));
+    }
+
+    private long createChat(String threadId) {
+        AiHubChat aiHubChat = aiHubChatFacade.createChat(
+            Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), threadId);
+
+        long chatId = Objects.requireNonNull(aiHubChat.getId());
+
+        chatIds.add(chatId);
+
+        return chatId;
     }
 
     private static ToolContext createToolContext(User user, String threadId) {
@@ -313,12 +399,37 @@ class ByteChefAppPublishApprovalIntTest {
 
         User savedUser = userService.getUser(login);
 
+        users.add(savedUser);
+
         authenticate(savedUser, AuthorityConstants.ADMIN);
 
         workspaceUserFacade.addWorkspaceUser(
             Objects.requireNonNull(savedUser.getId()), Workspace.DEFAULT_WORKSPACE_ID, workspaceRole, null);
 
         return savedUser;
+    }
+
+    private void deleteCreatedRows() {
+        authenticate(admin, AuthorityConstants.ADMIN);
+
+        List<Long> assetFileIds = jdbcTemplate.queryForList(
+            "SELECT source_asset_file_id FROM app WHERE source_asset_file_id IS NOT NULL AND created_by = ?",
+            Long.class, admin.getLogin());
+        List<Long> projectIds = jdbcTemplate.queryForList(
+            "SELECT DISTINCT project_id FROM app WHERE created_by = ?", Long.class, admin.getLogin());
+
+        for (long createdProjectId : projectIds) {
+            appFacade.deleteProjectApps(createdProjectId);
+            projectFacade.deleteProject(createdProjectId);
+        }
+
+        assetFileIds.forEach(assetFileFacade::delete);
+        chatIds.forEach(chatId -> aiHubChatFacade.deleteChat(Workspace.DEFAULT_WORKSPACE_ID, chatId));
+
+        for (User user : users) {
+            jdbcTemplate.update("DELETE FROM workspace_user WHERE user_id = ?", user.getId());
+            userService.delete(user.getLogin());
+        }
     }
 
     private int getDraftProjectVersion() {
