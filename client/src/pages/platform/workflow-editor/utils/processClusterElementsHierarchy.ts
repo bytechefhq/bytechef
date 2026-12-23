@@ -56,7 +56,7 @@ export default function processClusterElementsHierarchy({
                     }
 
                     // Check if this is the correct root and add the element
-                    if (element.name === sourceNodeId && element.clusterElements) {
+                    if (element.name === sourceNodeId) {
                         parentFound = true;
 
                         return {

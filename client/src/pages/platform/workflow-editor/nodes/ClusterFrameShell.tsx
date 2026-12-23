@@ -1,5 +1,6 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
+import {SPRING_AGENT_COMPONENT_NAME} from '@/pages/platform/cluster-element-editor/utils/agentGraph';
 import isTestableAgent from '@/pages/platform/cluster-element-editor/utils/isTestableAgent';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -10,6 +11,7 @@ import {
     ChevronsDownUpIcon,
     ExternalLinkIcon,
     FlaskConicalIcon,
+    ListTreeIcon,
     LockIcon,
     LockOpenIcon,
     PlayIcon,
@@ -57,6 +59,7 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
     const workflowId = useWorkflowDataStore((state) => state.workflow.id);
     const setClusterFrameCollapsed = useClusterFrameCollapsedStore((state) => state.setClusterFrameCollapsed);
     const setTestingPanelOpen = useClusterElementsCanvasDialogStore((state) => state.setTestingPanelOpen);
+    const setShowAiAgentEditor = useClusterElementsCanvasDialogStore((state) => state.setShowAiAgentEditor);
     const setEvalsPanelOpen = useAiAgentEvalsStore((state) => state.setEvalsPanelOpen);
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
 
@@ -64,6 +67,7 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
 
     const clusterFrame = data.clusterFrame;
     const isAiAgentClusterRoot = data.componentName === 'aiAgent';
+    const isSpringAgentClusterRoot = data.componentName === SPRING_AGENT_COMPONENT_NAME;
     const isTestableAgentClusterRoot = isTestableAgent(data.componentName);
 
     const handleToggleLock = useCallback(() => {
@@ -113,6 +117,15 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
         setEvalsPanelOpen(true);
         setClusterElementsCanvasOpen(true);
     }, [data, setClusterElementsCanvasOpen, setEvalsPanelOpen, setRootClusterElementNodeData]);
+
+    const handleOpenSimpleEditor = useCallback(() => {
+        useWorkflowNodeDetailsPanelStore.getState().setWorkflowNodeDetailsPanelOpen(false);
+
+        setRootClusterElementNodeData(data);
+        setTestingPanelOpen(false);
+        setShowAiAgentEditor(true);
+        setClusterElementsCanvasOpen(true);
+    }, [data, setClusterElementsCanvasOpen, setRootClusterElementNodeData, setShowAiAgentEditor, setTestingPanelOpen]);
 
     const handleOpenPlayground = useCallback(() => {
         const previousRootName = useWorkflowEditorStore.getState().rootClusterElementNodeData?.workflowNodeName;
@@ -179,6 +192,23 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
                                 </TooltipTrigger>
 
                                 <TooltipContent>Manage AI Skills</TooltipContent>
+                            </Tooltip>
+                        )}
+
+                        {isSpringAgentClusterRoot && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button
+                                        aria-label="Open simple editor"
+                                        className={HEADER_BUTTON_CLASSNAME}
+                                        onClick={handleOpenSimpleEditor}
+                                        type="button"
+                                    >
+                                        <ListTreeIcon className="size-3.5" />
+                                    </button>
+                                </TooltipTrigger>
+
+                                <TooltipContent>Open simple editor</TooltipContent>
                             </Tooltip>
                         )}
 

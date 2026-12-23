@@ -28,7 +28,7 @@ export interface AgentFlowEdgeDataI {
 }
 
 interface CreateAgentFlowEdgesProps {
-    clusterElements: ClusterElementsType | undefined;
+    clusterElements?: ClusterElementsType;
     clusterRootId?: string;
     groupName: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -237,6 +237,21 @@ export function getEntryAgentNames({
         ...getGroupEntryAgentNames(groupType, members, parameters),
         ...members.flatMap((member) => getEntryAgentNames(member)),
     ];
+}
+
+/**
+ * Returns the Spring Agents that are a tool of another agent, at any depth.
+ */
+export function getSpringAgentTools(clusterElements: ClusterElementsType | undefined): ClusterElementItemType[] {
+    return Object.values(clusterElements ?? {})
+        .flatMap(toClusterElementItems)
+        .flatMap((element) => {
+            const [componentName, , elementName] = (element.type ?? '').split('/');
+
+            const isTool = [componentName, elementName].every((name) => name === SPRING_AGENT_COMPONENT_NAME);
+
+            return [...(isTool ? [element] : []), ...getSpringAgentTools(element.clusterElements)];
+        });
 }
 
 /**

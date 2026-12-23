@@ -1,3 +1,4 @@
+import {SPRING_AGENT_COMPONENT_NAME} from '@/pages/platform/cluster-element-editor/utils/agentGraph';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
@@ -6,6 +7,8 @@ import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componen
 import {useCallback, useEffect} from 'react';
 import {useShallow} from 'zustand/shallow';
 
+const CONFIGURABLE_CLUSTER_ELEMENT_TYPES = new Set(['agents', 'guardrails', 'model', 'tools']);
+
 interface UseAiAgentEditorPropsI {
     previousComponentDefinitions?: ComponentDefinitionBasic[];
     workflowNodeOutputs?: WorkflowNodeOutput[];
@@ -13,6 +16,7 @@ interface UseAiAgentEditorPropsI {
 
 interface UseAiAgentEditorI {
     handleNodeDetailsPanelClose: () => void;
+    isSpringAgent: boolean;
     showNodeDetailsPanel: boolean;
     updateWorkflowMutation: ReturnType<typeof useWorkflowEditor>['updateWorkflowMutation'];
 }
@@ -66,12 +70,14 @@ export default function useAiAgentEditor({
 
     const showNodeDetailsPanel =
         aiAgentNodeDetailsPanelOpen &&
-        (currentNodeClusterElementType === 'tools' || currentNodeClusterElementType === 'model') &&
+        !!currentNodeClusterElementType &&
+        CONFIGURABLE_CLUSTER_ELEMENT_TYPES.has(currentNodeClusterElementType) &&
         !!previousComponentDefinitions &&
         !!workflowNodeOutputs;
 
     return {
         handleNodeDetailsPanelClose,
+        isSpringAgent: rootClusterElementNodeData?.componentName === SPRING_AGENT_COMPONENT_NAME,
         showNodeDetailsPanel,
         updateWorkflowMutation,
     };

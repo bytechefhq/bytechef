@@ -13,7 +13,11 @@ import useWorkflowEditorStore from '../../workflow-editor/stores/useWorkflowEdit
 import collectClusterElementsSignature from '../../workflow-editor/utils/collectClusterElementsSignature';
 import {getTask} from '../../workflow-editor/utils/getTask';
 import {getFilteredClusterElementTypes, isPlainObject} from '../utils/clusterElementsUtils';
-import createAgentFlowEdges, {getEntryAgentNames, withAgentFlow} from '../utils/createAgentFlowEdges';
+import createAgentFlowEdges, {
+    getEntryAgentNames,
+    getSpringAgentTools,
+    withAgentFlow,
+} from '../utils/createAgentFlowEdges';
 import createClusterElementsEdges from '../utils/createClusterElementsEdges';
 import createClusterElementsNodes from '../utils/createClusterElementsNodes';
 
@@ -145,11 +149,22 @@ export default function useClusterElementNodes(
                             type: task.type || '',
                         };
 
+                        const springAgentTools = getSpringAgentTools(task.clusterElements);
+
                         return [
                             clusterRootId,
                             {
-                                edges: createAgentFlowEdges({...agentGroup, groupName: clusterRootId}),
-                                entryAgentNames: getEntryAgentNames(agentGroup),
+                                edges: [
+                                    ...createAgentFlowEdges({...agentGroup, groupName: clusterRootId}),
+                                    ...springAgentTools.flatMap((springAgentTool) =>
+                                        createAgentFlowEdges({
+                                            ...springAgentTool,
+                                            clusterRootId,
+                                            groupName: springAgentTool.name,
+                                        })
+                                    ),
+                                ],
+                                entryAgentNames: [agentGroup, ...springAgentTools].flatMap(getEntryAgentNames),
                             },
                         ];
                     })

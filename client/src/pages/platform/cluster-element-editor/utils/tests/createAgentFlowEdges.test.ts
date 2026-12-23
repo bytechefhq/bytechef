@@ -1,7 +1,12 @@
 import {ClusterElementItemType, ClusterElementsType} from '@/shared/types';
 import {describe, expect, it} from 'vitest';
 
-import createAgentFlowEdges, {AgentFlowEdgeDataI, getEntryAgentNames, withAgentFlow} from '../createAgentFlowEdges';
+import createAgentFlowEdges, {
+    AgentFlowEdgeDataI,
+    getEntryAgentNames,
+    getSpringAgentTools,
+    withAgentFlow,
+} from '../createAgentFlowEdges';
 
 const agent = (name: string): ClusterElementItemType => ({name, type: 'springAgent/v1/agent'});
 
@@ -133,5 +138,25 @@ describe('withAgentFlow', () => {
         expect(criticEdge.hidden).toBe(true);
         expect(unusedEdge).toEqual({id: 'unused', source: 'review', target: 'unused'});
         expect(modelEdge).toEqual({id: 'model_1', source: 'review', target: 'model_1'});
+    });
+});
+
+describe('getSpringAgentTools', () => {
+    it('finds the Spring Agents that are a tool, at any depth', () => {
+        const experts = group('experts', 'springAgent', [agent('reader'), agent('writer')]);
+
+        const gate = {clusterElements: {tools: [experts]}, name: 'gate', type: 'aiAgentUtils/v1/approvalToolGate'};
+
+        const helper = {...agent('helper'), clusterElements: {tools: [group('inner', 'springAgent', [])]}};
+
+        expect(
+            getSpringAgentTools({
+                agents: [group('steps', 'sequence', [helper])],
+                model: {name: 'model', type: 'openAi/v1/model'},
+                tools: [gate],
+            }).map((element) => element.name)
+        ).toEqual(['inner', 'experts']);
+
+        expect(describeEdges(experts.clusterElements!, experts.type)).toEqual(['reader>writer']);
     });
 });
