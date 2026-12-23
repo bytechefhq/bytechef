@@ -103,6 +103,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
+| `automation-app-tool` | the app tools of AI Hub (`ByteChefAppReadTools`, `ByteChefAppTools`) with their `AgentToolCallbackContributor`, and the specialist behind `buildByteChefAppUi` (see **Building apps in AI Hub**) |
 
 Touched outside the module:
 
@@ -761,6 +762,38 @@ an instance is empty.
   or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
   match `source_hash`, or a missing hash, 409 `SOURCE_CHANGED`. Denials are the same 403 as on the call endpoint.
 
+## Building apps in AI Hub
+
+The assistant plans an app, builds its workflows and has a specialist write its source, in Development only. The
+facades check the rights: `APP_MANAGE` in Development, except that opening the tab needs `APP_VIEW`, and the publish
+review and the publish `PROJECT_PUBLISH`.
+
+- **Plan.** `ByteChefAppBuilderFacade` reviews a plan (`reviewNewPlan`, `reviewChangedPlan`), creates the project, the new
+  tables and the app from it (`createApp`), changes it (`updatePlan`) and gives the app the workflows built for it
+  (`deployWorkflows`). The plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan` refuse one with
+  problems (`APP_PLAN_INVALID`). `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its
+  outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
+- **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
+  `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
+  The tools return columns and schemas, never table rows or the source.
+- **Saving.** Of the tools only the specialist's write the source, through `ByteChefAppSourceFacade.saveSource`. The save
+  names the hash it started from (`SOURCE_CHANGED` when that is no longer the accepted one), needs accepted needs, and
+  accepts the text at once, so the preview runs it. `buildByteChefAppUi` answers `saved`, `sourceSha256` and `summary`;
+  the first two come from the server, the last from the model, with notes the server adds.
+- **Undo.** `ByteChefAppSourceFacade.undo` puts the source accepted before the current one back, as a new version of the
+  draft file. It fails with `SOURCE_FILE_NOT_FOUND` when there is none or its file version is no longer stored.
+- **Unread mark.** Saving marks the source unread (`App.sourceUnread`) unless that exact text was read before or is the
+  latest published one. Accepting the draft does not clear the mark. A publish that names the unread key does, for a
+  caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread
+  source** below).
+- **Preview.** `getByteChefAppPreviewErrors` waits up to 30 seconds for a report of the given source (section **Reports of
+  the preview**). The reports are kept per server process, so with several nodes it can answer `NOT_OPENED` although the
+  preview ran. Stopping the chat interrupts the wait.
+- **Approval.** `createByteChefApp`, `updateByteChefAppPlan` and `publishProjectWithApps` always show an approval card. The
+  contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`; `AiHubToolApprovalPolicy` ignores an
+  `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the rights of the person who started the
+  chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
+
 ## Publishing apps with their project
 
 Publishing the project is the only way to get an app version. `AppProjectPublishPreListener` (the CE
@@ -790,8 +823,8 @@ project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has r
 - **Unread source.** Text the assistant saved is accepted for the preview and marked with `App.sourceUnread`.
   `AppProjectPublisher`, the only place that creates an app version, refuses it with 409 `APP_SOURCE_UNREAD` on every
   path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it, and only for a caller
-  with `APP_MANAGE` on the app in Development. The internal REST API of Studio fills that set, never the public API, the
-  CLI, Git or `ProjectTools`; an unread key among the `acknowledgedContentKeys` does not count, and the public review
+  with `APP_MANAGE` on the app in Development. The internal REST API of Studio and the AI Hub tool
+  `publishProjectWithApps`, after its approval, fill that set, never the public API, the CLI, Git or `ProjectTools`; an unread key among the `acknowledgedContentKeys` does not count, and the public review
   shows the state without a key. An app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys. The hash in the
   unread key also covers the schemas of the workflow needs (`AppNeedRules.hashWithSchemas`), because the person confirms
   those too; the other keys leave them out.
