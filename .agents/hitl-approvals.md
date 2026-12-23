@@ -49,7 +49,8 @@ Tasks inbox section). Load-bearing pieces:
   "cannot be approved in the editor" result. See "Pausable editor test runs" for the others. `resumePerform` always
   outputs `comment` and `approvedBy` as strings (`""` when absent or the approver is unknown), so later steps can
   reference them.
-  An action with no channels delivers nothing, so the run can be reached only through the inbox or the hosted form.
+  An action with no channels fails, except in editor runs. `WorkflowValidator` warns about it, and about an Ask and
+  Wait step with no channels, on the step.
   The older `approval-link` component and `waitForApproval` dispatcher take a separate path (`ApprovalId`,
   `JobResumeFacade.resumeApproval`).
 - **Pausable editor test runs.** The editor's Chat panel and the Agents page test chat start a test run with
