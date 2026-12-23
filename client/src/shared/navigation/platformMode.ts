@@ -1,5 +1,6 @@
-import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
+import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {ORGANIZATION_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {isStandaloneRoute} from '@/shared/navigation/standaloneRoutes';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 
 const getUrlPlatformMode = (pathname: string): PlatformType | undefined => {
@@ -31,6 +32,28 @@ export function getOnlyEnabledPlatformType(): PlatformType | undefined {
     }
 
     return automationEnabled ? PlatformType.AUTOMATION : PlatformType.EMBEDDED;
+}
+
+/**
+ * The path of the enabled part when the given part is disabled, or undefined when the page may be shown. Standalone
+ * pages stay reachable: Approval Tasks also lists the approvals of Embedded workflows.
+ */
+export function getDisabledPlatformTypeRedirectPath(type: PlatformType, pathname: string): string | undefined {
+    const onlyEnabledPlatformType = getOnlyEnabledPlatformType();
+
+    if (onlyEnabledPlatformType === undefined || onlyEnabledPlatformType === type || isStandaloneRoute(pathname)) {
+        return undefined;
+    }
+
+    return onlyEnabledPlatformType === PlatformType.EMBEDDED ? '/embedded' : '/automation';
+}
+
+export function selectOnlyEnabledPlatformType(): void {
+    const onlyEnabledPlatformType = getOnlyEnabledPlatformType();
+
+    if (onlyEnabledPlatformType !== undefined) {
+        usePlatformTypeStore.getState().setCurrentType(onlyEnabledPlatformType);
+    }
 }
 
 export function resolvePlatformMode(pathname: string, storedType: PlatformType | undefined): PlatformType {

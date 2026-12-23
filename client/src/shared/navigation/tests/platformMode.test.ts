@@ -1,9 +1,10 @@
-import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
+import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {
     getOnlyEnabledPlatformType,
     isPlatformTypeEnabled,
     resolvePlatformMode,
     resolveShellPlatformMode,
+    selectOnlyEnabledPlatformType,
 } from '@/shared/navigation/platformMode';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {beforeEach, describe, expect, it} from 'vitest';
@@ -31,6 +32,36 @@ describe('enabled platform types', () => {
 
         expect(getOnlyEnabledPlatformType()).toBe(PlatformType.AUTOMATION);
         expect(isPlatformTypeEnabled(PlatformType.EMBEDDED)).toBe(false);
+    });
+});
+
+describe('selectOnlyEnabledPlatformType', () => {
+    beforeEach(() => {
+        applicationInfoStore.setState({platformType: {automationEnabled: true, embeddedEnabled: true}});
+        usePlatformTypeStore.setState({currentType: undefined});
+    });
+
+    it('replaces the stored Embedded type when Embedded is disabled', () => {
+        applicationInfoStore.setState({platformType: {automationEnabled: true, embeddedEnabled: false}});
+        usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
+
+        selectOnlyEnabledPlatformType();
+
+        expect(usePlatformTypeStore.getState().currentType).toBe(PlatformType.AUTOMATION);
+    });
+
+    it('selects Embedded when nothing is stored and Automation is disabled', () => {
+        applicationInfoStore.setState({platformType: {automationEnabled: false, embeddedEnabled: true}});
+
+        selectOnlyEnabledPlatformType();
+
+        expect(usePlatformTypeStore.getState().currentType).toBe(PlatformType.EMBEDDED);
+    });
+
+    it('leaves the choice open when both are enabled', () => {
+        selectOnlyEnabledPlatformType();
+
+        expect(usePlatformTypeStore.getState().currentType).toBeUndefined();
     });
 });
 
