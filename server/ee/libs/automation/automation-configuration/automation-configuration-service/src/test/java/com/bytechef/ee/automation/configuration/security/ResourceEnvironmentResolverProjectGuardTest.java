@@ -47,6 +47,7 @@ class ResourceEnvironmentResolverProjectGuardTest {
                 "a Project has no environment of its own -- environments belong to its deployments -- so a resolver "
                     + "claiming \"Project\" here would silently make every project-keyed permission check "
                     + "environment-aware for a resource that has no environment to answer with")
+            .isNotEmpty()
             .doesNotContain(PROJECT);
     }
 
