@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.platform.user.domain.User;
@@ -107,6 +109,30 @@ class ByteChefAppPreviewReportFacadeTest {
         assertThat(byteChefAppPreviewReportFacade.getReport(101L, REPORT.sha256())).isEmpty();
         assertThat(byteChefAppPreviewReportFacade.getReport(102L, REPORT.sha256())).isPresent();
         assertThat(byteChefAppPreviewReportFacade.getReport(2001L, REPORT.sha256())).isPresent();
+    }
+
+    @Test
+    void testAnAskingPreviewIsReportedButKeepsTheErrorsOfItsSource() {
+        ByteChefAppPreviewReportDTO askingReport = new ByteChefAppPreviewReportDTO(
+            REPORT.sha256(), State.ASKING, List.of());
+        ByteChefAppPreviewReportDTO failedReport = new ByteChefAppPreviewReportDTO(
+            REPORT.sha256(), State.FAILED, List.of(new PreviewError(Place.RUNTIME, null, null, null, "broken")));
+
+        byteChefAppPreviewReportFacade.report(1L, askingReport);
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).contains(askingReport);
+
+        byteChefAppPreviewReportFacade.report(1L, failedReport);
+        byteChefAppPreviewReportFacade.report(1L, askingReport);
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).contains(failedReport);
+
+        ByteChefAppPreviewReportDTO otherReport = new ByteChefAppPreviewReportDTO(
+            "c".repeat(64), State.ASKING, List.of());
+
+        byteChefAppPreviewReportFacade.report(1L, otherReport);
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, otherReport.sha256())).contains(otherReport);
     }
 
     @Test
