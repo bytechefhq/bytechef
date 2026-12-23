@@ -144,6 +144,11 @@ class AiAgentProjectContentContributorIntTest {
     }
 
     @Test
+    void testImportWorkspaceScopes() {
+        assertThat(agentContentContributor.getImportWorkspaceScopes()).containsExactly("AGENT_CREATE");
+    }
+
+    @Test
     void testDuplicateCopiesEveryAgentWithElementsChannelsAndOwnWorkflows() {
         AiAgent supportAgent = createSupportAgent();
         long sourceProjectId = agentService.getProjectId(supportAgent);

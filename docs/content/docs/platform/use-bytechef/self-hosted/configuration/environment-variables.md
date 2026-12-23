@@ -721,4 +721,4 @@ Outbound webhook calls: job status and task started webhooks, notification webho
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WORKFLOW_TEMPLATES_ENABLED` | Offer the prebuilt project and workflow templates. When disabled, ByteChef sends no template requests and hides the template pages and the **From Template** actions. Templates shared from your own projects keep working | `true` |
+| `BYTECHEF_WORKFLOW_TEMPLATES_ENABLED` | Offer the public catalog of prebuilt project and workflow templates. When disabled, ByteChef sends no catalog requests and hides the catalog. In the Community Edition the template pages and the **From Template** actions are hidden too. In the Enterprise Edition they stay and show only the [organization templates](/platform/automation/build/workflows/templates#organization-templates). Templates shared from your own projects keep working | `true` |

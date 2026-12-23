@@ -21,6 +21,7 @@ import ProjectListItemNewDeploymentMenuItem from '@/pages/automation/projects/co
 import ProjectListItemPublishMenuItem from '@/pages/automation/projects/components/project-list/ProjectListItemPublishMenuItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import EEVersion from '@/shared/edition/EEVersion';
@@ -99,7 +100,7 @@ export const useProjectListItemActions = ({
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     const {captureProjectWorkflowCreated, captureProjectWorkflowImported} = useAnalytics();
 
@@ -408,7 +409,7 @@ export const useProjectListItemActions = ({
                     </DropdownMenuTrigger>
 
                     <DropdownMenuContent align="end">
-                        {workflowTemplatesEnabled && (
+                        {templatesEnabled && (
                             <DropdownMenuItem
                                 aria-label="Create Workflow from Template"
                                 icon={<LayoutTemplateIcon />}

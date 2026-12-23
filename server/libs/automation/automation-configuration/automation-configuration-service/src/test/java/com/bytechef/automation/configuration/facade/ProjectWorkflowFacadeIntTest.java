@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -37,11 +38,16 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
+import com.bytechef.automation.configuration.domain.TemplateSource;
+import com.bytechef.automation.configuration.domain.TemplateType;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.OrganizationTemplateContentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
+import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
@@ -49,8 +55,10 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.category.repository.CategoryRepository;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
@@ -66,6 +74,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -146,6 +155,9 @@ class ProjectWorkflowFacadeIntTest {
 
     @MockitoBean
     private ProjectContentContributor projectContentContributor;
+
+    @Autowired
+    private TemplateArchiveService templateArchiveService;
 
     private Workspace workspace;
 
@@ -361,7 +373,8 @@ class ProjectWorkflowFacadeIntTest {
         when(preBuiltTemplateService.getWorkflowTemplate(anyString()))
             .thenReturn(workflowTemplate);
 
-        WorkflowTemplateDTO importTemplate = projectWorkflowFacade.getWorkflowTemplate("pb-workflow-slug", false);
+        WorkflowTemplateDTO importTemplate =
+            projectWorkflowFacade.getWorkflowTemplate("pb-workflow-slug", TemplateSource.PREBUILT);
 
         assertThat(importTemplate).isNotNull();
         assertThat(importTemplate.id()).isEqualTo("pb-workflow-slug");
@@ -418,7 +431,8 @@ class ProjectWorkflowFacadeIntTest {
         when(sharedTemplateService.getSharedTemplate(uuid))
             .thenReturn(sharedTemplate);
 
-        WorkflowTemplateDTO importTemplate = projectWorkflowFacade.getWorkflowTemplate(uuid.toString(), true);
+        WorkflowTemplateDTO importTemplate =
+            projectWorkflowFacade.getWorkflowTemplate(uuid.toString(), TemplateSource.SHARED);
 
         assertThat(importTemplate).isNotNull();
         assertThat(importTemplate.description()).isEqualTo("WF Template");
@@ -483,7 +497,7 @@ class ProjectWorkflowFacadeIntTest {
         when(preBuiltTemplateService.getWorkflowTemplate(anyString()))
             .thenReturn(workflowTemplate);
 
-        projectWorkflowFacade.importWorkflowTemplate(project.getId(), "pb-workflow-slug", false);
+        projectWorkflowFacade.importWorkflowTemplate(project.getId(), "pb-workflow-slug", TemplateSource.PREBUILT);
 
         List<ProjectWorkflowDTO> updatedWorkflows = projectWorkflowFacade.getProjectWorkflows(project.getId());
 
@@ -546,11 +560,37 @@ class ProjectWorkflowFacadeIntTest {
         when(sharedTemplateService.getSharedTemplate(UUID.fromString(workflowUuid)))
             .thenReturn(sharedTemplate);
 
-        projectWorkflowFacade.importWorkflowTemplate(project.getId(), workflowUuid, true);
+        projectWorkflowFacade.importWorkflowTemplate(project.getId(), workflowUuid, TemplateSource.SHARED);
 
         List<ProjectWorkflowDTO> updatedWorkflows = projectWorkflowFacade.getProjectWorkflows(project.getId());
 
         assertThat(updatedWorkflows).hasSize(initialCount + 1);
+    }
+
+    @Test
+    void testGetWorkflowTemplateOrganizationRefusedWithoutReader() {
+        String templateId = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(() -> projectWorkflowFacade.getWorkflowTemplate(templateId, TemplateSource.ORGANIZATION))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Organization templates are not available");
+
+        verifyNoInteractions(preBuiltTemplateService);
+    }
+
+    @Test
+    void testImportWorkflowTemplateOrganizationRefusedWithoutReader() {
+        Project project = saveProject("Test Organization Project");
+
+        String templateId = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(
+            () -> projectWorkflowFacade.importWorkflowTemplate(
+                project.getId(), templateId, TemplateSource.ORGANIZATION))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Organization templates are not available");
+
+        verifyNoInteractions(preBuiltTemplateService);
     }
 
     @Test
@@ -793,7 +833,8 @@ class ProjectWorkflowFacadeIntTest {
         when(sharedTemplateService.getSharedTemplate(uuid))
             .thenReturn(sharedTemplate);
 
-        WorkflowTemplateDTO importTemplate = projectWorkflowFacade.getWorkflowTemplate(uuid.toString(), true);
+        WorkflowTemplateDTO importTemplate =
+            projectWorkflowFacade.getWorkflowTemplate(uuid.toString(), TemplateSource.SHARED);
 
         WorkflowDTO workflow = importTemplate.workflow();
 
@@ -945,6 +986,106 @@ class ProjectWorkflowFacadeIntTest {
     }
 
     @Nested
+    class OrganizationTemplates {
+
+        private static final Instant SNAPSHOT_DATE = Instant.parse("2026-03-04T05:06:07Z");
+        private static final UUID TEMPLATE_UUID = UUID.fromString("6f0a7c0e-5f3c-4c0e-9f0d-0d6f1c2b3a42");
+        private static final String TEMPLATE_ID = String.valueOf(TEMPLATE_UUID);
+
+        @MockitoBean
+        private OrganizationTemplateReader organizationTemplateReader;
+
+        @BeforeEach
+        void beforeEach() {
+            when(preBuiltTemplateService.getWorkflowTemplate(any())).thenThrow(
+                new IllegalStateException("The template catalog is turned off"));
+        }
+
+        @Test
+        void testGetWorkflowTemplateOrganizationDoesNotTouchCatalog() {
+            stubTemplateContent();
+
+            WorkflowTemplateDTO workflowTemplateDTO = projectWorkflowFacade.getWorkflowTemplate(
+                TEMPLATE_ID, TemplateSource.ORGANIZATION);
+
+            WorkflowDTO workflowDTO = workflowTemplateDTO.workflow();
+
+            assertThat(workflowTemplateDTO.id()).isEqualTo(TEMPLATE_ID);
+            assertThat(workflowTemplateDTO.description()).isEqualTo("Content description");
+            assertThat(workflowTemplateDTO.categories()).containsExactly("sales");
+            assertThat(workflowTemplateDTO.lastModifiedDate()).isEqualTo(SNAPSHOT_DATE);
+            assertThat(workflowTemplateDTO.projectVersion()).isEqualTo(7);
+            assertThat(workflowDTO.getLabel()).isEqualTo("Organization Template");
+
+            verifyNoInteractions(preBuiltTemplateService);
+        }
+
+        @Test
+        void testImportWorkflowTemplateOrganizationUsesTemplateNameAsLabel() {
+            stubTemplateContent();
+
+            Project project = saveProject("Test Import Project");
+
+            long projectWorkflowId = projectWorkflowFacade.importWorkflowTemplate(
+                project.getId(), TEMPLATE_ID, TemplateSource.ORGANIZATION);
+
+            ProjectWorkflow projectWorkflow = projectWorkflowService.getProjectWorkflow(projectWorkflowId);
+
+            Workflow workflow = workflowRepository.findById(projectWorkflow.getWorkflowId())
+                .orElseThrow();
+            Project importedProject = projectRepository.findById(project.getId())
+                .orElseThrow();
+
+            assertThat(workflow.getLabel()).isEqualTo("Organization Template");
+            assertThat(workflow.getDescription()).isEqualTo("Source description");
+            assertThat(workflow.getLastModifiedDate()).isEqualTo(workflow.getCreatedDate());
+            assertThat(importedProject.getLastModifiedDate()).isEqualTo(workflow.getCreatedDate());
+
+            verifyNoInteractions(preBuiltTemplateService);
+        }
+
+        @Test
+        void testOrganizationTemplateNotFound() {
+            when(organizationTemplateReader.fetchOrganizationTemplateContent(any(), any()))
+                .thenReturn(Optional.empty());
+
+            Project project = saveProject("Test Not Found Project");
+
+            for (String templateId : List.of(TEMPLATE_ID, "not-a-uuid")) {
+                assertThatThrownBy(
+                    () -> projectWorkflowFacade.getWorkflowTemplate(templateId, TemplateSource.ORGANIZATION))
+                        .isInstanceOfSatisfying(
+                            NotFoundException.class, exception -> assertThat(exception.getErrorKey())
+                                .isEqualTo(ProjectErrorType.ORGANIZATION_TEMPLATE_NOT_FOUND.getErrorKey()));
+                assertThatThrownBy(
+                    () -> projectWorkflowFacade.importWorkflowTemplate(
+                        project.getId(), templateId, TemplateSource.ORGANIZATION))
+                            .isInstanceOfSatisfying(
+                                NotFoundException.class, exception -> assertThat(exception.getErrorKey())
+                                    .isEqualTo(ProjectErrorType.ORGANIZATION_TEMPLATE_NOT_FOUND.getErrorKey()));
+            }
+        }
+
+        private void stubTemplateContent() {
+            Project project = saveProject("Test Source Project");
+
+            ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+                project.getId(),
+                "{\"label\":\"Source Workflow\",\"description\":\"Source description\",\"tasks\":[]}");
+
+            TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createWorkflowArchive(
+                project.getId(), 1, projectWorkflow.getUuidAsString(), "Archive description");
+
+            when(organizationTemplateReader.fetchOrganizationTemplateContent(TEMPLATE_UUID, TemplateType.WORKFLOW))
+                .thenReturn(
+                    Optional.of(
+                        new OrganizationTemplateContentDTO(
+                            "Organization Template", "Content description", List.of("sales"),
+                            templateArchiveDTO.data(), SNAPSHOT_DATE, 7)));
+        }
+    }
+
+    @Nested
     @ContextConfiguration(classes = Authorization.MethodSecurityConfiguration.class)
     class Authorization {
 
@@ -1032,6 +1173,13 @@ class ProjectWorkflowFacadeIntTest {
             assertRequiresScope(
                 PROJECT_ID, "Project", "WORKFLOW_CREATE",
                 () -> projectWorkflowFacade.duplicateWorkflow(PROJECT_ID, WORKFLOW_ID));
+
+            for (TemplateSource templateSource : TemplateSource.values()) {
+                assertRequiresScope(
+                    PROJECT_ID, "Project", "WORKFLOW_CREATE",
+                    () -> projectWorkflowFacade.importWorkflowTemplate(PROJECT_ID, UUID_STRING, templateSource));
+            }
+
             assertRequiresScope(
                 WORKFLOW_ID, "Workflow", "WORKFLOW_DELETE", () -> projectWorkflowFacade.deleteWorkflow(WORKFLOW_ID));
             assertRequiresScope(

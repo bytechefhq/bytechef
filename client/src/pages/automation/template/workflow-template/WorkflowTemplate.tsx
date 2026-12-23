@@ -2,54 +2,81 @@ import Button from '@/components/Button/Button';
 import {ComboBoxItemType} from '@/components/ComboBox';
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
 import ComponentRow from '@/pages/automation/template/components/ComponentRow';
+import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
+import TemplateLoadError from '@/pages/automation/template/components/TemplateLoadError';
+import TemplateSkeleton from '@/pages/automation/template/components/TemplateSkeleton';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
+import {useTemplateImportRefusal} from '@/pages/automation/template/hooks/useTemplateImportRefusal';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
 import ProjectsComboBox from '@/pages/automation/template/workflow-template/components/ProjectsComboBox';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
+import {TemplateSource, useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
 import {Workflow} from '@/shared/middleware/platform/configuration';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
-import {PlusIcon} from 'lucide-react';
+import {isOrganizationTemplateNotFoundError} from '@/shared/util/organizationTemplateErrors';
+import {Loader2Icon, PlusIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
-import {useNavigate, useParams} from 'react-router-dom';
+import {useLocation, useNavigate, useParams} from 'react-router-dom';
 
-const WorkflowTemplate = ({
-    fromInternalFlow,
-    sharedWorkflow = false,
-}: {
+const MAX_LOAD_RETRIES = 3;
+
+interface WorkflowTemplateProps {
     fromInternalFlow?: boolean;
-    sharedWorkflow?: boolean;
-}) => {
-    const {id, projectId} = useParams();
+    source: TemplateSource;
+}
+
+const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => {
+    const {id, projectId, uuid} = useParams();
 
     const [connectedComponents, setConnectedComponents] = useState<string[]>([]);
     const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(projectId);
 
+    const {state: locationState} = useLocation();
     const navigate = useNavigate();
     const {captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
+    const importRefusal = useTemplateImportRefusal({workflowCount: 1});
 
-    const {data: {workflowTemplate} = {}} = useWorkflowTemplateQuery({
-        id: id!,
-        sharedWorkflow,
-    });
+    const organizationSource = source === TemplateSource.Organization;
+
+    const templateId = organizationSource ? uuid! : id!;
+
+    const {
+        data: {workflowTemplate} = {},
+        error,
+        isError,
+        isFetching,
+        isPending,
+        refetch,
+    } = useWorkflowTemplateQuery(
+        {
+            id: templateId,
+            source,
+        },
+        {
+            retry: (failureCount, error) =>
+                failureCount < MAX_LOAD_RETRIES && !(organizationSource && isOrganizationTemplateNotFoundError(error)),
+        }
+    );
 
     const {data: project} = useGetProjectQuery(projectId ? +projectId : 0, undefined, !!projectId);
 
     const importWorkflowTemplateMutation = useImportWorkflowTemplateMutation({
-        onSuccess: ({importWorkflowTemplate}) => {
+        onSuccess: ({importWorkflowTemplate}, {projectId: importedProjectId}) => {
             captureProjectWorkflowCreatedFromTemplate();
 
-            void navigate(`/automation/projects/${selectedProjectId}/project-workflows/${importWorkflowTemplate}`);
+            void navigate(`/automation/projects/${importedProjectId}/project-workflows/${importWorkflowTemplate}`);
         },
     });
+
+    const importPending = importWorkflowTemplateMutation.isPending || importWorkflowTemplateMutation.isSuccess;
 
     const handleClick = () => {
         if (selectedProjectId) {
             importWorkflowTemplateMutation.mutate({
                 projectId: selectedProjectId,
-                sharedWorkflow,
-                workflowUuid: id!,
+                source,
+                workflowUuid: templateId,
             });
         }
     };
@@ -69,14 +96,44 @@ const WorkflowTemplate = ({
         [workflowTemplate?.workflow]
     );
 
+    const backLabel = projectId ? 'Back to workflow templates' : 'Back to Projects';
+
+    const backTo = projectId
+        ? {
+              pathname: `/automation/projects/${projectId}/templates`,
+              search: locationState?.templatesSearch ?? '',
+          }
+        : '/automation/projects';
+
+    if (isPending) {
+        return <TemplateSkeleton fromInternalFlow={fromInternalFlow} />;
+    }
+
+    if (organizationSource && isOrganizationTemplateNotFoundError(error)) {
+        return <OrganizationTemplateNotFound backLabel={backLabel} backTo={backTo} />;
+    }
+
+    if (!workflowTemplate) {
+        return (
+            <TemplateLoadError
+                backLabel={backLabel}
+                backTo={backTo}
+                error={error}
+                isError={isError}
+                isFetching={isFetching}
+                onRetry={() => void refetch()}
+            />
+        );
+    }
+
     return (
         <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>
             <div className="flex w-7/12 flex-col space-y-5 p-5">
                 <div>
-                    <h1 className="mb-1 text-xl font-semibold text-primary">{workflowTemplate?.workflow?.label}</h1>
+                    <h1 className="mb-1 text-xl font-semibold text-primary">{workflowTemplate.workflow?.label}</h1>
 
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                        {workflowTemplate?.description || 'No description available.'}
+                        {workflowTemplate.description || 'No description available.'}
                     </p>
                 </div>
 
@@ -93,6 +150,7 @@ const WorkflowTemplate = ({
                         <div className="flex items-center gap-2">
                             <div className="flex-1">
                                 <ProjectsComboBox
+                                    disabled={importPending}
                                     onChange={handleOnChange}
                                     value={selectedProjectId ? +selectedProjectId : undefined}
                                 />
@@ -104,6 +162,7 @@ const WorkflowTemplate = ({
                                 triggerNode={
                                     <Button
                                         aria-label="Create Project"
+                                        disabled={importPending}
                                         icon={<PlusIcon />}
                                         size="icon"
                                         title="Create project"
@@ -119,7 +178,7 @@ const WorkflowTemplate = ({
                     <span>This template contains the following components:</span>
 
                     <div className="absolute top-5 bottom-0 w-full space-y-3 overflow-y-auto">
-                        {workflowTemplate?.components?.map((componentDefinition) => (
+                        {workflowTemplate.components?.map((componentDefinition) => (
                             <ComponentRow
                                 componentDefinition={componentDefinition!}
                                 connectedComponents={connectedComponents}
@@ -130,10 +189,15 @@ const WorkflowTemplate = ({
                     </div>
                 </div>
 
-                <div className="flex justify-start">
-                    <Button disabled={!selectedProjectId} onClick={handleClick}>
-                        Import now
-                    </Button>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button
+                        disabled={!selectedProjectId || importPending || !!importRefusal}
+                        icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
+                        label={importPending ? 'Importing…' : 'Import now'}
+                        onClick={handleClick}
+                    />
+
+                    {importRefusal && <p className="text-sm text-muted-foreground">{importRefusal}</p>}
                 </div>
             </div>
 

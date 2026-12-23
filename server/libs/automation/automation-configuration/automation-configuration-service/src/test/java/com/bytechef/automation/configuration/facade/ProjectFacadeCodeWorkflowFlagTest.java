@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
@@ -37,6 +38,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.category.service.CategoryService;
@@ -106,7 +108,9 @@ class ProjectFacadeCodeWorkflowFlagTest {
             mock(ProjectWorkflowFacade.class),
             mock(SharedTemplateFileStorage.class), mock(SharedTemplateService.class), tagService,
             mock(WorkflowService.class), mock(WorkflowTestConfigurationService.class),
-            mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of());
+            mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(),
+            mock(TemplateArchiveService.class), mock(ObjectProvider.class),
+            mock(PermissionService.class));
 
         when(project.getId()).thenReturn(PROJECT_ID);
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);

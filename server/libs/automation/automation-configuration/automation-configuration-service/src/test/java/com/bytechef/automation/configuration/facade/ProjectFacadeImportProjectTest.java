@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -35,6 +36,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ConfigurationException;
@@ -88,7 +90,9 @@ class ProjectFacadeImportProjectTest {
             mock(ProjectDeploymentFacade.class), projectWorkflowFacade, mock(SharedTemplateFileStorage.class),
             mock(SharedTemplateService.class), mock(TagService.class), mock(WorkflowService.class),
             mock(WorkflowTestConfigurationService.class), mock(WorkflowNodeTestOutputService.class), List.of(),
-            List.of(), List.of());
+            List.of(), List.of(),
+            mock(TemplateArchiveService.class), mock(ObjectProvider.class),
+            mock(PermissionService.class));
     }
 
     @Test

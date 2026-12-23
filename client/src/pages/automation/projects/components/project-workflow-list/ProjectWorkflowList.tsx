@@ -12,6 +12,7 @@ import {useConvertN8nToWorkflow} from '@/pages/automation/project/hooks/useConve
 import handleImportN8nWorkflow from '@/pages/automation/project/utils/handleImportN8nWorkflow';
 import handleImportWorkflow from '@/pages/automation/project/utils/handleImportWorkflow';
 import ProjectWorkflowListItem from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowListItem';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import WorkflowListSkeleton from '@/shared/components/WorkflowListSkeleton';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -23,7 +24,6 @@ import {useCreateProjectWorkflowMutation} from '@/shared/mutations/automation/wo
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ChevronDownIcon, LayoutTemplateIcon, LoaderCircleIcon, UploadIcon, WorkflowIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
@@ -52,7 +52,7 @@ const ProjectWorkflowList = ({
     const hiddenFileInputRef = useRef<HTMLInputElement>(null);
     const converterHiddenFileInputRef = useRef<HTMLInputElement>(null);
 
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     const workflowComponentDefinitions: {
         [key: string]: ComponentDefinitionBasic | undefined;
@@ -188,7 +188,7 @@ const ProjectWorkflowList = ({
                                             </DropdownMenuTrigger>
 
                                             <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                                {workflowTemplatesEnabled && (
+                                                {templatesEnabled && (
                                                     <DropdownMenuItem
                                                         icon={<LayoutTemplateIcon />}
                                                         label="From Template"

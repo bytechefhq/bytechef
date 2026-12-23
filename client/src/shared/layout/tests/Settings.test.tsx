@@ -267,6 +267,19 @@ describe('Settings', () => {
         expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
     });
 
+    it.each([
+        ['EE' as const, true, true],
+        ['EE' as const, false, false],
+        ['CE' as const, true, false],
+    ])('on edition %s with an administrator %s shows organization Templates: %s', (edition, tenantAdmin, visible) => {
+        hoisted.edition = edition;
+        hoisted.tenantAdmin = tenantAdmin;
+
+        renderSettings([{href: '/automation/settings/organization-templates', title: 'Templates'}]);
+
+        expect(screen.queryAllByRole('link', {name: 'Templates'})).toHaveLength(visible ? 1 : 0);
+    });
+
     it('shows the badge of an entry inside a group', () => {
         renderSettings(
             [{items: [{badge: 'Beta', href: '/settings/ai/rules', title: 'Agent Rules'}], title: 'AI'}],

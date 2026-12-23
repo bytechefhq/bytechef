@@ -1,7 +1,9 @@
 import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectTabButtons from '@/pages/automation/project/components/project-header/components/settings-menu/components/ProjectTabButtons/ProjectTabButtons';
+import {AUTHORITIES} from '@/shared/constants';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
@@ -22,6 +24,7 @@ beforeEach(() => {
     queryClient = createTestQueryClient();
 
     applicationInfoStore.setState({application: null, workflowTemplates: {enabled: true}});
+    authenticationStore.getState().reset();
 });
 
 afterEach(() => {
@@ -36,6 +39,7 @@ const mockProps = {
     onImportWorkflowClick: vi.fn(),
     onNewWorkflowClick: vi.fn(),
     onNewWorkflowFromTemplateClick: vi.fn(),
+    onPublishToOrganizationClick: vi.fn(),
     onPullProjectFromGitClick: vi.fn(),
     onShareProject: vi.fn(),
     onShowEditProjectDialogClick: vi.fn(),
@@ -164,6 +168,14 @@ describe('ProjectTabButtons Export Functionality', () => {
         expect(screen.queryByRole('menuitem', {name: 'Workflow from Template'})).not.toBeInTheDocument();
     });
 
+    it('should keep Workflow from Template in EE when workflow templates are turned off', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+        renderProjectTabButtons();
+
+        expect(screen.getByRole('menuitem', {name: 'Workflow from Template'})).toBeInTheDocument();
+    });
+
     it('should disable Import n8n Workflow when no AI provider is enabled', () => {
         renderProjectTabButtons({...mockProps, importN8nWorkflowDisabled: true});
 
@@ -211,4 +223,21 @@ describe('ProjectTabButtons Export Functionality', () => {
             expect(screen.queryByRole('menuitem', {name: label})).not.toBeInTheDocument();
         }
     });
+
+    it.each([false, true])(
+        'should offer Publish to organization to an Enterprise admin, code workflow project: %s',
+        async (codeWorkflow) => {
+            applicationInfoStore.setState({application: {edition: EditionType.EE}});
+            authenticationStore.setState({
+                account: {activated: true, authorities: [AUTHORITIES.ADMIN], login: 'admin'},
+                authenticated: true,
+            });
+
+            renderProjectTabButtons({...mockProps, codeWorkflow} as typeof mockProps);
+
+            await userEvent.click(screen.getByRole('menuitem', {name: 'Publish to organization…'}));
+
+            expect(mockProps.onPublishToOrganizationClick).toHaveBeenCalledTimes(1);
+        }
+    );
 });

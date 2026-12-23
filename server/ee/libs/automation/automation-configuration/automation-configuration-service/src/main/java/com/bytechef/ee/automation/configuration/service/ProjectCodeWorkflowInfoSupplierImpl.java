@@ -7,7 +7,12 @@
 
 package com.bytechef.ee.automation.configuration.service;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
@@ -16,10 +21,13 @@ import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowC
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,17 +43,59 @@ public class ProjectCodeWorkflowInfoSupplierImpl implements ProjectCodeWorkflowI
     private final CodeWorkflowFileStorage codeWorkflowFileStorage;
     private final ProjectCodeWorkflowFacade projectCodeWorkflowFacade;
     private final ProjectCodeWorkflowService projectCodeWorkflowService;
+    private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI")
     public ProjectCodeWorkflowInfoSupplierImpl(
         CodeWorkflowContainerService codeWorkflowContainerService, CodeWorkflowFileStorage codeWorkflowFileStorage,
         ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
-        ProjectCodeWorkflowService projectCodeWorkflowService) {
+        ProjectCodeWorkflowService projectCodeWorkflowService, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService) {
 
         this.codeWorkflowContainerService = codeWorkflowContainerService;
         this.codeWorkflowFileStorage = codeWorkflowFileStorage;
         this.projectCodeWorkflowFacade = projectCodeWorkflowFacade;
         this.projectCodeWorkflowService = projectCodeWorkflowService;
+        this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
+    }
+
+    @Override
+    public boolean containsWorkflowOutsideCodeWorkflowSource(
+        long projectId, int projectVersion, Collection<String> workflowUuids) {
+
+        ProjectCodeWorkflow projectCodeWorkflow = projectCodeWorkflowService
+            .fetchPublishedProjectCodeWorkflow(projectId, projectVersion + 1)
+            .orElse(null);
+
+        if (projectCodeWorkflow == null) {
+            return !workflowUuids.isEmpty();
+        }
+
+        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+            projectCodeWorkflow.getCodeWorkflowContainerId());
+
+        Map<String, String> workflowNameIds = codeWorkflowContainer.getWorkflowNameIds();
+
+        Set<String> codeWorkflowIds = Set.copyOf(workflowNameIds.values());
+
+        Project project = projectService.getProject(projectId);
+
+        Optional<ProjectVersion> sourceProjectVersion = project.fetchProjectVersion(
+            projectCodeWorkflow.getProjectVersion());
+
+        if (sourceProjectVersion.isEmpty()) {
+            return workflowUuids.size() > codeWorkflowIds.size();
+        }
+
+        Set<String> codeWorkflowUuids = projectWorkflowService.getProjectWorkflows(projectId)
+            .stream()
+            .filter(projectWorkflow -> codeWorkflowIds.contains(projectWorkflow.getWorkflowId()))
+            .map(ProjectWorkflow::getUuidAsString)
+            .collect(Collectors.toSet());
+
+        return !codeWorkflowUuids.containsAll(workflowUuids);
     }
 
     @Override
@@ -80,19 +130,13 @@ public class ProjectCodeWorkflowInfoSupplierImpl implements ProjectCodeWorkflowI
             return Optional.empty();
         }
 
-        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
-            projectCodeWorkflow.getCodeWorkflowContainerId());
+        return toCodeWorkflowSource(projectCodeWorkflow);
+    }
 
-        Language language = codeWorkflowContainer.getLanguage();
-
-        if (language == Language.JAVA) {
-            return Optional.empty();
-        }
-
-        return Optional.of(
-            new CodeWorkflowSource(
-                language.name(),
-                codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows())));
+    @Override
+    public Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId, int projectVersion) {
+        return projectCodeWorkflowService.fetchPublishedProjectCodeWorkflow(projectId, projectVersion + 1)
+            .flatMap(this::toCodeWorkflowSource);
     }
 
     @Override
@@ -120,5 +164,21 @@ public class ProjectCodeWorkflowInfoSupplierImpl implements ProjectCodeWorkflowI
         }
 
         return languages;
+    }
+
+    private Optional<CodeWorkflowSource> toCodeWorkflowSource(ProjectCodeWorkflow projectCodeWorkflow) {
+        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+            projectCodeWorkflow.getCodeWorkflowContainerId());
+
+        Language language = codeWorkflowContainer.getLanguage();
+
+        if (language == Language.JAVA) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new CodeWorkflowSource(
+                language.name(),
+                codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows())));
     }
 }

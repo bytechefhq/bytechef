@@ -22,6 +22,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -189,13 +190,14 @@ public class ProjectWorkflowGraphQlControllerIntTest {
     @Test
     void testImportWorkflowTemplate() {
         // Given
-        when(projectWorkflowFacade.importWorkflowTemplate(eq(42L), eq("tpl-1"), eq(true))).thenReturn(999L);
+        when(projectWorkflowFacade.importWorkflowTemplate(eq(42L), eq("tpl-1"), eq(TemplateSource.SHARED)))
+            .thenReturn(999L);
 
         // When & Then
         this.graphQlTester
             .document("""
                 mutation {
-                    importWorkflowTemplate(id: \"tpl-1\", projectId: 42, sharedWorkflow: true)
+                    importWorkflowTemplate(id: \"tpl-1\", projectId: 42, source: SHARED)
                 }
                 """)
             .execute()
@@ -243,13 +245,13 @@ public class ProjectWorkflowGraphQlControllerIntTest {
             null, null, null, null, List.of(), List.of(), "WT Desc", "w-tpl-3", Instant.now(), 2, null,
             workflowDTO("Main", "Desc"));
 
-        when(projectWorkflowFacade.getWorkflowTemplate(eq("w-tpl-3"), eq(true))).thenReturn(dto);
+        when(projectWorkflowFacade.getWorkflowTemplate(eq("w-tpl-3"), eq(TemplateSource.SHARED))).thenReturn(dto);
 
         // When & Then
         this.graphQlTester
             .document("""
                 query {
-                    workflowTemplate(id: \"w-tpl-3\", sharedWorkflow: true) {
+                    workflowTemplate(id: \"w-tpl-3\", source: SHARED) {
                         id
                         description
                         projectVersion

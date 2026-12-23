@@ -6,6 +6,7 @@ interface ProjectTemplateDetailHeaderProps {
     authorName?: string | null;
     backTo: To;
     importPending: boolean;
+    importRefusal?: string;
     onImport: () => void;
     projectName?: string;
     workflowCount: number;
@@ -16,12 +17,15 @@ const ProjectTemplateDetailHeader = ({
     authorName,
     backTo,
     importPending,
+    importRefusal,
     onImport,
     projectName,
     workflowCount,
     workspaceName,
 }: ProjectTemplateDetailHeaderProps) => {
     const workflowsLabel = workflowCount === 1 ? '1 workflow' : `${workflowCount} workflows`;
+
+    const importingLabel = workflowCount > 0 ? `Importing ${workflowsLabel}…` : 'Importing…';
 
     return (
         <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-stroke-neutral-secondary bg-surface-neutral-primary px-4 py-3 md:px-6">
@@ -47,21 +51,22 @@ const ProjectTemplateDetailHeader = ({
 
             <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
                 <p className="text-center text-sm text-content-neutral-secondary sm:text-left">
-                    {workspaceName ? (
-                        <>
-                            Creates a new project in{' '}
-                            <span className="font-semibold text-content-neutral-primary">{workspaceName}</span>
-                        </>
-                    ) : (
-                        'Creates a new project in your current workspace'
-                    )}
+                    {importRefusal ||
+                        (workspaceName ? (
+                            <>
+                                Creates a new project in{' '}
+                                <span className="font-semibold text-content-neutral-primary">{workspaceName}</span>
+                            </>
+                        ) : (
+                            'Creates a new project in your current workspace'
+                        ))}
                 </p>
 
                 <Button
                     className="h-11 sm:h-9"
-                    disabled={importPending}
+                    disabled={importPending || !!importRefusal}
                     icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
-                    label={importPending ? `Importing ${workflowsLabel}…` : 'Import now'}
+                    label={importPending ? importingLabel : 'Import now'}
                     onClick={onImport}
                 />
             </div>

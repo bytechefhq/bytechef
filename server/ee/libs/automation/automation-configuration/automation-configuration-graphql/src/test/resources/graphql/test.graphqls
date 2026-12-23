@@ -6,6 +6,8 @@ type Mutation {
     _placeholder: Boolean
 }
 
+scalar Long
+
 enum EnvironmentEnum {
     DEVELOPMENT
     STAGING

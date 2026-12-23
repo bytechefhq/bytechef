@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
@@ -53,7 +54,7 @@ public interface ProjectFacade {
      * from the template repository after a link to it was shared).
      */
     @Nullable
-    ProjectTemplateDTO getProjectTemplate(String id, boolean sharedProject);
+    ProjectTemplateDTO getProjectTemplate(String id, TemplateSource source);
 
     ProjectDTO getProject(long id);
 
@@ -72,7 +73,7 @@ public interface ProjectFacade {
 
     long importProject(byte[] projectData, long workspaceId);
 
-    long importProjectTemplate(String id, long workspaceId, boolean sharedProject);
+    long importProjectTemplate(String id, long workspaceId, TemplateSource source);
 
     int publishProject(long id, @Nullable String description, boolean syncWithGit);
 
