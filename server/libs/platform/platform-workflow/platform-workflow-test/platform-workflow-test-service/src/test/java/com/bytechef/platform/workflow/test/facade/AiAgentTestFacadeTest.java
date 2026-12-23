@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -59,7 +60,7 @@ class AiAgentTestFacadeTest {
     void testExecuteAiAgentActionWithUsageRunsTheAgentsOfAContainer() {
         WorkflowTask workflowTask = new WorkflowTask(
             Map.of(
-                "name", "springAgent_1", "type", "springAgent/v1/run", "clusterElements",
+                "name", "springAgent_1", "type", "springAgent/v1/streamRun", "clusterElements",
                 Map.of(
                     "agents",
                     List.of(
@@ -74,7 +75,7 @@ class AiAgentTestFacadeTest {
         when(workflowService.getWorkflow("workflow1")).thenReturn(workflow);
         when(
             actionDefinitionFacade.executePerform(
-                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyLong(), any(),
+                any(), anyInt(), eq("run"), any(), any(), any(), any(), any(), any(), any(), any(), anyLong(), any(),
                 anyBoolean(), any(), any(), any()))
                     .thenAnswer(invocation -> {
                         ToolCallHolder.recordAgent(
