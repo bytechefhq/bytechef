@@ -43,6 +43,10 @@ Tasks inbox section). Load-bearing pieces:
   - The map also carries the form `inputs`, so the card renders `ApprovalForm` from it instead of fetching the form.
     `TestWorkflowExecutorImpl` checks an answer with `ApprovalFormInputs`, as a deployed run does. An approval with a
     missing or invalid input answers 400 (`INVALID_APPROVAL_INPUT`) and the run stays paused.
+  - A File input is submitted as `{name, content}` with base64 content, on every card and on the hosted form
+    (`encodeApprovalFiles`), because AI Hub sends the answer through GraphQL. `ApprovalFormInputs` accepts at most 10 MB
+    and stores the file only once the whole answer is valid. A map without `content`, such as a reference to a stored
+    file, is refused.
   - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
     after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
   - A workflow or agent that a `subflow` or `callAiAgent` step calls pauses the whole run, at any depth.
@@ -192,6 +196,9 @@ Tasks inbox section). Load-bearing pieces:
   - `WebhookWorkflowExecutorImpl.executeSync` rejects a workflow with such a task anywhere in it, nested ones
     included, before the run starts (`ConfigurationException`, `SUSPENDING_TASK_IN_SYNC_EXECUTION`, unwrapped by
     `WebhookTriggerController` rather than surfacing as a 500).
+  - A workflow that a sync run calls must be created on the run's own broker: `SyncChildJobPrincipalFactory`
+    (`WebhookConfiguration`, `WorkflowSubflowSyncExecutorConfiguration`). The global `ChildJobPrincipalFactory` starts it
+    on the main engine, whose completion event never reaches the waiting `JobSyncExecutor`.
   - `SyncExecutionSuspendRejectingTaskDispatcher` (registered in `WebhookConfiguration` and
     `WorkflowSubflowSyncExecutorConfiguration`) fails a sync run before such a step is dispatched, so the step never
     delivers anything. `SyncExecutionSuspendRejectingTaskCompletionHandler`, which must sit ahead of the suspend

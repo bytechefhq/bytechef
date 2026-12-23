@@ -56,6 +56,8 @@ Add one or more **Form Inputs**. The channels show an **Open Approval Form** but
 
 Available field types: Checkbox, Custom HTML, Date Picker, Datetime Picker, Email, File, Hidden Field, Input, Number, Password, Radio Button, Select (single or multiple), and Textarea.
 
+A File field accepts one file of up to 10 MB. Later steps use it as a file, for example as an email attachment.
+
 The output schema is generated from the fields: one property per **Field Name**, typed to match the field. For example, a Date Picker named `dueDate` becomes a `DATE` property, and later steps reference it as `${approval_1.dueDate}`.
 
 In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chats and the `@bytechef/chat` widget), the form renders inside the approval card, and the run continues in the same conversation. The `@bytechef/chat` widget shows the **Open Approval Form** link instead when the form contains a File or Custom HTML field.
