@@ -4,7 +4,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {renderFormField} from '@/shared/components/form/renderFormField';
 import useApprovalForm from '@/shared/hooks/useApprovalForm';
-import {ApprovalForm as ApprovalFormType, ResponseError} from '@/shared/middleware/platform/workflow/execution';
+import {ApprovalForm as ApprovalFormType} from '@/shared/middleware/platform/workflow/execution';
 import {useEffect, useId, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -35,8 +35,19 @@ export default function ApprovalForm({
 
     const commentFieldId = useId();
 
-    const {approved, definition, error, form, handleSubmit, loading, submitError, submitted, submitting, uiDefinition} =
-        useApprovalForm(id, {approvalForm, onSubmitted, submitOverride: submitHandler});
+    const {
+        approved,
+        definition,
+        error,
+        form,
+        handleSubmit,
+        loading,
+        pauseDelayed,
+        submitError,
+        submitted,
+        submitting,
+        uiDefinition,
+    } = useApprovalForm(id, {approvalForm, onSubmitted, submitOverride: submitHandler});
 
     const [searchParams] = useSearchParams();
     const approvedParam = searchParams.get('approved');
@@ -64,23 +75,23 @@ export default function ApprovalForm({
         };
     }, [setDocumentTitle, uiDefinition?.title]);
 
-    if (loading) {
+    if (pauseDelayed) {
         return (
-            <div className="p-6 text-center text-sm text-muted-foreground" role="status">
-                Loading form...
+            <div className="p-6 text-center" role="status">
+                <h2 className="text-lg font-semibold tracking-tight">Waiting for the run</h2>
+
+                <p className="mt-2 text-sm text-muted-foreground">
+                    This approval is still open, but the run is still working or waiting for another step. The form
+                    appears here as soon as the run pauses for it.
+                </p>
             </div>
         );
     }
 
-    if (error instanceof ResponseError && error.response.status === 409) {
+    if (loading) {
         return (
-            <div className="p-6 text-center" role="status">
-                <h2 className="text-lg font-semibold tracking-tight">Waiting for another step</h2>
-
-                <p className="mt-2 text-sm text-muted-foreground">
-                    This approval is still open, but the run is waiting for another step first. Open this link again
-                    once that step is done.
-                </p>
+            <div className="p-6 text-center text-sm text-muted-foreground" role="status">
+                Loading form...
             </div>
         );
     }

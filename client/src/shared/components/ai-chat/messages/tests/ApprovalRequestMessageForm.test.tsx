@@ -2,7 +2,7 @@ import {ApprovalResolutionContext, TEST_RUN_ENDED_MESSAGE} from '@/shared/compon
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ApprovalRequestMessage from '../ApprovalRequestMessage';
 
@@ -90,5 +90,52 @@ describe('ApprovalRequestMessage with the form of a test run', () => {
         expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
         expect(screen.getByRole('button', {name: 'Discard'})).toBeDisabled();
         expect(screen.getByText(TEST_RUN_ENDED_MESSAGE)).toBeInTheDocument();
+    });
+});
+
+describe('ApprovalRequestMessage with the form of a deployed run', () => {
+    const fetchMock = vi.fn();
+
+    const toDeployedCard = () => (
+        <MemoryRouter>
+            <QueryClientProvider client={new QueryClient()}>
+                <ApprovalRequestMessage
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    {...({data: {hasInputs: true, kind: 'approval-request', resumeId: 'abc123'}} as any)}
+                />
+            </QueryClientProvider>
+        </MemoryRouter>
+    );
+
+    const toResponse = (status: number, body: object = {}) =>
+        new Response(JSON.stringify(body), {headers: {'Content-Type': 'application/json'}, status});
+
+    beforeEach(() => {
+        fetchMock.mockReset();
+
+        vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('shows the form when the card arrives before the run has paused', async () => {
+        fetchMock.mockResolvedValueOnce(toResponse(409));
+        fetchMock.mockResolvedValueOnce(toResponse(200, {formTitle: 'Approve refund', inputs: DATA.inputs}));
+
+        render(toDeployedCard());
+
+        expect(await screen.findByLabelText(/^Reason/, {}, {timeout: 5000})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+    });
+
+    it('says right away that a closed request is no longer available', async () => {
+        fetchMock.mockImplementation(async () => toResponse(404));
+
+        render(toDeployedCard());
+
+        expect(await screen.findByText('Form no longer available')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
