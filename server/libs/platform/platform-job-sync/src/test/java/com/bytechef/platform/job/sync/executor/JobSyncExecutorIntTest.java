@@ -1000,6 +1000,41 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testStopOfAJobClaimedForItsResumeSpendsTheResumeIdBeforeTheJobIsStopped() {
+        String jobResumeId = "resume-id";
+        AtomicReference<Object> consumedJobResumeIdReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            Job job = jobService.getJob(invocation.getArgument(0));
+
+            consumedJobResumeIdReference.set(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+            return jobService.setStatusToStopped(invocation.getArgument(0));
+        }).when(recordingJobService)
+            .setStatusToStopped(anyLong());
+
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        Job job = jobService.getJob(jobId);
+
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeId);
+        jobMetadata.put(MetadataConstants.SUBFLOW_RESUME, true);
+
+        job.setMetadata(jobMetadata);
+
+        jobService.update(job);
+
+        jobSyncExecutor.stopJobNow(jobId);
+
+        assertThat(consumedJobResumeIdReference).hasValue(jobResumeId);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
     void testCalledWorkflowDoesNotStartAfterItsCallerEnded() {
         long callerJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
 
