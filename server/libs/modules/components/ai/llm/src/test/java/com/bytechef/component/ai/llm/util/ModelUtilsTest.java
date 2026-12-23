@@ -37,6 +37,7 @@ import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.retry.NonTransientAiException;
 
 /**
@@ -176,7 +179,7 @@ class ModelUtilsTest {
 
         when(fileEntry.getMimeType()).thenReturn("application/pdf");
         when(fileEntry.getName()).thenReturn("invoice.pdf");
-        when(inputParameters.getRequiredString("format")).thenReturn("SIMPLE");
+        when(inputParameters.getString("format")).thenReturn("SIMPLE");
         when(inputParameters.getRequiredString("userPrompt")).thenReturn("Is this right?");
         when(inputParameters.getList("attachments", FileEntry.class)).thenReturn(List.of(fileEntry));
 
@@ -191,5 +194,23 @@ class ModelUtilsTest {
         assertThrows(
             IllegalArgumentException.class,
             () -> ModelUtils.getMessages(inputParameters, mock(ActionContext.class), true));
+    }
+
+    @Test
+    void testGetMessagesWithoutAFormat() {
+        List<Message> promptMessages = ModelUtils.getMessages(
+            ParametersFactory.create(Map.of("userPrompt", "Hello")), mock(ActionContext.class));
+
+        assertEquals(List.of(new UserMessage("Hello")), promptMessages);
+
+        List<Message> messages = ModelUtils.getMessages(
+            ParametersFactory.create(
+                Map.of(
+                    "messages",
+                    List.of(
+                        Map.of("role", "system", "content", "Be kind"), Map.of("role", "USER", "content", "Hello")))),
+            mock(ActionContext.class));
+
+        assertEquals(List.of(new SystemMessage("Be kind"), new UserMessage("Hello")), messages);
     }
 }
