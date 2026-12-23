@@ -522,6 +522,14 @@ export async function activateApp(apiContext: APIRequestContext, appId: string):
     );
 }
 
+export async function showAppInPortal(apiContext: APIRequestContext, appId: string): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation updateApp($id: ID!, $input: AppUpdateInput!) { updateApp(id: $id, input: $input) { id } }',
+        {id: appId, input: {portalDiscoverable: true}}
+    );
+}
+
 export async function deleteAppProject(
     apiContext: APIRequestContext,
     workspaceId: string,
