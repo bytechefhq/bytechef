@@ -839,8 +839,7 @@ review and the publish `PROJECT_PUBLISH`.
   caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread
   source** below).
 - **Preview.** `getByteChefAppPreviewErrors` waits up to 30 seconds for a report of the given source (section **Reports of
-  the preview**). The reports are kept per server process, so with several nodes it can answer `NOT_OPENED` although the
-  preview ran. Stopping the chat interrupts the wait.
+  the preview**; with several nodes see **Known limits**). Stopping the chat interrupts the wait.
 - **Approval.** `createByteChefApp`, `updateByteChefAppPlan`, `requestByteChefAppChange` and `publishProjectWithApps`
   always show an approval card. The contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`;
   `AiHubToolApprovalPolicy` ignores an `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the
@@ -2240,6 +2239,13 @@ Everything below is still true. Add a limit here, not in the section it came fro
   connection picker lists connections the caller does not own; choosing one is refused by the server (toast).
 - REST and CLI settings are string maps: a non-string value set over GraphQL reads back but cannot be written by the
   CLI.
+
+### Building apps in AI Hub
+
+- The preview reports are kept in the memory of the one server process that took them. With several nodes, the request of
+  the app tab and the turn of the chat can run on different ones: `getByteChefAppPreviewErrors` then answers `NOT_OPENED`
+  although the tab is open, so the assistant asks the person to open it and does not see the errors of the app. A restart
+  loses the reports too. Sticky sessions help only when both requests reach the same node.
 
 ### Portal
 
