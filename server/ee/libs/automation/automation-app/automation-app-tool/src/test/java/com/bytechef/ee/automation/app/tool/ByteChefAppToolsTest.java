@@ -67,6 +67,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -265,6 +266,25 @@ class ByteChefAppToolsTest {
     }
 
     @Test
+    void testPlanValuesThatWouldChangeAreRefused() {
+        ToolContext toolContext = newToolContext();
+
+        for (Object projectId : List.of("", "null", 40.7)) {
+            Map<String, Object> plan = Map.of("name", "Requests", "projectId", projectId);
+
+            assertThatThrownBy(() -> byteChefAppTools.createByteChefApp(plan, toolContext))
+                .hasMessage("The plan is not valid at projectId");
+        }
+
+        Map<String, Object> plan = Map.of("tables", List.of(Map.of("operations", List.of(3))));
+
+        assertThatThrownBy(() -> byteChefAppTools.createByteChefApp(plan, toolContext))
+            .hasMessage("The plan is not valid at tables[0].operations[0]");
+
+        verify(byteChefAppBuilderFacade, never()).createApp(anyLong(), any());
+    }
+
+    @Test
     void testUnknownPlanFieldsAreRefused() {
         Map<String, Map<String, Object>> plans = Map.of(
             "tables[0].ownerColum", Map.of("tables", List.of(Map.of("key", "requests", "ownerColum", "requester"))),
@@ -371,10 +391,18 @@ class ByteChefAppToolsTest {
     @Test
     void testMessageOfACauseDoesNotReachTheModel() {
         IllegalStateException cause = new IllegalStateException("jdbc:postgresql://db/secret");
+        IllegalArgumentException wrapper = new IllegalArgumentException(cause);
+        IllegalStateException outerCause = new IllegalStateException("Closed", cause);
 
         for (RuntimeException exception : List.of(
             new ConfigurationException(cause, AppErrorType.APP_PLAN_INVALID),
-            new ExecutionException(cause, AppErrorType.APP_PLAN_INVALID))) {
+            new ExecutionException(cause, AppErrorType.APP_PLAN_INVALID),
+            wrapper, new NoSuchElementException(cause),
+            new IllegalArgumentException(cause.getMessage(), cause),
+            new NoSuchElementException(cause.toString(), outerCause),
+            new IllegalArgumentException(wrapper), new NoSuchElementException(wrapper.getMessage(), wrapper),
+            new ConfigurationException(wrapper.getMessage(), wrapper, AppErrorType.APP_PLAN_INVALID),
+            new ExecutionException(wrapper.getMessage(), wrapper, AppErrorType.APP_PLAN_INVALID))) {
 
             when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(exception);
             when(byteChefAppBuilderFacade.deployWorkflows(anyLong(), anyMap())).thenThrow(exception);
@@ -382,6 +410,27 @@ class ByteChefAppToolsTest {
             assertThat(callAsModel(getToolCallback("getByteChefApp"))).contains("get the app")
                 .doesNotContain("jdbc");
             assertThat(callAsModel(getToolCallback("deployByteChefAppWorkflows"))).doesNotContain("jdbc");
+
+            reset(byteChefAppBuilderFacade);
+
+            beforeEach();
+        }
+    }
+
+    @Test
+    void testOwnMessageReachesTheModel() {
+        IllegalStateException cause = new IllegalStateException("jdbc:postgresql://db/secret");
+        IllegalArgumentException refusal = new IllegalArgumentException("App 5 is archived", cause);
+
+        for (RuntimeException exception : List.of(
+            refusal, new NoSuchElementException("App 5 is archived"),
+            new ConfigurationException("App 5 is archived", cause, AppErrorType.APP_PLAN_INVALID),
+            new ConfigurationException(refusal.getMessage(), refusal, AppErrorType.APP_PLAN_INVALID))) {
+
+            when(byteChefAppBuilderFacade.getState(APP_ID)).thenThrow(exception);
+
+            assertThat(callAsModel(getToolCallback("getByteChefApp"))).contains("App 5 is archived")
+                .doesNotContain("jdbc");
 
             reset(byteChefAppBuilderFacade);
 
