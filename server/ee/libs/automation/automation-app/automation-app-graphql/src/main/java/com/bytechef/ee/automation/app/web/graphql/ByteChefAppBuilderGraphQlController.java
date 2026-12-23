@@ -75,7 +75,7 @@ class ByteChefAppBuilderGraphQlController {
 
         return appId == null
             ? byteChefAppBuilderFacade.reviewNewPlan(workspaceId, byteChefAppPlan)
-            : byteChefAppBuilderFacade.reviewChangedPlan(appId, byteChefAppPlan);
+            : byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, byteChefAppPlan);
     }
 
     @QueryMapping
@@ -149,7 +149,8 @@ class ByteChefAppBuilderGraphQlController {
 
         return new ByteChefAppPublishSourceResponse(
             publishSource.appId(), publishSource.appName(), publishSource.publishedProjectVersion(),
-            publishSource.publishedSource(), publishSource.acceptedSource(), publishSource.acceptedSha256(),
+            publishSource.publishedSource(), publishSource.publishedSourceMissing(), publishSource.acceptedSource(),
+            publishSource.acceptedSha256(),
             publishedNeeds == null ? null : AppDraftGraphQlController.toNeedsResponse(publishedNeeds),
             AppDraftGraphQlController.toNeedsResponse(publishSource.acceptedNeeds()), publishSource.contentKey());
     }
@@ -170,7 +171,7 @@ class ByteChefAppBuilderGraphQlController {
 
     public record ByteChefAppPublishSourceResponse(
         long appId, String appName, @Nullable Integer publishedProjectVersion, @Nullable String publishedSource,
-        String acceptedSource, String acceptedSha256, @Nullable AppNeedsResponse publishedNeeds,
-        AppNeedsResponse acceptedNeeds, @Nullable String contentKey) {
+        boolean publishedSourceMissing, String acceptedSource, String acceptedSha256,
+        @Nullable AppNeedsResponse publishedNeeds, AppNeedsResponse acceptedNeeds, @Nullable String contentKey) {
     }
 }

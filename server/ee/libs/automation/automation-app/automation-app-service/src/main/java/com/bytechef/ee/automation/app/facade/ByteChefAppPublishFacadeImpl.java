@@ -17,7 +17,6 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
-import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -29,9 +28,11 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -67,7 +68,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ByteChefAppPublishSourceDTO getPublishSource(long appId) {
         App app = appService.getApp(appId);
 
@@ -88,11 +89,20 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         AppVersion publishedAppVersion = appVersionService.fetchLatestAppVersion(appId)
             .orElse(null);
 
+        String unreadKey = AppPublishReviews.getUnreadKey(app, acceptedNeeds);
+
+        if (publishedAppVersion == null) {
+            return new ByteChefAppPublishSourceDTO(
+                appId, app.getName(), null, null, false, acceptedContent.toText(), acceptedContent.getSha256(), null,
+                acceptedNeeds, unreadKey);
+        }
+
+        String publishedSource = fetchSource(publishedAppVersion);
+
         return new ByteChefAppPublishSourceDTO(
-            appId, app.getName(), publishedAppVersion == null ? null : publishedAppVersion.getProjectVersion(),
-            publishedAppVersion == null ? null : readSource(publishedAppVersion), acceptedContent.toText(),
-            acceptedContent.getSha256(), publishedAppVersion == null ? null : publishedAppVersion.getNeeds(),
-            acceptedNeeds, AppPublishReviews.getUnreadKey(app, AppNeedRules.hash(acceptedNeeds)));
+            appId, app.getName(), publishedAppVersion.getProjectVersion(), publishedSource, publishedSource == null,
+            acceptedContent.toText(), acceptedContent.getSha256(), publishedAppVersion.getNeeds(), acceptedNeeds,
+            unreadKey);
     }
 
     @Override
@@ -126,6 +136,16 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         return permissionService.hasResourceScope(appInstance.getId(), "AppInstance", "APP_MANAGE");
     }
 
+    private @Nullable String fetchSource(AppVersion appVersion) {
+        try {
+            ByteChefAppSourceContent content = readContent(appVersion);
+
+            return content.toText();
+        } catch (ConfigurationException configurationException) {
+            return null;
+        }
+    }
+
     private AppVersion getPublishedAppVersion(AppInstance appInstance) {
         Integer projectVersion = appInstance.getProjectVersion();
 
@@ -142,12 +162,6 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         return byteChefAppSourceFiles.read(
             appVersion.getAppId(), Objects.requireNonNull(appVersion.getSourceFile()), appVersion.getSourceHash(),
             "The source of app version %s".formatted(appVersion.getId()));
-    }
-
-    private String readSource(AppVersion appVersion) {
-        ByteChefAppSourceContent content = readContent(appVersion);
-
-        return content.toText();
     }
 
     private static ConfigurationException newNotPublishedException(AppInstance appInstance) {

@@ -417,6 +417,7 @@ type ByteChefAppPublishSource {
     appName: String!
     publishedProjectVersion: Int
     publishedSource: String
+    publishedSourceMissing: Boolean!
     acceptedSource: String!
     acceptedSha256: String!
     publishedNeeds: AppNeeds

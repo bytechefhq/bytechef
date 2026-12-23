@@ -108,7 +108,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     private static final String PUBLISH_SOURCE_DOCUMENT = """
         query($appId: ID!) {
             byteChefAppPublishSource(appId: $appId) {
-                appId appName publishedProjectVersion publishedSource acceptedSource acceptedSha256
+                appId appName publishedProjectVersion publishedSource publishedSourceMissing
+                acceptedSource acceptedSha256
                 publishedNeeds { tables { key } }
                 acceptedNeeds { tables { key columns { name type } operations } }
                 contentKey
@@ -214,14 +215,14 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             List.of(), "Equipment", Map.of(), Map.of(), Map.of());
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
-            .reviewChangedPlan(anyLong(), any());
+            .reviewChangedPlan(anyLong(), anyLong(), any());
 
         execute(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
             .path("byteChefAppPlanReview.projectName")
             .entity(String.class)
             .isEqualTo("Equipment");
 
-        verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(APP, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN);
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
     }
 
@@ -251,7 +252,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
 
         doReturn(
             new ByteChefAppPublishSourceDTO(
-                APP, "Requests", 3, "published", "accepted", "abc", AppNeeds.empty(), acceptedNeeds, "app:1:unread:2"))
+                APP, "Requests", 3, "published", false, "accepted", "abc", AppNeeds.empty(), acceptedNeeds,
+                "app:1:unread:2"))
                     .when(getTarget(byteChefAppPublishFacade))
                     .getPublishSource(APP);
 
@@ -264,6 +266,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("appName", "Requests")
             .containsEntry("publishedProjectVersion", 3)
             .containsEntry("publishedSource", "published")
+            .containsEntry("publishedSourceMissing", false)
             .containsEntry("acceptedSource", "accepted")
             .containsEntry("acceptedSha256", "abc")
             .containsEntry("publishedNeeds", Map.of("tables", List.of()))
@@ -352,7 +355,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     @Test
     void testPublishSourceIsOpenToAnAdminOfDevelopment() {
         ByteChefAppPublishSourceDTO publishSource = new ByteChefAppPublishSourceDTO(
-            APP, "Requests", null, null, "accepted", "abc", null, AppNeeds.empty(), null);
+            APP, "Requests", 3, null, true, "accepted", "abc", null, AppNeeds.empty(), null);
 
         doReturn(publishSource).when(getTarget(byteChefAppPublishFacade))
             .getPublishSource(APP);
@@ -360,7 +363,10 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         authenticate(DEVELOPMENT_ADMIN);
 
         execute(PUBLISH_SOURCE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppPublishSource.publishedSource")
-            .valueIsNull();
+            .valueIsNull()
+            .path("byteChefAppPublishSource.publishedSourceMissing")
+            .entity(Boolean.class)
+            .isEqualTo(true);
     }
 
     @ParameterizedTest

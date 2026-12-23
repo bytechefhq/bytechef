@@ -262,10 +262,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan) {
+    public ByteChefAppPlanReviewDTO reviewChangedPlan(long workspaceId, long appId, ByteChefAppPlanDTO plan) {
         App app = getByteChefApp(appId);
 
-        return byteChefAppPlanReviewer.review(app.getWorkspaceId(), app, plan);
+        if (app.getWorkspaceId() != workspaceId) {
+            throw new ConfigurationException("App %s not found".formatted(appId), AppErrorType.APP_NOT_FOUND);
+        }
+
+        return byteChefAppPlanReviewer.review(workspaceId, app, plan);
     }
 
     @Override

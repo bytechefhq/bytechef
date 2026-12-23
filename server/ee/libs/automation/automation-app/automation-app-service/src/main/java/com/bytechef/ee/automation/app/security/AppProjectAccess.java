@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
 import java.util.List;
@@ -34,7 +35,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AppProjectAccess {
 
-    static final String INACCESSIBLE_APP = "an app you cannot access";
+    public static final String INACCESSIBLE_APP = "an app you cannot access";
 
     private final AppInstanceService appInstanceService;
     private final AppProjectVisibility appProjectVisibility;
@@ -104,6 +105,11 @@ public class AppProjectAccess {
         }
 
         return true;
+    }
+
+    public boolean isAppManageableInDevelopment(long appId) {
+        return permissionService.hasResourceScopeInEnvironment(
+            appId, "App", "APP_MANAGE", Environment.DEVELOPMENT);
     }
 
     public List<App> filterAccessible(long workspaceId, Collection<App> apps) {

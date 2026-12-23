@@ -766,13 +766,24 @@ project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has r
   inputs `acknowledgedContentKeys`. An acknowledged `CHANGED` app is published with its last accepted copy.
 - **Unread source.** Text the assistant saved is accepted for the preview and marked with `App.sourceUnread`.
   `AppProjectPublisher`, the only place that creates an app version, refuses it with 409 `APP_SOURCE_UNREAD` on every
-  path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it. The internal REST API
-  of Studio fills that set, never the public API, the CLI, Git or `ProjectTools`, so a script cannot claim that a person
-  read the text; an unread key among the `acknowledgedContentKeys` does not count, and the public review shows the state
-  without a key. `ByteChefAppPublishFacade.getPublishSource` (`APP_MANAGE`) returns the accepted source and needs, those
-  of the latest published version and the key. The publisher locks the project and its apps, compares the key, calls
-  `AppService.acknowledgeSource` and creates the version in one transaction, so a publish that fails leaves the source
-  unread. An app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys.
+  path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it, and only for a caller
+  with `APP_MANAGE` on the app in Development. The internal REST API of Studio fills that set, never the public API, the
+  CLI, Git or `ProjectTools`; an unread key among the `acknowledgedContentKeys` does not count, and the public review
+  shows the state without a key. An app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys. The hash in the
+  unread key also covers the schemas of the workflow needs (`AppNeedRules.hashWithSchemas`), because the person confirms
+  those too; the other keys leave them out.
+- **Refusing unread source.** The error names the apps. For an app the caller cannot manage it says that this permission
+  is missing, whether a key was sent or not. A caller who cannot access the project, such as a connected user, reads "an
+  app you cannot access".
+- **Embedded user tokens.** The API keys do not reach `/api/automation/internal`, but the token of a connected user
+  does, and connected users may publish their own project. The `APP_MANAGE` check stops them from confirming a source
+  there: `ConnectedUserAccessDeciderImpl` denies every scope on `App`.
+- **Reading for the confirmation.** `ByteChefAppPublishFacade.getPublishSource` (`APP_MANAGE`) returns the accepted
+  source and needs, those of the latest published version and the key. When the published source cannot be read,
+  `publishedSource` is null and `publishedSourceMissing` true, so the whole accepted source is shown as new.
+- **Confirming.** The publisher locks the project and its apps, compares the keys, calls `AppService.acknowledgeSource`,
+  publishes `APP_SOURCE_ACKNOWLEDGED` per app and creates the versions in one transaction, so a publish that fails
+  leaves the source unread.
 - **Deleting a project version** (`AppProjectVersionDeleteEventListener`, `AppRemover`) deletes its app versions and their
   files. It is refused with 409 `APP_VERSION_IN_USE` while an instance has one of them current or a deployment of one is
   `QUEUED` or `BUILDING`. An app that is out of the draft goes with its last version when it has no instance.
@@ -1342,7 +1353,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
 | Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
-| Draft | `APP_PLAN_SAVED`, `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
+| Draft | `APP_PLAN_SAVED`, `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_SOURCE_ACKNOWLEDGED`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
 | Member removal | `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1363,7 +1374,9 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `sha256` of the source, never its text;
   `APP_DRAFT_ACCEPTED` the same and `needsSha256`, for a `STANDALONE` app only the latter; `APP_DRAFT_NEEDS_UPDATED` `needsSha256`
   and `accepted`; `APP_DRAFT_COMMIT_SET` `gitCommitSha` and, when there is one, `gitRef`;
-  `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_RETURNED` carries `name` and `projectId`.
+  `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_SOURCE_ACKNOWLEDGED`, published once per app whose unread
+  source a publish confirms, carries `projectId` and `sha256` of that source. `APP_RETURNED` carries `name` and
+  `projectId`.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
   walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose
