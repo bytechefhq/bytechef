@@ -8,6 +8,10 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
@@ -42,6 +46,7 @@ class ByteChefAppCallRequestReader {
     private static final int MAX_CONDITION_GROUPS = 20;
     private static final int MAX_FILTER_VALUES = 500;
     private static final int MAX_FILTERS = 100;
+    private static final int MAX_PREVIEW_REPORT_BYTES = 65_536;
     private static final int MAX_SORTS = 10;
     private static final TypeReference<Map<String, Object>> MAP_TYPE_REFERENCE = new TypeReference<>() {};
     private static final Pattern ROW_ID_PATTERN = Pattern.compile("-?[0-9]{1,19}");
@@ -60,19 +65,12 @@ class ByteChefAppCallRequestReader {
     }
 
     ByteChefAppCallRequest read(InputStream inputStream) {
-        byte[] bodyBytes = readBody(inputStream);
+        ApplicationProperties.App app = applicationProperties.getApp();
 
-        JsonNode bodyJsonNode;
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
 
-        try {
-            bodyJsonNode = objectReader.readTree(bodyBytes);
-        } catch (JacksonException exception) {
-            throw invalid("The body is not valid JSON");
-        }
-
-        if (bodyJsonNode == null || !bodyJsonNode.isObject()) {
-            throw invalid("The body must be a JSON object");
-        }
+        JsonNode bodyJsonNode = readBody(
+            inputStream, Math.clamp(bytechefHosting.getMaxRequestBytes(), 0, Integer.MAX_VALUE - 1));
 
         String method = readText(bodyJsonNode, "method");
 
@@ -115,17 +113,32 @@ class ByteChefAppCallRequestReader {
         };
     }
 
+    ByteChefAppPreviewReportDTO readPreviewReport(InputStream inputStream) {
+        JsonNode bodyJsonNode = readBody(inputStream, MAX_PREVIEW_REPORT_BYTES);
+
+        requireFields(bodyJsonNode, Set.of("sha256", "state", "errors"));
+
+        JsonNode errorsJsonNode = bodyJsonNode.get("errors");
+
+        if (errorsJsonNode == null) {
+            throw invalid("'errors' must be an array");
+        }
+
+        List<PreviewError> errors = new ArrayList<>();
+
+        for (JsonNode errorJsonNode : readElements(errorsJsonNode, "errors")) {
+            errors.add(readPreviewError(errorJsonNode));
+        }
+
+        return new ByteChefAppPreviewReportDTO(
+            readText(bodyJsonNode, "sha256"), readEnum(bodyJsonNode, "state", State.class), errors);
+    }
+
     private static ConfigurationException invalid(String message) {
         return new ConfigurationException(message, AppErrorType.APP_CALL_INVALID);
     }
 
-    private byte[] readBody(InputStream inputStream) {
-        ApplicationProperties.App app = applicationProperties.getApp();
-
-        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
-
-        int maxRequestBytes = Math.clamp(bytechefHosting.getMaxRequestBytes(), 0, Integer.MAX_VALUE - 1);
-
+    private JsonNode readBody(InputStream inputStream, int maxRequestBytes) {
         byte[] bodyBytes;
 
         try {
@@ -139,7 +152,19 @@ class ByteChefAppCallRequestReader {
                 "The body exceeds %d bytes".formatted(maxRequestBytes), AppErrorType.APP_CALL_TOO_LARGE);
         }
 
-        return bodyBytes;
+        JsonNode bodyJsonNode;
+
+        try {
+            bodyJsonNode = objectReader.readTree(bodyBytes);
+        } catch (JacksonException exception) {
+            throw invalid("The body is not valid JSON");
+        }
+
+        if (bodyJsonNode == null || !bodyJsonNode.isObject()) {
+            throw invalid("The body must be a JSON object");
+        }
+
+        return bodyJsonNode;
     }
 
     private DataTableRowFilter readCondition(JsonNode conditionJsonNode) {
@@ -241,6 +266,44 @@ class ByteChefAppCallRequestReader {
         requireObject(valueJsonNode, name);
 
         return objectMapper.convertValue(valueJsonNode, MAP_TYPE_REFERENCE);
+    }
+
+    private static @Nullable String readOptionalText(JsonNode jsonNode, String name) {
+        JsonNode valueJsonNode = jsonNode.get(name);
+
+        if (valueJsonNode == null || valueJsonNode.isNull()) {
+            return null;
+        }
+
+        if (!valueJsonNode.isString()) {
+            throw invalid("'%s' must be text".formatted(name));
+        }
+
+        return valueJsonNode.stringValue();
+    }
+
+    private static @Nullable Integer readPosition(JsonNode jsonNode, String name) {
+        JsonNode valueJsonNode = jsonNode.get(name);
+
+        if (valueJsonNode == null || valueJsonNode.isNull()) {
+            return null;
+        }
+
+        if (!valueJsonNode.isIntegralNumber()) {
+            throw invalid("'%s' must be a whole number".formatted(name));
+        }
+
+        return valueJsonNode.canConvertToInt() ? valueJsonNode.intValue() : null;
+    }
+
+    private static PreviewError readPreviewError(JsonNode errorJsonNode) {
+        requireObject(errorJsonNode, "error");
+        requireFields(errorJsonNode, Set.of("place", "code", "line", "column", "detail"));
+
+        return new PreviewError(
+            readEnum(errorJsonNode, "place", Place.class), readOptionalText(errorJsonNode, "code"),
+            readPosition(errorJsonNode, "line"), readPosition(errorJsonNode, "column"),
+            readOptionalText(errorJsonNode, "detail"));
     }
 
     private ByteChefAppTableQueryDTO readQuery(JsonNode bodyJsonNode) {
