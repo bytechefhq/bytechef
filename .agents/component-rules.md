@@ -246,6 +246,9 @@ real call.
 evaluator functions: `contains(inputParameters['channel'], 'C05')`, never
 `inputParameters['channel'].startsWith('C05')`. The context exposes `inputParameters`, `componentName`,
 `toolName`, `toolCallName`, `connectionId`, and `output` in the `AFTER` phase.
+In an AI Hub chat, a call that waited for an approval card runs with the arguments the card showed. There a list or an
+object that the model sent as JSON text is already the value its schema declares (`ToolArgumentNormalizer`), so
+`inputParameters` holds the list or object. A call without a card reaches the condition as the model sent it.
 
 ## Caches
 
