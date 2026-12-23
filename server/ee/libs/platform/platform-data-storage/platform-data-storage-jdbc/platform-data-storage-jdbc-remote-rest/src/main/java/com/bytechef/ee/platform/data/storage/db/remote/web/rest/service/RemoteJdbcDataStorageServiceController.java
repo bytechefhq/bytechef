@@ -71,10 +71,7 @@ public class RemoteJdbcDataStorageServiceController {
 
     @RequestMapping(
         method = RequestMethod.GET,
-        value = "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
-        consumes = {
-            "application/json"
-        })
+        value = "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
     public ResponseEntity<Map<String, Object>> fetchValue(
         @PathVariable String componentName, @PathVariable DataStorageScope scope,
         @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,

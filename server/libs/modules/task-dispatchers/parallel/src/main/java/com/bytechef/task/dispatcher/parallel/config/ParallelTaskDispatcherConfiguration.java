@@ -45,9 +45,6 @@ public class ParallelTaskDispatcherConfiguration {
     }
 
     @Autowired
-    private Evaluator evaluator;
-
-    @Autowired
     private ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -69,7 +66,7 @@ public class ParallelTaskDispatcherConfiguration {
     }
 
     @Bean("parallelTaskDispatcherResolverFactory_v1")
-    TaskDispatcherResolverFactory parallelTaskDispatcherResolverFactory() {
+    TaskDispatcherResolverFactory parallelTaskDispatcherResolverFactory(Evaluator evaluator) {
         return (taskDispatcher) -> new ParallelTaskDispatcher(
             contextService, counterService, evaluator, eventPublisher, taskDispatcher, taskExecutionService,
             taskFileStorage);
