@@ -333,6 +333,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-rest"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-tool"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-graphql"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-promotion"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-public-rest"))
