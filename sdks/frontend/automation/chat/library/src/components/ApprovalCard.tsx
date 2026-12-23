@@ -9,7 +9,16 @@ import {
     validateApprovalForm,
 } from '@/utils/approval-form';
 import type {ApprovalFormValuesType} from '@/utils/approval-form';
-import {ApprovalResumeError, isAcceptedResumeResponse, toApprovalResumeError} from '@/utils/approval-utils';
+import {
+    ApprovalResumeError,
+    getApprovalTitle,
+    getFormLinkText,
+    getResolvedMessage,
+    getSafeFormUrl,
+    isAcceptedResumeResponse,
+    isAnswerRequest,
+    toApprovalResumeError,
+} from '@/utils/approval-utils';
 import {Button} from './ui/button';
 
 export const ApprovalCard: FC = () => {
@@ -34,14 +43,17 @@ const ApprovalCardContent: FC<{pendingApproval: PendingApprovalI}> = ({pendingAp
     const [editedFieldNames, setEditedFieldNames] = useState<ReadonlySet<string>>(() => new Set());
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [notAllowed, setNotAllowed] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [values, setValues] = useState<ApprovalFormValuesType>(() => getApprovalFormDefaultValues(inputs));
 
-    const title = pendingApproval.formTitle || 'Approval requested';
-    const showCommentField = !hasCommentField(inputs);
+    const formUrl = getSafeFormUrl(pendingApproval.formUrl);
+    const answering = isAnswerRequest(pendingApproval.requestKind);
+    const title = getApprovalTitle(pendingApproval);
+    const showCommentField = !answering && !hasCommentField(inputs);
 
-    const resolve = async (approved: boolean) => {
-        if (approved) {
+    const resolve = async (approved?: boolean) => {
+        if (answering || approved) {
             const validationErrors = validateApprovalForm(inputs, values);
 
             setFieldErrors(validationErrors);
@@ -53,8 +65,13 @@ const ApprovalCardContent: FC<{pendingApproval: PendingApprovalI}> = ({pendingAp
 
         setSubmitting(true);
         setError(null);
+        setNotAllowed(false);
 
-        const body: Record<string, unknown> = {...toApprovalFormData(inputs, values, editedFieldNames), approved};
+        const formData = toApprovalFormData(inputs, values, editedFieldNames);
+
+        const body: Record<string, unknown> = answering
+            ? Object.fromEntries(Object.entries(formData).filter(([, value]) => value !== ''))
+            : {...formData, approved};
         const trimmedComment = comment.trim();
 
         if (trimmedComment && showCommentField) {
@@ -77,13 +94,13 @@ const ApprovalCardContent: FC<{pendingApproval: PendingApprovalI}> = ({pendingAp
             });
 
             if (!isAcceptedResumeResponse(response)) {
-                throw await toApprovalResumeError(response);
+                throw await toApprovalResumeError(response, answering);
             }
 
             setPendingApproval(null);
             setComment('');
             setMessage({
-                content: `**${title}** — ${approved ? 'approved' : 'discarded'}.`,
+                content: getResolvedMessage(pendingApproval, body),
                 role: 'assistant',
             });
         } catch (resolveError) {
@@ -91,7 +108,8 @@ const ApprovalCardContent: FC<{pendingApproval: PendingApprovalI}> = ({pendingAp
 
             const userMessage = resolveError instanceof ApprovalResumeError ? resolveError.userMessage : null;
 
-            setError(userMessage ?? 'Failed to submit your decision. Please try again.');
+            setNotAllowed(resolveError instanceof ApprovalResumeError && resolveError.notAllowed);
+            setError(userMessage ?? `Failed to submit your ${answering ? 'answer' : 'decision'}. Please try again.`);
         } finally {
             setSubmitting(false);
         }
@@ -142,19 +160,42 @@ const ApprovalCardContent: FC<{pendingApproval: PendingApprovalI}> = ({pendingAp
 
             {error && (
                 <div className="text-destructive" role="alert">
-                    {error}
+                    {notAllowed && formUrl ? (
+                        <>
+                            You can&apos;t answer this here. Open the form and sign in to answer.{' '}
+                            <a className="underline" href={formUrl} rel="noreferrer" target="_blank">
+                                {getFormLinkText(pendingApproval.requestKind)}
+                            </a>
+                        </>
+                    ) : (
+                        error
+                    )}
                 </div>
             )}
 
-            <div className="flex gap-2">
-                <Button disabled={submitting} onClick={() => resolve(true)} size="sm" type="button">
-                    {submitting ? 'Submitting…' : 'Approve'}
-                </Button>
+            {answering ? (
+                <div className="flex gap-2">
+                    <Button disabled={submitting} onClick={() => resolve()} size="sm" type="button">
+                        {submitting ? 'Sending…' : 'Send'}
+                    </Button>
+                </div>
+            ) : (
+                <div className="flex gap-2">
+                    <Button disabled={submitting} onClick={() => resolve(true)} size="sm" type="button">
+                        {submitting ? 'Submitting…' : 'Approve'}
+                    </Button>
 
-                <Button disabled={submitting} onClick={() => resolve(false)} size="sm" type="button" variant="outline">
-                    {submitting ? 'Submitting…' : 'Discard'}
-                </Button>
-            </div>
+                    <Button
+                        disabled={submitting}
+                        onClick={() => resolve(false)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                    >
+                        {submitting ? 'Submitting…' : 'Discard'}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 };

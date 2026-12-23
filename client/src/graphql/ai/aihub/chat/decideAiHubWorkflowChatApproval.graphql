@@ -2,7 +2,7 @@ mutation decideAiHubWorkflowChatApproval(
     $workspaceId: ID!
     $id: ID!
     $resumeId: String!
-    $approved: Boolean!
+    $approved: Boolean
     $data: Map
 ) {
     decideAiHubWorkflowChatApproval(

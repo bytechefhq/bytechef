@@ -59,6 +59,36 @@ describe('ApprovalRequestMessage', () => {
         mutateAsyncMock.mockReset();
     });
 
+    it.each([
+        [undefined, 'Approval required'],
+        ['QUESTION', 'Question'],
+        ['FORM', 'Form'],
+    ])('names a %s request in its header', (requestKind, header) => {
+        render(
+            <ApprovalRequestMessage
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                {...({data: {kind: 'approval-request', requestKind, resumeId: 'abc123'}} as any)}
+            />
+        );
+
+        expect(screen.getByText(header)).toBeInTheDocument();
+    });
+
+    it('shows an answered form without its form or buttons', () => {
+        const data = {answered: true, hasInputs: true, kind: 'approval-request', requestKind: 'FORM', resumeId: 'abc'};
+
+        render(
+            <ApprovalRequestMessage
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                {...({data} as any)}
+            />
+        );
+
+        expect(screen.getByRole('status')).toHaveTextContent('Answered. The workflow is continuing.');
+        expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
     it('can be decided again once its submitted decision turns out not to have arrived', async () => {
         const resolveApproval = vi.fn().mockResolvedValue(undefined);
 
@@ -199,6 +229,62 @@ describe('ApprovalRequestMessage', () => {
 
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Discarded.'));
         expect(resolveApproval).toHaveBeenLastCalledWith('abc123', {approved: false});
+    });
+
+    it('says to open the form and sign in when the card is not allowed', async () => {
+        const resolveApproval = vi.fn().mockRejectedValue(new ResumeError(403, 'Not allowed'));
+
+        render(
+            <ApprovalRequestMessage
+                {...({
+                    data: {
+                        formUrl: 'https://example.com/approvals/abc123',
+                        kind: 'approval-request',
+                        resumeId: 'abc123',
+                    },
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+            />,
+            {wrapper: withResolution(resolveApproval)}
+        );
+
+        fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+        await waitFor(() =>
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                "You can't answer this here. Open the form and sign in to answer."
+            )
+        );
+
+        expect(screen.getByRole('link', {name: 'Open the approval form'})).toHaveAttribute(
+            'href',
+            'https://example.com/approvals/abc123'
+        );
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+    });
+
+    it('keeps the approver-required message for REVIEWER_REQUIRED', async () => {
+        const resolveApproval = vi.fn().mockRejectedValue(new ResumeError(403, 'Reviewer required'));
+
+        render(
+            <ApprovalRequestMessage
+                {...({
+                    data: {
+                        formUrl: 'https://example.com/approvals/abc123',
+                        kind: 'approval-request',
+                        resumeId: 'abc123',
+                    },
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+            />,
+            {wrapper: withResolution(resolveApproval)}
+        );
+
+        fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('needs an identified approver'));
+
+        expect(screen.queryByRole('link', {name: 'Open the approval form'})).not.toBeInTheDocument();
     });
 
     it('resumes the job directly with the trimmed comment when no resolution context is present', async () => {

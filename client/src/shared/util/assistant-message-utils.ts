@@ -34,6 +34,7 @@ export interface ApprovalRequestEventI {
     formUrl?: string;
     inputs?: unknown[];
     jobId?: string;
+    requestKind?: string;
     resumeId: string;
     workflowLabel?: string;
 }

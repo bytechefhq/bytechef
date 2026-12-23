@@ -88,6 +88,7 @@ describe('AutomationChatProvider approvals', () => {
             expiresAt: undefined,
             formDescription: undefined,
             formTitle: 'Approve refund',
+            formUrl: 'https://forms.example.com/resume/abc',
             resumeUrl: 'https://bytechef.example.com/job/resume/abc',
         });
     });
@@ -176,6 +177,40 @@ describe('AutomationChatProvider approvals', () => {
         expect(useChatStore.getState().messages).toEqual([
             {content: '**Approve refund** — approved.', role: 'assistant'},
         ]);
+    });
+});
+
+describe('AutomationChatProvider forms', () => {
+    const originalFetch = globalThis.fetch;
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        capturedResolution.current = null;
+
+        vi.clearAllMocks();
+    });
+
+    it('keeps the request kind and records the answer', async () => {
+        const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, {status: 204}));
+
+        globalThis.fetch = fetchSpy;
+
+        useSSEMock.mockReturnValue({close: vi.fn(), connectionState: 'CLOSED', data: null, error: null});
+        useChatStore.setState({messages: [], pendingApproval: null, resumeUrl: null});
+
+        renderProvider();
+
+        dispatchApprovalRequest({formTitle: 'Delivery', requestKind: 'FORM', resumeId: 'abc'});
+
+        const pendingApproval = useChatStore.getState().pendingApproval!;
+
+        expect(pendingApproval.requestKind).toBe('FORM');
+
+        await act(async () => {
+            await capturedResolution.current!.resolveApproval(pendingApproval, {reason: 'Snow'});
+        });
+
+        expect(useChatStore.getState().messages).toEqual([{content: '**Delivery**: answered.', role: 'assistant'}]);
     });
 });
 

@@ -485,6 +485,73 @@ describe('useSSE', () => {
         await waitFor(() => expect(onRequestAbort).toHaveBeenCalledWith(firstRequest));
     });
 
+    it('passes the title of a 403 problem to the error callback', async () => {
+        global.fetch = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(new Response(JSON.stringify({title: 'Not allowed'}), {status: 403}))
+            .mockResolvedValueOnce(new Response('denied', {status: 403}));
+
+        const onRequestError = vi.fn();
+
+        const firstRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/first'};
+        const secondRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/second'};
+
+        const {rerender} = renderHook(({request}) => useSSE(request, {onRequestError}), {
+            initialProps: {request: firstRequest},
+        });
+
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(403, firstRequest, {title: 'Not allowed'}));
+
+        rerender({request: secondRequest});
+
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(403, secondRequest, null));
+    });
+
+    it('reports the abort of a request whose 403 problem arrives after a newer request started', async () => {
+        const secondStream = makeStream();
+
+        let resolveProblem: (problem: unknown) => void = () => {};
+
+        const refusedResponse = new Response('{}', {status: 403});
+
+        const clonedResponse = new Response('{}', {status: 403});
+
+        const readProblemSpy = vi.spyOn(clonedResponse, 'json').mockReturnValue(
+            new Promise((resolve) => {
+                resolveProblem = resolve;
+            })
+        );
+
+        vi.spyOn(refusedResponse, 'clone').mockReturnValue(clonedResponse);
+
+        global.fetch = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(refusedResponse)
+            .mockResolvedValueOnce(new Response(secondStream.stream, {status: 200}));
+
+        const onRequestAbort = vi.fn();
+        const onRequestError = vi.fn();
+
+        const firstRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/first'};
+        const secondRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/second'};
+
+        const {rerender} = renderHook(({request}) => useSSE(request, {onRequestAbort, onRequestError}), {
+            initialProps: {request: firstRequest},
+        });
+
+        await waitFor(() => expect(readProblemSpy).toHaveBeenCalled());
+
+        rerender({request: secondRequest});
+
+        await act(async () => {
+            resolveProblem({title: 'Not allowed'});
+        });
+
+        await waitFor(() => expect(onRequestAbort).toHaveBeenCalledWith(firstRequest));
+
+        expect(onRequestError).not.toHaveBeenCalled();
+    });
+
     it('passes the request to the success and error callbacks', async () => {
         const rs = makeStream();
 

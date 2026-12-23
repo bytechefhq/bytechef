@@ -798,7 +798,7 @@ describe('ChatRuntimeProvider resume', () => {
 
         act(() => {
             sseOptions.eventHandlers!.stream('I need approval first.');
-            sseOptions.eventHandlers!.approval_request({resumeId: 'resume-1'});
+            sseOptions.eventHandlers!.approval_request({requestKind: 'FORM', resumeId: 'resume-1'});
             sseOptions.eventHandlers!.suspended?.('');
         });
 
@@ -807,7 +807,12 @@ describe('ChatRuntimeProvider resume', () => {
         expect(messages).toHaveLength(3);
         expect(messages[1]).toEqual({content: 'I need approval first.', role: 'assistant'});
         expect(messages[2]).toMatchObject({
-            content: [{data: {kind: 'approval-request', resumeId: 'resume-1'}, type: 'data-approval-request'}],
+            content: [
+                {
+                    data: {kind: 'approval-request', requestKind: 'FORM', resumeId: 'resume-1'},
+                    type: 'data-approval-request',
+                },
+            ],
             role: 'assistant',
         });
     });

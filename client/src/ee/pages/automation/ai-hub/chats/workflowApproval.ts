@@ -8,7 +8,8 @@ export const WORKFLOW_APPROVAL_REQUEST_TOOL_NAME = 'requestWorkflowApproval';
 const APPROVAL_REQUEST_PART_TYPE = 'data-approval-request';
 
 export interface WorkflowApprovalDecisionI {
-    approved: boolean | null;
+    answered?: boolean;
+    approved?: boolean | null;
     resumeId: string;
 }
 
@@ -34,6 +35,7 @@ export function toApprovalRequestData(value: unknown): ApprovalRequestDataI | nu
             approvalRequest.hasInputs === true ||
             (Array.isArray(approvalRequest.inputs) && approvalRequest.inputs.length > 0),
         kind: 'approval-request',
+        requestKind: toOptionalString(approvalRequest.requestKind),
         resumeId: approvalRequest.resumeId,
     };
 }
@@ -43,17 +45,25 @@ export function toWorkflowApprovalDecision(value: unknown): WorkflowApprovalDeci
         return null;
     }
 
-    const {approved, resumeId} = value as {approved?: unknown; resumeId?: unknown};
+    const {answered, approved, resumeId} = value as {answered?: unknown; approved?: unknown; resumeId?: unknown};
 
-    return typeof approved === 'boolean' && typeof resumeId === 'string' ? {approved, resumeId} : null;
+    if (typeof resumeId !== 'string') {
+        return null;
+    }
+
+    if (typeof approved === 'boolean') {
+        return {approved, resumeId};
+    }
+
+    return answered === true ? {answered, resumeId} : null;
 }
 
 export function toApprovalRequestPart(data: ApprovalRequestDataI) {
     return {data, type: APPROVAL_REQUEST_PART_TYPE} as const;
 }
 
-const isOpenApprovalRequest = ({approved, expiresAt}: ApprovalRequestDataI, now: number) =>
-    approved == null && !(expiresAt !== undefined && Date.parse(expiresAt) <= now);
+const isOpenApprovalRequest = ({answered, approved, expiresAt}: ApprovalRequestDataI, now: number) =>
+    !answered && approved == null && !(expiresAt !== undefined && Date.parse(expiresAt) <= now);
 
 export function hasOpenWorkflowApproval(messages: ThreadMessageLike[], now: number): boolean {
     return messages.some(
@@ -77,7 +87,7 @@ export function applyWorkflowApprovalDecisions(
         return messages;
     }
 
-    const approvedByResumeId = new Map(decisions.map(({approved, resumeId}) => [resumeId, approved]));
+    const decisionsByResumeId = new Map(decisions.map(({resumeId, ...decision}) => [resumeId, decision]));
 
     return messages.map((message) => {
         if (message.role !== 'assistant' || !Array.isArray(message.content)) {
@@ -92,15 +102,15 @@ export function applyWorkflowApprovalDecisions(
             }
 
             const data = part.data as ApprovalRequestDataI;
-            const approved = approvedByResumeId.get(data.resumeId);
+            const decision = decisionsByResumeId.get(data.resumeId);
 
-            if (approved === undefined) {
+            if (decision === undefined) {
                 return part;
             }
 
             changed = true;
 
-            return {...part, data: {...data, approved}};
+            return {...part, data: {...data, ...decision}};
         });
 
         return changed ? ({...message, content} as ThreadMessageLike) : message;
