@@ -775,10 +775,20 @@ review and the publish `PROJECT_PUBLISH`.
   choices of the preview. Only screens, purposes and the workflows still to be built come from the stored plan. So
   `updatePlan` replaces everything, and sending the plan back unchanged changes nothing. What a plan can't show, a table
   or a workflow of another project that nothing is chosen for in the preview, stays in the needs, and a plan that uses
-  its key is refused. The review of an existing app lists in `removals` what a plan takes away or opens up: a table or
-  workflow no longer used, a restriction removed or loosened, a cleared description. The plan holds the server-set
-  values, so the model sees a `CONSTANT`; it is written to rows as plain text and must not hold a secret. The plan is
-  stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan` refuse one with problems (`APP_PLAN_INVALID`).
+  its key is refused. The state holds `planSha256`, a hash of that plan. `updatePlan` and `reviewChangedPlan` need it as
+  `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
+  and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
+  `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
+  restriction removed or loosened, a newly read column, a changed column type, a cleared description. Rights count per
+  key, so an entry that keeps its key and table is compared with itself, and any other entry with the closest current
+  one of its table; an owner limit that is added is not listed. An unchanged workflow keeps its need even when its
+  deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
+  keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
+  in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
+  rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
+  `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
+  preview's deployment is on and runs every needed workflow of the project, each switched on;
+  `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
   `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
   `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
