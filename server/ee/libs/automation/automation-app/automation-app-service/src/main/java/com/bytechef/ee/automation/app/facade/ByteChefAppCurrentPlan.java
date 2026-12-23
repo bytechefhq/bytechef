@@ -1,0 +1,350 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.commons.util.JsonUtils;
+
+import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
+
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@SuppressFBWarnings("EI")
+record ByteChefAppCurrentPlan(
+    ByteChefAppPlanDTO plan, AppNeeds acceptedNeeds, Map<String, TableNeed> hiddenTableNeeds,
+    Map<String, WorkflowNeed> hiddenWorkflowNeeds, Set<String> pendingWorkflowKeys, Set<String> builtWorkflowKeys) {
+
+    static ByteChefAppCurrentPlan empty() {
+        return new ByteChefAppCurrentPlan(
+            new ByteChefAppPlanDTO(null, null, null, null, null, null), AppNeeds.empty(), Map.of(), Map.of(), Set.of(),
+            Set.of());
+    }
+
+    static ByteChefAppCurrentPlan of(
+        App app, UUID projectUuid, ConfirmedNeeds confirmedNeeds, @Nullable AppBuilderPlan appBuilderPlan) {
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+        ByteChefAppPlanDTO storedPlan = appBuilderPlan == null
+            ? new ByteChefAppPlanDTO(null, null, null, null, null, null) : readPlan(appBuilderPlan);
+
+        Map<String, TableNeed> hiddenTableNeeds = new LinkedHashMap<>();
+        Map<String, WorkflowNeed> hiddenWorkflowNeeds = new LinkedHashMap<>();
+        Set<String> pendingWorkflowKeys = new LinkedHashSet<>(getPendingWorkflowKeys(app, appBuilderPlan));
+
+        List<PlannedTable> tables = getTables(acceptedNeeds, confirmedNeeds, storedPlan, hiddenTableNeeds);
+        List<PlannedWorkflow> workflows = getWorkflows(
+            acceptedNeeds, projectUuid, confirmedNeeds, storedPlan, pendingWorkflowKeys, hiddenWorkflowNeeds);
+
+        String description = app.getDescription();
+
+        ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
+            app.getName(), StringUtils.isEmpty(description) ? null : description, app.getProjectId(),
+            storedPlan.screens(), tables, workflows);
+
+        return new ByteChefAppCurrentPlan(
+            plan, acceptedNeeds, hiddenTableNeeds, hiddenWorkflowNeeds, pendingWorkflowKeys,
+            getBuiltWorkflowKeys(acceptedNeeds, projectUuid, appBuilderPlan, storedPlan));
+    }
+
+    static AppNeeds getAcceptedNeeds(App app) {
+        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
+
+        return acceptedNeeds == null ? AppNeeds.empty() : acceptedNeeds;
+    }
+
+    static List<String> getPendingWorkflowKeys(App app, @Nullable AppBuilderPlan appBuilderPlan) {
+        if (appBuilderPlan == null) {
+            return List.of();
+        }
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+        ByteChefAppPlanDTO storedPlan = readPlan(appBuilderPlan);
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+
+        return storedPlan.workflows()
+            .stream()
+            .filter(workflow -> workflow.workflowUuid() == null)
+            .map(PlannedWorkflow::key)
+            .filter(key -> !workflowNeeds.containsKey(key))
+            .toList();
+    }
+
+    static ByteChefAppPlanDTO readPlan(AppBuilderPlan appBuilderPlan) {
+        return JsonUtils.read(appBuilderPlan.getPlan(), ByteChefAppPlanDTO.class);
+    }
+
+    static ByteChefAppPlanDTO withWorkflowUuids(
+        ByteChefAppPlanDTO plan, Collection<String> keys, AppNeeds acceptedNeeds) {
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        List<PlannedWorkflow> workflows = new ArrayList<>();
+
+        for (PlannedWorkflow workflow : plan.workflows()) {
+            if (workflow != null && isNew(workflow) && keys.contains(workflow.key())) {
+                WorkflowNeed workflowNeed = workflowNeeds.get(workflow.key());
+
+                workflows.add(
+                    new PlannedWorkflow(workflow.key(), workflow.purpose(), workflowNeed.workflowUuid(), null));
+            } else {
+                workflows.add(workflow);
+            }
+        }
+
+        return new ByteChefAppPlanDTO(
+            plan.name(), plan.description(), plan.projectId(), plan.screens(), plan.tables(), workflows);
+    }
+
+    Optional<PlannedTable> fetchTable(@Nullable String key) {
+        return plan.tables()
+            .stream()
+            .filter(table -> Objects.equals(table.key(), key))
+            .findFirst();
+    }
+
+    boolean hasNewWorkflows() {
+        return !pendingWorkflowKeys.isEmpty() || !builtWorkflowKeys.isEmpty();
+    }
+
+    boolean isBuiltWorkflow(PlannedWorkflow workflow) {
+        String key = workflow.key();
+
+        if (!builtWorkflowKeys.contains(key)) {
+            return false;
+        }
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+
+        WorkflowNeed workflowNeed = workflowNeeds.get(key);
+
+        String workflowUuid = workflowNeed.workflowUuid();
+
+        return workflowUuid.equalsIgnoreCase(workflow.workflowUuid());
+    }
+
+    boolean isUnchangedWorkflow(PlannedWorkflow workflow) {
+        return plan.workflows()
+            .stream()
+            .anyMatch(
+                currentWorkflow -> Objects.equals(currentWorkflow.key(), workflow.key()) &&
+                    Objects.equals(currentWorkflow.workflowUuid(), workflow.workflowUuid()) &&
+                    Objects.equals(currentWorkflow.projectDeploymentId(), workflow.projectDeploymentId()));
+    }
+
+    ByteChefAppPlanDTO withBuiltWorkflows(ByteChefAppPlanDTO changedPlan) {
+        return withWorkflowUuids(changedPlan, builtWorkflowKeys, acceptedNeeds);
+    }
+
+    private static Set<String> getBuiltWorkflowKeys(
+        AppNeeds acceptedNeeds, UUID projectUuid, @Nullable AppBuilderPlan appBuilderPlan,
+        ByteChefAppPlanDTO storedPlan) {
+
+        if (appBuilderPlan == null) {
+            return Set.of();
+        }
+
+        List<String> knownWorkflowUuids = appBuilderPlan.getKnownWorkflowUuids();
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        Set<String> keys = new HashSet<>();
+
+        for (PlannedWorkflow workflow : storedPlan.workflows()) {
+            WorkflowNeed workflowNeed = workflowNeeds.get(workflow.key());
+
+            if (workflowNeed == null || !Objects.equals(workflowNeed.projectUuid(), projectUuid)) {
+                continue;
+            }
+
+            String workflowUuid = workflowNeed.workflowUuid();
+
+            if (isNew(workflow) ||
+                (workflowUuid.equalsIgnoreCase(workflow.workflowUuid()) &&
+                    !knownWorkflowUuids.contains(workflowUuid))) {
+
+                keys.add(workflow.key());
+            }
+        }
+
+        return keys;
+    }
+
+    private static List<String> getColumns(TableNeed tableNeed, @Nullable PlannedTable storedTable) {
+        Map<String, String> columns = new LinkedHashMap<>();
+
+        for (String column : new TreeSet<>(tableNeed.columns()
+            .keySet())) {
+
+            columns.put(AppDataTableBindingRules.toColumnKey(column), column);
+        }
+
+        List<String> orderedColumns = new ArrayList<>();
+
+        if (storedTable != null) {
+            for (String storedColumn : storedTable.columns()) {
+                String column = columns.remove(AppDataTableBindingRules.toColumnKey(storedColumn));
+
+                if (column != null) {
+                    orderedColumns.add(column);
+                }
+            }
+        }
+
+        orderedColumns.addAll(columns.values());
+
+        return orderedColumns;
+    }
+
+    private static Set<String> getOrderedKeys(Collection<String> storedKeys, Collection<String> neededKeys) {
+        Set<String> keys = new LinkedHashSet<>(storedKeys);
+
+        keys.addAll(new TreeSet<>(neededKeys));
+
+        return keys;
+    }
+
+    private static List<PlannedTable> getTables(
+        AppNeeds acceptedNeeds, ConfirmedNeeds confirmedNeeds, ByteChefAppPlanDTO storedPlan,
+        Map<String, TableNeed> hiddenTableNeeds) {
+
+        Map<String, TableNeed> tableNeeds = acceptedNeeds.tables();
+        Map<String, List<Confirmed<TableNeed>>> confirmedTables = confirmedNeeds.tables();
+        Map<String, PlannedTable> storedTables = new LinkedHashMap<>();
+
+        for (PlannedTable storedTable : storedPlan.tables()) {
+            storedTables.put(storedTable.key(), storedTable);
+        }
+
+        List<PlannedTable> tables = new ArrayList<>();
+
+        for (String key : getOrderedKeys(storedTables.keySet(), tableNeeds.keySet())) {
+            TableNeed tableNeed = tableNeeds.get(key);
+
+            if (tableNeed == null) {
+                continue;
+            }
+
+            Optional<Confirmed<TableNeed>> confirmedTable = AppNeedRules.match(
+                tableNeed, confirmedTables.getOrDefault(key, List.of()));
+
+            if (confirmedTable.isEmpty()) {
+                hiddenTableNeeds.put(key, tableNeed);
+
+                continue;
+            }
+
+            Confirmed<TableNeed> confirmed = confirmedTable.get();
+
+            tables.add(
+                new PlannedTable(
+                    key, confirmed.fillingId(), null, null, getColumns(tableNeed, storedTables.get(key)),
+                    tableNeed.operations(), tableNeed.ownerColumn(), tableNeed.writableColumns(),
+                    tableNeed.serverSetValues()));
+        }
+
+        return tables;
+    }
+
+    private static List<PlannedWorkflow> getWorkflows(
+        AppNeeds acceptedNeeds, UUID projectUuid, ConfirmedNeeds confirmedNeeds, ByteChefAppPlanDTO storedPlan,
+        Set<String> pendingWorkflowKeys, Map<String, WorkflowNeed> hiddenWorkflowNeeds) {
+
+        Map<String, WorkflowNeed> workflowNeeds = acceptedNeeds.workflows();
+        Map<String, List<Confirmed<WorkflowNeed>>> confirmedWorkflows = confirmedNeeds.workflows();
+        Map<String, PlannedWorkflow> storedWorkflows = new HashMap<>();
+        List<String> storedKeys = new ArrayList<>();
+
+        for (PlannedWorkflow storedWorkflow : storedPlan.workflows()) {
+            storedWorkflows.put(storedWorkflow.key(), storedWorkflow);
+            storedKeys.add(storedWorkflow.key());
+        }
+
+        List<PlannedWorkflow> workflows = new ArrayList<>();
+
+        for (String key : getOrderedKeys(storedKeys, workflowNeeds.keySet())) {
+            PlannedWorkflow storedWorkflow = storedWorkflows.get(key);
+
+            if (pendingWorkflowKeys.contains(key)) {
+                workflows.add(storedWorkflow);
+
+                continue;
+            }
+
+            WorkflowNeed workflowNeed = workflowNeeds.get(key);
+
+            if (workflowNeed == null) {
+                continue;
+            }
+
+            Long projectDeploymentId = null;
+
+            if (!Objects.equals(workflowNeed.projectUuid(), projectUuid)) {
+                Optional<Confirmed<WorkflowNeed>> confirmedWorkflow = AppNeedRules.match(
+                    workflowNeed, confirmedWorkflows.getOrDefault(key, List.of()), projectUuid);
+
+                if (confirmedWorkflow.isEmpty()) {
+                    hiddenWorkflowNeeds.put(key, workflowNeed);
+
+                    continue;
+                }
+
+                Confirmed<WorkflowNeed> confirmed = confirmedWorkflow.get();
+
+                projectDeploymentId = confirmed.fillingId();
+            }
+
+            workflows.add(
+                new PlannedWorkflow(
+                    key, getPurpose(storedWorkflow, workflowNeed), workflowNeed.workflowUuid(), projectDeploymentId));
+        }
+
+        return workflows;
+    }
+
+    private static @Nullable String getPurpose(@Nullable PlannedWorkflow storedWorkflow, WorkflowNeed workflowNeed) {
+        if (storedWorkflow == null) {
+            return null;
+        }
+
+        String workflowUuid = workflowNeed.workflowUuid();
+
+        return isNew(storedWorkflow) || workflowUuid.equalsIgnoreCase(storedWorkflow.workflowUuid())
+            ? storedWorkflow.purpose() : null;
+    }
+
+    private static boolean isNew(PlannedWorkflow workflow) {
+        return workflow.workflowUuid() == null && workflow.projectDeploymentId() == null;
+    }
+}

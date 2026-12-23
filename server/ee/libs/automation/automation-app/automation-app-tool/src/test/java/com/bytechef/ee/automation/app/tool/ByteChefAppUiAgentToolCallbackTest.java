@@ -32,6 +32,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -629,8 +630,10 @@ class ByteChefAppUiAgentToolCallbackTest {
 
     private static ByteChefAppBuilderStateDTO newState(@Nullable String acceptedSourceSha256) {
         return new ByteChefAppBuilderStateDTO(
-            APP_ID, 9, 7, "Requests", null, List.of(), List.of(), List.of(), List.of(), acceptedSourceSha256 != null,
-            acceptedSourceSha256, false, false);
+            APP_ID, 9, 7, "Requests",
+            new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(), List.of(), List.of(),
+            acceptedSourceSha256 != null,
+            acceptedSourceSha256, false, null);
     }
 
     private ToolCallback newToolCallback() {

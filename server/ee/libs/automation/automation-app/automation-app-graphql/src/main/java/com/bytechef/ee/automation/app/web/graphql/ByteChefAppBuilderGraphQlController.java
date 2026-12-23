@@ -92,12 +92,11 @@ class ByteChefAppBuilderGraphQlController {
     }
 
     private static ByteChefAppBuilderStateResponse toResponse(ByteChefAppBuilderStateDTO state) {
-        ByteChefAppPlanDTO plan = state.plan();
         List<NeededTable> tables = state.tables();
 
         return new ByteChefAppBuilderStateResponse(
             state.appId(), state.previewInstanceId(), state.projectId(), state.name(),
-            plan == null ? null : ConvertUtils.convertValue(plan, new TypeReference<>() {}),
+            ConvertUtils.convertValue(state.plan(), new TypeReference<>() {}),
             state.pendingWorkflowKeys(),
             tables.stream()
                 .map(ByteChefAppBuilderGraphQlController::toResponse)
@@ -127,10 +126,10 @@ class ByteChefAppBuilderGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record ByteChefAppBuilderStateResponse(
-        long appId, long previewInstanceId, long projectId, String name, @Nullable Map<String, Object> plan,
+        long appId, long previewInstanceId, long projectId, String name, Map<String, Object> plan,
         List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
         List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted,
-        @Nullable String acceptedSourceSha256, boolean sourceUnread, boolean workflowsDeployed) {
+        @Nullable String acceptedSourceSha256, boolean sourceUnread, @Nullable Boolean workflowsDeployed) {
     }
 
     @SuppressFBWarnings("EI")

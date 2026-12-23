@@ -101,7 +101,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     private static final String REVIEW_DOCUMENT = """
         query($workspaceId: ID!, $appId: ID, $plan: Map!) {
             byteChefAppPlanReview(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
-                problems projectName tableNames workflowNames triggeredWorkflowNames
+                problems projectName tableNames workflowNames triggeredWorkflowNames removals
             }
         }""";
 
@@ -190,7 +190,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfANewApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
-            Map.of("requests", List.of("Audit")));
+            Map.of("requests", List.of("Audit")), List.of());
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewNewPlan(anyLong(), any());
@@ -204,7 +204,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("projectName", null)
             .containsEntry("tableNames", Map.of("requests", "requests"))
             .containsEntry("workflowNames", Map.of("notify", "Notify"))
-            .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")));
+            .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")))
+            .containsEntry("removals", List.of());
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewNewPlan(WORKSPACE_A, PLAN);
     }
@@ -212,15 +213,19 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     @Test
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
-            List.of(), "Equipment", Map.of(), Map.of(), Map.of());
+            List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"));
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewChangedPlan(anyLong(), anyLong(), any());
 
-        execute(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
-            .path("byteChefAppPlanReview.projectName")
-            .entity(String.class)
-            .isEqualTo("Equipment");
+        Map<String, Object> data = execute(
+            REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
+                .path("byteChefAppPlanReview")
+                .entity(MAP_TYPE)
+                .get();
+
+        assertThat(data).containsEntry("projectName", "Equipment")
+            .containsEntry("removals", List.of("The app loses its description"));
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN);
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());

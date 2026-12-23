@@ -81,7 +81,8 @@ public class ByteChefAppUiSourceTools {
             "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
             "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
             "now: neither can be called. While workflowsDeployed is false, the app's new workflows are not deployed " +
-            "yet and calls to them fail. When workflowsDeployed is null, only the status of each workflow counts. " +
+            "yet and calls to them fail. workflowsDeployed is null for an app without new workflows: then only the " +
+            "status of each workflow counts. " +
             "A new app has no source: currentSource and sourceSha256 are null.")
     public AppContext getAppContext(ToolContext toolContext) {
         long appId = getAppId(toolContext);
@@ -99,8 +100,8 @@ public class ByteChefAppUiSourceTools {
             ByteChefAppPlanDTO plan = state.plan();
 
             return new AppContext(
-                state.name(), plan == null ? null : plan.description(), plan == null ? List.of() : plan.screens(),
-                getTables(state), getWorkflows(state), plan == null ? null : state.workflowsDeployed(),
+                state.name(), plan.description(), plan.screens(), getTables(state), getWorkflows(state),
+                state.workflowsDeployed(),
                 sourceDiff == null ? null : sourceDiff.currentSource(),
                 sourceDiff == null ? null : sourceDiff.currentSha256());
         } catch (RuntimeException exception) {
@@ -187,10 +188,8 @@ public class ByteChefAppUiSourceTools {
         ByteChefAppPlanDTO plan = state.plan();
         Map<String, String> purposes = new HashMap<>();
 
-        if (plan != null) {
-            for (PlannedWorkflow workflow : plan.workflows()) {
-                purposes.put(workflow.key(), workflow.purpose());
-            }
+        for (PlannedWorkflow workflow : plan.workflows()) {
+            purposes.put(workflow.key(), workflow.purpose());
         }
 
         List<AppContextWorkflow> workflows = new ArrayList<>();

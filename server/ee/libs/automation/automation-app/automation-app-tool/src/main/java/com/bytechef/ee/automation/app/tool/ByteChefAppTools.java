@@ -250,8 +250,9 @@ public class ByteChefAppTools {
 
     @Tool(
         description = "Check the plan of an app run by ByteChef without changing anything. Returns the " +
-            "problems to solve first, the names behind the planned ids, and the workflows that start when the " +
-            "app writes to a table. Repeat until problems is empty, then call createByteChefApp, or " +
+            "problems to solve first, the names behind the planned ids, the workflows that start when the " +
+            "app writes to a table and, for an existing app, what the change takes away or opens up (removals). " +
+            "Repeat until problems is empty, then call createByteChefApp, or " +
             "updateByteChefAppPlan for an existing app.")
     public ByteChefAppPlanReviewDTO reviewByteChefAppPlan(
         @ToolParam(
@@ -288,8 +289,9 @@ public class ByteChefAppTools {
 
     @Tool(
         description = "Change the plan of an app after reviewByteChefAppPlan found no problem in it. The " +
-            "plan replaces the old one: a table or workflow left out is no longer used by the app, but it is " +
-            "not deleted. The person approves the change first.")
+            "plan replaces the one getByteChefApp returns, so change that one and keep the rest: a table, " +
+            "workflow, restriction or description left out is lost to the app. Tables and workflows are not " +
+            "deleted. The person approves the change first.")
     public ByteChefAppBuilderStateDTO updateByteChefAppPlan(
         @ToolParam(description = APP_ID_DESCRIPTION) long appId,
         @ToolParam(description = PLAN_DESCRIPTION) Map<String, Object> plan, ToolContext toolContext) {

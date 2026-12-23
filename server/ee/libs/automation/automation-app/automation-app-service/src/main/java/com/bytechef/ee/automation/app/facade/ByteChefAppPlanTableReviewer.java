@@ -39,6 +39,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -84,10 +85,13 @@ final class ByteChefAppPlanTableReviewer {
     }
 
     void review(
-        AppInstance appInstance, List<PlannedTable> tables, Map<String, String> tableNames,
-        Map<String, List<String>> triggeredWorkflowNames, List<String> problems) {
+        AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables,
+        Map<String, String> tableNames, Map<String, List<String>> triggeredWorkflowNames, List<String> problems) {
 
-        if (tables.size() > MAX_TABLES) {
+        List<PlannedTable> currentTables = currentPlan.plan()
+            .tables();
+
+        if (tables.size() > Math.max(MAX_TABLES, currentTables.size())) {
             problems.add("The plan can have at most %s data tables".formatted(MAX_TABLES));
 
             return;
@@ -97,7 +101,8 @@ final class ByteChefAppPlanTableReviewer {
 
         Set<String> keys = new HashSet<>();
         Set<String> newTableNames = new HashSet<>();
-        Map<String, TableNeed> tableNeeds = new LinkedHashMap<>();
+        Map<String, TableNeed> hiddenTableNeeds = currentPlan.hiddenTableNeeds();
+        Map<String, TableNeed> tableNeeds = new LinkedHashMap<>(hiddenTableNeeds);
 
         for (int index = 0; index < tables.size(); index++) {
             PlannedTable table = tables.get(index);
@@ -112,7 +117,8 @@ final class ByteChefAppPlanTableReviewer {
 
             String label = ByteChefAppPlanProblems.getLabel(DATA_TABLE, index, key);
 
-            boolean keyValid = ByteChefAppPlanProblems.checkKey(DATA_TABLE, label, key, keys, problems);
+            boolean keyValid = ByteChefAppPlanProblems.checkKey(
+                DATA_TABLE, label, key, keys, hiddenTableNeeds.keySet(), problems);
 
             DataTableInfo dataTableInfo = getDataTableInfo(label, appInstance, table, newTableNames, problems);
 
@@ -120,7 +126,8 @@ final class ByteChefAppPlanTableReviewer {
                 continue;
             }
 
-            TableNeed tableNeed = reviewTableNeed(label, table, dataTableInfo, tableNeeds, problems);
+            TableNeed tableNeed = reviewTableNeed(
+                label, table, dataTableInfo, currentPlan, tableNeeds, problems);
 
             if (!keyValid) {
                 continue;
@@ -259,7 +266,9 @@ final class ByteChefAppPlanTableReviewer {
         }
     }
 
-    private static @Nullable String getExistingColumnsProblem(PlannedTable table, DataTableInfo dataTableInfo) {
+    private static @Nullable String getExistingColumnsProblem(
+        PlannedTable table, DataTableInfo dataTableInfo, Optional<PlannedTable> currentTable) {
+
         Map<String, String> existingColumns = new LinkedHashMap<>();
 
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
@@ -270,7 +279,13 @@ final class ByteChefAppPlanTableReviewer {
 
         List<String> columns = table.columns();
 
-        if (columns.isEmpty()) {
+        boolean readsNoColumn = currentTable
+            .filter(plannedTable -> Objects.equals(plannedTable.dataTableId(), table.dataTableId()))
+            .map(PlannedTable::columns)
+            .map(List::isEmpty)
+            .orElse(false);
+
+        if (columns.isEmpty() && !readsNoColumn) {
             return "list in columns what the app may read of the table '%s'. It has the columns %s".formatted(
                 dataTableInfo.name(), existingColumnNames);
         }
@@ -424,6 +439,19 @@ final class ByteChefAppPlanTableReviewer {
             .orElse(HIDDEN_WORKFLOW_NAME);
     }
 
+    String getTableName(AppInstance appInstance, PlannedTable table) {
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+        Long dataTableId = table.dataTableId();
+
+        if (dataTableService == null || dataTableId == null) {
+            return table.key();
+        }
+
+        return dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
+            .map(DataTableInfo::name)
+            .orElse(table.key());
+    }
+
     private static List<String> getUsedColumns(PlannedTable table) {
         List<String> usedColumns = new ArrayList<>(table.writableColumns());
 
@@ -452,13 +480,13 @@ final class ByteChefAppPlanTableReviewer {
     }
 
     private static @Nullable TableNeed reviewTableNeed(
-        String label, PlannedTable table, DataTableInfo dataTableInfo, Map<String, TableNeed> otherTableNeeds,
-        List<String> problems) {
+        String label, PlannedTable table, DataTableInfo dataTableInfo, ByteChefAppCurrentPlan currentPlan,
+        Map<String, TableNeed> otherTableNeeds, List<String> problems) {
 
         String problem = getMalformedProblem(table);
 
         if (problem == null && table.dataTableId() != null) {
-            problem = getExistingColumnsProblem(table, dataTableInfo);
+            problem = getExistingColumnsProblem(table, dataTableInfo, currentPlan.fetchTable(table.key()));
         }
 
         if (problem != null) {
@@ -467,7 +495,7 @@ final class ByteChefAppPlanTableReviewer {
             return null;
         }
 
-        TableNeed tableNeed = ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo);
+        TableNeed tableNeed = ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, currentPlan);
 
         Map<String, TableNeed> tableNeeds = new LinkedHashMap<>(otherTableNeeds);
 

@@ -15,6 +15,8 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
@@ -24,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -76,6 +79,31 @@ final class ByteChefAppPlanNeeds {
         return new TableNeed(
             dataTableInfo.name(), columns, table.operations(), table.ownerColumn(), table.writableColumns(),
             table.serverSetValues());
+    }
+
+    static TableNeed toTableNeed(PlannedTable table, DataTableInfo dataTableInfo, ByteChefAppCurrentPlan currentPlan) {
+        TableNeed tableNeed = toTableNeed(table, dataTableInfo);
+
+        Optional<PlannedTable> currentTable = currentPlan.fetchTable(table.key())
+            .filter(plannedTable -> Objects.equals(plannedTable.dataTableId(), table.dataTableId()));
+
+        if (currentTable.isEmpty()) {
+            return tableNeed;
+        }
+
+        AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
+
+        Map<String, TableNeed> acceptedTableNeeds = acceptedNeeds.tables();
+
+        TableNeed acceptedTableNeed = acceptedTableNeeds.get(table.key());
+
+        TableNeed changedTableNeed = new TableNeed(
+            acceptedTableNeed.tableName(), tableNeed.columns(), tableNeed.operations(), tableNeed.ownerColumn(),
+            tableNeed.writableColumns(), tableNeed.serverSetValues());
+
+        String acceptedHash = AppNeedRules.hash(acceptedTableNeed);
+
+        return Objects.equals(acceptedHash, AppNeedRules.hash(changedTableNeed)) ? acceptedTableNeed : changedTableNeed;
     }
 
     WorkflowNeed toWorkflowNeed(@Nullable Project appProject, PlannedWorkflow workflow) {

@@ -148,8 +148,10 @@ class ByteChefAppUiSourceToolsTest {
 
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
-                APP_ID, 9, 7, "Requests", null, List.of(), List.of(neededTable), List.of(), List.of(), true, SHA_256,
-                false, false));
+                APP_ID, 9, 7, "Requests",
+                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(neededTable),
+                List.of(), List.of(), true, SHA_256,
+                false, null));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 
@@ -165,8 +167,10 @@ class ByteChefAppUiSourceToolsTest {
 
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
-                APP_ID, 9, 7, "Requests", null, List.of(), List.of(neededTable), List.of(), List.of(), true, SHA_256,
-                false, false));
+                APP_ID, 9, 7, "Requests",
+                new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), List.of(), List.of(neededTable),
+                List.of(), List.of(), true, SHA_256,
+                false, null));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 
