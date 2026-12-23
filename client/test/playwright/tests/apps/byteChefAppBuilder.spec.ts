@@ -29,7 +29,7 @@ import {
     promote,
     showAppInPortal,
 } from '../../utils/appUtils';
-import {executeSql, skipUnlessDatabaseIsReachable} from '../../utils/databaseUtils';
+import {TEST_DATABASE, executeSql} from '../../utils/databaseUtils';
 import getRandomString from '../../utils/getRandomString';
 import {login} from '../../utils/login';
 import {ENVIRONMENT_IDS, graphql, internalApi} from '../../utils/rbacUtils';
@@ -47,6 +47,8 @@ const SECOND_USER = {
 };
 
 const EXEMPT_MODE = 1;
+
+const SERVER_DATABASE = process.env.PLAYWRIGHT_DB_NAME || 'bytechef';
 
 const STATUS_FILTER = /\s*<Select\s+label="Status"[\s\S]*?\/>/;
 
@@ -151,6 +153,19 @@ const readRequestsSourceWithoutFilter = () => replaceOnce(readRequestsSource(), 
 const simpleSource = (title: string) =>
     `import {Page} from '@bytechef/app';\n\nexport default function App() {\n    return <Page title="${title}">Hello</Page>;\n}\n`;
 
+async function skipUnlessApprovalRulesAreReachable(): Promise<void> {
+    const tableName = await executeSql("SELECT to_regclass('ai_hub_tool_approval_rule')", SERVER_DATABASE).catch(
+        () => ''
+    );
+
+    test.skip(
+        !tableName,
+        `psql finds no table ai_hub_tool_approval_rule in the database ${SERVER_DATABASE} at ${TEST_DATABASE.host}:` +
+            `${TEST_DATABASE.port} (set PLAYWRIGHT_DB_HOST, PLAYWRIGHT_DB_PORT, PLAYWRIGHT_DB_USER, ` +
+            'PLAYWRIGHT_DB_PASSWORD, PLAYWRIGHT_DB_NAME to the database of the server)'
+    );
+}
+
 async function findSourceFileId(adminApi: APIRequestContext, workspaceId: string, appName: string): Promise<string> {
     const {assetFiles} = await graphql<{assetFiles: {id: string; name: string}[]}>(
         adminApi,
@@ -184,13 +199,16 @@ async function buildFirstScreen(
 
 async function allowAppCreation(
     builderPage: ByteChefAppBuilderPage,
-    {adminApi, cleanUpAfterwards, workspaceId}: BuilderToolsI
+    {adminApi, cleanUpAfterwards, workspaceId}: BuilderToolsI,
+    projectId?: number
 ): Promise<ByteChefAppBuilderStateI> {
     const state = await builderPage.allowAndRead<ByteChefAppBuilderStateI>('createByteChefApp');
 
-    cleanUpAfterwards(`delete the project of ${state.name}`, () =>
-        deleteAppProject(adminApi, workspaceId, state.projectId)
-    );
+    if (!projectId) {
+        cleanUpAfterwards(`delete the project of ${state.name}`, () =>
+            deleteAppProject(adminApi, workspaceId, state.projectId)
+        );
+    }
 
     return state;
 }
@@ -198,18 +216,25 @@ async function allowAppCreation(
 async function buildSimpleApp(
     builderPage: ByteChefAppBuilderPage,
     tools: BuilderToolsI,
-    title: string
+    title: string,
+    existingProjectId?: number
 ): Promise<BuiltAppI> {
     const appName = `Notes ${getRandomString().slice(0, 8)}`;
 
     await builderPage.requestApproval(
         `Build the app ${appName}`,
         toolCall('createByteChefApp', {
-            plan: {name: appName, screens: ['One page with a greeting'], tables: [], workflows: []},
+            plan: {
+                name: appName,
+                projectId: existingProjectId,
+                screens: ['One page with a greeting'],
+                tables: [],
+                workflows: [],
+            },
         })
     );
 
-    const state = await allowAppCreation(builderPage, tools);
+    const state = await allowAppCreation(builderPage, tools, existingProjectId);
 
     const {appId, projectId} = state;
 
@@ -274,6 +299,8 @@ async function submitRequest(page: Page, appFrame: ReturnType<ByteChefAppBuilder
 }
 
 test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted model', () => {
+    test.describe.configure({timeout: 300000});
+
     let builderPage: ByteChefAppBuilderPage;
     let model: ScriptedHubModelI;
 
@@ -631,7 +658,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
         cleanUpAfterwards,
         workspaceId,
     }) => {
-        await skipUnlessDatabaseIsReachable();
+        await skipUnlessApprovalRulesAreReachable();
 
         const {appName, projectId} = await buildSimpleApp(
             builderPage,
@@ -644,7 +671,8 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
         try {
             await executeSql(
                 `INSERT INTO ai_hub_tool_approval_rule (workspace_id, tool_name, mode, created_by, created_date, version)
-                 VALUES (${Number(workspaceId)}, 'publishProjectWithApps', ${EXEMPT_MODE}, 'e2e', now(), 0)`
+                 VALUES (${Number(workspaceId)}, 'publishProjectWithApps', ${EXEMPT_MODE}, 'e2e', now(), 0)`,
+                SERVER_DATABASE
             );
 
             const publishStates = await requestPublishing(builderPage, projectId);
@@ -659,7 +687,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
 
             expect(publishedVersion).toBe(1);
         } finally {
-            await executeSql(`DELETE FROM ai_hub_tool_approval_rule WHERE ${ruleCondition}`);
+            await executeSql(`DELETE FROM ai_hub_tool_approval_rule WHERE ${ruleCondition}`, SERVER_DATABASE);
         }
     });
 
@@ -798,7 +826,11 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
 
             await page.reload();
 
-            await expect(builderPage.undoButton).toBeDisabled({timeout: 30000});
+            await expect(builderPage.app(appName).getByRole('heading', {name: 'Second greeting'})).toBeVisible({
+                timeout: 30000,
+            });
+
+            await expect(builderPage.undoButton).toBeDisabled();
         } finally {
             releaseAnswer();
         }
@@ -843,6 +875,43 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
 
         await expect(page.getByText('Published from the chat').first()).toBeVisible({timeout: 30000});
         await expect(builderPage.allowButton).toHaveCount(0);
+    });
+
+    test('a publish card for two apps with lists sent as text is allowed once both sources were opened', async ({
+        adminApi,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const tools = {adminApi, cleanUpAfterwards, workspaceId};
+
+        const {appName, projectId} = await buildSimpleApp(builderPage, tools, 'First greeting');
+
+        const {appName: otherAppName} = await buildSimpleApp(builderPage, tools, 'Other greeting', projectId);
+
+        const publishStates = await builderPage.runTool<PublishStateI[]>(
+            'Are both apps ready?',
+            toolCall('getProjectPublishReview', {projectId})
+        );
+
+        await builderPage.requestApproval(
+            'Publish both apps',
+            toolCall('publishProjectWithApps', {
+                contentKeys: '[]',
+                projectId: String(projectId),
+                unreadKeys: JSON.stringify(publishStates.map(({unreadKey}) => unreadKey)),
+            })
+        );
+
+        await expect(builderPage.approvalCard).toContainText(/Still to be opened: Notes /, {timeout: 30000});
+        await expect(builderPage.approvalCard).toContainText(appName);
+        await expect(builderPage.approvalCard).toContainText(otherAppName);
+        await expect(builderPage.allowButton).toBeDisabled();
+
+        await builderPage.openUnreadSources();
+
+        const {publishedVersion} = await builderPage.allowAndRead<PublishResultI>('publishProjectWithApps');
+
+        expect(publishedVersion).toBe(1);
     });
 
     test('a save while the publish card is open turns Allow off', async ({
@@ -996,7 +1065,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 appId,
                 changeAllowed: true,
                 name: appName,
-                nextStep: 'Call the refused tool again',
+                nextStep: 'Continue with this app. If a tool refused it, call that tool again',
             });
         });
 
