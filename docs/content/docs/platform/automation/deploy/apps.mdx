@@ -95,6 +95,11 @@ A workspace **Admin** in Development can do all of this. With a custom role you 
 6. Ask the assistant to publish. A card shows every app of the project and the source that nobody has read yet. Read it,
    then click **Allow**. This publishes the whole project, with all its workflows.
 
+You can also change an app that already exists: open a chat, turn on **Build** and say which app you mean. The first time
+the assistant wants to change an app that the chat has not worked on, a card shows the app, its project and what the
+assistant wants to change. **Allow** lets it change the app's page and connect its planned workflows in this chat without
+asking again. If you wanted a new app, click **Deny** and say so. Another chat asks again.
+
 When the plan creates a new project and new workflows, allowing it also lets the assistant publish that project once and
 deploy it in Development, so that the app can call the workflows. In a project you already had, each of these steps shows
 its own card. A workflow that needs a connection also shows a card, where you choose the connection.

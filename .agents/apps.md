@@ -805,6 +805,16 @@ review and the publish `PROJECT_PUBLISH`.
 - **Accepting in the app tab.** The tab beside the chat runs the preview only while the source (`draftAccepted`) and the
   needs (`needsAccepted`) are both accepted. Otherwise it shows the draft with **Accept**, or, for an app that never had
   a source, the needs with **Save and accept needs**. The refusals of the tools name these buttons.
+- **First change of an app in a chat.** `buildByteChefAppUi` and `deployByteChefAppWorkflows` change an app only in a chat
+  that may change it; otherwise they refuse before a model runs or anything is written, and name the two ways on:
+  `createByteChefApp` for a new app, `requestByteChefAppChange` for this one. The approved `requestByteChefAppChange`
+  changes nothing in the app, it only allows the change. `createByteChefApp` and `updateByteChefAppPlan` allow it too,
+  since a person approved their card; when that cannot be stored they log it and still succeed. The consent belongs to
+  one chat and one app and is deleted with the chat (`ai_hub_chat_change_consent`). Opening, listing or reading an app,
+  and picking it in the chat, allow nothing. It is no permission: the rights are checked first and stay the same. The
+  tools use `ToolChangeConsents` (`ai-tool-api`); AI Hub implements it, and without AI Hub `NoOpToolChangeConsents`
+  allows nothing. A missing thread, user or chat, or a failed lookup, counts as not allowed. Chats that made an app
+  before this table existed ask once.
 - **Unread mark.** Saving marks the source unread (`App.sourceUnread`) unless that exact text was read before or is the
   latest published one. Accepting the draft does not clear the mark. A publish that names the unread key does, for a
   caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread
@@ -812,10 +822,10 @@ review and the publish `PROJECT_PUBLISH`.
 - **Preview.** `getByteChefAppPreviewErrors` waits up to 30 seconds for a report of the given source (section **Reports of
   the preview**). The reports are kept per server process, so with several nodes it can answer `NOT_OPENED` although the
   preview ran. Stopping the chat interrupts the wait.
-- **Approval.** `createByteChefApp`, `updateByteChefAppPlan` and `publishProjectWithApps` always show an approval card. The
-  contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`; `AiHubToolApprovalPolicy` ignores an
-  `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the rights of the person who started the
-  chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
+- **Approval.** `createByteChefApp`, `updateByteChefAppPlan`, `requestByteChefAppChange` and `publishProjectWithApps`
+  always show an approval card. The contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`;
+  `AiHubToolApprovalPolicy` ignores an `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the
+  rights of the person who started the chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
   A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted and read source
   with accepted needs, leaves out apps that were never accepted, and deploys nothing.
 
