@@ -1,5 +1,6 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
+import isTestableAgent from '@/pages/platform/cluster-element-editor/utils/isTestableAgent';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {NodeDataType} from '@/shared/types';
@@ -63,6 +64,7 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
 
     const clusterFrame = data.clusterFrame;
     const isAiAgentClusterRoot = data.componentName === 'aiAgent';
+    const isTestableAgentClusterRoot = isTestableAgent(data.componentName);
 
     const handleToggleLock = useCallback(() => {
         setClusterFrameLocked(nodeId, !locked);
@@ -180,7 +182,7 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
                             </Tooltip>
                         )}
 
-                        {ff_4553 && isAiAgentClusterRoot && (
+                        {ff_4553 && isTestableAgentClusterRoot && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <button
@@ -197,7 +199,7 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
                             </Tooltip>
                         )}
 
-                        {isAiAgentClusterRoot && (
+                        {isTestableAgentClusterRoot && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <button

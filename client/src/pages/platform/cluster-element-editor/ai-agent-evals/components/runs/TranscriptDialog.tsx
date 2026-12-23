@@ -86,6 +86,28 @@ const TranscriptDialog = ({onClose, resultId, scenarioName}: TranscriptDialogPro
                                                     {turn.assistantMessage.content}
                                                 </div>
 
+                                                {turn.assistantMessage.agentReplies &&
+                                                    turn.assistantMessage.agentReplies.length > 0 && (
+                                                        <div className="mt-2 space-y-1.5">
+                                                            {turn.assistantMessage.agentReplies.map(
+                                                                (agentReply, agentReplyIndex) => (
+                                                                    <details
+                                                                        className="rounded border border-gray-200 bg-white"
+                                                                        key={agentReplyIndex}
+                                                                    >
+                                                                        <summary className="cursor-pointer px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-800">
+                                                                            Agent: {agentReply.agentName}
+                                                                        </summary>
+
+                                                                        <div className="border-t border-gray-100 px-2.5 py-2 text-xs whitespace-pre-wrap text-content-neutral-primary">
+                                                                            {agentReply.reply}
+                                                                        </div>
+                                                                    </details>
+                                                                )
+                                                            )}
+                                                        </div>
+                                                    )}
+
                                                 {turn.assistantMessage.toolCalls &&
                                                     turn.assistantMessage.toolCalls.length > 0 && (
                                                         <div className="mt-2 space-y-1.5">
@@ -102,6 +124,8 @@ const TranscriptDialog = ({onClose, resultId, scenarioName}: TranscriptDialogPro
                                                                             )}
                                                                         >
                                                                             Tool: {toolCall.toolName}
+                                                                            {toolCall.agentName &&
+                                                                                ` (${toolCall.agentName})`}
                                                                         </summary>
 
                                                                         <div className="space-y-1 border-t border-gray-100 px-2.5 py-2">
