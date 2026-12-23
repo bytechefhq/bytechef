@@ -25,7 +25,9 @@ import {
     formatApprovalRequest,
     formatAskUserQuestion,
     getApprovalResumeUrl,
+    getResolvedMessage,
     isAcceptedResumeResponse,
+    isAnswerRequest,
     toApprovalResumeError,
     isEventStreamResponse,
 } from '@/utils/approval-utils';
@@ -192,7 +194,9 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
                     expiresAt: event.expiresAt,
                     formDescription: event.formDescription,
                     formTitle: event.formTitle,
+                    formUrl: event.formUrl,
                     inputs: inputs.length > 0 ? inputs : undefined,
+                    requestKind: event.requestKind,
                     resumeUrl: approvalResumeUrl,
                 });
             } else {
@@ -236,14 +240,12 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             });
 
             if (!isAcceptedResumeResponse(response)) {
-                throw await toApprovalResumeError(response);
+                throw await toApprovalResumeError(response, isAnswerRequest(pendingApproval.requestKind));
             }
-
-            const resolvedTitle = pendingApproval.formTitle || 'Approval requested';
 
             useChatStore.getState().setPendingApproval(null);
             setMessage({
-                content: `**${resolvedTitle}** — ${payload.approved ? 'approved' : 'discarded'}.`,
+                content: getResolvedMessage(pendingApproval, payload),
                 role: 'assistant',
             });
 

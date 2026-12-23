@@ -219,6 +219,7 @@ export const ChatRuntimeProvider = memo(function ChatRuntimeProvider({
                             formUrl: approvalEvent.formUrl,
                             hasInputs: Array.isArray(approvalEvent.inputs) && approvalEvent.inputs.length > 0,
                             kind: 'approval-request',
+                            requestKind: approvalEvent.requestKind,
                             resumeId: approvalEvent.resumeId,
                         },
                         type: 'data-approval-request',
