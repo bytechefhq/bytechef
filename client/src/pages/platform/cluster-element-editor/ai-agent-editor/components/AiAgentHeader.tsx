@@ -48,7 +48,7 @@ export default function AiAgentHeader({
                                 />
                             </TooltipTrigger>
 
-                            <TooltipContent>Switch to advanced AI Agent editor - workflow canvas</TooltipContent>
+                            <TooltipContent>Switch to the advanced editor - workflow canvas</TooltipContent>
                         </Tooltip>
                     </div>
                 )}

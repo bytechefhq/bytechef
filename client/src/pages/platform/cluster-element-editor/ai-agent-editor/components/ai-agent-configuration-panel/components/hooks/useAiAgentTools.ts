@@ -35,14 +35,14 @@ interface UseAiAgentToolsI {
     tools: ToolItemI[];
 }
 
-type ToolElementType = NodeDataType & {
+export type ToolElementType = NodeDataType & {
     clusterElements?: Record<string, unknown>;
     name?: string;
 };
 
-type ComponentDefinitionMapType = Map<string, {icon?: string; title?: string}>;
+export type ComponentDefinitionMapType = Map<string, {icon?: string; title?: string}>;
 
-function mapToolElement(
+export function mapToolElement(
     toolElement: ToolElementType,
     definitionsMap: ComponentDefinitionMapType,
     clusterElementType = 'tools'
@@ -65,6 +65,51 @@ function mapToolElement(
         title: componentDefinition?.title || componentName,
         type: toolElement.type || '',
     };
+}
+
+/**
+ * Splits the tools of an agent into the ones it calls directly and the ones behind an approval gate.
+ */
+export function groupToolElements(
+    toolElements: ToolElementType[],
+    definitionsMap: ComponentDefinitionMapType
+): {toolGroups: ToolGroupI[]; tools: ToolItemI[]} {
+    const groupedTools: ToolGroupI[] = [];
+    const ungatedTools: ToolItemI[] = [];
+
+    toolElements.forEach((element) => {
+        const operationName = element.operationName || element.type?.split('/')[2] || '';
+
+        if (operationName !== APPROVAL_TOOL_GATE) {
+            ungatedTools.push(mapToolElement(element, definitionsMap));
+
+            return;
+        }
+
+        const gateClusterElements = getNestedClusterElements(element);
+        const gatedToolElements = gateClusterElements?.['tools'];
+        const channelElements = gateClusterElements?.['approvalChannels'];
+        const gateParameters = element.parameters as {name?: string} | undefined;
+        const gateName = element.workflowNodeName || element.name || '';
+
+        groupedTools.push({
+            channels: Array.isArray(channelElements)
+                ? channelElements.map((channelElement) =>
+                      mapToolElement(channelElement as ToolElementType, definitionsMap, 'approvalChannels')
+                  )
+                : [],
+            label: gateParameters?.name || gateName,
+            name: gateName,
+            tool: mapToolElement(element, definitionsMap),
+            tools: Array.isArray(gatedToolElements)
+                ? gatedToolElements.map((gatedToolElement) =>
+                      mapToolElement(gatedToolElement as ToolElementType, definitionsMap)
+                  )
+                : [],
+        });
+    });
+
+    return {toolGroups: groupedTools, tools: ungatedTools};
 }
 
 export default function useAiAgentTools(): UseAiAgentToolsI {
@@ -90,44 +135,7 @@ export default function useAiAgentTools(): UseAiAgentToolsI {
             componentDefinitions.map((definition) => [definition.name, definition])
         );
 
-        const groupedTools: ToolGroupI[] = [];
-        const ungatedTools: ToolItemI[] = [];
-
-        toolElements.forEach((toolElement) => {
-            const element = toolElement as unknown as ToolElementType;
-
-            const operationName = element.operationName || element.type?.split('/')[2] || '';
-
-            if (operationName !== APPROVAL_TOOL_GATE) {
-                ungatedTools.push(mapToolElement(element, definitionsMap));
-
-                return;
-            }
-
-            const gateClusterElements = getNestedClusterElements(element);
-            const gatedToolElements = gateClusterElements?.['tools'];
-            const channelElements = gateClusterElements?.['approvalChannels'];
-            const gateParameters = element.parameters as {name?: string} | undefined;
-            const gateName = element.workflowNodeName || element.name || '';
-
-            groupedTools.push({
-                channels: Array.isArray(channelElements)
-                    ? channelElements.map((channelElement) =>
-                          mapToolElement(channelElement as ToolElementType, definitionsMap, 'approvalChannels')
-                      )
-                    : [],
-                label: gateParameters?.name || gateName,
-                name: gateName,
-                tool: mapToolElement(element, definitionsMap),
-                tools: Array.isArray(gatedToolElements)
-                    ? gatedToolElements.map((gatedToolElement) =>
-                          mapToolElement(gatedToolElement as ToolElementType, definitionsMap)
-                      )
-                    : [],
-            });
-        });
-
-        return {toolGroups: groupedTools, tools: ungatedTools};
+        return groupToolElements(toolElements as unknown as ToolElementType[], definitionsMap);
     }, [rootClusterElementNodeData?.clusterElements, componentDefinitions]);
 
     const {data: testConnections} = useGetWorkflowTestConfigurationConnectionsQuery(
