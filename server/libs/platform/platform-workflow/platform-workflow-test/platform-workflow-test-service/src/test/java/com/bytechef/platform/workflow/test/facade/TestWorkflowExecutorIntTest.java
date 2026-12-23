@@ -2354,7 +2354,8 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(() -> jobService.fetchJob(jobId)
             .isEmpty())).isTrue();
         assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
-        assertThat(resumeSseStreamBridge.getEventNames()).doesNotContain("result", "suspended");
+        assertThat(resumeSseStreamBridge.getEventNames()).contains("start")
+            .doesNotContain("result", "suspended");
     }
 
     @Test
