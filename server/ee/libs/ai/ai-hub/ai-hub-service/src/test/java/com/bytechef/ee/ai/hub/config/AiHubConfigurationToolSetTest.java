@@ -238,7 +238,9 @@ class AiHubConfigurationToolSetTest {
         assertThat(appsPrompt).contains(
             "A request for a new app means createByteChefApp, also when a similar app exists.",
             "Call requestByteChefAppChange only after buildByteChefAppUi or deployByteChefAppWorkflows answered that " +
-                "this chat has not worked on the app.",
+                "this chat has not worked on the app, or when nextStep names it.",
+            "On PUBLISH_NEEDS_APPROVAL or DEPLOYMENT_NEEDS_APPROVAL call the tools its message names, also when the " +
+                "user did not ask to publish: a person approves on the card. Then call it again.",
             "Never write it with updateAssetFileContent.",
             "call selectConnection even when only one connection exists",
             "at most two repair rounds",
