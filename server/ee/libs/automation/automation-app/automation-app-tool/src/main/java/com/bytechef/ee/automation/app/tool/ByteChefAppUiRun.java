@@ -49,6 +49,10 @@ final class ByteChefAppUiRun {
         return savedSha256 == null ? startSha256 : savedSha256;
     }
 
+    boolean hasSaved() {
+        return savedSha256 != null;
+    }
+
     boolean isSourceChanged() {
         return !Objects.equals(getLastSha256(), startSha256);
     }

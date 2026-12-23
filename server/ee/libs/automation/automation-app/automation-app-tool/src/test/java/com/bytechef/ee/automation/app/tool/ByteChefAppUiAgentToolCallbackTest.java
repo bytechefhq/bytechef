@@ -103,6 +103,10 @@ class ByteChefAppUiAgentToolCallbackTest {
     private static final String SOURCE = "export default function App() { return null; }";
     private static final String NOTHING_SAVED =
         "Nothing was saved in this run, so the app's source is unchanged by it.";
+    private static final String SAME_AS_BEFORE =
+        "The last save of this run holds the same source as before the run, so the run changed nothing.";
+    private static final String SOURCE_CHANGED_REASON =
+        " The reason the specialist got for its last failed save: \"The source of app 5 changed since it was read\".";
     private static final long WORKSPACE_ID = 2;
 
     private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
@@ -205,11 +209,9 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", false)
             .containsEntry("sourceSha256", SHA_256);
-        assertThat((String) answer.get("summary"))
-            .startsWith(NOTHING_SAVED + " The last save failed: The source of app 5")
-            .contains(getLastToolResponse(chatModel.prompts.getLast()))
-            .doesNotContain("source is required")
-            .endsWith("The specialist wrote: I updated the form.");
+        assertThat((String) answer.get("summary")).isEqualTo(
+            NOTHING_SAVED + SOURCE_CHANGED_REASON + " The specialist wrote: I updated the form.");
+        assertThat(getLastToolResponse(chatModel.prompts.getLast())).contains("Call getAppContext again");
     }
 
     @Test
@@ -357,7 +359,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", true)
             .containsEntry("sourceSha256", SAVED_SHA_256);
-        assertThat((String) answer.get("summary")).contains("tool call limit", "is kept", "buildByteChefAppUi again");
+        assertThat((String) answer.get("summary")).contains(
+            "tool call limit", "is kept", "Your next step: call buildByteChefAppUi again");
     }
 
     @Test
@@ -368,8 +371,49 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", false)
             .containsEntry("sourceSha256", SHA_256);
-        assertThat((String) answer.get("summary")).contains("tool call limit", "It changed nothing",
-            "buildByteChefAppUi again");
+        assertThat(answer).containsEntry(
+            "summary",
+            "The specialist stopped before it finished, because it reached its tool call limit. " + NOTHING_SAVED +
+                " Your next step: call buildByteChefAppUi again to continue.");
+    }
+
+    @Test
+    void testAFailureWithoutASaveNamesTheReasonOfTheLastRefusedSave() {
+        callSave(SOURCE, "c".repeat(64));
+
+        chatModel.fail(new IllegalStateException("secret upstream detail"));
+
+        assertThat(call()).isEqualTo(
+            Map.of(
+                "saved", false, "sourceSha256", SHA_256, "summary",
+                "The specialist stopped before it finished, because of an error (IllegalStateException). " +
+                    NOTHING_SAVED + SOURCE_CHANGED_REASON));
+    }
+
+    @Test
+    void testTheNextStepOfTheCallerComesBeforeTheReasonOfTheSpecialist() {
+        callSave(SOURCE, "c".repeat(64));
+
+        repeatGetAppContext();
+
+        assertThat(call()).containsEntry(
+            "summary",
+            "The specialist stopped before it finished, because it reached its tool call limit. " + NOTHING_SAVED +
+                " Your next step: call buildByteChefAppUi again to continue." + SOURCE_CHANGED_REASON);
+    }
+
+    @Test
+    void testAFailureAfterASaveThatReturnedToTheFirstTextSaysThatTheSourceIsTheSame() {
+        callSave(SOURCE, SHA_256);
+        callSave(ORIGINAL_SOURCE, SAVED_SHA_256);
+
+        chatModel.fail(new IllegalStateException("broken"));
+
+        assertThat(call()).isEqualTo(
+            Map.of(
+                "saved", false, "sourceSha256", SHA_256, "summary",
+                "The specialist stopped before it finished, because of an error (IllegalStateException). " +
+                    SAME_AS_BEFORE));
     }
 
     @Test
@@ -406,7 +450,7 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(answer).containsEntry("saved", false)
             .containsEntry("sourceSha256", FOREIGN_SHA_256);
-        assertThat((String) answer.get("summary")).contains("It changed nothing", "somebody else changed the source")
+        assertThat((String) answer.get("summary")).contains(NOTHING_SAVED, "somebody else changed the source")
             .doesNotContain("is kept");
     }
 
@@ -422,7 +466,7 @@ class ByteChefAppUiAgentToolCallbackTest {
         assertThat(answer).containsEntry("saved", true)
             .containsEntry("sourceSha256", SHA_256);
         assertThat((String) answer.get("summary")).contains("somebody else changed the source")
-            .doesNotContain("It changed nothing", "is kept");
+            .doesNotContain(NOTHING_SAVED, SAME_AS_BEFORE, "is kept");
     }
 
     @Test
@@ -450,7 +494,7 @@ class ByteChefAppUiAgentToolCallbackTest {
         assertThat(call()).isEqualTo(
             Map.of(
                 "saved", false, "sourceSha256", SHA_256, "summary",
-                NOTHING_SAVED + " The specialist wrote: Added a form."));
+                SAME_AS_BEFORE + " The specialist wrote: Added a form."));
     }
 
     @Test
@@ -524,9 +568,9 @@ class ByteChefAppUiAgentToolCallbackTest {
         Map<String, Object> answer = call();
 
         assertThat(answer).containsEntry("saved", false);
-        assertThat((String) answer.get("summary")).startsWith(NOTHING_SAVED)
-            .contains("changed since it was read")
-            .endsWith("The specialist wrote: The source kept changing.");
+        assertThat(answer).containsEntry(
+            "summary",
+            NOTHING_SAVED + SOURCE_CHANGED_REASON + " The specialist wrote: The source kept changing.");
         assertThat(getLastToolResponse(chatModel.prompts.getLast())).contains("changed since it was read", "Don't call")
             .doesNotContain("Call getAppContext again");
     }

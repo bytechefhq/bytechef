@@ -85,6 +85,8 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
     private static final String NOTHING_SAVED =
         "Nothing was saved in this run, so the app's source is unchanged by it.";
     private static final String NO_SUMMARY = "The specialist gave no summary.";
+    private static final String SAME_AS_BEFORE =
+        "The last save of this run holds the same source as before the run, so the run changed nothing.";
     private static final String UNREADABLE_NOTE =
         " The app could not be read after the run, so sourceSha256 is the last hash known to the specialist. Call " +
             "getByteChefApp to see the current one.";
@@ -198,13 +200,14 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
             note = UNREADABLE_NOTE;
         }
 
-        boolean saved = run.isSourceChanged();
-
         String summary = failure == null
-            ? toSummary(content, saved, run.getLastSaveFailure(), MAX_SUMMARY_LENGTH - note.length())
-            : toFailureSummary(appId, failure, saved, note.isEmpty());
+            ? toSummary(content, run)
+            : toFailureSummary(appId, failure, run, note.isEmpty());
 
-        return JsonUtils.write(new ByteChefAppUiAgentResult(saved, sourceSha256, summary + note));
+        return JsonUtils.write(
+            new ByteChefAppUiAgentResult(
+                run.isSourceChanged(), sourceSha256,
+                StringUtils.abbreviate(summary, MAX_SUMMARY_LENGTH - note.length()) + note));
     }
 
     private static @Nullable String callSpecialist(
@@ -247,7 +250,9 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
         return text.strip();
     }
 
-    private static String toFailureSummary(long appId, RuntimeException failure, boolean saved, boolean current) {
+    private static String toFailureSummary(
+        long appId, RuntimeException failure, ByteChefAppUiRun run, boolean current) {
+
         log.warn("The specialist that builds the screen of app {} failed", appId, failure);
 
         String reason;
@@ -255,7 +260,7 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
 
         if (failure instanceof SubAgentToolCallLimitException) {
             reason = "because it reached its tool call limit";
-            nextStep = " Call buildByteChefAppUi again to continue.";
+            nextStep = " Your next step: call buildByteChefAppUi again to continue.";
         } else {
             Class<? extends RuntimeException> failureClass = failure.getClass();
 
@@ -263,9 +268,11 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
         }
 
         String outcome;
+        String saveFailure = "";
 
-        if (!saved) {
-            outcome = "It changed nothing.";
+        if (!run.isSourceChanged()) {
+            outcome = toUnchangedOutcome(run);
+            saveFailure = toSaveFailure(run);
         } else if (current) {
             outcome =
                 "The source it saved is kept, but may be incomplete. Check the preview before you say it is done.";
@@ -273,35 +280,38 @@ public class ByteChefAppUiAgentToolCallback implements ToolCallback {
             outcome = "It saved a source, which may be incomplete.";
         }
 
-        return "The specialist stopped before it finished, %s. %s%s".formatted(reason, outcome, nextStep);
+        return "The specialist stopped before it finished, " + reason + ". " + outcome + nextStep + saveFailure;
     }
 
-    private static String toSummary(
-        @Nullable String content, boolean saved, @Nullable String lastSaveFailure, int maxLength) {
+    private static String toSaveFailure(ByteChefAppUiRun run) {
+        String lastSaveFailure = run.getLastSaveFailure();
 
+        if (lastSaveFailure == null) {
+            return "";
+        }
+
+        return " The reason the specialist got for its last failed save: \"" + lastSaveFailure + "\".";
+    }
+
+    private static String toSummary(@Nullable String content, ByteChefAppUiRun run) {
         String text = content == null ? "" : removeCodeBlocks(content);
 
-        if (saved) {
-            return StringUtils.abbreviate(text.isEmpty() ? NO_SUMMARY : text, maxLength);
+        if (run.isSourceChanged()) {
+            return text.isEmpty() ? NO_SUMMARY : text;
         }
 
-        StringBuilder summary = new StringBuilder(NOTHING_SAVED);
-
-        if (lastSaveFailure != null) {
-            summary.append(" The last save failed: ")
-                .append(StringUtils.appendIfMissing(lastSaveFailure, "."));
-        }
-
-        summary.append(' ')
-            .append(text.isEmpty() ? NO_SUMMARY : "The specialist wrote: " + text);
-
-        return StringUtils.abbreviate(summary.toString(), maxLength);
+        return toUnchangedOutcome(run) + toSaveFailure(run) + " " +
+            (text.isEmpty() ? NO_SUMMARY : "The specialist wrote: " + text);
     }
 
     private static String toToolError(String operation, RuntimeException exception) {
         AbstractException failure = ByteChefAppToolChecks.toFailure(log, operation, exception);
 
         return ToolErrors.toolError(String.valueOf(failure.getMessage()));
+    }
+
+    private static String toUnchangedOutcome(ByteChefAppUiRun run) {
+        return run.hasSaved() ? SAME_AS_BEFORE : NOTHING_SAVED;
     }
 
     public record ByteChefAppUiAgentInput(@Nullable Long appId, @Nullable String request) {
