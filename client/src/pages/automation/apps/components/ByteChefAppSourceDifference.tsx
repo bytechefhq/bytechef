@@ -11,7 +11,14 @@ export const SOURCE_NOT_SHOWN = 'The source could not be shown. Reload the page.
 
 const REVIEW_DIFF_OPTIONS: editor.IDiffEditorConstructionOptions = {
     diffWordWrap: 'on',
+    folding: false,
+    glyphMargin: false,
     ignoreTrimWhitespace: false,
+    lineDecorationsWidth: 0,
+    lineNumbersMinChars: 3,
+    renderGutterMenu: false,
+    renderMarginRevertIcon: false,
+    renderOverviewRuler: false,
     stopRenderingLineAfter: -1,
     wordWrap: 'on',
 };
