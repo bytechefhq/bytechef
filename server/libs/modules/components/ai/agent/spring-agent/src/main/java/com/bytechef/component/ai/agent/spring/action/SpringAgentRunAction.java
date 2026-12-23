@@ -40,6 +40,7 @@ import com.bytechef.component.ai.agent.spring.graph.MemberAgent;
 import com.bytechef.component.ai.agent.spring.graph.MemberAgentFactory;
 import com.bytechef.component.ai.agent.spring.graph.MemberExpressionResolver;
 import com.bytechef.component.ai.agent.spring.graph.MemberOutputs;
+import com.bytechef.component.ai.agent.spring.graph.MemberRunObserver;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.ResumedTurn;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
@@ -191,6 +192,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
                     AgentGraphFactory agentGraphFactory = new AgentGraphFactory(
                         memberAgentFactory, memberExpressionResolver, memberOutputs, agentRunJournal,
+                        new MemberRunObserver(context),
                         inputParameters.getInteger(MAX_AGENT_RUNS, DEFAULT_MAX_AGENT_RUNS));
 
                     return agentGraphFactory.createGraph(clusterElementMap.getClusterElements(AGENTS));

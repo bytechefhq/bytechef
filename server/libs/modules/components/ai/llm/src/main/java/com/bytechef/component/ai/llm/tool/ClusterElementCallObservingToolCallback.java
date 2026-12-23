@@ -147,7 +147,7 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
 
         if (ToolSuspension.isDeferredToolResult(result) &&
             (suspendDeferredSupplier.getAsBoolean() || ToolSuspension.isSubflowBatch(suspend))) {
-            recorder.callDiscarded(taskExecutionId, ref);
+            recorder.callDiscarded(jobId, taskExecutionId, ref);
 
             return result;
         }

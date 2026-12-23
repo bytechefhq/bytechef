@@ -49,6 +49,9 @@ import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunc
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
@@ -67,6 +70,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -124,12 +128,14 @@ class SpringAgentRunActionTest {
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
         ClusterElementDefinitionService.class);
     private final List<String> approvalRequests = Collections.synchronizedList(new ArrayList<>());
+    private final List<ClusterElementCallEvent> callEvents = new CopyOnWriteArrayList<>();
     private final Map<String, String> dataStorage = new ConcurrentHashMap<>();
     private boolean dataStorageDown;
     private final List<String> payments = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
     private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+    private @Nullable Long taskExecutionId;
     private @Nullable String taskKey;
 
     @BeforeEach
@@ -575,6 +581,82 @@ class SpringAgentRunActionTest {
     }
 
     @Test
+    void testEachAgentIsReportedWhileItRuns() throws Exception {
+        taskExecutionId = 501L;
+
+        setPayTool();
+
+        answer("triage", prompt -> "billing");
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        try (AutoCloseable _ = ClusterElementCallRecorder.getInstance()
+            .addListener(1, callEvents::add)) {
+
+            assertThat(run("refund", agent("triage"), payer("payer"))).isNull();
+            assertThat(getAgentCalls()).containsExactly("triage STARTED", "triage COMPLETED", "payer STARTED");
+
+            resume("refund", Map.of("approved", true), agent("triage"), payer("payer"));
+
+            // the resumed agent goes on with the call from before the pause
+            assertThat(getAgentCalls()).containsExactly(
+                "triage STARTED", "triage COMPLETED", "payer STARTED", "payer COMPLETED");
+        }
+
+        List<ClusterElementCallRecord> records = ClusterElementCallRecorder.getInstance()
+            .drain(501)
+            .records();
+
+        ClusterElementCallRecord payerRecord = records.stream()
+            .filter(callRecord -> "payer".equals(callRecord.workflowNodeName()))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(payerRecord.status()).isEqualTo(ClusterElementCallRecord.Status.COMPLETED);
+        assertThat(payerRecord.input()).isEqualTo("billing");
+        assertThat(payerRecord.output()).isEqualTo("payer got paid payer");
+        assertThat(records)
+            .filteredOn(callRecord -> "tool_payer".equals(callRecord.workflowNodeName()))
+            .isNotEmpty()
+            .allSatisfy(callRecord -> assertThat(callRecord.parentId()).isNotNull());
+    }
+
+    @Test
+    void testAFailedAgentIsReportedAndTheLoserOfARaceIsForgotten() throws Exception {
+        taskExecutionId = 502L;
+
+        CountDownLatch slowStarted = new CountDownLatch(1);
+
+        answer("fast", prompt -> {
+            await(slowStarted);
+
+            return "fast";
+        });
+        answer("slow", prompt -> {
+            slowStarted.countDown();
+            await(new CountDownLatch(1));
+
+            return "slow";
+        });
+        script.put("reply", prompt -> {
+            throw new IllegalStateException("model is down");
+        });
+
+        try (AutoCloseable _ = ClusterElementCallRecorder.getInstance()
+            .addListener(1, callEvents::add)) {
+
+            assertThatThrownBy(
+                () -> run(
+                    "go", group("parallel", "race", Map.of("selection", "FIRST"), agent("slow"), agent("fast")),
+                    agent("reply")));
+
+            Awaitility.await()
+                .untilAsserted(() -> assertThat(getAgentCalls()).containsExactlyInAnyOrder(
+                    "fast STARTED", "slow STARTED", "fast COMPLETED", "slow DISCARDED", "reply STARTED",
+                    "reply FAILED"));
+        }
+    }
+
+    @Test
     void testARetryContinuesAfterTheFinishedAgents() throws Exception {
         taskKey = "null/-1/springAgent_1";
 
@@ -959,6 +1041,19 @@ class SpringAgentRunActionTest {
     }
 
     /**
+     * What the editor hears of the agents, without their models and tools.
+     */
+    private List<String> getAgentCalls() {
+        return callEvents.stream()
+            .filter(event -> "springAgent".equals(
+                event.record()
+                    .componentName()))
+            .map(event -> event.record()
+                .workflowNodeName() + " " + event.type())
+            .toList();
+    }
+
+    /**
      * The first call of the agent's model fails, and does not count as a run.
      */
     private void answerAfterFailure(String agentName, Function<Prompt, String> answerFunction) {
@@ -1110,6 +1205,20 @@ class SpringAgentRunActionTest {
 
     private ActionContext createActionContext() {
         ActionContextAware actionContext = createActionContext(suspendReference, () -> true);
+
+        if (taskExecutionId != null) {
+            when(actionContext.getJobId()).thenReturn(1L);
+            when(actionContext.getTaskExecutionId()).thenReturn(taskExecutionId);
+            when(actionContext.createMemberContext(any())).thenAnswer(invocation -> {
+                ActionContextAware memberContext = createActionContext(
+                    new AtomicReference<>(), invocation.getArgument(0));
+
+                when(memberContext.getJobId()).thenReturn(1L);
+                when(memberContext.getTaskExecutionId()).thenReturn(taskExecutionId);
+
+                return memberContext;
+            });
+        }
 
         if (taskKey != null) {
             ActionContext.Data data = createData();
