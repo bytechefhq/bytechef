@@ -185,8 +185,11 @@ class CreateConnectionToolCallbackTest {
 
     @Test
     void testRejectsAComponentOutsideTheAllowList() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("hubspot");
         when(componentDefinitionService.fetchComponentDefinition(eq("hubspot"), any()))
-            .thenReturn(Optional.of(mock(ComponentDefinition.class)));
+            .thenReturn(Optional.of(componentDefinition));
 
         Map<String, Object> context = AgentToolInvocationContext.builder()
             .workspaceId(1L)
