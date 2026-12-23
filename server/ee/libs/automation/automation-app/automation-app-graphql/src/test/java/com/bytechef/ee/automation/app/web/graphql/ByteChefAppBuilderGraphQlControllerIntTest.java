@@ -1,0 +1,432 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.web.graphql;
+
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PROJECT;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.stubTenant;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.execution.ErrorType;
+import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ActiveProfiles("testint")
+@ExtendWith(ObjectMapperSetupExtension.class)
+@SpringBootTest(classes = AppGraphQlTestConfiguration.class, properties = "bytechef.edition=ee")
+class ByteChefAppBuilderGraphQlControllerIntTest {
+
+    private static final ByteChefAppPlanDTO PLAN = new ByteChefAppPlanDTO(
+        "Requests", "Asks for equipment", null, List.of("List of requests"),
+        List.of(
+            new PlannedTable(
+                "requests", null, "requests", List.of(new PlannedColumn("title", ColumnType.STRING)), List.of(),
+                Set.of(AppDataTableOperation.READ), null, List.of(), Map.of())),
+        List.of(new PlannedWorkflow("notify", "Tells the manager", null, null)));
+
+    private static final Map<String, Object> PLAN_INPUT = Map.of(
+        "name", "Requests", "description", "Asks for equipment", "screens", List.of("List of requests"), "tables",
+        List.of(
+            Map.of(
+                "key", "requests", "newTableName", "requests", "newColumns",
+                List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"))),
+        "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")));
+
+    private static final String REVIEW_DOCUMENT = """
+        query($workspaceId: ID!, $appId: ID, $plan: Map!) {
+            byteChefAppPlanReview(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
+                problems projectName tableNames workflowNames triggeredWorkflowNames
+            }
+        }""";
+
+    private static final String PUBLISH_SOURCE_DOCUMENT = """
+        query($appId: ID!) {
+            byteChefAppPublishSource(appId: $appId) {
+                appId appName publishedProjectVersion publishedSource acceptedSource acceptedSha256
+                publishedNeeds { tables { key } }
+                acceptedNeeds { tables { key columns { name type } operations } }
+                contentKey
+            }
+        }""";
+
+    private static final String STATE_DOCUMENT = """
+        query($appId: ID!) {
+            byteChefAppBuilderState(appId: $appId) {
+                appId previewInstanceId projectId name plan pendingWorkflowKeys
+                tables {
+                    key tableName columns { name type } operations ownerColumn writableColumns serverSetColumns
+                }
+                workflows { key name inputSchema outputSchema }
+                missingNeeds draftAccepted acceptedSourceSha256 sourceUnread workflowsDeployed
+            }
+        }""";
+
+    private static final String UNDO_DOCUMENT = """
+        mutation($appId: ID!, $expectedSha256: String!) {
+            undoByteChefAppSource(appId: $appId, expectedSha256: $expectedSha256)
+        }""";
+
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
+
+    @Autowired
+    private AppInstanceService appInstanceService;
+
+    @Autowired
+    private AppService appService;
+
+    @MockitoSpyBean
+    private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
+
+    @MockitoSpyBean
+    private ByteChefAppPublishFacade byteChefAppPublishFacade;
+
+    @MockitoSpyBean
+    private ByteChefAppSourceFacade byteChefAppSourceFacade;
+
+    @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private ExecutionGraphQlServiceTester graphQlTester;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private WorkspaceConnectionRepository workspaceConnectionRepository;
+
+    @Autowired
+    private WorkspaceUserRepository workspaceUserRepository;
+
+    @BeforeEach
+    void beforeEach() {
+        stubTenant(
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
+
+        authenticate(WORKSPACE_ADMIN);
+    }
+
+    @AfterEach
+    void afterEach() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void testPlanReviewOfANewApp() {
+        ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
+            List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
+            Map.of("requests", List.of("Audit")));
+
+        doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
+            .reviewNewPlan(anyLong(), any());
+
+        Map<String, Object> data = execute(
+            REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "plan", PLAN_INPUT)).path("byteChefAppPlanReview")
+                .entity(MAP_TYPE)
+                .get();
+
+        assertThat(data).containsEntry("problems", List.of("The app needs a table"))
+            .containsEntry("projectName", null)
+            .containsEntry("tableNames", Map.of("requests", "requests"))
+            .containsEntry("workflowNames", Map.of("notify", "Notify"))
+            .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")));
+
+        verify(getTarget(byteChefAppBuilderFacade)).reviewNewPlan(WORKSPACE_A, PLAN);
+    }
+
+    @Test
+    void testPlanReviewOfAnExistingApp() {
+        ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
+            List.of(), "Equipment", Map.of(), Map.of(), Map.of());
+
+        doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
+            .reviewChangedPlan(anyLong(), any());
+
+        execute(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
+            .path("byteChefAppPlanReview.projectName")
+            .entity(String.class)
+            .isEqualTo("Equipment");
+
+        verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(APP, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
+    }
+
+    @Test
+    void testMalformedPlanNamesThePlaceThatIsWrong() {
+        assertInvalidPlan(
+            Map.of("name", "Requests", "tables", List.of(Map.of("key", "requests", "operations", List.of("DROP")))),
+            "The plan is not valid at tables[0].operations[0]");
+        assertInvalidPlan(
+            Map.of("name", "Requests", "workflows", "notify"), "The plan is not valid at workflows");
+        assertInvalidPlan(
+            Map.of("name", "Requests", "projectId", "forty"), "The plan is not valid at projectId");
+
+        verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
+    }
+
+    @Test
+    void testPublishSource() {
+        AppNeeds acceptedNeeds = new AppNeeds(
+            Map.of(),
+            Map.of(
+                "requests",
+                new TableNeed(
+                    "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null,
+                    List.of(), Map.of())),
+            Map.of(), Map.of());
+
+        doReturn(
+            new ByteChefAppPublishSourceDTO(
+                APP, "Requests", 3, "published", "accepted", "abc", AppNeeds.empty(), acceptedNeeds, "app:1:unread:2"))
+                    .when(getTarget(byteChefAppPublishFacade))
+                    .getPublishSource(APP);
+
+        Map<String, Object> data = execute(PUBLISH_SOURCE_DOCUMENT, Map.of("appId", APP))
+            .path("byteChefAppPublishSource")
+            .entity(MAP_TYPE)
+            .get();
+
+        assertThat(data).containsEntry("appId", String.valueOf(APP))
+            .containsEntry("appName", "Requests")
+            .containsEntry("publishedProjectVersion", 3)
+            .containsEntry("publishedSource", "published")
+            .containsEntry("acceptedSource", "accepted")
+            .containsEntry("acceptedSha256", "abc")
+            .containsEntry("publishedNeeds", Map.of("tables", List.of()))
+            .containsEntry(
+                "acceptedNeeds",
+                Map.of(
+                    "tables",
+                    List.of(
+                        Map.of(
+                            "key", "requests", "columns", List.of(Map.of("name", "title", "type", "STRING")),
+                            "operations", List.of("READ")))))
+            .containsEntry("contentKey", "app:1:unread:2");
+    }
+
+    @Test
+    void testBuilderState() {
+        doReturn(
+            new ByteChefAppBuilderStateDTO(
+                APP, 30L, PROJECT, "Requests", PLAN, List.of("notify"),
+                List.of(
+                    new NeededTable(
+                        "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
+                        "owner", List.of("title"), List.of("status"))),
+                List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, "abc", true,
+                false)).when(getTarget(byteChefAppBuilderFacade))
+                    .getState(APP);
+
+        Map<String, Object> data = execute(STATE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppBuilderState")
+            .entity(MAP_TYPE)
+            .get();
+
+        assertThat(data).containsEntry("appId", String.valueOf(APP))
+            .containsEntry("previewInstanceId", "30")
+            .containsEntry("projectId", String.valueOf(PROJECT))
+            .containsEntry("name", "Requests")
+            .containsEntry("pendingWorkflowKeys", List.of("notify"))
+            .containsEntry(
+                "tables",
+                List.of(
+                    Map.of(
+                        "key", "requests", "tableName", "requests", "columns",
+                        List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"),
+                        "ownerColumn", "owner", "writableColumns", List.of("title"), "serverSetColumns",
+                        List.of("status"))))
+            .containsEntry("missingNeeds", List.of("requests"))
+            .containsEntry("draftAccepted", true)
+            .containsEntry("acceptedSourceSha256", "abc")
+            .containsEntry("sourceUnread", true)
+            .containsEntry("workflowsDeployed", false);
+        assertThat(data.get("plan"))
+            .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
+            .containsEntry("name", "Requests")
+            .containsEntry("screens", List.of("List of requests"));
+        assertThat(data.get("workflows"))
+            .asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+            .singleElement()
+            .satisfies(workflow -> assertThat(workflow.get("name")).isEqualTo("Approve"));
+    }
+
+    @Test
+    void testApps() {
+        doReturn(List.of(new ByteChefAppSummaryDTO(APP, PROJECT, "Requests", List.of("notify"))))
+            .when(getTarget(byteChefAppBuilderFacade))
+            .getApps(WORKSPACE_A);
+
+        execute(
+            "query { byteChefApps(workspaceId: \"1\") { appId projectId name pendingWorkflowKeys } }", Map.of())
+                .path("byteChefApps[0]")
+                .entity(MAP_TYPE)
+                .isEqualTo(
+                    Map.of(
+                        "appId", String.valueOf(APP), "projectId", String.valueOf(PROJECT), "name", "Requests",
+                        "pendingWorkflowKeys", List.of("notify")));
+    }
+
+    @Test
+    void testUndoReturnsTheHashOfTheSourceItWentBackTo() {
+        doReturn("earlier").when(getTarget(byteChefAppSourceFacade))
+            .undo(APP, "abc");
+
+        execute(UNDO_DOCUMENT, Map.of("appId", APP, "expectedSha256", "abc")).path("undoByteChefAppSource")
+            .entity(String.class)
+            .isEqualTo("earlier");
+    }
+
+    @Test
+    void testPublishSourceIsOpenToAnAdminOfDevelopment() {
+        ByteChefAppPublishSourceDTO publishSource = new ByteChefAppPublishSourceDTO(
+            APP, "Requests", null, null, "accepted", "abc", null, AppNeeds.empty(), null);
+
+        doReturn(publishSource).when(getTarget(byteChefAppPublishFacade))
+            .getPublishSource(APP);
+
+        authenticate(DEVELOPMENT_ADMIN);
+
+        execute(PUBLISH_SOURCE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppPublishSource.publishedSource")
+            .valueIsNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        EDITOR, OUTSIDER
+    })
+    void testEveryOperationNeedsAppManage(String login) {
+        authenticate(login);
+
+        assertRefused(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "plan", PLAN_INPUT));
+        assertRefused(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT));
+        assertRefused(PUBLISH_SOURCE_DOCUMENT, Map.of("appId", APP));
+        assertRefused(STATE_DOCUMENT, Map.of("appId", APP));
+        assertRefused("query { byteChefApps(workspaceId: \"1\") { appId } }", Map.of());
+        assertRefused(UNDO_DOCUMENT, Map.of("appId", APP, "expectedSha256", "abc"));
+    }
+
+    private void assertInvalidPlan(Map<String, Object> plan, String message) {
+        graphQlTester.document(REVIEW_DOCUMENT)
+            .variable("workspaceId", WORKSPACE_A)
+            .variable("plan", plan)
+            .execute()
+            .errors()
+            .satisfy(responseErrors -> {
+                assertThat(responseErrors).hasSize(1);
+
+                ResponseError responseError = responseErrors.getFirst();
+
+                assertThat(responseError.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+                assertThat(responseError.getMessage()).isEqualTo(message);
+                assertThat(responseError.getExtensions())
+                    .containsEntry("errorKey", AppErrorType.APP_PLAN_INVALID.getErrorKey());
+            });
+    }
+
+    private void assertRefused(String document, Map<String, Object> variables) {
+        execute(document, variables).errors()
+            .satisfy(responseErrors -> {
+                assertThat(responseErrors).hasSize(1);
+
+                ResponseError responseError = responseErrors.getFirst();
+
+                assertThat(responseError.getErrorType() == ErrorType.FORBIDDEN || isAppNotFound(responseError))
+                    .as(responseError.toString())
+                    .isTrue();
+            });
+    }
+
+    private GraphQlTester.Response execute(String document, Map<String, Object> variables) {
+        GraphQlTester.Request<?> request = graphQlTester.document(document);
+
+        for (Map.Entry<String, Object> entry : variables.entrySet()) {
+            request = request.variable(entry.getKey(), entry.getValue());
+        }
+
+        return request.execute();
+    }
+
+    private static <T> T getTarget(T facade) {
+        return AopTestUtils.getUltimateTargetObject(facade);
+    }
+
+    private static boolean isAppNotFound(ResponseError responseError) {
+        Map<String, Object> extensions = responseError.getExtensions();
+
+        return Integer.valueOf(AppErrorType.APP_NOT_FOUND.getErrorKey())
+            .equals(extensions.get("errorKey"));
+    }
+}

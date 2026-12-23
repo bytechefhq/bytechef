@@ -100,7 +100,7 @@ class AppDraftGraphQlController {
         return needs;
     }
 
-    private static <E, N> List<E> toList(Map<String, N> needs, BiFunction<String, N, E> toEntry) {
+    static <E, N> List<E> toList(Map<String, N> needs, BiFunction<String, N, E> toEntry) {
         Map<String, N> sortedNeeds = new TreeMap<>(needs);
 
         return sortedNeeds.entrySet()
@@ -140,14 +140,14 @@ class AppDraftGraphQlController {
 
         return new AppDraftResponse(
             appDraft.appId(), appDraft.kind(), appDraft.accepted(),
-            AppGraphQlMapper.toDateString(appDraft.acceptedDate()), toResponse(appDraft.needs()),
+            AppGraphQlMapper.toDateString(appDraft.acceptedDate()), toNeedsResponse(appDraft.needs()),
             appDraft.needsSha256(), appDraft.needsAccepted(),
-            acceptedNeeds == null ? null : toResponse(acceptedNeeds), appDraft.sourceSha256(),
+            acceptedNeeds == null ? null : toNeedsResponse(acceptedNeeds), appDraft.sourceSha256(),
             appDraft.sourceAccepted(), appDraft.acceptedSourceSha256(), appDraft.gitRef(), appDraft.gitCommitSha(),
             appDraft.acceptedGitRef(), appDraft.acceptedGitCommitSha());
     }
 
-    private static AppNeedsResponse toResponse(AppNeeds needs) {
+    static AppNeedsResponse toNeedsResponse(AppNeeds needs) {
         return new AppNeedsResponse(
             toList(
                 needs.workflows(),
