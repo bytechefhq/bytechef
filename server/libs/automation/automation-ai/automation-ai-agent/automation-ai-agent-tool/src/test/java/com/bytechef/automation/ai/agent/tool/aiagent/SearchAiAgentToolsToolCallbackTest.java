@@ -28,6 +28,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -137,6 +138,138 @@ class SearchAiAgentToolsToolCallbackTest {
         JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{}"));
 
         assertThat(componentNames(result)).containsExactlyInAnyOrder("dateHelper", "mathHelper", "slack");
+    }
+
+    @Test
+    void testCallDoesNotMatchAPartOfAWord() {
+        mockToolDefinitions(
+            toolDefinition("airtable", "updateRecord", "Update Record", "Updates a record."),
+            toolDefinition("dateHelper", "getCurrentDate", "Get Current Date", "Returns the current date."));
+
+        assertThat(search("current date")).containsExactly("dateHelper.getCurrentDate");
+    }
+
+    @Test
+    void testCallReturnsNothingWhenOnlyTheLessTellingWordMatches() {
+        mockToolDefinitions(
+            toolDefinition("cryptoHelper", "pgpEncrypt", "PGP Encrypt", "Encrypts text with a public key."),
+            toolDefinition("facebookPages", "createPost", "Create Post", "Creates a public post."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("public holidays")).isEmpty();
+    }
+
+    @Test
+    void testCallMatchesOtherFormsOfAWord() {
+        mockToolDefinitions(
+            toolDefinition("googleMail", "sendEmail", "Send Email", "Sends an email."),
+            toolDefinition("googleBigQuery", "query", "Query", "Runs a SQL statement."));
+
+        assertThat(search("sending emails")).containsExactly("googleMail.sendEmail");
+        assertThat(search("queries")).containsExactly("googleBigQuery.query");
+    }
+
+    @Test
+    void testCallMatchesTheWordsInsideACamelCaseName() {
+        mockToolDefinitions(
+            toolDefinition("microsoftOutlook365", "forwardMail", "Forward", "Forwards it."),
+            toolDefinition("whatsApp", "sendMessage", "Send Message", "Sends a message."),
+            toolDefinition("twilio", "sendSMS", "Send", "Sends it."));
+
+        assertThat(search("outlook")).containsExactly("microsoftOutlook365.forwardMail");
+        assertThat(search("whatsapp")).containsExactly("whatsApp.sendMessage");
+        assertThat(search("sms")).containsExactly("twilio.sendSMS");
+    }
+
+    @Test
+    void testCallRanksANameMatchAboveADescriptionMatch() {
+        mockToolDefinitions(
+            toolDefinition("amplitude", "createUser", "Create User", "Creates a user to email or send events for."),
+            toolDefinition("googleMail", "sendEmail", "Send Email", "Sends an email."));
+
+        assertThat(search("send email")).startsWith("googleMail.sendEmail");
+    }
+
+    @Test
+    void testCallDropsTheToolsFarBelowTheBestMatch() {
+        mockToolDefinitions(
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."),
+            toolDefinition("vbout", "createPost", "Create Post", "Creates a post to send as a message."));
+
+        assertThat(search("send slack message")).containsExactly("slack.sendChannelMessage");
+    }
+
+    @Test
+    void testCallKeepsTheToolsOfAComponentTheQueryNames() {
+        mockToolDefinitions(
+            toolDefinition("jira", "createIssue", "Create Issue", "Creates an issue."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("jira unknownword otherword")).containsExactly("jira.createIssue");
+    }
+
+    @Test
+    void testCallKeepsAToolMatchingThreeWordsOfALongQuery() {
+        mockToolDefinitions(
+            toolDefinition("googleCalendar", "getEvents", "Get Events", "Lists the events."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("list calendar events for next busy work week")).containsExactly("googleCalendar.getEvents");
+    }
+
+    @Test
+    void testCallFindsTheOutlookEmailTools() {
+        mockToolDefinitions(
+            toolDefinition("microsoftOutlook365", "sendEmail", "Send Email", "Sends a new email message."),
+            toolDefinition("microsoftOutlook365", "getEmail", "Get Email", "Gets the specified email message."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("outlook email")).containsExactly(
+            "microsoftOutlook365.sendEmail", "microsoftOutlook365.getEmail");
+        assertThat(search("read outlook email")).startsWith("microsoftOutlook365.getEmail");
+    }
+
+    @Test
+    void testCallFindsTheToolThatReadsASpreadsheet() {
+        mockToolDefinitions(
+            toolDefinition(
+                "googleSheets", "createSpreadsheet", "Create Spreadsheet", "Create a new spreadsheet in a folder."),
+            toolDefinition("googleSheets", "getRows", "Get Rows", "Get all rows from a Google Sheet."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("read spreadsheet")).startsWith("googleSheets.getRows");
+    }
+
+    @Test
+    void testCallFindsAToolByASynonym() {
+        mockToolDefinitions(
+            toolDefinition("googleMail", "getEmail", "Get Email", "Get an email."),
+            toolDefinition("mathHelper", "addition", "Addition", "Adds two numbers."),
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        assertThat(search("arithmetic")).containsExactly("mathHelper.addition");
+        assertThat(search("gmail")).containsExactly("googleMail.getEmail");
+    }
+
+    private void mockToolDefinitions(ClusterElementDefinition... toolDefinitions) {
+        when(clusterElementDefinitionService.getRootClusterElementDefinitions("aiAgent", 1, "tools"))
+            .thenReturn(List.of(toolDefinitions));
+    }
+
+    private List<String> search(String query) {
+        JsonNode result = jsonMapper.readTree(
+            searchAiAgentToolsToolCallback.call(jsonMapper.writeValueAsString(Map.of("query", query))));
+
+        List<String> toolNames = new ArrayList<>();
+
+        for (JsonNode entry : result) {
+            JsonNode componentName = entry.get("componentName");
+            JsonNode actionName = entry.get("actionName");
+
+            toolNames.add(componentName.asString() + "." + actionName.asString());
+        }
+
+        return toolNames;
     }
 
     private static List<String> componentNames(JsonNode result) {
