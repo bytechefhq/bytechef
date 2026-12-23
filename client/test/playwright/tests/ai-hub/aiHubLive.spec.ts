@@ -55,7 +55,7 @@ const TURN_START_TIMEOUT = 15000;
 
 const HUB_CONFIG = process.env.PLAYWRIGHT_HUB_CONFIG ?? '';
 
-const READ_ONLY_TOOL_NAME_PATTERN = /^(list|get|search|read|find|openWorkflowTab$|select|ask)/;
+const READ_ONLY_TOOL_NAME_PATTERN = /^(list|get|search|read|find|openWorkflowTab$|select|ask|MemoryView$)/;
 
 const ANTHROPIC_API_KEY = process.env.PLAYWRIGHT_ANTHROPIC_API_KEY ?? '';
 

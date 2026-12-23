@@ -7,6 +7,8 @@ export const SEND_A_MESSAGE_PLACEHOLDER = 'Send a message...';
 export const PENDING_APPROVAL_PLACEHOLDER =
     'Approve or reject the tool call above, or send a message to withdraw it...';
 
+const TURN_START_TIMEOUT = 15000;
+
 export class AiHubPage {
     readonly addResourcesButton: Locator;
     readonly assistantMessages: Locator;
@@ -123,7 +125,19 @@ export class AiHubPage {
     }
 
     async startWorkflowChat(label: string): Promise<void> {
-        await this.goto();
+        await this.page.goto(AI_HUB_PATH);
+
+        const workflowChatList = this.page.getByRole('region', {name: 'Or start a workflow chat'});
+
+        await expect(this.composerInput.or(workflowChatList).first()).toBeVisible({timeout: 30000});
+
+        if (await workflowChatList.isVisible()) {
+            await workflowChatList.getByRole('button', {name: label}).click();
+
+            await expect(this.workflowChatBadge).toBeVisible();
+
+            return;
+        }
 
         await this.modelPickerButton.click();
 
@@ -174,6 +188,14 @@ export class AiHubPage {
         await expect(this.stopGeneratingButton).toBeHidden({timeout: turnTimeout});
 
         await expect(this.sendButton).toBeVisible();
+    }
+
+    async waitForContinuedTurnEnd(turnTimeout?: number): Promise<void> {
+        await expect(this.stopGeneratingButton)
+            .toBeVisible({timeout: TURN_START_TIMEOUT})
+            .catch(() => undefined);
+
+        await this.waitForTurnEnd(turnTimeout);
     }
 
     currentChatId(): number {
