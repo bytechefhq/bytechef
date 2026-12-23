@@ -736,7 +736,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
 
         validateWorkflowIds(
-            projectDeploymentWorkflows, projectWorkflowService.getProjectWorkflowIds(projectId), projectId);
+            projectDeploymentWorkflows,
+            projectWorkflowService.getProjectWorkflowIds(projectId, projectDeployment.getProjectVersion()),
+            projectId);
 
         checkConnectionAccess(
             projectId, projectDeploymentWorkflows, storedProjectDeployment.getEnvironmentId(),

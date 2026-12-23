@@ -1289,6 +1289,38 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testUpdateProjectDeploymentRejectsAWorkflowIdOfAnotherProjectVersion() {
+        stubScheduleConnection(1115L, Environment.DEVELOPMENT, workspace.getId());
+
+        long projectDeploymentId = createCronInputProjectDeployment("0/5 15 * * ?", scheduleConnections(1115L));
+
+        ProjectDeploymentDTO currentProjectDeployment = projectDeploymentFacade.getProjectDeployment(
+            projectDeploymentId);
+
+        projectFacade.publishProject(currentProjectDeployment.projectId(), "Published v2 for test", false);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(projectDeploymentId)
+            .projectId(currentProjectDeployment.projectId())
+            .name(currentProjectDeployment.name())
+            .environment(Environment.DEVELOPMENT)
+            .projectVersion(2)
+            .projectDeploymentWorkflows(currentProjectDeployment.projectDeploymentWorkflows())
+            .version(currentProjectDeployment.version())
+            .build();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.updateProjectDeployment(updateDTO))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("does not belong to project");
+
+        ProjectDeploymentDTO storedProjectDeployment = projectDeploymentFacade.getProjectDeployment(
+            projectDeploymentId);
+
+        assertThat(storedProjectDeployment.projectVersion()).isEqualTo(currentProjectDeployment.projectVersion());
+        assertThat(storedProjectDeployment.projectDeploymentWorkflows()).hasSize(1);
+    }
+
+    @Test
     public void testUpdateProjectDeploymentWorkflowRejectsMovingAnAdminBoundConnectionToAnotherSlot() {
         stubScheduleConnection(1116L, Environment.DEVELOPMENT, foreignWorkspaceId());
 
