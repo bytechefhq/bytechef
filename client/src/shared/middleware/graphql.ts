@@ -733,6 +733,7 @@ export type WorkspaceChatAgentsQuery = { workspaceChatAgents: Array<{ agentName:
 export type AcceptAppDraftMutationVariables = Exact<{
   appId: string | number;
   sourceSha256?: string | null | undefined;
+  acceptedSourceSha256?: string | null | undefined;
   needsSha256: string;
 }>;
 
@@ -7329,10 +7330,11 @@ export const useWorkspaceChatAgentsQuery = <
     )};
 
 export const AcceptAppDraftDocument = new TypedDocumentString(`
-    mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $needsSha256: String!) {
+    mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $acceptedSourceSha256: String, $needsSha256: String!) {
   acceptAppDraft(
     appId: $appId
     sourceSha256: $sourceSha256
+    acceptedSourceSha256: $acceptedSourceSha256
     needsSha256: $needsSha256
   ) {
     appId

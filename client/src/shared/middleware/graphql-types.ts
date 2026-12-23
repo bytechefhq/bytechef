@@ -4048,6 +4048,7 @@ export type Mutation = {
 
 
 export type MutationAcceptAppDraftArgs = {
+  acceptedSourceSha256?: InputMaybe<Scalars['String']['input']>;
   appId: Scalars['ID']['input'];
   needsSha256: Scalars['String']['input'];
   sourceSha256?: InputMaybe<Scalars['String']['input']>;
