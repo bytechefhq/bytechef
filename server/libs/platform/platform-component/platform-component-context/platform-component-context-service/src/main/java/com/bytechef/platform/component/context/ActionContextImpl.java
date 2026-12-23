@@ -186,7 +186,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
                 .logFileStorageWriter(logFileStorageWriter)
                 .parentContext(this, suspendReservation)
-                .pausableTestRun(pausableTestRun)
+                .pausableTestRun(isPausableTestRun())
                 .publicUrl(publicUrl)
                 .taskExecutionId(taskExecutionId)
                 .taskKey(taskKey)

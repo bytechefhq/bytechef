@@ -633,6 +633,27 @@ class SpringAgentRunActionTest {
     }
 
     @Test
+    void testAResumedAgentThatFailsNextToAWaitingOneFailsTheRunWithItsError() throws Exception {
+        setPayTool();
+
+        script.put("alice", SpringAgentRunActionTest::pay);
+        script.put("bob", SpringAgentRunActionTest::pay);
+
+        Map<String, Object>[] members = members(group("parallel", "team", Map.of(), payer("alice"), payer("bob")));
+
+        assertThat(run("refund", members)).isNull();
+
+        String resumedAgent = approvalRequests.getFirst();
+
+        script.put(resumedAgent, prompt -> {
+            throw new IllegalStateException("model is down");
+        });
+
+        assertThatThrownBy(() -> resume("refund", Map.of("approved", true), members))
+            .hasStackTraceContaining("model is down");
+    }
+
+    @Test
     void testAnAgentInALoopPausesInEachRound() throws Exception {
         setPayTool();
 

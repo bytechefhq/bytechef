@@ -231,6 +231,10 @@ public class TaskWorker {
 
         try {
             return doExecuteTask(taskExecution);
+        } catch (InterruptedException interruptedException) {
+            taskHeartbeatPublisher.onTaskInterrupted(taskExecution);
+
+            throw interruptedException;
         } finally {
             taskHeartbeatPublisher.onTaskFinished(taskExecution);
         }

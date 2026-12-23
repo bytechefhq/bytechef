@@ -24,9 +24,11 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -115,6 +117,48 @@ class TaskHeartbeatPublisherTest {
         TaskHeartbeatApplicationEvent event = events.get(TenantContext.DEFAULT_TENANT_ID);
 
         assertThat(event.getRunningTaskExecutionIds()).containsExactly(1L);
+    }
+
+    @Test
+    void testAnInterruptedTaskIsNotReportedAsFinished() {
+        TaskExecution taskExecution = createTaskExecution(1);
+
+        taskHeartbeatPublisher.onTaskStarted(taskExecution);
+        taskHeartbeatPublisher.onTaskInterrupted(taskExecution);
+        taskHeartbeatPublisher.onTaskFinished(taskExecution);
+
+        taskHeartbeatPublisher.publishHeartbeats();
+
+        TaskHeartbeatApplicationEvent event = events.get(TenantContext.DEFAULT_TENANT_ID);
+
+        assertThat(event.getRunningTaskExecutionIds()).isEmpty();
+        assertThat(event.getFinishedTaskExecutionIds()).isEmpty();
+    }
+
+    @Test
+    void testAFinishedTaskIsReportedAgainWhenTheHeartbeatCannotBeSent() {
+        AtomicBoolean brokerDown = new AtomicBoolean(true);
+        List<TaskHeartbeatApplicationEvent> sentEvents = new ArrayList<>();
+
+        TaskHeartbeatPublisher publisher = new TaskHeartbeatPublisher(event -> {
+            if (brokerDown.getAndSet(false)) {
+                throw new IllegalStateException("broker is down");
+            }
+
+            sentEvents.add((TaskHeartbeatApplicationEvent) event);
+        });
+
+        TaskExecution taskExecution = createTaskExecution(1);
+
+        publisher.onTaskStarted(taskExecution);
+        publisher.onTaskFinished(taskExecution);
+
+        publisher.publishHeartbeats();
+        publisher.publishHeartbeats();
+
+        assertThat(sentEvents).hasSize(1);
+        assertThat(sentEvents.getFirst()
+            .getFinishedTaskExecutionIds()).containsExactly(1L);
     }
 
     @Test

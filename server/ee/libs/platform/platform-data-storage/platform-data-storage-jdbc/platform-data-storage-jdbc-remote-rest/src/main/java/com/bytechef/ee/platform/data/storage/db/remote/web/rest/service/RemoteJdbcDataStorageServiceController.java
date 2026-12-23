@@ -86,7 +86,7 @@ public class RemoteJdbcDataStorageServiceController {
 
     @RequestMapping(
         method = RequestMethod.PUT,
-        value = "/save/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
+        value = "/save-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
         consumes = {
             "application/json"
         })

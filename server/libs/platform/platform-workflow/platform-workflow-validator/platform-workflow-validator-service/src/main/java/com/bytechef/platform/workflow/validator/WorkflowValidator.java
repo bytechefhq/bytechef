@@ -1028,6 +1028,8 @@ public class WorkflowValidator {
 
             if (typeParts.length == 3 && "approvalToolGate".equals(typeParts[2])) {
                 approvalGateJsonNodes.add(toolJsonNode);
+            } else if ("springAgent".equals(typeParts[0])) {
+                approvalGateJsonNodes.addAll(getApprovalGates(toolJsonNode.path("clusterElements")));
             }
         }
 

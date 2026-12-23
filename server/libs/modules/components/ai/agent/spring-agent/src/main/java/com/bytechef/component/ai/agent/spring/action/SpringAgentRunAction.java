@@ -117,6 +117,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     private static final String APPROVAL = "approval";
     private static final String APPROVAL_TOOL_GATE = "approvalToolGate";
+    private static final String ASK_USER_QUESTION_TOOL = "askUserQuestionTool";
     private static final String REQUEST_APPROVAL = "requestApproval";
 
     private final Evaluator evaluator;
@@ -484,11 +485,13 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             String toolName = tool.getClusterElementName();
 
             if (APPROVAL_TOOL_GATE.equals(toolName) ||
+                ASK_USER_QUESTION_TOOL.equals(toolName) ||
                 (APPROVAL.equals(tool.getComponentName()) && REQUEST_APPROVAL.equals(toolName))) {
 
                 throw new IllegalStateException(
-                    ("'%s' cannot be attached to agent '%s': an agent cannot wait for an approval when it is part " +
-                        "of a parallel group that uses the first result, or of a tool that is not called by an " +
+                    ("'%s' cannot be attached to agent '%s': an agent cannot wait for an approval or an answer when " +
+                        "it is part of a parallel group that uses the first result, or of a tool that is not called by an "
+                        +
                         "agent of a workflow.").formatted(
                             tool.getWorkflowNodeName(), member.getWorkflowNodeName()));
             }

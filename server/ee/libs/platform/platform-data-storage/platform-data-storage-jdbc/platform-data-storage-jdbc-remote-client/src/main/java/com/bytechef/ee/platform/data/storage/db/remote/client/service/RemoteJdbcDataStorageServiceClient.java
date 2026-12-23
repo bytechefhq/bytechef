@@ -91,7 +91,7 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
             uriBuilder -> uriBuilder
                 .host(EXECUTION_APP)
                 .path(DATA_STORAGE_SERVICE
-                    + "/save/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+                    + "/save-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
                 .build(componentName, scope, scopeId, key, environmentId, type),
             Collections.singletonMap("value", value));
     }

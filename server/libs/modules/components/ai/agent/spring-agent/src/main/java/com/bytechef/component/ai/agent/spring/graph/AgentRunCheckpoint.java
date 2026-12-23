@@ -48,7 +48,8 @@ import org.slf4j.LoggerFactory;
  * and the checkpoint itself lists only these ids. A checkpoint belongs to one task with one input: when the input or
  * the agents have changed, the run starts from the beginning.
  * <p>
- * A checkpoint saves repeated work and nothing depends on it, so a run goes on when Data Storage fails.
+ * A checkpoint only saves repeated work, so a run goes on when Data Storage fails. That includes the agents of a tool
+ * that waits for another agent to pause first: without a checkpoint they run again when the tool is called again.
  *
  * @author Ivica Cardic
  */

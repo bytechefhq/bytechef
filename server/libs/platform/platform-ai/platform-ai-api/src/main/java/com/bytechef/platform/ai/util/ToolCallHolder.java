@@ -45,7 +45,8 @@ public final class ToolCallHolder {
     }
 
     /**
-     * Runs the supplier with the recording of another thread.
+     * Runs the supplier with the recording of another thread. A tool call that is being recorded has none, see
+     * {@link #fetchCurrent()}.
      */
     public static <T> T callWith(@Nullable Recording recording, Supplier<T> supplier) {
         Recording previousRecording = RECORDING.get();
@@ -59,8 +60,11 @@ public final class ToolCallHolder {
         }
     }
 
+    /**
+     * Returns {@code null} inside a tool call, because only the call itself is recorded and not what it does.
+     */
     public static @Nullable Recording fetchCurrent() {
-        return RECORDING.get();
+        return isInsideToolCall() ? null : RECORDING.get();
     }
 
     public static String record(String toolName, @Nullable String input, Supplier<String> toolCall) {
@@ -70,11 +74,7 @@ public final class ToolCallHolder {
             return toolCall.get();
         }
 
-        Integer depth = DEPTH.get();
-
-        int currentDepth = depth == null ? 0 : depth;
-
-        if (currentDepth > 0) {
+        if (isInsideToolCall()) {
             return toolCall.get();
         }
 
@@ -96,7 +96,7 @@ public final class ToolCallHolder {
 
             throw exception;
         } finally {
-            DEPTH.set(currentDepth);
+            DEPTH.remove();
         }
     }
 
@@ -104,7 +104,7 @@ public final class ToolCallHolder {
      * Runs one agent of a container, records its reply and puts its name on the tools it calls.
      */
     public static String recordAgent(String agentName, Supplier<String> agentRun) {
-        Recording recording = RECORDING.get();
+        Recording recording = fetchCurrent();
 
         if (recording == null) {
             return agentRun.get();
@@ -142,6 +142,10 @@ public final class ToolCallHolder {
         RECORDING.remove();
 
         return recording == null ? List.of() : recording.getToolCalls();
+    }
+
+    private static boolean isInsideToolCall() {
+        return DEPTH.get() != null;
     }
 
     private static <T> void restore(ThreadLocal<T> threadLocal, @Nullable T value) {

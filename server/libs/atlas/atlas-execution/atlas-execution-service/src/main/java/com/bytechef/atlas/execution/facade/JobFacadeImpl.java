@@ -247,6 +247,8 @@ public class JobFacadeImpl implements JobFacade {
 
         return jobService.getChildJobs(earlierTaskExecutionIds)
             .stream()
+            // an agent can have called several subflows as tools
+            .filter(childJob -> Objects.equals(childJob.getWorkflowId(), job.getWorkflowId()))
             .map(childJob -> Validate.notNull(childJob.getId(), "id"))
             .sorted(Comparator.reverseOrder())
             .toList();

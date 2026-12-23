@@ -159,6 +159,24 @@ class ActionContextTest {
     }
 
     @Test
+    void testAnAgentOfASpringAgentToolSeesThePausableTestRun() {
+        ContextFactory contextFactory = createContextFactory();
+
+        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true, null);
+
+        ClusterElementContextAware clusterElementContext =
+            (ClusterElementContextAware) actionContext.toClusterElementContext("springAgent", 1, "springAgent", null);
+
+        ActionContextAware toolContext = (ActionContextAware) clusterElementContext.toActionContext(
+            "springAgent", 1, "springAgent", null);
+
+        assertTrue(
+            toolContext.createMemberContext(() -> true)
+                .isPausableTestRun());
+    }
+
+    @Test
     void testOnlyTheDataOfAnEarlierJobCanBeRead() {
         DataStorage dataStorage = mock(DataStorage.class);
 

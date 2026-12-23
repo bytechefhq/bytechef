@@ -166,7 +166,7 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
 
-        // the call has no result yet, and is recorded after the resume
+        // the call has no result yet: a marker of the pause is not what a rule should check
 
         if (ToolSuspension.isDeferredToolResult(result) ||
             ToolSuspension.isSuspendedToolResult(result, actionContext.getSuspend())) {
