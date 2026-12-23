@@ -41,7 +41,7 @@ export const ToolApprovalFieldList = ({fields}: {fields: PlanFieldI[]}) => (
 
                     <ul>
                         {items.map(({change, id, text}, index) => (
-                            <li className="flex items-start gap-2" key={`${id}:${index}`}>
+                            <li className="flex flex-wrap items-start gap-x-2 gap-y-1" key={`${id}:${index}`}>
                                 <bdi className="min-w-0 break-words whitespace-pre-wrap">{toVisibleName(text)}</bdi>
 
                                 {change && <ChangeBadge change={change} />}
