@@ -20,6 +20,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -33,6 +34,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
@@ -134,6 +136,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -1055,6 +1058,116 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getOnlyProjectDeployment(createdProjectId).getProjectVersion()).isEqualTo(3);
         assertThat(readSource(getAppVersion(appId, 2))).isEqualTo(SOURCE);
         assertThat(readSource(getAppVersion(appId, 3))).isEqualTo(OTHER_SOURCE);
+    }
+
+    @Test
+    void testEachStepAsksOnlyForTheScopesTheDocumentationNames() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+        when(componentDefinitionService.fetchComponentDefinition(anyString(), anyInt()))
+            .thenReturn(Optional.of(componentDefinition));
+
+        when(triggerDefinitionService.getTriggerDefinition(anyString(), anyInt(), anyString()))
+            .thenReturn(triggerDefinition);
+
+        ByteChefAppBuilderStateDTO state = callWithScopes(
+            Set.of("DATA_TABLE_CREATE", "PROJECT_CREATE"),
+            () -> {
+                ByteChefAppPlanDTO plan = newPlan(
+                    null, List.of(newRequestsTable()), List.of(newWorkflow("approve")));
+
+                byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
+
+                return byteChefAppBuilderFacade.createApp(workspaceId, plan);
+            });
+
+        long appId = state.appId();
+        long createdProjectId = state.projectId();
+
+        callWithScopes(Set.of(), () -> {
+            byteChefAppBuilderFacade.getApps(workspaceId);
+            appDraftFacade.getDraft(appId);
+            appPreviewFacade.getPreview(appId);
+
+            return byteChefAppBuilderFacade.getState(appId);
+        });
+
+        callWithScopes(
+            Set.of(
+                "DEPLOYMENT_CREATE", "DEPLOYMENT_EDIT", "PROJECT_PUBLISH", "WORKFLOW_CREATE", "WORKFLOW_EDIT",
+                "WORKFLOW_VIEW"),
+            () -> {
+                ProjectWorkflow projectWorkflow = addCallableWorkflow(createdProjectId, "Draft", CLOSED_SCHEMA);
+
+                String workflowUuid = projectWorkflow.getUuidAsString();
+
+                projectWorkflowFacade.getProjectWorkflow(projectWorkflow.getWorkflowId());
+                updateWorkflow(createdProjectId, workflowUuid, callableDefinition("Approve", CLOSED_SCHEMA));
+
+                ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(
+                    appId, Map.of("approve", workflowUuid));
+
+                assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYED);
+
+                return deployment;
+            });
+
+        String firstSha256 = callWithScopes(Set.of("ASSET_FILE_CREATE", "ASSET_FILE_VIEW"), () -> {
+            String sourceSha256 = byteChefAppSourceFacade.saveSource(appId, SOURCE, null);
+
+            assertThat(byteChefAppSourceFacade.getDraftDiff(appId)).isNotNull();
+
+            return sourceSha256;
+        });
+
+        callWithScopes(Set.of("ASSET_FILE_EDIT", "ASSET_FILE_VIEW"), () -> {
+            String secondSha256 = byteChefAppSourceFacade.saveSource(appId, OTHER_SOURCE, firstSha256);
+
+            return byteChefAppSourceFacade.undo(appId, secondSha256);
+        });
+
+        callWithScopes(Set.of("PROJECT_PUBLISH", "WORKFLOW_EDIT", "WORKFLOW_VIEW"), () -> {
+            projectFacade.getProject(createdProjectId);
+
+            List<String> unreadKeys = appPublishReviewFacade.review(createdProjectId)
+                .stream()
+                .filter(appPublishReview -> appPublishReview.state() == AppPublishReviewDTO.State.SOURCE_UNREAD)
+                .map(AppPublishReviewDTO::contentKey)
+                .toList();
+
+            assertThat(unreadKeys).hasSize(1);
+
+            publishWithApps(createdProjectId, unreadKeys);
+
+            return unreadKeys;
+        });
+
+        long projectDeploymentId = getOnlyProjectDeployment(createdProjectId).getId();
+
+        grantScopes(Set.of("APP_MANAGE", "DEPLOYMENT_CREATE", "DEPLOYMENT_EDIT", "DEPLOYMENT_VIEW", "WORKFLOW_VIEW"));
+
+        assertThatThrownBy(() -> projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2))
+            .isInstanceOf(AccessDeniedException.class);
+
+        callWithScopes(
+            Set.of("APP_DEPLOY", "DEPLOYMENT_CREATE", "DEPLOYMENT_EDIT", "DEPLOYMENT_VIEW", "WORKFLOW_VIEW"),
+            () -> {
+                projectFacade.getProject(createdProjectId);
+
+                List<ProjectDeploymentDTO> projectDeployments =
+                    projectDeploymentFacade.getWorkspaceProjectDeployments(
+                        workspaceId, DEVELOPMENT, createdProjectId, null, false);
+
+                assertThat(projectDeployments).hasSize(1);
+
+                projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2);
+                projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+                return projectDeployments;
+            });
+
+        callWithScopes(Set.of("APP_VIEW"), () -> appFacade.getApp(appId));
     }
 
     @Test
@@ -2774,6 +2887,48 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             projectDeploymentId);
 
         return projectDeploymentId;
+    }
+
+    private <T> T callWithScopes(Set<String> scopes, Supplier<T> step) {
+        Set<String> grantedScopes = new HashSet<>(scopes);
+
+        grantedScopes.add("APP_MANAGE");
+
+        grantScopes(grantedScopes);
+        clearInvocations(permissionService);
+
+        T result = step.get();
+
+        Set<String> askedScopes = mockingDetails(permissionService).getInvocations()
+            .stream()
+            .flatMap(invocation -> Arrays.stream(invocation.getArguments()))
+            .filter(String.class::isInstance)
+            .map(String.class::cast)
+            .filter(argument -> argument.matches("[A-Z]+_[A-Z_]+"))
+            .filter(scope -> !scope.equals("APP_MANAGE"))
+            .collect(Collectors.toSet());
+
+        assertThat(askedScopes).isEqualTo(scopes);
+
+        return result;
+    }
+
+    private void grantScopes(Set<String> scopes) {
+        when(permissionService.getMyWorkspaceScopes(anyLong())).thenReturn(scopes);
+        when(permissionService.hasResourceScope(any(), anyString(), anyString()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(2)));
+        when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), anyString(), any()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(2)));
+        when(permissionService.hasWorkflowScope(anyString(), anyString()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(1)));
+        when(permissionService.hasWorkflowScope(anyString(), anyString(), any()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(1)));
+        when(permissionService.hasWorkspaceScope(anyLong(), anyString()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(1)));
+        when(permissionService.hasWorkspaceScope(anyLong(), anyString(), any()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(1)));
+        when(permissionService.hasWorkspaceScopeInEveryEnvironment(anyLong(), anyString()))
+            .thenAnswer(invocation -> scopes.contains(invocation.<String>getArgument(1)));
     }
 
     private DeployedWorkflow deployWorkflow(long workflowProjectId, String inputSchema) {
