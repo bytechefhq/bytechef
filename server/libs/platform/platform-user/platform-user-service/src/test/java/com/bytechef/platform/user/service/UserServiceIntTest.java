@@ -894,6 +894,19 @@ class UserServiceIntTest {
     }
 
     @Test
+    void testVerifyTotpCodeUsesTheStoredSecretInsteadOfTheCachedOne() throws CodeGenerationException {
+        long userId = saveTotpUser(0, null);
+
+        jdbcTemplate.update("UPDATE \"user\" SET totp_secret = ? WHERE id = ?", "PONMLKJIHGFEDCBA", userId);
+
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).isPresent();
+
+        jdbcTemplate.update("UPDATE \"user\" SET totp_secret = ? WHERE id = ?", TOTP_SECRET, userId);
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isTrue();
+    }
+
+    @Test
     void testEnableTotpRevokesTheVerificationOfPersistentLogins() {
         User savedUser = userRepository.save(user);
 
