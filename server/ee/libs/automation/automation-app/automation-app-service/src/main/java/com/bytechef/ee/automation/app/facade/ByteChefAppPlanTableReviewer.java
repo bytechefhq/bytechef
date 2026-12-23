@@ -13,6 +13,7 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -88,8 +89,9 @@ final class ByteChefAppPlanTableReviewer {
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables,
         Map<String, String> tableNames, Map<String, List<String>> triggeredWorkflowNames, List<String> problems) {
 
-        List<PlannedTable> currentTables = currentPlan.plan()
-            .tables();
+        ByteChefAppPlanDTO currentAppPlan = currentPlan.plan();
+
+        List<PlannedTable> currentTables = currentAppPlan.tables();
 
         if (tables.size() > Math.max(MAX_TABLES, currentTables.size())) {
             problems.add("The plan can have at most %s data tables".formatted(MAX_TABLES));

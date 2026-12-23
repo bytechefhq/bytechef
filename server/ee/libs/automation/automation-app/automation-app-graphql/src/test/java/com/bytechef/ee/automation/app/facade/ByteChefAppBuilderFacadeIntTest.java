@@ -1831,6 +1831,21 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testAPlannedWorkflowWithoutAKeyIsNamedForAnAppWithoutAStoredPlan() {
+        StudioApp studioApp = createStudioApp();
+
+        ByteChefAppPlanDTO plan = newPlan(
+            null, List.of(), List.of(new PlannedWorkflow(null, "Checks a request", null, null)));
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(studioApp.appId(), plan);
+
+        assertThat(review.problems()).anySatisfy(problem -> assertThat(problem).contains("key"));
+
+        assertThatThrownBy(() -> updatePlan(studioApp.appId(), plan)).isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("key");
+    }
+
+    @Test
     void testUpdatePlanChangesNeedsAndChoices() {
         long equipmentId = createDataTable(
             "equipment", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("price", ColumnType.NUMBER));
