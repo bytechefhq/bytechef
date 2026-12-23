@@ -280,49 +280,25 @@ class ActionContextTest {
     }
 
     @Test
-    void testContextWithoutTestRunPauseKeepsItsToolsFromPausing() {
-        ContextFactory contextFactory = createContextFactory();
-
-        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
-
-        ActionContextAware nonPausingActionContext = actionContext.withoutTestRunPause();
-
-        ClusterElementContextAware clusterElementContext =
-            (ClusterElementContextAware) nonPausingActionContext.toClusterElementContext(
-                "workflow", 1, "callWorkflow", null);
-
-        ActionContextAware clusterElementActionContext = (ActionContextAware) clusterElementContext.toActionContext(
-            "workflow", 1, "callWorkflow", null);
-
-        assertFalse(nonPausingActionContext.isPausableTestRun());
-        assertFalse(clusterElementActionContext.isPausableTestRun());
-        assertEquals(200L, clusterElementActionContext.getJobId());
-        assertEquals("workflow1", clusterElementActionContext.getWorkflowId());
-        assertTrue(actionContext.isPausableTestRun());
-    }
-
-    @Test
-    void testContextWithoutTestRunPauseSuspendsTheOriginalContext() {
-        ContextFactory contextFactory = createContextFactory();
-
-        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
-
-        ActionContext.Suspend suspend = new ActionContext.Suspend(Map.of(), null);
-
-        ActionContextAware nonPausingActionContext = actionContext.withoutTestRunPause();
-
-        nonPausingActionContext.suspend(suspend);
-
-        assertEquals(suspend, actionContext.getSuspend());
-    }
-
-    @Test
-    void testContextThatCannotPauseIsReturnedAsIs() {
+    void testAMemberContextKeepsItsOwnSuspend() {
         ActionContextImpl actionContext = createActionContext();
 
-        assertSame(actionContext, actionContext.withoutTestRunPause());
+        ActionContextAware memberContext = actionContext.createMemberContext(() -> true);
+        ActionContextAware otherMemberContext = actionContext.createMemberContext(() -> false);
+
+        assertEquals(actionContext.getJobId(), memberContext.getJobId());
+        assertFalse(memberContext.mustDeferSuspend());
+
+        memberContext.suspend(new ActionContext.Suspend(Map.of("key", "value"), null));
+
+        assertNotNull(memberContext.getSuspend());
+        assertNull(actionContext.getSuspend());
+        assertNull(otherMemberContext.getSuspend());
+        assertFalse(memberContext.isSuspendDeferred());
+        assertFalse(otherMemberContext.isSuspendDeferred());
+        assertTrue(otherMemberContext.mustDeferSuspend());
+        assertTrue(otherMemberContext.isSuspendDeferred());
+        assertFalse(actionContext.mustDeferSuspend());
     }
 
     @Test

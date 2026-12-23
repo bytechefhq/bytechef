@@ -1,0 +1,131 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.component.ai.agent.spring.graph;
+
+import com.bytechef.component.ai.agent.spring.graph.AgentRunState.GroupRun;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunState.MemberRun;
+import com.bytechef.component.ai.agent.tool.ConversationState;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.messages.Message;
+
+/**
+ * Writes down what the members of a Spring Agent have finished. After a pause the graph is walked again from its start,
+ * and everything that is written down is taken from here instead of being run. Members of a parallel group write at the
+ * same time.
+ *
+ * @author Ivica Cardic
+ */
+public class AgentRunJournal {
+
+    private static final String NO_ROUTE = "";
+
+    private volatile @Nullable ConversationState conversation;
+    private final Map<String, ConversationState> deferredConversations = new ConcurrentHashMap<>();
+    private final Map<String, GroupRun> groupRuns = new ConcurrentHashMap<>();
+    private final Map<String, MemberRun> memberRuns = new ConcurrentHashMap<>();
+    private final Map<String, String> routes = new ConcurrentHashMap<>();
+    private final AtomicReference<@Nullable String> suspendingRun = new AtomicReference<>();
+
+    public AgentRunJournal() {
+    }
+
+    public AgentRunJournal(AgentRunState agentRunState) {
+        this.conversation = agentRunState.conversation();
+        this.deferredConversations.putAll(agentRunState.deferredConversations());
+        this.groupRuns.putAll(agentRunState.groupRuns());
+        this.memberRuns.putAll(agentRunState.memberRuns());
+        this.routes.putAll(agentRunState.routes());
+
+        // the resumed agent may pause again, and goes before the agents that wait for it
+        this.suspendingRun.set(agentRunState.pausedRun());
+    }
+
+    public void deferRun(String runId, ConversationState conversationState) {
+        deferredConversations.put(runId, conversationState);
+    }
+
+    public @Nullable ConversationState fetchDeferredConversation(String runId) {
+        return deferredConversations.get(runId);
+    }
+
+    /**
+     * Lets the run pause the task, unless another one is about to.
+     */
+    public boolean reserveSuspend(String runId) {
+        return suspendingRun.compareAndSet(null, runId) || runId.equals(suspendingRun.get());
+    }
+
+    public AgentRunState toState(String pausedRun) {
+        ConversationState conversationState = conversation;
+
+        if (conversationState == null) {
+            throw new IllegalStateException("The Spring Agent has not started");
+        }
+
+        return new AgentRunState(
+            conversationState, Map.copyOf(deferredConversations), Map.copyOf(groupRuns), Map.copyOf(memberRuns),
+            pausedRun, Map.copyOf(routes));
+    }
+
+    @Nullable
+    GroupRun fetchGroupRun(String runId) {
+        return groupRuns.get(runId);
+    }
+
+    @Nullable
+    MemberRun fetchMemberRun(String runId) {
+        return memberRuns.get(runId);
+    }
+
+    void finishGroup(String runId, GroupRun groupRun) {
+        groupRuns.put(runId, groupRun);
+    }
+
+    void finishMember(String runId, MemberRun memberRun) {
+        memberRuns.put(runId, memberRun);
+        deferredConversations.remove(runId);
+        suspendingRun.updateAndGet(currentRunId -> runId.equals(currentRunId) ? null : currentRunId);
+    }
+
+    /**
+     * Where a routing step leads, {@code null} for the end. It is decided once, because a condition can give another
+     * answer later, for example when it uses the current time.
+     */
+    @Nullable
+    String getRoute(String runId, Supplier<@Nullable String> routeSupplier) {
+        String route = routes.get(runId);
+
+        if (route == null) {
+            route = routeSupplier.get();
+
+            routes.put(runId, route == null ? NO_ROUTE : route);
+        }
+
+        return NO_ROUTE.equals(route) ? null : route;
+    }
+
+    void start(List<Message> messages) {
+        if (conversation == null) {
+            conversation = ConversationState.from(messages);
+        }
+    }
+}

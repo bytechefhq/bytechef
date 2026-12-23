@@ -33,8 +33,11 @@ import static com.bytechef.platform.component.definition.SpringAgentComponentDef
 
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.spring.cluster.MemberType;
-import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.Conversation;
+import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants;
 import com.bytechef.component.ai.agent.spring.constant.SpringAgentConstants.Selection;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunState.GroupRun;
+import com.bytechef.component.ai.agent.spring.graph.AgentRunState.MemberRun;
+import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -42,6 +45,7 @@ import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,43 +53,54 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.AgentRunResult;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.agent.SelectionPolicy;
+import org.springframework.ai.agent.conversation.Conversation;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
 import org.springframework.core.ParameterizedTypeReference;
 
 /**
  * Turns the members of a Spring Agent into one graph. Agents and groups are nodes that take a text and return a text,
- * so any of them can be a member of any group. An instance belongs to one run.
+ * so any of them can be a member of any group. An instance belongs to one walk through the graph. What the journal of
+ * the run holds is not run again.
  *
  * @author Ivica Cardic
  */
 public class AgentGraphFactory {
 
+    private static final String AGENT_RUN = "agent:";
     private static final String FORMULA_PREFIX = "=";
+    private static final String GROUP_RUN = "group:";
+    private static final String PAUSED_REPLY = "__BYTECHEF_PAUSED_%s__".formatted(UUID.randomUUID());
+    private static final String ROUTE_RUN = "route:";
 
-    private final AtomicInteger agentRuns = new AtomicInteger();
+    private final AgentRunJournal agentRunJournal;
     private final MemberAgentFactory memberAgentFactory;
     private final MemberExpressionResolver memberExpressionResolver;
     private final MemberOutputs memberOutputs;
     private final int maxAgentRuns;
     private final Map<String, String> nextMemberNames = new ConcurrentHashMap<>();
     private final Map<String, Integer> rounds = new ConcurrentHashMap<>();
+    private final Map<String, Integer> runCounts = new ConcurrentHashMap<>();
     private final ThreadBoundContext threadBoundContext = ThreadBoundContext.capture();
 
     @SuppressFBWarnings("EI")
     public AgentGraphFactory(
         MemberAgentFactory memberAgentFactory, MemberExpressionResolver memberExpressionResolver,
-        MemberOutputs memberOutputs, int maxAgentRuns) {
+        MemberOutputs memberOutputs, AgentRunJournal agentRunJournal, int maxAgentRuns) {
 
+        this.agentRunJournal = agentRunJournal;
         this.memberAgentFactory = memberAgentFactory;
         this.memberExpressionResolver = memberExpressionResolver;
         this.memberOutputs = memberOutputs;
@@ -102,7 +117,7 @@ public class AgentGraphFactory {
 
         checkNames(members, new HashSet<>());
 
-        return createSequenceGraph(createNodes(members));
+        return createSequenceGraph(createNodes(members, true));
     }
 
     private static void checkNames(List<ClusterElement> members, Set<String> names) {
@@ -116,20 +131,21 @@ public class AgentGraphFactory {
         }
     }
 
-    private Node<String, String> createAgentNode(ClusterElement member) {
+    private Node<String, String> createAgentNode(ClusterElement member, boolean suspendable) {
         String name = member.getWorkflowNodeName();
 
-        return createNode(name, (input, context) -> threadBoundContext.call(() -> runAgent(member, input, context)));
+        return createNode(name, (input, context) -> threadBoundContext.call(
+            () -> runAgent(member, input, context, suspendable)));
     }
 
-    private Node<String, String> createConditionalNode(ClusterElement member) {
+    private Node<String, String> createConditionalNode(ClusterElement member, boolean suspendable) {
         String name = member.getWorkflowNodeName();
 
-        Map<String, Node<String, String>> nodes = createNodeMap(member);
+        Map<String, Node<String, String>> nodes = createNodeMap(member, suspendable);
         List<Map<String, ?>> branches = getRoutes(member, BRANCHES);
 
         Node<String, String> choiceNode = createNode(name + "_choice", (input, context) -> {
-            setNextMember(name, findTarget(name, branches, nodes.keySet()));
+            setNextMember(name, getRoute(name, () -> findTarget(name, branches, nodes.keySet())));
 
             return input;
         });
@@ -151,10 +167,10 @@ public class AgentGraphFactory {
         return AgentNodes.subgraph(name, graph);
     }
 
-    private Node<String, String> createGraphNode(ClusterElement member) {
+    private Node<String, String> createGraphNode(ClusterElement member, boolean suspendable) {
         String name = member.getWorkflowNodeName();
 
-        Map<String, Node<String, String>> nodes = createNodeMap(member);
+        Map<String, Node<String, String>> nodes = createNodeMap(member, suspendable);
         List<Map<String, ?>> transitions = getRoutes(member, TRANSITIONS);
 
         String startNodeName = MapUtils.getString(member.getParameters(), START_NODE);
@@ -189,7 +205,8 @@ public class AgentGraphFactory {
             routedNodes.put(nodeName, createNode(nodeName, (input, context) -> {
                 String output = node.execute(input, context);
 
-                setNextMember(nodeName, findTarget(name, nodeTransitions, nodes.keySet()));
+                setNextMember(
+                    nodeName, getRoute(nodeName, () -> findTarget(name, nodeTransitions, nodes.keySet())));
 
                 return output;
             }));
@@ -212,7 +229,7 @@ public class AgentGraphFactory {
         return AgentNodes.subgraph(name, graph);
     }
 
-    private Node<String, String> createLoopNode(ClusterElement member) {
+    private Node<String, String> createLoopNode(ClusterElement member, boolean suspendable) {
         String name = member.getWorkflowNodeName();
 
         int maxRounds = MapUtils.getInteger(member.getParameters(), MAX_ROUNDS, DEFAULT_MAX_ROUNDS);
@@ -226,15 +243,17 @@ public class AgentGraphFactory {
         });
 
         Node<String, String> bodyNode = AgentNodes.subgraph(
-            name + "_round", createSequenceGraph(createNodes(getMembers(member))));
+            name + "_round", createSequenceGraph(createNodes(getMembers(member), suspendable)));
 
         Node<String, String> checkNode = createNode(name + "_check", (input, context) -> {
             int finishedRounds = rounds.merge(name, 1, Integer::sum);
 
-            boolean finished = finishedRounds >= maxRounds ||
-                (!isBlankCondition(until) && isTrue(name, until));
+            setNextMember(name, getRoute(name, () -> {
+                boolean finished = finishedRounds >= maxRounds ||
+                    (!isBlankCondition(until) && isTrue(name, until));
 
-            setNextMember(name, finished ? null : bodyNode.getName());
+                return finished ? null : bodyNode.getName();
+            }));
 
             return input;
         });
@@ -253,13 +272,18 @@ public class AgentGraphFactory {
         return AgentNodes.subgraph(name, graph);
     }
 
-    private Node<String, String> createParallelNode(ClusterElement member) {
+    private Node<String, String> createParallelNode(ClusterElement member, boolean suspendable) {
         String name = member.getWorkflowNodeName();
 
         List<ClusterElement> members = getMembers(member);
         Parameters parameters = ParametersFactory.create(member.getParameters());
 
-        SelectionPolicy<String> selectionPolicy = switch (parameters.get(SELECTION, Selection.class, Selection.ALL)) {
+        Selection selection = parameters.get(SELECTION, Selection.class, Selection.ALL);
+
+        // the others are stopped when the first one is ready, so none of them can wait for an answer
+        boolean membersSuspendable = suspendable && selection == Selection.ALL;
+
+        SelectionPolicy<String> selectionPolicy = switch (selection) {
             case ALL -> SelectionPolicy.all();
             case FIRST -> SelectionPolicy.first();
         };
@@ -270,9 +294,75 @@ public class AgentGraphFactory {
             selectionPolicy = selectionPolicy.withTimeout(Duration.ofSeconds(timeoutSeconds));
         }
 
-        return AgentNodes.parallel(
-            name, createNodes(members), selectionPolicy, ExecutionContextPropagation.FORKED,
+        List<Node<String, String>> nodes = createNodes(members, membersSuspendable).stream()
+            .map(AgentGraphFactory::createPauseAwareNode)
+            .toList();
+
+        Node<String, String> parallelNode = AgentNodes.parallel(
+            name, nodes, selectionPolicy, ExecutionContextPropagation.FORKED,
             replies -> joinReplies(name, members, replies), ParameterizedTypeReference.forType(String.class));
+
+        return selection == Selection.ALL ? parallelNode : createSkippableNode(member, parallelNode);
+    }
+
+    /**
+     * Lets the other members of a parallel group finish when this one pauses the run. The group pauses after them.
+     */
+    private static Node<String, String> createPauseAwareNode(Node<String, String> node) {
+        return createNode(node.getName(), (input, context) -> {
+            try {
+                return node.execute(input, context);
+            } catch (MemberPausedException memberPausedException) {
+                return PAUSED_REPLY;
+            }
+        });
+    }
+
+    /**
+     * Skips a finished group as a whole when the graph is walked again. It is needed where some members were stopped,
+     * so the journal does not hold all of them.
+     */
+    private Node<String, String> createSkippableNode(ClusterElement member, Node<String, String> node) {
+        String name = member.getWorkflowNodeName();
+
+        Set<String> memberNames = new HashSet<>();
+
+        checkNames(List.of(member), memberNames);
+
+        return createNode(name, (input, context) -> {
+            String runId = nextRunId(GROUP_RUN, name);
+
+            GroupRun groupRun = agentRunJournal.fetchGroupRun(runId);
+
+            if (groupRun != null) {
+                runCounts.putAll(groupRun.runCounts());
+
+                restoreOutput(name, groupRun.output(), groupRun.value());
+
+                memberOutputs.putAll(groupRun.outputs());
+
+                return groupRun.output();
+            }
+
+            String output = node.execute(input, context);
+
+            agentRunJournal.finishGroup(runId, createGroupRun(memberNames, output));
+
+            return output;
+        });
+    }
+
+    private GroupRun createGroupRun(Set<String> memberNames, String output) {
+        Map<String, Integer> groupRunCounts = new HashMap<>(runCounts);
+        Map<String, Object> groupOutputs = memberOutputs.getOutputs();
+        Object value = memberOutputs.getValue(output);
+
+        groupOutputs.keySet()
+            .retainAll(memberNames);
+        groupRunCounts.keySet()
+            .removeIf(key -> !memberNames.contains(key.substring(key.indexOf(':') + 1)));
+
+        return new GroupRun(output, groupOutputs, groupRunCounts, value.equals(output) ? null : value);
     }
 
     private static Node<String, String> createNode(
@@ -285,12 +375,12 @@ public class AgentGraphFactory {
             .build();
     }
 
-    private Node<String, String> createNode(ClusterElement member) {
+    private Node<String, String> createNode(ClusterElement member, boolean suspendable) {
         MemberType memberType = MemberType.of(member);
         String name = member.getWorkflowNodeName();
 
         if (memberType == MemberType.AGENT) {
-            return createAgentNode(member);
+            return createAgentNode(member, suspendable);
         }
 
         if (getMembers(member).isEmpty()) {
@@ -298,14 +388,15 @@ public class AgentGraphFactory {
         }
 
         if (memberType == MemberType.PARALLEL) {
-            return createParallelNode(member);
+            return createParallelNode(member, suspendable);
         }
 
         Node<String, String> groupNode = switch (memberType) {
-            case CONDITIONAL -> createConditionalNode(member);
-            case GRAPH -> createGraphNode(member);
-            case LOOP -> createLoopNode(member);
-            default -> AgentNodes.subgraph(name, createSequenceGraph(createNodes(getMembers(member))));
+            case CONDITIONAL -> createConditionalNode(member, suspendable);
+            case GRAPH -> createGraphNode(member, suspendable);
+            case LOOP -> createLoopNode(member, suspendable);
+            default -> AgentNodes.subgraph(
+                name, createSequenceGraph(createNodes(getMembers(member), suspendable)));
         };
 
         return createNode(name, (input, context) -> {
@@ -317,19 +408,19 @@ public class AgentGraphFactory {
         });
     }
 
-    private Map<String, Node<String, String>> createNodeMap(ClusterElement member) {
+    private Map<String, Node<String, String>> createNodeMap(ClusterElement member, boolean suspendable) {
         Map<String, Node<String, String>> nodes = new LinkedHashMap<>();
 
-        for (Node<String, String> node : createNodes(getMembers(member))) {
+        for (Node<String, String> node : createNodes(getMembers(member), suspendable)) {
             nodes.put(node.getName(), node);
         }
 
         return nodes;
     }
 
-    private List<Node<String, String>> createNodes(List<ClusterElement> members) {
+    private List<Node<String, String>> createNodes(List<ClusterElement> members, boolean suspendable) {
         return members.stream()
-            .map(this::createNode)
+            .map(member -> createNode(member, suspendable))
             .toList();
     }
 
@@ -418,7 +509,15 @@ public class AgentGraphFactory {
             "'%s' has a condition that did not evaluate to true or false: %s".formatted(groupName, value));
     }
 
+    private @Nullable String getRoute(String name, Supplier<@Nullable String> routeSupplier) {
+        return agentRunJournal.getRoute(nextRunId(ROUTE_RUN, name), routeSupplier);
+    }
+
     private String joinReplies(String groupName, List<ClusterElement> members, List<@Nullable String> replies) {
+        if (replies.contains(PAUSED_REPLY)) {
+            throw new MemberPausedException(groupName);
+        }
+
         List<String> skippedMemberNames = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         Map<String, Object> values = new LinkedHashMap<>();
@@ -449,10 +548,47 @@ public class AgentGraphFactory {
         return texts.size() == 1 ? lastReply : String.join("\n\n", texts);
     }
 
-    private String runAgent(ClusterElement member, String input, ExecutionContext context) {
+    /**
+     * Names a run of a member. The members run in the same order in each walk, so a run has the same name again.
+     */
+    private String nextRunId(String type, String name) {
+        int runCount = Objects.requireNonNull(runCounts.merge(type + name, 1, Integer::sum));
+
+        return name + "#" + runCount;
+    }
+
+    private void restoreOutput(String name, String text, @Nullable Object value) {
+        if (value == null) {
+            memberOutputs.put(name, text);
+        } else {
+            memberOutputs.putStructured(name, text, value);
+        }
+    }
+
+    private String runAgent(
+        ClusterElement member, String input, ExecutionContext context, boolean suspendable) {
+
         String name = member.getWorkflowNodeName();
 
-        if (agentRuns.incrementAndGet() > maxAgentRuns) {
+        String runId = nextRunId(AGENT_RUN, name);
+
+        Conversation conversation = context.getConversation();
+        MemberRun finishedRun = agentRunJournal.fetchMemberRun(runId);
+
+        if (finishedRun != null) {
+            List<Message> messages = finishedRun.messages()
+                .toMessages();
+
+            if (!messages.isEmpty()) {
+                conversation.appendMessages(context, messages);
+            }
+
+            restoreOutput(name, finishedRun.reply(), finishedRun.value());
+
+            return finishedRun.reply();
+        }
+
+        if (getAgentRunCount() > maxAgentRuns) {
             throw new IllegalStateException(
                 "The Spring Agent stopped after %d agent runs, the maximum that is set for it".formatted(
                     maxAgentRuns));
@@ -460,26 +596,106 @@ public class AgentGraphFactory {
 
         Parameters parameters = ParametersFactory.create(
             memberExpressionResolver.resolveMap(member.getParameters(), memberOutputs));
-        ClusterElementMap clusterElementMap = ClusterElementMap.of(
-            memberExpressionResolver.resolveMap(member.getExtensions(), memberOutputs));
 
-        Agent<String, String> agent = memberAgentFactory.createAgent(member, parameters, clusterElementMap);
+        MemberAgent memberAgent = memberAgentFactory.createAgent(
+            member, parameters, memberExpressionResolver.resolveMap(member.getExtensions(), memberOutputs), runId,
+            suspendable);
 
-        String userPrompt = parameters.getString(USER_PROMPT);
-        Conversation conversation = parameters.get(CONVERSATION, Conversation.class, Conversation.SHARED);
+        List<Message> previousMessages = conversation.getMessages();
 
-        String reply = agent.nestedResult(
-            userPrompt == null || userPrompt.isBlank() ? input : userPrompt, context, name,
-            conversation == Conversation.SHARED
-                ? ExecutionContextPropagation.DELEGATED : ExecutionContextPropagation.ISOLATED)
-            .output();
+        String reply = getReply(memberAgent, member, parameters, input, context);
 
-        Object value = memberAgentFactory.toValue(member, parameters, reply);
+        addResumedToolRounds(conversation, previousMessages, memberAgent.getResumedToolRounds());
+
+        Object value = memberAgent.toValue(reply);
 
         if (value.equals(reply)) {
-            memberOutputs.put(name, reply);
-        } else {
-            memberOutputs.putStructured(name, reply, value);
+            value = null;
+        }
+
+        restoreOutput(name, reply, value);
+
+        List<Message> messages = conversation.getMessages();
+
+        agentRunJournal.finishMember(
+            runId,
+            new MemberRun(
+                reply, ConversationState.from(messages.subList(previousMessages.size(), messages.size())), value));
+
+        return reply;
+    }
+
+    /**
+     * The agent adds what it was asked and what happened since it resumed. The tool calls from before the pause belong
+     * between the two.
+     */
+    private static void addResumedToolRounds(
+        Conversation conversation, List<Message> previousMessages, List<Message> resumedToolRounds) {
+
+        List<Message> messages = conversation.getMessages();
+
+        if (resumedToolRounds.isEmpty() || messages.size() == previousMessages.size()) {
+            return;
+        }
+
+        int index = previousMessages.size() + 1;
+
+        List<Message> completeMessages = new ArrayList<>(messages.subList(0, index));
+
+        completeMessages.addAll(resumedToolRounds);
+        completeMessages.addAll(messages.subList(index, messages.size()));
+
+        conversation.reset(completeMessages);
+    }
+
+    private int getAgentRunCount() {
+        return runCounts.entrySet()
+            .stream()
+            .filter(entry -> {
+                String key = entry.getKey();
+
+                return key.startsWith(AGENT_RUN);
+            })
+            .mapToInt(Map.Entry::getValue)
+            .sum();
+    }
+
+    private static String getReply(
+        MemberAgent memberAgent, ClusterElement member, Parameters parameters, String input,
+        ExecutionContext context) {
+
+        String name = member.getWorkflowNodeName();
+
+        Agent<String, String> agent = memberAgent.getAgent();
+
+        if (agent == null) {
+            throw new MemberPausedException(name);
+        }
+
+        String userPrompt = parameters.getString(USER_PROMPT);
+        SpringAgentConstants.Conversation conversation = parameters.get(
+            CONVERSATION, SpringAgentConstants.Conversation.class, SpringAgentConstants.Conversation.SHARED);
+
+        String reply;
+
+        try {
+            AgentRunResult<String> agentRunResult = agent.nestedResult(
+                userPrompt == null || userPrompt.isBlank() ? input : userPrompt, context, name,
+                conversation == SpringAgentConstants.Conversation.SHARED
+                    ? ExecutionContextPropagation.DELEGATED : ExecutionContextPropagation.ISOLATED);
+
+            reply = agentRunResult.output();
+        } catch (RuntimeException exception) {
+            // a paused agent has no reply, which the library reports as a failure
+            if (memberAgent.isPaused()) {
+                throw new MemberPausedException(name);
+            }
+
+            throw exception;
+        }
+
+        if (memberAgent.isPaused()) {
+            throw new MemberPausedException(name);
         }
 
         return reply;

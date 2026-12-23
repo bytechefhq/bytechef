@@ -25,6 +25,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -41,6 +42,7 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
     private final ToolCallback delegate;
     private final long jobId;
     private final ClusterElementCallRecorder recorder;
+    private final BooleanSupplier suspendDeferredSupplier;
     private final Supplier<@Nullable Suspend> suspendSupplier;
     private final long taskExecutionId;
     private final String workflowNodeName;
@@ -50,10 +52,20 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
         ToolCallback delegate, String workflowNodeName, String componentName, long jobId, long taskExecutionId,
         ClusterElementCallRecorder recorder, Supplier<@Nullable Suspend> suspendSupplier) {
 
+        this(
+            delegate, workflowNodeName, componentName, jobId, taskExecutionId, recorder, suspendSupplier, () -> false);
+    }
+
+    private ClusterElementCallObservingToolCallback(
+        ToolCallback delegate, String workflowNodeName, String componentName, long jobId, long taskExecutionId,
+        ClusterElementCallRecorder recorder, Supplier<@Nullable Suspend> suspendSupplier,
+        BooleanSupplier suspendDeferredSupplier) {
+
         this.componentName = componentName;
         this.delegate = delegate;
         this.jobId = jobId;
         this.recorder = recorder;
+        this.suspendDeferredSupplier = suspendDeferredSupplier;
         this.suspendSupplier = suspendSupplier;
         this.taskExecutionId = taskExecutionId;
         this.workflowNodeName = workflowNodeName;
@@ -78,7 +90,7 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
         return toolCallbacks.stream()
             .map(toolCallback -> (ToolCallback) new ClusterElementCallObservingToolCallback(
                 toolCallback, workflowNodeName, componentName, jobId, taskExecutionId, recorder,
-                actionContextAware::getSuspend))
+                actionContextAware::getSuspend, actionContextAware::isSuspendDeferred))
             .toList();
     }
 
@@ -133,7 +145,8 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
 
         Suspend suspend = suspendSupplier.get();
 
-        if (ToolSuspension.isSubflowBatch(suspend) && ToolSuspension.isDeferredToolResult(result)) {
+        if (ToolSuspension.isDeferredToolResult(result) &&
+            (suspendDeferredSupplier.getAsBoolean() || ToolSuspension.isSubflowBatch(suspend))) {
             recorder.callDiscarded(taskExecutionId, ref);
 
             return result;

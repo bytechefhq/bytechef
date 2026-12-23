@@ -44,6 +44,11 @@ public class MemberOutputs {
         return Objects.requireNonNull(structuredOutputs.getOrDefault(text, text));
     }
 
+    public void clear() {
+        outputs.clear();
+        structuredOutputs.clear();
+    }
+
     void put(String memberName, String text) {
         outputs.put(memberName, getValue(text));
     }
@@ -52,6 +57,10 @@ public class MemberOutputs {
         structuredOutputs.put(text, value);
 
         outputs.put(memberName, value);
+    }
+
+    void putAll(Map<String, Object> memberOutputs) {
+        outputs.putAll(memberOutputs);
     }
 
     void putValues(String memberName, Map<String, Object> values) {

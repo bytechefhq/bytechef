@@ -68,6 +68,12 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         "Not executed: another tool call in this turn paused the conversation for a human response. Call this " +
             "tool again if it is still needed.";
 
+    /**
+     * The conversation of an agent that has to wait until another agent of the same task has resumed.
+     */
+    public static final String DEFERRED_CONVERSATION_CONTINUE_PARAMETER_KEY =
+        "__BYTECHEF_AGENT_DEFERRED_CONVERSATION__";
+
     private static final Logger log = LoggerFactory.getLogger(SuspendableToolCallingManager.class);
 
     private static final String GENERATED_TOOL_CALL_ID_PREFIX = "call_";
@@ -108,7 +114,8 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         ActionContext.Suspend suspend = actionContext.getSuspend();
 
         if (suspend == null) {
-            return result;
+            return actionContext.isSuspendDeferred() && hasDeferredToolResponse(conversation)
+                ? deferConversation(conversation) : result;
         }
 
         Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
@@ -135,40 +142,45 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .build();
     }
 
-    private static Map<String, String> getToolWorkflowNodeNames(Prompt prompt, List<Message> conversation) {
-        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions)) {
-            return Map.of();
-        }
+    /**
+     * Stops the agent before the calls that would have paused the run. They are issued again when the agent goes on.
+     */
+    private ToolExecutionResult deferConversation(List<Message> conversation) {
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) conversation.getLast();
 
-        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+        List<ToolResponseMessage.ToolResponse> toolResponses = toolResponseMessage.getResponses()
+            .stream()
+            .map(toolResponse -> ToolSuspension.isDeferredToolResult(toolResponse.responseData())
+                ? new ToolResponseMessage.ToolResponse(
+                    toolResponse.id(), toolResponse.name(), NOT_EXECUTED_TOOL_RESULT)
+                : toolResponse)
+            .toList();
 
-        if (toolCallbacks == null) {
-            return Map.of();
-        }
+        List<Message> deferredConversation = new ArrayList<>(conversation.subList(0, conversation.size() - 1));
 
-        Set<String> calledToolNames = new HashSet<>();
+        deferredConversation.add(
+            ToolResponseMessage.builder()
+                .responses(toolResponses)
+                .metadata(toolResponseMessage.getMetadata())
+                .build());
 
-        for (Message message : conversation) {
-            if (message instanceof AssistantMessage assistantMessage) {
-                for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
-                    calledToolNames.add(toolCall.name());
-                }
-            }
-        }
+        actionContext.suspend(
+            new ActionContext.Suspend(
+                Map.of(
+                    DEFERRED_CONVERSATION_CONTINUE_PARAMETER_KEY, ConversationState.from(deferredConversation)),
+                null));
 
-        Map<String, String> toolWorkflowNodeNames = new HashMap<>();
+        return ToolExecutionResult.builder()
+            .conversationHistory(withEmptiedLastToolResponse(deferredConversation))
+            .returnDirect(true)
+            .build();
+    }
 
-        for (ToolCallback toolCallback : toolCallbacks) {
-            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-            if (toolCallback instanceof WorkflowNodeToolCallback workflowNodeToolCallback &&
-                calledToolNames.contains(toolDefinition.name())) {
-
-                toolWorkflowNodeNames.put(toolDefinition.name(), workflowNodeToolCallback.getWorkflowNodeName());
-            }
-        }
-
-        return toolWorkflowNodeNames;
+    private static boolean hasDeferredToolResponse(List<Message> conversation) {
+        return !conversation.isEmpty() && conversation.getLast() instanceof ToolResponseMessage toolResponseMessage &&
+            toolResponseMessage.getResponses()
+                .stream()
+                .anyMatch(toolResponse -> ToolSuspension.isDeferredToolResult(toolResponse.responseData()));
     }
 
     private List<PendingToolCall> getPendingToolCalls(List<Message> conversation, ActionContext.Suspend suspend) {
@@ -274,6 +286,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         List<ToolResponseMessage.ToolResponse> toolResponses = new ArrayList<>();
         Map<String, Object> toolResponseMetadata = Map.of();
 
+        boolean deferred = false;
         boolean subflowBatchOpened = false;
 
         for (AssistantMessage.ToolCall toolCall : toolCalls) {
@@ -281,7 +294,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
             boolean subflowBatchOpen = ToolSuspension.isSubflowBatch(suspend);
 
-            if (suspend != null && !subflowBatchOpen) {
+            if (deferred || (suspend != null && !subflowBatchOpen)) {
                 toolResponses.add(
                     new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), NOT_EXECUTED_TOOL_RESULT));
 
@@ -331,6 +344,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                 toolResponseMetadata = toolResponseMessage.getMetadata();
             }
 
+            deferred = !subflowBatchOpen && actionContext.isSuspendDeferred() && hasDeferredToolResponse(conversation);
             returnDirect = returnDirect && toolExecutionResult.returnDirect();
         }
 

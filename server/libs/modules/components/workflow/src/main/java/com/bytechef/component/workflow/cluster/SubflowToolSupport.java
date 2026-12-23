@@ -207,6 +207,10 @@ final class SubflowToolSupport {
             }
         }
 
+        if (actionContextAware.mustDeferSuspend()) {
+            return ToolSuspension.deferredToolResult();
+        }
+
         String suspendedToolResult = ToolSuspension.newSuspendedToolResult();
 
         pendingSubflows.add(

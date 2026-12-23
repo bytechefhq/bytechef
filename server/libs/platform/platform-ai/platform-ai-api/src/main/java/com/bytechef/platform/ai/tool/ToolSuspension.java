@@ -80,8 +80,16 @@ public final class ToolSuspension {
     }
 
     /**
-     * Returned instead of suspending while a sub-workflow batch is open; the call is issued again after the batch
-     * resumes.
+     * Called by a tool right before it suspends the agent and before it asks anybody anything. When it returns
+     * {@code true}, the tool must return {@link #deferredToolResult()}: a sub-workflow batch is open, or another agent
+     * of the same task is pausing the run.
+     */
+    public static boolean mustDefer(ActionContextAware actionContextAware) {
+        return isSubflowBatch(actionContextAware.getSuspend()) || actionContextAware.mustDeferSuspend();
+    }
+
+    /**
+     * Returned instead of suspending while {@link #mustDefer} says so; the call is issued again after the run resumes.
      */
     public static String deferredToolResult() {
         return DEFERRED_TOOL_RESULT_SENTINEL;

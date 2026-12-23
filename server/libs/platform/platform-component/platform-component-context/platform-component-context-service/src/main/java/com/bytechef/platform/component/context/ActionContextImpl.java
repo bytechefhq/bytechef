@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.apache.commons.lang3.Validate;
@@ -72,10 +73,13 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable Long jobPrincipalWorkflowId;
     private final @Nullable Long jobId;
     private final @Nullable LogFileStorageWriter logFileStorageWriter;
+    private final @Nullable ActionContextImpl parentContext;
     private final boolean pausableTestRun;
     private final boolean runControlDisabled;
     private volatile @Nullable String jobResumeId;
     private volatile @Nullable Suspend suspend;
+    private volatile boolean suspendDeferred;
+    private final @Nullable BooleanSupplier suspendReservation;
     private final @Nullable ActionContextAware suspendTarget;
     private final @Nullable PlatformType type;
     private final @Nullable String publicUrl;
@@ -105,6 +109,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.eventPublisher = builder.eventPublisher;
         this.httpClientExecutor = builder.httpClientExecutor;
         this.logFileStorageWriter = builder.logFileStorageWriter;
+        this.parentContext = builder.parentContext;
         this.pausableTestRun = builder.pausableTestRun;
         this.runControlDisabled = builder.runControlDisabled;
         this.taskExecutionId = builder.taskExecutionId;
@@ -130,7 +135,8 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.jobPrincipalWorkflowId = builder.jobPrincipalWorkflowId;
         this.jobId = builder.jobId;
         this.publicUrl = builder.publicUrl;
-        this.suspendTarget = builder.runControlDisabled ? null : builder.suspendTarget;
+        this.suspendReservation = builder.suspendReservation;
+        this.suspendTarget = builder.suspendTarget;
         this.type = builder.type;
         this.workflowId = builder.workflowId;
     }
@@ -166,6 +172,37 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .type(type)
                 .workflowId(workflowId)
                 .build();
+    }
+
+    @Override
+    public ActionContextAware createMemberContext(BooleanSupplier suspendReservation) {
+        return builder(
+            componentName, componentVersion, actionName, editorEnvironment, cacheManager, dataStorage,
+            eventPublisher, httpClientExecutor, tempFileStorage, approvalTokens)
+                .componentConnection(componentConnection)
+                .environmentId(environmentId)
+                .jobId(jobId)
+                .jobPrincipalId(jobPrincipalId)
+                .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
+                .logFileStorageWriter(logFileStorageWriter)
+                .parentContext(this, suspendReservation)
+                .pausableTestRun(pausableTestRun)
+                .publicUrl(publicUrl)
+                .taskExecutionId(taskExecutionId)
+                .tracer(tracer)
+                .type(type)
+                .workflowId(workflowId)
+                .build();
+    }
+
+    // The entries of a member go to the buffer of the task, which is the one that is flushed
+    @Override
+    public void log(ContextConsumer<Log> logConsumer) {
+        if (parentContext == null) {
+            super.log(logConsumer);
+        } else {
+            parentContext.log(logConsumer);
+        }
     }
 
     private String toResumeToken(String innerToken) {
@@ -210,9 +247,10 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable Long jobPrincipalId;
         private @Nullable Long jobPrincipalWorkflowId;
         private @Nullable LogFileStorageWriter logFileStorageWriter;
+        private @Nullable ActionContextImpl parentContext;
         private boolean pausableTestRun;
         private @Nullable String publicUrl;
-        private boolean runControlDisabled;
+        private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
         private boolean testRunPauseDisabled;
@@ -277,6 +315,13 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder logFileStorageWriter(@Nullable LogFileStorageWriter logFileStorageWriter) {
             this.logFileStorageWriter = logFileStorageWriter;
+
+            return this;
+        }
+
+        Builder parentContext(ActionContextImpl parentContext, BooleanSupplier suspendReservation) {
+            this.parentContext = parentContext;
+            this.suspendReservation = suspendReservation;
 
             return this;
         }
@@ -474,6 +519,26 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         continueParameters.put(MetadataConstants.JOB_RESUME_ID, currentJobResumeId);
 
         return new Suspend(continueParameters, currentSuspend.expiresAt());
+    }
+
+    @Override
+    public boolean mustDeferSuspend() {
+        if (suspendTarget != null) {
+            return suspendTarget.mustDeferSuspend();
+        }
+
+        if (suspendReservation == null || suspendReservation.getAsBoolean()) {
+            return false;
+        }
+
+        suspendDeferred = true;
+
+        return true;
+    }
+
+    @Override
+    public boolean isSuspendDeferred() {
+        return suspendTarget == null ? suspendDeferred : suspendTarget.isSuspendDeferred();
     }
 
     @Override

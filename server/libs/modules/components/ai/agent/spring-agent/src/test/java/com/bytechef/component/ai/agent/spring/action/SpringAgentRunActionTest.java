@@ -23,27 +23,36 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.util.TokenUsageHolder;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -53,9 +62,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -73,6 +86,7 @@ import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -105,8 +119,11 @@ class SpringAgentRunActionTest {
     private final List<String> agentRuns = Collections.synchronizedList(new ArrayList<>());
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
         ClusterElementDefinitionService.class);
+    private final List<String> approvalRequests = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> payments = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
+    private final AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
 
     @BeforeEach
     void beforeEach() throws Exception {
@@ -391,15 +408,163 @@ class SpringAgentRunActionTest {
     }
 
     @Test
-    void testAToolThatNeedsAnApprovalIsRefused() {
-        Map<String, Object> payer = new HashMap<>(agent("payer"));
+    void testAnApprovedToolRunsAndTheFinishedAgentsDoNotRunAgain() throws Exception {
+        setPayTool();
 
-        payer.put(
-            "clusterElements",
-            Map.of("tools", List.of(element("aiAgentUtils/v1/approvalToolGate", "approvalToolGate_1"))));
+        answer("triage", prompt -> "{\"category\":\"billing\"}");
+        script.put("payer", SpringAgentRunActionTest::pay);
+        answer("reply", prompt -> texts(prompt));
 
-        assertThatThrownBy(() -> run("pay", payer)).hasMessageContaining("cannot pause for an approval yet");
+        Map<String, Object>[] members = members(
+            agent("triage", Map.of("response", Map.of("responseFormat", "JSON", "responseSchema", CATEGORY_SCHEMA))),
+            group(
+                "conditional", "route",
+                Map.of("branches", List.of(Map.of("condition", "=triage.category == 'billing'", "to", "payer"))),
+                payer("payer")),
+            agent("reply", Map.of("conversation", "ISOLATED", "userPrompt", "${triage.category}: ${payer}")));
+
+        assertThat(run("refund", members)).isNull();
+        assertThat(agentRuns).containsExactly("triage", "payer");
+        assertThat(payments).isEmpty();
+
+        assertThat(resume("refund", Map.of("approved", true), members)).isEqualTo("billing: payer got paid payer");
+        assertThat(agentRuns).containsExactly("triage", "payer", "payer", "reply");
+        assertThat(payments).containsExactly("payer");
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testARejectedToolDoesNotRunAndTheAgentGoesOn() throws Exception {
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(run("refund", payer("payer"))).isNull();
+        assertThat(resume("refund", Map.of("approved", false, "comment", "too much"), payer("payer"))).asString()
+            .contains("too much");
+        assertThat(payments).isEmpty();
+    }
+
+    @Test
+    void testTheNextAgentSeesTheToolCallsFromBeforeThePause() throws Exception {
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+        answer("reply", prompt -> "done");
+
+        run("refund", payer("payer"), agent("reply"));
+        resume("refund", Map.of("approved", true), payer("payer"), agent("reply"));
+
+        assertThat(
+            prompts.get("reply")
+                .getFirst()
+                .getInstructions()
+                .stream()
+                .filter(message -> !(message instanceof SystemMessage))
+                .map(Message::getMessageType)).containsExactly(
+                    MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL, MessageType.ASSISTANT,
+                    MessageType.USER);
+    }
+
+    @Test
+    void testParallelAgentsAskForTheirApprovalsOneAfterTheOther() throws Exception {
+        setPayTool();
+
+        script.put("alice", SpringAgentRunActionTest::pay);
+        script.put("bob", SpringAgentRunActionTest::pay);
+        answer("clerk", prompt -> "filed");
+
+        Map<String, Object>[] members = members(
+            group("parallel", "team", Map.of(), payer("alice"), payer("bob"), agent("clerk")));
+
+        assertThat(run("refund", members)).isNull();
+        assertThat(agentRuns).containsExactlyInAnyOrder("alice", "bob", "clerk");
+        assertThat(approvalRequests).hasSize(1);
+
+        assertThat(resume("refund", Map.of("approved", true), members)).isNull();
+        assertThat(approvalRequests).hasSize(2)
+            .containsExactlyInAnyOrder("alice", "bob");
+        assertThat(payments).containsExactly(approvalRequests.getFirst());
+
+        assertThat(resume("refund", Map.of("approved", true), members)).isEqualTo(
+            "alice:\nalice got paid alice\n\nbob:\nbob got paid bob\n\nclerk:\nfiled");
+        assertThat(payments).containsExactlyElementsOf(approvalRequests);
+
+        // each payer was asked once before and once after its approval
+        assertThat(agentRuns).hasSize(5);
+    }
+
+    @Test
+    void testAnAgentInALoopPausesInEachRound() throws Exception {
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+        answer("critic", prompt -> "again");
+
+        Map<String, Object>[] members = members(
+            group("loop", "refine", Map.of("maxRounds", 2), agent("critic"), payer("payer")));
+
+        assertThat(run("refund", members)).isNull();
+        assertThat(resume("refund", Map.of("approved", true), members)).isNull();
+        assertThat(payments).hasSize(1);
+        assertThat(resume("refund", Map.of("approved", true), members)).isEqualTo("payer got paid payer");
+        assertThat(payments).hasSize(2);
+        assertThat(agentRuns).containsExactly("critic", "payer", "payer", "critic", "payer", "payer");
+    }
+
+    @Test
+    void testARaceThatIsOverIsNotRunAgain() throws Exception {
+        CountDownLatch neverReleased = new CountDownLatch(1);
+
+        setPayTool();
+
+        answer("fast", prompt -> "fast");
+        answer("slow", prompt -> {
+            await(neverReleased);
+
+            return "slow";
+        });
+        script.put("payer", SpringAgentRunActionTest::pay);
+        answer("reply", prompt -> lastText(prompt));
+
+        Map<String, Object>[] members = members(
+            group("parallel", "race", Map.of("selection", "FIRST"), agent("slow"), agent("fast")), payer("payer"),
+            agent("reply", Map.of("userPrompt", "${race.fast}")));
+
+        assertThat(run("go", members)).isNull();
+        assertThat(resume("go", Map.of("approved", true), members)).isEqualTo("fast");
+        assertThat(agentRuns).containsExactly("fast", "payer", "payer", "reply");
+    }
+
+    @Test
+    void testAToolCannotPauseARace() throws Exception {
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThatThrownBy(() -> run("go", group("parallel", "race", Map.of("selection", "FIRST"), payer("payer"))))
+            .hasStackTraceContaining("cannot wait for an approval");
         assertThat(agentRuns).isEmpty();
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testMemoryGetsAPausedRunOnce() throws Exception {
+        ChatMemory chatMemory = setChatMemory();
+
+        setPayTool();
+
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(runWith("refund", chatMemoryElements(), payer("payer"))).isNull();
+
+        run(
+            "refund", chatMemoryElements(), Map.of("approved", true), payer("payer"));
+
+        assertThat(
+            chatMemory.get("conversation_1")
+                .stream()
+                .map(Message::getText)).containsExactly("refund", "payer got paid payer");
     }
 
     @Test
@@ -434,28 +599,12 @@ class SpringAgentRunActionTest {
 
     @Test
     void testMemoryKeepsThePromptAndTheFinalAnswer() throws Exception {
-        ChatMemory chatMemory = MessageWindowChatMemory.builder()
-            .chatMemoryRepository(new InMemoryChatMemoryRepository())
-            .build();
-
-        ChatMemoryFunction chatMemoryFunction = (
-            inputParameters, connectionParameters, extensions, componentConnections) -> ChatMemoryFunction.Result.of(
-                MessageChatMemoryAdvisor.builder(chatMemory)
-                    .build(),
-                chatMemory);
-
-        when(clusterElementDefinitionService.<ChatMemoryFunction>getClusterElement(
-            anyString(), anyInt(), eq("testChatMemory"))).thenReturn(chatMemoryFunction);
+        ChatMemory chatMemory = setChatMemory();
 
         answer("writer", prompt -> texts(prompt));
         answer("editor", prompt -> "answer " + (runCount("editor") + 1));
 
-        Map<String, Object> chatMemoryElement = new HashMap<>(
-            element("testComponent/v1/testChatMemory", "chatMemory_1"));
-
-        chatMemoryElement.put("parameters", Map.of("conversationId", "conversation_1"));
-
-        Map<String, ?> containerElements = Map.of("chatMemory", chatMemoryElement);
+        Map<String, ?> containerElements = chatMemoryElements();
 
         runWith("first", containerElements, agent("writer"), agent("editor"));
         runWith("second", containerElements, agent("writer"), agent("editor"));
@@ -495,6 +644,123 @@ class SpringAgentRunActionTest {
                     .hasMessageContaining("'b', which is not one of its members");
         assertThatThrownBy(
             () -> runWith("go", Map.of("model", Map.of()), agent("a"))).hasMessageContaining("Agent 'a' has no model");
+    }
+
+    private static Map<String, ?> chatMemoryElements() {
+        Map<String, Object> chatMemoryElement = new HashMap<>(
+            element("testComponent/v1/testChatMemory", "chatMemory_1"));
+
+        chatMemoryElement.put("parameters", Map.of("conversationId", "conversation_1"));
+
+        return Map.of("chatMemory", chatMemoryElement);
+    }
+
+    private ChatMemory setChatMemory() {
+        ChatMemory chatMemory = MessageWindowChatMemory.builder()
+            .chatMemoryRepository(new InMemoryChatMemoryRepository())
+            .build();
+
+        ChatMemoryFunction chatMemoryFunction = (
+            inputParameters, connectionParameters, extensions, componentConnections) -> ChatMemoryFunction.Result.of(
+                MessageChatMemoryAdvisor.builder(chatMemory)
+                    .build(),
+                chatMemory);
+
+        when(clusterElementDefinitionService.<ChatMemoryFunction>getClusterElement(
+            anyString(), anyInt(), eq("testChatMemory"))).thenReturn(chatMemoryFunction);
+
+        return chatMemory;
+    }
+
+    @SafeVarargs
+    private static Map<String, Object>[] members(Map<String, Object>... members) {
+        return members;
+    }
+
+    /**
+     * An agent with a tool that needs an approval.
+     */
+    private static Map<String, Object> payer(String name) {
+        Map<String, Object> payer = new HashMap<>(agent(name));
+
+        Map<String, Object> approvalToolGate = new HashMap<>(
+            element("aiAgentUtils/v1/approvalToolGate", "approvalToolGate_" + name));
+
+        approvalToolGate.put(
+            "clusterElements", Map.of("tools", List.of(element("testComponent/v1/testTools", "tool_" + name))));
+
+        payer.put("clusterElements", Map.of("tools", List.of(approvalToolGate)));
+
+        return payer;
+    }
+
+    /**
+     * Calls the tool, and answers with its result after that. Only the messages since the question count, because the
+     * agent can run more than once.
+     */
+    private static AssistantMessage pay(Prompt prompt) {
+        String agentName = prompt.getInstructions()
+            .stream()
+            .filter(SystemMessage.class::isInstance)
+            .map(Message::getText)
+            .findFirst()
+            .orElseThrow();
+
+        if (prompt.getInstructions()
+            .getLast() instanceof ToolResponseMessage toolResponseMessage) {
+
+            return new AssistantMessage(
+                agentName + " got " + JsonUtils.readMap(
+                    toolResponseMessage.getResponses()
+                        .getFirst()
+                        .responseData())
+                    .entrySet()
+                    .stream()
+                    .filter(entry -> !"denied".equals(entry.getKey()) && !entry.getKey()
+                        .startsWith("approved"))
+                    .map(entry -> String.valueOf(entry.getValue())
+                        .replace("\"", ""))
+                    .collect(Collectors.joining()));
+        }
+
+        return AssistantMessage.builder()
+            .content("")
+            .toolCalls(
+                List.of(
+                    new AssistantMessage.ToolCall(
+                        "call_" + UUID.randomUUID(), "function", "pay", "{\"payer\":\"" + agentName + "\"}")))
+            .build();
+    }
+
+    private void setPayTool() throws Exception {
+        ToolCallback payToolCallback = FunctionToolCallback.builder("pay", (Map<?, ?> input) -> {
+            payments.add((String) input.get("payer"));
+
+            return "paid " + input.get("payer");
+        })
+            .description("Pays")
+            .inputType(Map.class)
+            .build();
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction = (
+            inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(payToolCallback);
+
+        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+            anyString(), anyInt(), eq("testTools"))).thenReturn(toolCallbackProviderFunction);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.isToolsProvider()).thenReturn(true);
+        when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), eq("testTools")))
+            .thenReturn(clusterElementDefinition);
+
+        AiAgentUtilsApprovalToolGate approvalToolGate = new AiAgentUtilsApprovalToolGate(
+            new ClusterElementToolCallbacks(mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of()),
+            clusterElementDefinitionService);
+
+        when(clusterElementDefinitionService.<MultipleConnectionsToolCallbackProviderFunction>getClusterElement(
+            anyString(), anyInt(), eq("approvalToolGate"))).thenReturn(
+                approvalToolGate.clusterElementDefinition.getElement());
     }
 
     private static boolean await(CountDownLatch countDownLatch) {
@@ -560,6 +826,24 @@ class SpringAgentRunActionTest {
     private @Nullable Object runWith(
         String text, Map<String, ?> containerElements, Map<String, Object>... members) throws Exception {
 
+        return run(text, containerElements, null, members);
+    }
+
+    /**
+     * Resumes the paused run with what a person answered.
+     */
+    @SafeVarargs
+    private @Nullable Object resume(String text, Map<String, ?> data, Map<String, Object>... members)
+        throws Exception {
+
+        return run(text, Map.of(), data, members);
+    }
+
+    @SafeVarargs
+    private @Nullable Object run(
+        String text, Map<String, ?> containerElements, @Nullable Map<String, ?> resumeData,
+        Map<String, Object>... members) throws Exception {
+
         Map<String, Object> clusterElements = new HashMap<>();
 
         clusterElements.put("model", element("testComponent/v1/testModel", "model_1"));
@@ -579,18 +863,57 @@ class SpringAgentRunActionTest {
                 .build(),
             List.of(), EVALUATOR);
 
-        MultipleConnectionsPerformFunction performFunction =
-            (MultipleConnectionsPerformFunction) actionDefinition.getPerform()
+        Parameters inputParameters = MockParametersFactory.create(Map.of("userPrompt", text));
+        Map<String, ComponentConnection> connectionParameters = Map.of(
+            "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
+
+        if (resumeData == null) {
+            MultipleConnectionsPerformFunction performFunction =
+                (MultipleConnectionsPerformFunction) actionDefinition.getPerform()
+                    .orElseThrow();
+
+            return noteApprovalRequest(
+                performFunction.apply(
+                    inputParameters, connectionParameters, MockParametersFactory.create(extensions),
+                    createActionContext()));
+        }
+
+        MultipleConnectionsResumePerformFunction resumePerformFunction =
+            (MultipleConnectionsResumePerformFunction) actionDefinition.getResumePerform()
                 .orElseThrow();
 
-        return performFunction.apply(
-            MockParametersFactory.create(Map.of("userPrompt", text)),
-            Map.of("model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null)),
-            MockParametersFactory.create(extensions), createActionContext());
+        ActionContext.Suspend suspend = Objects.requireNonNull(suspendReference.getAndSet(null));
+
+        return noteApprovalRequest(
+            resumePerformFunction.apply(
+                inputParameters, connectionParameters, MockParametersFactory.create(extensions),
+                ParametersFactory.create(JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()))),
+                ParametersFactory.create(resumeData), createActionContext()));
+    }
+
+    private @Nullable Object noteApprovalRequest(@Nullable Object output) {
+        ActionContext.Suspend suspend = suspendReference.get();
+
+        if (suspend != null) {
+            GatedToolSuspension gatedToolSuspension = GatedToolSuspension.from(suspend.continueParameters())
+                .orElseThrow();
+
+            approvalRequests.add((String) JsonUtils.readMap(gatedToolSuspension.toolInput())
+                .get("payer"));
+        }
+
+        return output;
+    }
+
+    private ActionContext createActionContext() {
+        return createActionContext(suspendReference, () -> true);
     }
 
     @SuppressWarnings("unchecked")
-    private static ActionContext createActionContext() {
+    private static ActionContextAware createActionContext(
+        AtomicReference<ActionContext.@Nullable Suspend> suspendReference, BooleanSupplier suspendReservation) {
+
+        AtomicBoolean suspendDeferred = new AtomicBoolean();
         ActionContextAware actionContext = mock(ActionContextAware.class);
         Context.Json json = mock(Context.Json.class);
 
@@ -604,6 +927,25 @@ class SpringAgentRunActionTest {
 
             return contextFunction.apply(json);
         });
+        doAnswer(invocation -> {
+            suspendReference.set(invocation.getArgument(0));
+
+            return null;
+        }).when(actionContext)
+            .suspend(any());
+        when(actionContext.isEditorEnvironment()).thenReturn(true);
+        when(actionContext.isPausableTestRun()).thenReturn(true);
+        when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
+        when(actionContext.mustDeferSuspend()).thenAnswer(invocation -> {
+            boolean deferred = !suspendReservation.getAsBoolean();
+
+            suspendDeferred.compareAndSet(false, deferred);
+
+            return deferred;
+        });
+        when(actionContext.isSuspendDeferred()).thenAnswer(invocation -> suspendDeferred.get());
+        when(actionContext.createMemberContext(any())).thenAnswer(
+            invocation -> createActionContext(new AtomicReference<>(), invocation.getArgument(0)));
 
         return actionContext;
     }
