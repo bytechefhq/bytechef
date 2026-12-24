@@ -11,12 +11,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +30,7 @@ import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -49,7 +52,10 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,11 +75,15 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     private static final long CLIENTS_ID = 120L;
     private static final long CUSTOMERS_ID = 110L;
     private static final long REQUESTS_ID = 71L;
+    private static final long SUPPLIERS_ID = 130L;
     private static final Map<String, ColumnType> REQUEST_COLUMNS = Map.of(
         "requester", ColumnType.STRING, "title", ColumnType.STRING);
 
     @Autowired
     private AppDataTableService appDataTableService;
+
+    @Autowired
+    private AppDeploymentFacade appDeploymentFacade;
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
@@ -373,29 +383,18 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     @Test
     void testAVersionWithFewerLinksLeavesTheOtherLinkedTablesOut() {
         long appId = createByteChefApp("Linked");
-        long suppliersId = 130L;
 
         TableNeed customerNeed = linkedRequestsNeed("customers", "name");
-
-        Map<String, LinkNeed> customerLinks = customerNeed.links();
-
-        TableNeed customerAndSupplierNeed = new TableNeed(
-            "requests",
-            Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK, "supplier", ColumnType.LINK),
-            customerNeed.operations(), null, List.of(), Map.of(),
-            Map.of(
-                "customer", customerLinks.get("customer"), "supplier",
-                new LinkNeed("suppliers", Map.of("title", ColumnType.STRING), "title")));
         TableNeed ownedNeed = new TableNeed(
             "suppliers", REQUEST_COLUMNS, Set.of(AppDataTableOperation.READ), "requester", List.of(), Map.of());
 
         stubTable(
             REQUESTS_ID, "requests", new ColumnSpec("title", ColumnType.STRING), linkColumn("customer", CUSTOMERS_ID),
-            linkColumn("supplier", suppliersId));
+            linkColumn("supplier", SUPPLIERS_ID));
         stubLinkedTable(CUSTOMERS_ID, "customers", "name");
-        stubLinkedTable(suppliersId, "suppliers", "requester", "title");
+        stubLinkedTable(SUPPLIERS_ID, "suppliers", "requester", "title");
 
-        int projectVersion = publishRequestsNeed(appId, customerAndSupplierNeed);
+        int projectVersion = publishRequestsNeed(appId, customerAndSupplierNeed());
 
         long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
 
@@ -408,11 +407,111 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
 
         appConfirmedNeedsFacade.confirm(
             appInstanceId, narrowerVersion,
-            new AppNeedChoices(Map.of("mine", suppliersId), Map.of(), Map.of(), Map.of()));
+            new AppNeedChoices(Map.of("mine", SUPPLIERS_ID), Map.of(), Map.of(), Map.of()));
         changeVersion(projectDeploymentId, narrowerVersion);
 
         assertThat(getLinkedDataTableIds(appInstanceId)).containsExactlyInAnyOrder(
-            Map.of("customer", CUSTOMERS_ID, "supplier", suppliersId), Map.of("customer", CUSTOMERS_ID), Map.of());
+            Map.of("customer", CUSTOMERS_ID, "supplier", SUPPLIERS_ID), Map.of("customer", CUSTOMERS_ID), Map.of());
+    }
+
+    @Test
+    void testEveryLinkColumnThatNoLongerPointsToTheConfirmedTableIsNamed() {
+        long appId = createByteChefApp("Linked");
+        ColumnSpec titleColumnSpec = new ColumnSpec("title", ColumnType.STRING);
+
+        stubTable(
+            REQUESTS_ID, "requests", titleColumnSpec, linkColumn("customer", CUSTOMERS_ID),
+            linkColumn("supplier", SUPPLIERS_ID));
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+        stubLinkedTable(CLIENTS_ID, "clients", "name");
+        stubLinkedTable(SUPPLIERS_ID, "suppliers", "title");
+
+        int projectVersion = publishRequestsNeed(appId, customerAndSupplierNeed());
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        assertMovedLinks(appInstanceId);
+
+        stubTable(
+            REQUESTS_ID, "requests", titleColumnSpec, linkColumn("customer", CUSTOMERS_ID),
+            linkColumn("supplier", CLIENTS_ID));
+
+        assertMovedLinks(appInstanceId, "supplier");
+
+        stubTable(REQUESTS_ID, "requests", titleColumnSpec, linkColumn("customer", CLIENTS_ID));
+
+        assertMovedLinks(appInstanceId, "customer", "supplier");
+
+        stubTable(REQUESTS_ID, "requests", titleColumnSpec, linkColumn("customer", CUSTOMERS_ID));
+
+        int narrowerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        changeVersion(projectDeploymentId, narrowerVersion);
+
+        assertThat(appDeploymentFacade.getMovedLinks(List.of(appInstanceId))).isEmpty();
+    }
+
+    @Test
+    void testTheMovedLinksOfSeveralAppsAreReadAtOnce() {
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+
+        List<Long> linkedAppInstanceIds = new ArrayList<>();
+
+        for (String name : List.of("First", "Second", "Third")) {
+            long appId = createByteChefApp(name);
+
+            int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+            long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+            appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+            linkedAppInstanceIds.add(appInstanceId);
+        }
+
+        LinkSpec linkSpec = new LinkSpec(CUSTOMERS_ID, LinkDeleteRule.BLOCK, null);
+
+        when(dataTableService.getLinkColumns(anyCollection(), anyLong())).thenReturn(
+            List.of(new DataTableLinkColumn(REQUESTS_ID, Environment.PRODUCTION.ordinal(), "customer", linkSpec)));
+        clearInvocations(dataTableService);
+
+        assertThat(appDeploymentFacade.getMovedLinks(linkedAppInstanceIds)).isEmpty();
+
+        verify(dataTableService).getLinkColumns(Set.of(REQUESTS_ID), Environment.PRODUCTION.ordinal());
+        verifyNoMoreInteractions(dataTableService);
+
+        stubRequestsLinkedTo(REQUESTS_ID, CLIENTS_ID);
+
+        when(dataTableService.getLinkColumns(anyCollection(), anyLong())).thenReturn(List.of());
+
+        assertThat(appDeploymentFacade.getMovedLinks(linkedAppInstanceIds))
+            .containsOnlyKeys(linkedAppInstanceIds)
+            .containsEntry(linkedAppInstanceIds.getFirst(), List.of(new MovedLinkDTO("requests", "customer")));
+    }
+
+    @Test
+    void testTheMovedLinksOfAppsWithoutLinksAskForNoDataTable() {
+        stubTable(71L, "Items", new ColumnSpec("name", ColumnType.STRING));
+
+        long appId = createByteChefAppNeedingItems();
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(71L));
+
+        clearInvocations(dataTableService);
+
+        assertThat(appDeploymentFacade.getMovedLinks(List.of(appInstanceId))).isEmpty();
+
+        verifyNoInteractions(dataTableService);
     }
 
     @Test
@@ -913,6 +1012,35 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
             AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
         assertThat(Objects.requireNonNull(appConfirmedNeedsFacade.getConfirmedNeeds(secondAppInstanceId))
             .needs()).isEmpty();
+    }
+
+    private void assertMovedLinks(long appInstanceId, String... linkColumns) {
+        ConfirmedNeedDTO usedConfirmedNeed = getUsedConfirmedNeed(appInstanceId);
+
+        assertThat(usedConfirmedNeed.movedLinkColumns()).containsExactly(linkColumns);
+
+        Map<Long, List<MovedLinkDTO>> movedLinks = appDeploymentFacade.getMovedLinks(List.of(appInstanceId));
+
+        assertThat(movedLinks.getOrDefault(appInstanceId, List.of()))
+            .extracting(MovedLinkDTO::key, MovedLinkDTO::linkColumn)
+            .containsExactlyElementsOf(
+                Arrays.stream(linkColumns)
+                    .map(linkColumn -> tuple("requests", linkColumn))
+                    .toList());
+    }
+
+    private static TableNeed customerAndSupplierNeed() {
+        TableNeed customerNeed = linkedRequestsNeed("customers", "name");
+
+        Map<String, LinkNeed> customerLinks = customerNeed.links();
+
+        return new TableNeed(
+            "requests",
+            Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK, "supplier", ColumnType.LINK),
+            customerNeed.operations(), null, List.of(), Map.of(),
+            Map.of(
+                "customer", customerLinks.get("customer"), "supplier",
+                new LinkNeed("suppliers", Map.of("title", ColumnType.STRING), "title")));
     }
 
     private ConfirmedNeedDTO getUsedConfirmedNeed(long appInstanceId) {

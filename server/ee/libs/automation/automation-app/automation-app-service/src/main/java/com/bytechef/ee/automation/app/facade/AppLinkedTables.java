@@ -20,7 +20,9 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -101,11 +103,19 @@ public class AppLinkedTables {
     String findMovedLinkColumn(
         long workspaceId, long environmentId, TableNeed need, Confirmed<TableNeed> confirmed) {
 
+        List<String> movedLinkColumns = getMovedLinkColumns(workspaceId, environmentId, need, confirmed);
+
+        return movedLinkColumns.isEmpty() ? null : movedLinkColumns.getFirst();
+    }
+
+    List<String> getMovedLinkColumns(
+        long workspaceId, long environmentId, TableNeed need, Confirmed<TableNeed> confirmed) {
+
         Map<String, LinkNeed> links = need.links();
         Long dataTableId = confirmed.fillingId();
 
         if (links.isEmpty() || dataTableId == null) {
-            return null;
+            return List.of();
         }
 
         Optional<DataTableInfo> dataTableInfo;
@@ -115,24 +125,25 @@ public class AppLinkedTables {
         } catch (UnsupportedOperationException unsupportedOperationException) {
             log.warn("The links of data table {} could not be compared", dataTableId, unsupportedOperationException);
 
-            return null;
+            return List.of();
         }
 
         if (dataTableInfo.isEmpty()) {
-            return null;
+            return List.of();
         }
 
         Map<String, Long> storedDataTableIds = confirmed.linkedDataTableIds();
+        List<String> movedLinkColumns = new ArrayList<>();
 
         for (String linkColumn : new TreeSet<>(links.keySet())) {
             Long targetDataTableId = getTargetDataTableId(dataTableInfo.get(), linkColumn);
 
             if (targetDataTableId == null || !targetDataTableId.equals(storedDataTableIds.get(linkColumn))) {
-                return linkColumn;
+                movedLinkColumns.add(linkColumn);
             }
         }
 
-        return null;
+        return movedLinkColumns;
     }
 
     private static void checkColumns(String linkColumn, LinkNeed link, DataTableInfo targetDataTableInfo) {

@@ -17,6 +17,7 @@
 package com.bytechef.platform.data.table.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -155,6 +156,28 @@ class DataTableLinkColumnIntTest {
 
         assertThat(dataTableService.getLinksTo(customersId, DEV_ENVIRONMENT_ID)).hasSize(1);
         assertThat(dataTableService.getLinksTo(ordersId, DEV_ENVIRONMENT_ID)).hasSize(1);
+    }
+
+    @Test
+    void testGetLinkColumnsReadsTheLinksOfSeveralTables() {
+        createTable(WORKSPACE_ID, "customers", STAGE_ENVIRONMENT_ID, "name");
+        createTable(WORKSPACE_ID, "orders", STAGE_ENVIRONMENT_ID, "title");
+
+        dataTableService.addColumn(ordersId, customerLink(LinkDeleteRule.BLOCK, "name"), DEV_ENVIRONMENT_ID);
+        dataTableService.addColumn(ordersId, customerLink(LinkDeleteRule.BLOCK, "name"), STAGE_ENVIRONMENT_ID);
+        dataTableService.addColumn(
+            customersId,
+            new ColumnSpec("latest_order", ColumnType.LINK, new LinkSpec(ordersId, LinkDeleteRule.CLEAR, null)),
+            DEV_ENVIRONMENT_ID);
+
+        assertThat(dataTableService.getLinkColumns(List.of(customersId, ordersId), DEV_ENVIRONMENT_ID))
+            .extracting(
+                DataTableLinkColumn::getDataTableId, DataTableLinkColumn::getColumnName,
+                DataTableLinkColumn::getTargetDataTableId)
+            .containsExactlyInAnyOrder(
+                tuple(ordersId, "customer", customersId), tuple(customersId, "latest_order", ordersId));
+        assertThat(dataTableService.getLinkColumns(List.of(customersId), STAGE_ENVIRONMENT_ID)).isEmpty();
+        assertThat(dataTableService.getLinkColumns(List.of(), DEV_ENVIRONMENT_ID)).isEmpty();
     }
 
     @Test

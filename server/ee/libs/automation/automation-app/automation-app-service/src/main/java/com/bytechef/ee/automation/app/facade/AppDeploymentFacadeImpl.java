@@ -21,6 +21,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
@@ -68,6 +69,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceService appInstanceService;
     private final AppInstanceViewability appInstanceViewability;
+    private final AppMovedLinks appMovedLinks;
     private final AppProjectAccess appProjectAccess;
     private final AppReleaseQueue appReleaseQueue;
     private final AppService appService;
@@ -77,13 +79,14 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     public AppDeploymentFacadeImpl(
         AppDeploymentService appDeploymentService,
         AppDeploymentSynchronizer appDeploymentSynchronizer, AppInstanceService appInstanceService,
-        AppInstanceViewability appInstanceViewability, AppProjectAccess appProjectAccess,
+        AppInstanceViewability appInstanceViewability, AppMovedLinks appMovedLinks, AppProjectAccess appProjectAccess,
         AppReleaseQueue appReleaseQueue, AppService appService, AppVersionService appVersionService) {
 
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceService = appInstanceService;
         this.appInstanceViewability = appInstanceViewability;
+        this.appMovedLinks = appMovedLinks;
         this.appProjectAccess = appProjectAccess;
         this.appReleaseQueue = appReleaseQueue;
         this.appService = appService;
@@ -199,6 +202,13 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
         AppVersion appVersion = appVersionService.getAppVersion(appDeployment.getAppVersionId());
 
         return Optional.of(AppDeploymentDTO.of(appDeployment, AppVersionDTO.of(appVersion), true));
+    }
+
+    @Override
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public Map<Long, List<MovedLinkDTO>> getMovedLinks(Collection<Long> appInstanceIds) {
+        return appMovedLinks.getMovedLinks(getViewableAppInstances(appInstanceIds));
     }
 
     @Override

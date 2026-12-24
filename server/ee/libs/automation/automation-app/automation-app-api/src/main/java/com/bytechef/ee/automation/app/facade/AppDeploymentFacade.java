@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,12 @@ public interface AppDeploymentFacade {
     List<AppDeploymentDTO> getDeployments(long appInstanceId, int limit);
 
     Map<Long, List<AppDeploymentDTO>> getDeployments(Collection<Long> appInstanceIds, int limit);
+
+    /**
+     * The link columns that no longer point to the confirmed table, or are gone, and that the live version of an
+     * instance uses. Instances without such a column, and instances the caller may not see, are left out.
+     */
+    Map<Long, List<MovedLinkDTO>> getMovedLinks(Collection<Long> appInstanceIds);
 
     /**
      * Whether a deployment provider is installed for the hosting target, so an instance of it can be deployed once it

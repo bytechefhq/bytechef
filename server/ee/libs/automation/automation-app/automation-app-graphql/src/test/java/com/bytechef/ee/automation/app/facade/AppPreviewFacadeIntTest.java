@@ -25,6 +25,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -474,8 +475,12 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
             long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
 
+            assertThat(getMovedLinkColumns(appId)).isEmpty();
+
             stubRequestsLinkedTo(71L, 120L);
             stubLinkedTable(120L, "customers", "name", "city");
+
+            assertThat(getMovedLinkColumns(appId)).containsExactly("customer");
 
             appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", nextColumnName));
 
@@ -576,5 +581,16 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
         return String.valueOf(confirmedNeed.need()
             .get("actionNames"));
+    }
+
+    private List<String> getMovedLinkColumns(long appId) {
+        ConfirmedNeedsDTO choices = appPreviewFacade.getPreview(appId)
+            .choices();
+
+        return choices.needs()
+            .stream()
+            .flatMap(confirmedNeed -> confirmedNeed.movedLinkColumns()
+                .stream())
+            .toList();
     }
 }

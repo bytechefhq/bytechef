@@ -126,6 +126,9 @@ class AppDeploymentFacadeTest {
     private AppInstanceViewability appInstanceViewability;
 
     @Mock
+    private AppMovedLinks appMovedLinks;
+
+    @Mock
     private AppProjectAccess appProjectAccess;
 
     @Mock
@@ -167,7 +170,7 @@ class AppDeploymentFacadeTest {
 
         appDeploymentFacade = new AppDeploymentFacadeImpl(
             appDeploymentService, appDeploymentSynchronizer, appInstanceService, appInstanceViewability,
-            appProjectAccess, appReleaseQueue, appService, appVersionService);
+            appMovedLinks, appProjectAccess, appReleaseQueue, appService, appVersionService);
     }
 
     @AfterEach
@@ -301,7 +304,7 @@ class AppDeploymentFacadeTest {
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
             appDeploymentService, appDeploymentSynchronizerWithoutProviders, appInstanceService,
-            appInstanceViewability, appProjectAccess, appReleaseQueue, appService, appVersionService);
+            appInstanceViewability, appMovedLinks, appProjectAccess, appReleaseQueue, appService, appVersionService);
 
         AppDeploymentDTO appDeploymentDTO = appDeploymentFacadeWithoutProviders.cancel(
             APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
@@ -364,7 +367,7 @@ class AppDeploymentFacadeTest {
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
             appDeploymentService, appDeploymentSynchronizer, appInstanceService, appInstanceViewability,
-            appProjectAccess, appReleaseQueue, appService, appVersionService);
+            appMovedLinks, appProjectAccess, appReleaseQueue, appService, appVersionService);
 
         assertThat(appDeploymentFacadeWithoutProviders.isDeploymentProviderAvailable(AppHostingTarget.VERCEL))
             .isFalse();

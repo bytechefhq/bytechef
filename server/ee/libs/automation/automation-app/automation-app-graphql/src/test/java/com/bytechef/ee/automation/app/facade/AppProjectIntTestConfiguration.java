@@ -90,6 +90,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
     AppProjectDeploymentDeleteEventListener.class, AppCallableWorkflowResolverImpl.class,
     AppConnectionUsabilityImpl.class, AppDraftFacadeImpl.class,
     AppFacadeImpl.class, AppInstanceClients.class, AppInstanceViewability.class, AppLiveVersions.class,
+    AppMovedLinks.class,
     AppProjectAccess.class,
     AppProjectContentChangeChecker.class, AppProjectContentContributor.class, AppProjectContents.class,
     AppProjectDeleteEventListener.class, AppProjectPublishPreListener.class, AppProjectPublisher.class,

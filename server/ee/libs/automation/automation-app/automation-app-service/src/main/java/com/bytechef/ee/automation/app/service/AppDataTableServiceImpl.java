@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.app.repository.AppDataTableRepository;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +84,16 @@ public class AppDataTableServiceImpl implements AppDataTableService {
     @Transactional(readOnly = true)
     public List<AppDataTable> getConfirmedRows(long appInstanceId) {
         return appDataTableRepository.findAllByAppInstanceIdOrderById(appInstanceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppDataTable> getConfirmedRows(Collection<Long> appInstanceIds) {
+        if (appInstanceIds.isEmpty()) {
+            return List.of();
+        }
+
+        return appDataTableRepository.findAllByAppInstanceIdInOrderById(appInstanceIds);
     }
 
     @Override
