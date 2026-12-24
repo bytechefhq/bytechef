@@ -288,7 +288,9 @@ class AppDataTableBindingRulesTest {
 
     @Test
     void testSavedNeedsRefuseInvalidLinkedColumns() {
-        assertLinkInvalid(new LinkNeed("customers", Map.of(), "name"), "'customer'");
+        assertLinkInvalid(
+            new LinkNeed("customers", Map.of(), "name"),
+            "The link column 'customer' lists no column of data table 'customers'");
         assertLinkInvalid(newLinkNeed("parent", ColumnType.LINK), "'parent'");
         assertLinkInvalid(newLinkNeed("id", ColumnType.NUMBER), "'id'");
         assertLinkInvalid(newLinkNeed("External_Id", ColumnType.STRING), "'External_Id'");
@@ -297,11 +299,31 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
+    void testSavedNeedsRefuseALinkWithoutATypeOrAValue() {
+        Map<String, LinkNeed> links = new LinkedHashMap<>();
+
+        links.put("customer", null);
+
+        assertLinksInvalid(links, "The link column 'customer' of data table 'requests' needs an entry in links");
+
+        Map<String, ColumnType> linkedColumns = new LinkedHashMap<>();
+
+        linkedColumns.put("name", ColumnType.STRING);
+        linkedColumns.put("city", null);
+
+        assertLinkInvalid(
+            new LinkNeed("customers", linkedColumns, "name"),
+            "The link column 'customer' lists 'city' without a type");
+    }
+
+    @Test
     void testSavedNeedsRefuseAnInvalidLabelColumn() {
         assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "city"), "'city'");
         assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "NAME"), "'NAME'");
         assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "visits"), "'visits'");
-        assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), null), "'customer'");
+        assertLinkInvalid(
+            new LinkNeed("customers", CUSTOMER_LINK.columns(), null),
+            "The link column 'customer' needs a label column");
     }
 
     @Test

@@ -241,7 +241,7 @@ public final class AppDataTableBindingRules {
         Map<String, LinkNeed> links = tableNeed.links();
 
         for (Map.Entry<String, ColumnType> entry : columns.entrySet()) {
-            if (entry.getValue() == ColumnType.LINK && !links.containsKey(entry.getKey())) {
+            if (entry.getValue() == ColumnType.LINK && links.get(entry.getKey()) == null) {
                 throw newInvalidException(
                     "The link column '%s' of data table '%s' needs an entry in links".formatted(
                         entry.getKey(), tableName));
@@ -284,6 +284,11 @@ public final class AppDataTableBindingRules {
             String linkedColumnName = entry.getKey();
 
             checkColumnName(linkedTableName, linkedColumnName);
+
+            if (entry.getValue() == null) {
+                throw newInvalidException(
+                    "The link column '%s' lists '%s' without a type".formatted(columnName, linkedColumnName));
+            }
 
             if (entry.getValue() == ColumnType.LINK) {
                 throw newInvalidException(
