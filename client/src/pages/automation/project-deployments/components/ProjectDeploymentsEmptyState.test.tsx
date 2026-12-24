@@ -73,7 +73,7 @@ describe('ProjectDeploymentsEmptyState', () => {
         renderEmptyState();
 
         expect(screen.getByRole('heading', {level: 2, name: 'Nothing to deploy yet'})).toBeInTheDocument();
-        expect(screen.getByText(/Create a project and build a workflow or app first/)).toBeInTheDocument();
+        expect(screen.getByText(/Create a project and build a workflow first/)).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Go to Projects'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Create Deployment'})).not.toBeInTheDocument();
     });
