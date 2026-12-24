@@ -57,7 +57,9 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
   even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
 - **Ask user question** lets the agent stop and ask you something mid-conversation. In a chat, the question appears
-  in the chat. For a scheduled run, choose a channel such as Slack under **Ask questions in** on the schedule, and the
+  in the chat. An agent that a Slack message starts asks in the same Slack conversation: see
+  [Answer a question in Slack](#answer-a-question-in-slack).
+  For a scheduled run, choose a channel such as Slack under **Ask questions in** on the schedule, and the
   question goes there. When this setting is on, publishing checks that the channel has its connection and required
   fields. Fields that depend on another choice are not checked. Anyone who gets the message or the link can answer. If nobody answers in time, the agent
   continues and is told that nobody answered. With no channel, the agent decides itself or tells you what was
@@ -71,6 +73,43 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   schedule also lists them under **Approval Tasks**, where an administrator decides them, because a scheduled run has
   no conversation to ask in. Any other agent lists a request there only when none of its channels can deliver it, for
   example when a workflow without a chat calls the agent.
+
+## Answer a question in Slack
+
+When **Ask user question** is on and a Slack message starts the agent, the agent asks in the same conversation. If that
+message was in a thread, the question is in the same thread. The agent waits up to 24 hours for the answer.
+
+You can answer in three ways:
+
+- **Type the answer.** In a direct message, just type. In a channel, reply in the thread: the thread you started in, or
+  the thread of the question when you did not start in one. If the text is the same as one of the options, the agent
+  takes that option. If the agent asked several questions at once, answer them all in one message.
+- **Use the question itself.** Choose or write an answer in the message and press **Send answer**.
+- **Use the page.** Every question has a link to a page with the same questions.
+
+Only the person whose message started the agent can type the answer. What another person types starts the agent again,
+as any message does. The button and the page work for everyone who can see the question.
+
+Good to know:
+
+- When more than one question is open for you in the same place, the agent cannot tell which one you mean. It asks you
+  to use the button under the question.
+- A message with a file is not an answer. It starts the agent again.
+- A typed reply never approves anything. An approval still needs its button.
+- Agents in other messengers, such as Telegram, do not ask this way.
+
+### Set it up
+
+1. Follow [Answer in Slack](/reference/components/slack_v1#answer-in-slack): put the **Signing Secret** into the Slack
+   connection, and set the **Request URL** under **Interactivity & Shortcuts** in the Slack app. Without the **Signing
+   Secret**, the question has only a link, and you cannot type the answer. Without the **Request URL**, the button in
+   the message does not work.
+2. Turn on **Ask user question** and publish the project. An agent that you published before this was available starts
+   to ask in Slack after its next publish.
+3. Deploy the new version. The agent has one more Slack connection there, for its questions. ByteChef fills it in when
+   the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself. Use a
+   connection of the same Slack app as the agent's Slack channel, because ByteChef accepts a typed answer only from
+   that app.
 
 ## Test it
 

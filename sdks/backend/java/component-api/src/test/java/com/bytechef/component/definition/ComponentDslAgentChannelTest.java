@@ -35,6 +35,7 @@ import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -459,6 +460,44 @@ class ComponentDslAgentChannelTest {
     }
 
     @Test
+    void testDeclaresThePersonPath() {
+        ModifiableTriggerDefinition triggerDefinition = personTrigger("userId");
+
+        AgentRequestDefinition agentRequestDefinition = triggerDefinition.getAgentRequestDefinition()
+            .orElseThrow();
+
+        assertEquals("slack", agentChannel("slack", triggerDefinition).getName());
+        assertEquals(Optional.of("userId"), agentRequestDefinition.getPersonIdPath());
+        assertEquals(agentRequest().personId("userId"), agentRequestDefinition);
+        assertNotEquals(agentRequest(), agentRequestDefinition);
+    }
+
+    @Test
+    void testDeclaresNoPersonPathByDefault() {
+        AgentRequestDefinition agentRequestDefinition = agentRequest();
+
+        assertEquals(Optional.empty(), agentRequestDefinition.getPersonIdPath());
+    }
+
+    @Test
+    void testRequestDefinitionWrittenBeforeThePersonPathHasNone() {
+        AgentRequestDefinition agentRequestDefinition = new PersonlessAgentRequestDefinition();
+
+        assertEquals(Optional.empty(), agentRequestDefinition.getPersonIdPath());
+    }
+
+    @Test
+    void testRejectsPersonPathTheOutputSchemaDoesNotDeclare() {
+        ModifiableTriggerDefinition triggerDefinition = personTrigger("authorId");
+
+        IllegalArgumentException exception =
+            assertThrows(IllegalArgumentException.class, () -> agentChannel("slack", triggerDefinition));
+
+        assertTrue(exception.getMessage()
+            .contains("authorId"), exception.getMessage());
+    }
+
+    @Test
     void testPlainComponentDeclaresNoAgentChannels() {
         assertEquals(List.of(), component("plain").getAgentChannels());
     }
@@ -560,10 +599,50 @@ class ComponentDslAgentChannelTest {
                     .message("message.text"));
     }
 
+    private static ModifiableTriggerDefinition personTrigger(String personIdPath) {
+        return trigger("newMessage")
+            .type(TriggerType.STATIC_WEBHOOK)
+            .output(outputSchema(agentChannelRequest(string("userId"))))
+            .agentRequest(agentRequest().personId(personIdPath));
+    }
+
     private static ModifiableTriggerDefinition conformingTrigger() {
         return trigger("newChatRequest")
             .type(TriggerType.STATIC_WEBHOOK)
             .output(outputSchema(agentChannelRequest()))
             .agentRequest(agentRequest());
+    }
+
+    private static final class PersonlessAgentRequestDefinition implements AgentRequestDefinition {
+
+        @Override
+        public String getConversationIdPath() {
+            return CONVERSATION_ID;
+        }
+
+        @Override
+        public Optional<String> getMessageIdPath() {
+            return Optional.empty();
+        }
+
+        @Override
+        public String getMessagePath() {
+            return MESSAGE;
+        }
+
+        @Override
+        public Optional<String> getAttachmentsPath() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> getThreadIdPath() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> getUnverifiedPathsReason() {
+            return Optional.empty();
+        }
     }
 }

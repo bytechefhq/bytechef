@@ -2916,6 +2916,44 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testPublishedSlackAgentAsksInItsConversation() {
+        AiAgentDTO agentDTO = createPublishableAgent("Slack Bot");
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
+
+        assertThat(draftTestConnections(agent))
+            .extracting(
+                WorkflowTestConfigurationConnection::getWorkflowNodeName,
+                WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
+                WorkflowTestConfigurationConnection::getConnectionId)
+            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "slack_1_question", 77L));
+
+        publishProject(agent, "First release");
+
+        Project project = projectService.getProject(agentDTO.projectId());
+        ProjectVersion publishedVersion = project.getLastPublishedProjectVersion();
+
+        List<String> publishedWorkflowIds = projectWorkflowService.getProjectWorkflowIds(
+            agentDTO.projectId(), publishedVersion.getVersion());
+
+        Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowIds.getFirst());
+
+        Map<String, Object> questionChannelElement = findNode(
+            JsonUtils.readMap(publishedWorkflow.getDefinition()), "slack_1_question");
+
+        assertThat(questionChannelElement)
+            .containsEntry("type", "slack/v1/slack")
+            .containsEntry(
+                "parameters",
+                Map.of(
+                    "channel", "${slack_1.conversationId}", "questionTriggerName", "slack_1", "questionThreadId",
+                    "${slack_1.threadId}", "questionPersonId", "${slack_1.userId}"))
+            .containsEntry(
+                "connections", Map.of("slack_1_question", Map.of("componentName", "slack", "componentVersion", 1)));
+    }
+
+    @Test
     void testExportAndImportKeepTheQuestionChannel() {
         AiAgent agent = createAgent();
 

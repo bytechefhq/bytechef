@@ -37,6 +37,7 @@ public final class QuestionFormInputs {
 
     public static final String ANSWERED = "answered";
     public static final String ANSWERED_BY = "answeredBy";
+    public static final String REPLY = "reply";
 
     private static final String APPROVED = "approved";
     private static final String APPROVED_BY = "approvedBy";
@@ -84,6 +85,21 @@ public final class QuestionFormInputs {
         }
 
         return new ApprovalFormInputs.Resolution(resolvedData, List.of(NO_ANSWER));
+    }
+
+    public static ApprovalFormInputs.Resolution resolveReply(
+        @Nullable Object inputs, String reply, Map<String, ?> data) {
+
+        Map<String, Object> resolvedData = getDeclaredData(Set.of(), data);
+        Set<String> fieldNames = getFieldNames(inputs);
+
+        if (isBlank(reply) || !fieldNames.contains(questionFieldName(0))) {
+            return new ApprovalFormInputs.Resolution(resolvedData, List.of(NO_ANSWER));
+        }
+
+        resolvedData.put(REPLY, reply);
+
+        return new ApprovalFormInputs.Resolution(resolvedData, List.of());
     }
 
     public static ApprovalFormInputs.Resolution resolveForm(

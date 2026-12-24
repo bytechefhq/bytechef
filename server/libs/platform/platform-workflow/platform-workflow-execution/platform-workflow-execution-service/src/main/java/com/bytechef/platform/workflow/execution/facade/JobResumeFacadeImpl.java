@@ -429,6 +429,13 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    public JobResumeOutcome resumeJobWithReply(String id, String reply, Responder responder) {
+        return resumeJob(
+            id, Map.of(), new TypedReply(Objects.requireNonNull(reply, "reply")), responder.displayName(), responder,
+            ResumeMode.DEFAULT, jobId -> {});
+    }
+
+    @Override
     public JobResumeOutcome resumeJobStreaming(
         String id, Map<String, Object> data, LongConsumer jobIdConsumer) {
 
@@ -443,7 +450,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     @SuppressFBWarnings("CRLF_INJECTION_LOGS")
     private JobResumeOutcome resumeJob(
-        String id, Map<String, Object> data, @Nullable IndexedAnswers indexedAnswers, @Nullable String approvedBy,
+        String id, Map<String, Object> data, @Nullable ChannelAnswer channelAnswer, @Nullable String approvedBy,
         @Nullable Responder responder, ResumeMode resumeMode, LongConsumer jobIdConsumer) {
 
         boolean signedToken = isVerifiedSignedToken(id);
@@ -476,7 +483,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 return rejectedOutcome;
             }
 
-            if ((indexedAnswers != null || isCardAnswer(responder, data)) && !JobSuspends.isSuspendedForQuestion(job)) {
+            if ((channelAnswer != null || isCardAnswer(responder, data)) && !JobSuspends.isSuspendedForQuestion(job)) {
                 log.warn("Rejected the answers sent to job {}: it does not wait on a question or form",
                     jobResumeId.getJobId());
 
@@ -522,7 +529,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 return refusedOutcome;
             }
 
-            Map<String, Object> submittedData = toSubmittedData(job, jobResumeId, indexedAnswers, data, responder);
+            Map<String, Object> submittedData = toSubmittedData(job, jobResumeId, channelAnswer, data, responder);
 
             Map<String, Object> resumeData = normalizeResumeData(job, submittedData, approvedBy);
 
@@ -543,12 +550,12 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
                 resolvedResumeData = resolution.data();
             } else if (JobSuspends.isSuspendedForQuestion(job)) {
-                Map<String, ?> formParameters = fetchFormParameters(job, jobResumeId);
-                Object inputs = formParameters.get(ApprovalFormInputs.INPUTS);
+                ApprovalFormInputs.Resolution resolution = resolveQuestionAnswer(
+                    job, jobResumeId, channelAnswer, submittedData, resumeData);
 
-                boolean form = isForm(formParameters);
-
-                ApprovalFormInputs.Resolution resolution = resolveQuestionInputs(job, inputs, resumeData, form);
+                if (resolution == null) {
+                    return JobResumeOutcome.INVALID_ID;
+                }
 
                 if (!resolution.isValid()) {
                     approvalInputErrorsReference.set(resolution.errors());
@@ -556,13 +563,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                     return JobResumeOutcome.INVALID_ID;
                 }
 
-                if (form && submittedData != null && QuestionFormInputs.isDecision(inputs, submittedData)) {
-                    log.warn("Rejected a resume of job {}: a decision does not answer a form", jobResumeId.getJobId());
-
-                    return JobResumeOutcome.INVALID_ID;
-                }
-
-                resolvedResumeData = form ? markAnswered(resolution.data()) : resolution.data();
+                resolvedResumeData = resolution.data();
             }
 
             consumeJobResumeId(job);
@@ -946,12 +947,49 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return resolution;
     }
 
-    private ApprovalFormInputs.Resolution resolveQuestionInputs(
-        Job job, @Nullable Object inputs, Map<String, Object> resumeData, boolean form) {
+    private ApprovalFormInputs.@Nullable Resolution resolveQuestionAnswer(
+        Job job, JobResumeId jobResumeId, @Nullable ChannelAnswer channelAnswer,
+        @Nullable Map<String, Object> submittedData, Map<String, Object> resumeData) {
 
-        ApprovalFormInputs.Resolution resolution = form
-            ? QuestionFormInputs.resolveForm(inputs, resumeData, this::storeFile)
-            : QuestionFormInputs.resolve(inputs, resumeData);
+        Map<String, ?> formParameters = fetchFormParameters(job, jobResumeId);
+        Object inputs = formParameters.get(ApprovalFormInputs.INPUTS);
+
+        boolean form = isForm(formParameters);
+        String reply = channelAnswer instanceof TypedReply(String text) ? text : null;
+
+        if (form && reply != null) {
+            log.warn("Rejected a reply to job {}: a reply does not answer a form", jobResumeId.getJobId());
+
+            return null;
+        }
+
+        ApprovalFormInputs.Resolution resolution = resolveQuestionInputs(job, inputs, resumeData, form, reply);
+
+        if (!form || !resolution.isValid()) {
+            return resolution;
+        }
+
+        if (submittedData != null && QuestionFormInputs.isDecision(inputs, submittedData)) {
+            log.warn("Rejected a resume of job {}: a decision does not answer a form", jobResumeId.getJobId());
+
+            return null;
+        }
+
+        return new ApprovalFormInputs.Resolution(markAnswered(resolution.data()), resolution.errors());
+    }
+
+    private ApprovalFormInputs.Resolution resolveQuestionInputs(
+        Job job, @Nullable Object inputs, Map<String, Object> resumeData, boolean form, @Nullable String reply) {
+
+        ApprovalFormInputs.Resolution resolution;
+
+        if (reply != null) {
+            resolution = QuestionFormInputs.resolveReply(inputs, reply, resumeData);
+        } else if (form) {
+            resolution = QuestionFormInputs.resolveForm(inputs, resumeData, this::storeFile);
+        } else {
+            resolution = QuestionFormInputs.resolve(inputs, resumeData);
+        }
 
         if (!resolution.isValid()) {
             List<String> errors = resolution.errors();
@@ -975,11 +1013,15 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     private Map<String, Object> toSubmittedData(
-        Job job, JobResumeId jobResumeId, @Nullable IndexedAnswers indexedAnswers, Map<String, Object> data,
+        Job job, JobResumeId jobResumeId, @Nullable ChannelAnswer channelAnswer, Map<String, Object> data,
         @Nullable Responder responder) {
 
-        if (indexedAnswers != null) {
+        if (channelAnswer instanceof IndexedAnswers indexedAnswers) {
             return toAnswers(job, jobResumeId, indexedAnswers);
+        }
+
+        if (channelAnswer instanceof TypedReply) {
+            return data;
         }
 
         return isCardAnswer(responder, data) ? splitCardValues(job, jobResumeId, data) : data;
@@ -1369,10 +1411,17 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         DEFAULT, RESTRICTED, STREAMING
     }
 
+    private sealed interface ChannelAnswer permits IndexedAnswers, TypedReply {
+    }
+
     private record CancelledSuspend(List<Long> subflowJobIds) {
     }
 
     @SuppressFBWarnings("EI")
-    private record IndexedAnswers(Map<Integer, List<Integer>> choices, Map<Integer, String> texts) {
+    private record IndexedAnswers(Map<Integer, List<Integer>> choices, Map<Integer, String> texts)
+        implements ChannelAnswer {
+    }
+
+    private record TypedReply(String text) implements ChannelAnswer {
     }
 }

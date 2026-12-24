@@ -90,6 +90,9 @@ final class ComponentDefinitionMixIns {
         Optional<String> getMessageIdPath();
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<String> getPersonIdPath();
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
         Optional<String> getThreadIdPath();
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)

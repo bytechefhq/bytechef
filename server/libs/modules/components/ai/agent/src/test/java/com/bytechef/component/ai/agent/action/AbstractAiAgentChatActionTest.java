@@ -4057,7 +4057,8 @@ class AbstractAiAgentChatActionTest {
         @Test
         void testAnswerResumesTheTool() throws Exception {
             ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> askUserQuestionToolDefinition =
-                AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, mock(JobService.class));
+                AiAgentUtilsAskUserQuestionTool.of(
+                    clusterElementDefinitionService, mock(JobService.class), mock());
 
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "askUserQuestionTool"))
                 .thenReturn(askUserQuestionToolDefinition.getElement());

@@ -87,6 +87,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-data-table:platform-data-table-remote-client"))
     implementation(project(":server:ee:libs:automation:automation-task:automation-task-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-open-question:platform-open-question-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-remote-rest"))
 
@@ -95,5 +96,6 @@ dependencies {
 
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

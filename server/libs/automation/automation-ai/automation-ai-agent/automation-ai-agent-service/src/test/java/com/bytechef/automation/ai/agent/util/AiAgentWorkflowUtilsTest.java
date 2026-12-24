@@ -21,7 +21,12 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.agent.channel.AgentChannelResolver;
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel.ApprovalDelivery;
@@ -37,9 +42,15 @@ import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentResolver;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ToolResolver;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.microsoft.teams.bot.MicrosoftTeamsBotComponentHandler;
+import com.bytechef.component.slack.SlackComponentHandler;
+import com.bytechef.component.telegram.TelegramComponentHandler;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
 import java.util.ArrayList;
@@ -1045,7 +1056,7 @@ class AiAgentWorkflowUtilsTest {
             Set.of("number"), Set.of("channel", "text"),
             new Binding(
                 "conversationId", "message", null, "text", "channel", null, Map.of("number", "from"), Map.of(),
-                "messageId", "threadId", "thread"),
+                "messageId", "threadId", "thread", null),
             null, new TypingDelivery("acme", 1, "typing", true, Set.of("conversationId", "threadId", "from")));
 
         AiAgent agent = createAgent();
@@ -2218,6 +2229,188 @@ class AiAgentWorkflowUtilsTest {
         assertThat(scheduleTrigger).doesNotContainKey("connections");
     }
 
+    @Test
+    void testSlackAgentAsksInItsConversation() {
+        ChannelResolver channelResolver = createComponentChannelResolver(new SlackComponentHandler());
+        List<AiAgentChannel> channels = List.of(createChannel("slack", 20L, 0, Map.of()));
+
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), channels, List.of(), channelResolver);
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("name")).isEqualTo("slack_1_question");
+        assertThat(questionChannel.get("type")).isEqualTo("slack/v1/slack");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("channel", "${slack_1.conversationId}"), entry("questionTriggerName", "slack_1"),
+            entry("questionThreadId", "${slack_1.threadId}"), entry("questionPersonId", "${slack_1.userId}"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "slack");
+
+        assertThat(buildConnectionRefs(createAgent(), channels, List.of(), channelResolver))
+            .contains(
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    20L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "slack_1_question",
+                    false));
+    }
+
+    @Test
+    void testSlackAgentApprovalChannelCarriesOnlyTheConversation() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("slack", 20L, 0, Map.of())), approvalToolFixtureElements(),
+            createComponentChannelResolver(new SlackComponentHandler()));
+
+        List<Map<String, Object>> approvalChannels = approvalChannels(
+            toolByType(clusterElements, "approval/v1/requestApproval"));
+
+        assertThat(approvalChannels)
+            .extracting(
+                approvalChannel -> approvalChannel.get("name"), approvalChannel -> approvalChannel.get("parameters"))
+            .containsExactly(
+                tuple("slack_1_approvalTool", Map.of("channel", "${slack_1.conversationId}")),
+                tuple("approvalTask_1_approvalTool", Map.of("fallback", true)));
+    }
+
+    @Test
+    void testSlackAgentWithAScheduleAsksInEachOfThem() {
+        AiAgentChannel slackChannel = createChannel("slack", 20L, 0, Map.of());
+        AiAgentChannel secondSlackChannel = createChannel("slack", 21L, 1, Map.of());
+        AiAgentChannel scheduleChannel = scheduleChannel(4L, 2, slackQuestionChannel("C1"));
+
+        scheduleChannel.setConnectionId(77L);
+
+        List<AiAgentChannel> channels = List.of(slackChannel, secondSlackChannel, scheduleChannel);
+        ChannelResolver channelResolver = createComponentChannelResolver(new SlackComponentHandler());
+
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), channels, List.of(), channelResolver);
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels)
+            .extracting(
+                questionChannel -> questionChannel.get("name"),
+                questionChannel -> parameters(questionChannel).get("questionTriggerName"),
+                questionChannel -> parameters(questionChannel).get("channel"),
+                questionChannel -> parameters(questionChannel).get("questionPersonId"))
+            .containsExactly(
+                tuple("slack_1_question", "slack_1", "${slack_1.conversationId}", "${slack_1.userId}"),
+                tuple("slack_2_question", "slack_2", "${slack_2.conversationId}", "${slack_2.userId}"),
+                tuple("schedule_1_question", "schedule_1", "C1", null));
+
+        assertThat(buildConnectionRefs(createAgent(), channels, List.of(), channelResolver))
+            .filteredOn(connectionRef -> {
+                String workflowConnectionKey = connectionRef.workflowConnectionKey();
+
+                return workflowConnectionKey.endsWith("_question");
+            })
+            .containsExactly(
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    20L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "slack_1_question", false),
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    21L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "slack_2_question", false),
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    4L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "schedule_1_question",
+                    false));
+    }
+
+    @Test
+    void testChannelsWithoutAPersonAskOverNoChannel() {
+        assertNoQuestionChannel("telegram", createComponentChannelResolver(new TelegramComponentHandler()));
+        assertNoQuestionChannel(
+            "microsoftTeamsBot", createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
+    }
+
+    @Test
+    void testAskingInTheConversationNeedsAPersonPathAndItsProperty() {
+        ResolvedAgentChannel personlessChannel = createPersonChannel(null, Set.of("channel", "questionPersonId"));
+        ResolvedAgentChannel undeclaredChannel = createPersonChannel("userId", Set.of("channel"));
+        ResolvedAgentChannel threadlessChannel = createPersonChannel("userId", Set.of("channel", "questionPersonId"));
+
+        assertNoQuestionChannel("acme", channelType -> personlessChannel);
+        assertNoQuestionChannel("acme", channelType -> undeclaredChannel);
+
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("acme", 9L, 0, Map.of())), List.of(),
+            channelType -> threadlessChannel);
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(parameters(questionChannels.getFirst())).containsOnly(
+            entry("channel", "${acme_1.conversationId}"), entry("questionTriggerName", "acme_1"),
+            entry("questionPersonId", "${acme_1.userId}"));
+    }
+
+    @Test
+    void testSlackAgentGetsNoQuestionChannelWhenTheToolIsOff() {
+        AiAgent agent = createAgent();
+
+        agent.setSettings(Map.of("builtInTools", Map.of("askUserQuestion", false)));
+
+        ChannelResolver channelResolver = createComponentChannelResolver(new SlackComponentHandler());
+        List<AiAgentChannel> channels = List.of(createChannel("slack", 20L, 0, Map.of()));
+
+        assertThat(generate(agent, channels, List.of(), NO_SUB_AGENTS, null, channelResolver))
+            .contains("slack_1")
+            .doesNotContain("slack_1_question", "questionPersonId", "askUserQuestionTool");
+        assertThat(buildConnectionRefs(agent, channels, List.of(), channelResolver))
+            .extracting(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
+            .isNotEmpty()
+            .doesNotContain("slack_1_question");
+    }
+
+    private static void assertNoQuestionChannel(String channelType, ChannelResolver channelResolver) {
+        List<AiAgentChannel> channels = List.of(createChannel(channelType, 9L, 0, Map.of()));
+
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), channels, List.of(), channelResolver);
+
+        assertThat(toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"))
+            .doesNotContainKey("clusterElements");
+        assertThat(buildConnectionRefs(createAgent(), channels, List.of(), channelResolver))
+            .extracting(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
+            .doesNotContain(channelType + "_1_question");
+    }
+
+    private static ChannelResolver createComponentChannelResolver(ComponentHandler componentHandler) {
+        ComponentDefinition componentDefinition = new ComponentDefinition(componentHandler.getDefinition());
+        ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+
+        when(componentDefinitionService.fetchAgentChannelDefinition(anyString())).thenAnswer(
+            invocation -> componentDefinition.getAgentChannels()
+                .stream()
+                .filter(agentChannelDefinition -> invocation.getArgument(0)
+                    .equals(agentChannelDefinition.getName()))
+                .findFirst());
+        when(componentDefinitionService.getComponentDefinition(anyString(), any())).thenReturn(componentDefinition);
+
+        AgentChannelResolver agentChannelResolver = new AgentChannelResolver(componentDefinitionService);
+
+        return channelType -> AiAgentChannelType.SCHEDULE.equals(channelType)
+            ? CHANNEL_RESOLVER.resolve(channelType)
+            : agentChannelResolver.resolve(channelType)
+                .orElseThrow();
+    }
+
+    private static ResolvedAgentChannel createPersonChannel(
+        @Nullable String personIdPath, Set<String> approvalPropertyNames) {
+
+        return new ResolvedAgentChannel(
+            "acme", "Acme", null, null, "acme/v1/newMessage", "acme/v1/sendMessage", true, Map.of(), Map.of(),
+            Set.of(), Set.of(),
+            new Binding(
+                "conversationId", "text", null, "text", "channel", null, Map.of(), Map.of(), null, "threadId", null,
+                personIdPath),
+            new ApprovalDelivery("acme", "acme", true, approvalPropertyNames), null);
+    }
+
     private static Map<String, Object> slackQuestionChannel(String channel) {
         return Map.of(
             "componentName", "slack", "componentVersion", 1, "clusterElementName", "slack", "parameters",
@@ -2256,7 +2449,14 @@ class AiAgentWorkflowUtilsTest {
     private static Map<String, Object> generateClusterElements(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements) {
 
-        String definition = generate(agent, channels, elements, NO_SUB_AGENTS, null, CHANNEL_RESOLVER);
+        return generateClusterElements(agent, channels, elements, CHANNEL_RESOLVER);
+    }
+
+    private static Map<String, Object> generateClusterElements(
+        AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
+        ChannelResolver channelResolver) {
+
+        String definition = generate(agent, channels, elements, NO_SUB_AGENTS, null, channelResolver);
         Map<String, Object> parsed = JsonUtils.read(definition, new TypeReference<>() {});
 
         Map<String, Object> aiAgentNode = tasks(parsed).get(1);
@@ -2584,7 +2784,7 @@ class AiAgentWorkflowUtilsTest {
             componentName + "/v1/sendMessage", true, Map.of(), Map.of(), Set.of(), Set.of(),
             new Binding(
                 "conversationId", "text", null, "text", conversationIdProperty, null, Map.of(), Map.of(), null,
-                threadIdPath, threadIdProperty),
+                threadIdPath, threadIdProperty, null),
             new ApprovalDelivery(componentName, componentName, true, approvalPropertyNames), null);
     }
 

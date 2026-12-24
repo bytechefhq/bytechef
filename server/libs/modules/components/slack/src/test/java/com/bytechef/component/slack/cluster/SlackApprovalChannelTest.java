@@ -24,6 +24,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ClusterElementContext;
@@ -35,13 +39,16 @@ import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.Property.StringProperty;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -50,6 +57,9 @@ import org.mockito.ArgumentCaptor;
 class SlackApprovalChannelTest {
 
     private static final String FORM_URL = "https://example.com/approval/abc";
+    private static final Map<String, Object> SIGNED_CONNECTION = Map.of("signingSecret", "secret");
+    private static final Map<String, Object> SLACK_RESPONSE = Map.of("ok", true, "channel", "C9", "ts", "1710.0002");
+    private static final String THREAD_ID = "1710.0001";
     private static final List<Map<String, Object>> QUESTION_INPUTS = List.of(
         Map.of(
             "fieldName", "question_0", "fieldLabel", "Which one?", "fieldType", 11, "required", false,
@@ -360,6 +370,170 @@ class SlackApprovalChannelTest {
         }
     }
 
+    @Test
+    void testQuestionPlacePropertiesAreHiddenAndOptional() {
+        for (String propertyName : List.of("questionThreadId", "questionPersonId")) {
+            Property property = SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getProperties()
+                .stream()
+                .filter(curProperty -> propertyName.equals(curProperty.getName()))
+                .findFirst()
+                .orElseThrow();
+
+            assertThat(property).isInstanceOf(StringProperty.class);
+            assertThat(property.getHidden()).isTrue();
+            assertThat(property.getRequired()).isFalse();
+        }
+    }
+
+    @Test
+    void testElementDoesNotDeclareTheThreadOfAMessage() {
+        assertThat(SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getProperties())
+            .extracting(Property::getName)
+            .doesNotContain("thread_ts");
+    }
+
+    @Test
+    void testQuestionGoesToTheThreadItCameFrom() throws Exception {
+        for (Map<String, Object> connection : List.of(SIGNED_CONNECTION, Map.<String, Object>of())) {
+            Delivery delivery = deliver(conversationQuestion("C1", THREAD_ID, "U1"), connection);
+
+            assertThat(delivery.content()).containsEntry("thread_ts", THREAD_ID)
+                .containsEntry("channel", "C1");
+        }
+    }
+
+    @Test
+    void testQuestionWithoutAThreadSendsNoThread() throws Exception {
+        for (String threadId : Arrays.asList(null, "", " ")) {
+            Delivery delivery = deliver(conversationQuestion("C1", threadId, "U1"), SIGNED_CONNECTION);
+
+            assertThat(delivery.content()
+                .get("thread_ts")).isNull();
+            assertThat(delivery.result()).isEqualTo(new DeliveryReceipt("C9", null, "1710.0002"));
+        }
+    }
+
+    @Test
+    void testQuestionInAConversationReturnsAReceipt() throws Exception {
+        Delivery delivery = deliver(conversationQuestion("C1", THREAD_ID, "U1"), SIGNED_CONNECTION);
+
+        assertThat(delivery.result()).isEqualTo(new DeliveryReceipt("C9", THREAD_ID, "1710.0002"));
+    }
+
+    @Test
+    void testRestrictedQuestionForSlackCanBeAnsweredByTyping() throws Exception {
+        Delivery delivery = deliver(
+            restricted(conversationQuestion("C1", THREAD_ID, "U1"), "SLACK", "BYTECHEF"), SIGNED_CONNECTION);
+
+        assertThat(delivery.blocks()).contains(hintBlock("You can also type your answer: reply in this thread."));
+        assertThat(delivery.result()).isEqualTo(new DeliveryReceipt("C9", THREAD_ID, "1710.0002"));
+    }
+
+    @Test
+    void testQuestionInAChannelSaysToReplyInTheThread() throws Exception {
+        Delivery delivery = deliver(conversationQuestion("C1", THREAD_ID, "U1"), SIGNED_CONNECTION);
+
+        assertThat(delivery.blocks()).contains(hintBlock("You can also type your answer: reply in this thread."));
+    }
+
+    @Test
+    void testQuestionInADirectMessageSaysToTypeHere() throws Exception {
+        Delivery delivery = deliver(conversationQuestion("D1", null, "U1"), SIGNED_CONNECTION);
+
+        assertThat(delivery.blocks()).contains(hintBlock("You can also type your answer here."));
+    }
+
+    @Test
+    void testNoHintAndNoReceiptWhenATypedAnswerIsNotExpected() throws Exception {
+        for (String personId : Arrays.asList(null, "", " ")) {
+            assertNoTypedAnswer(deliver(conversationQuestion("C1", THREAD_ID, personId), SIGNED_CONNECTION));
+        }
+
+        Map<String, Object> question = conversationQuestion("C1", THREAD_ID, "U1");
+
+        assertNoTypedAnswer(deliver(question, Map.of()));
+        assertNoTypedAnswer(deliver(question, Map.of("signingSecret", " ")));
+        assertNoTypedAnswer(deliver(restricted(question, "BYTECHEF"), SIGNED_CONNECTION));
+
+        Map<String, Object> questionWithoutInputs = new HashMap<>(question);
+
+        questionWithoutInputs.put("inputs", List.of());
+
+        assertNoTypedAnswer(deliver(questionWithoutInputs, SIGNED_CONNECTION));
+    }
+
+    @Test
+    void testNoReceiptWhenSlackDoesNotNameTheMessage() throws Exception {
+        for (Map<String, Object> slackResponse : List.of(
+            Map.<String, Object>of("ok", true, "channel", "C9"),
+            Map.<String, Object>of("ok", true, "ts", "1710.0002"))) {
+
+            LoggedDelivery loggedDelivery = deliverAndCaptureLog(
+                conversationQuestion("C1", THREAD_ID, "U1"), slackResponse);
+
+            Delivery delivery = loggedDelivery.delivery();
+
+            assertThat(delivery.result()).isEqualTo(slackResponse);
+            assertThat(loggedDelivery.warnings()).singleElement()
+                .asString()
+                .contains("cannot be answered with a typed reply")
+                .doesNotContain("Which one?", "secret", FORM_URL);
+        }
+    }
+
+    @Test
+    void testNoWarningWhenATypedAnswerIsPossibleOrNotExpected() throws Exception {
+        LoggedDelivery answerableDelivery = deliverAndCaptureLog(
+            conversationQuestion("C1", THREAD_ID, "U1"), SLACK_RESPONSE);
+        LoggedDelivery personlessDelivery = deliverAndCaptureLog(
+            conversationQuestion("C1", THREAD_ID, null), Map.of("ok", true));
+
+        assertThat(answerableDelivery.warnings()).isEmpty();
+        assertThat(personlessDelivery.warnings()).isEmpty();
+    }
+
+    @Test
+    void testFormAndApprovalIgnoreTheConversation() throws Exception {
+        Map<String, Object> approval = Map.of("channel", "C1", "inputs", List.of());
+
+        for (Map<String, Object> parameters : List.of(approval, formParameters(null), formParameters("FORM"))) {
+            for (Map<String, Object> connection : List.of(SIGNED_CONNECTION, Map.<String, Object>of())) {
+                Map<String, Object> conversationParameters = new HashMap<>(parameters);
+
+                conversationParameters.put("questionThreadId", THREAD_ID);
+                conversationParameters.put("questionPersonId", "U1");
+
+                Delivery delivery = deliver(conversationParameters, connection);
+
+                assertThat(delivery).isEqualTo(deliver(parameters, connection));
+                assertThat(delivery.content()
+                    .get("thread_ts")).isNull();
+                assertNoTypedAnswer(delivery);
+            }
+        }
+    }
+
+    private static void assertNoTypedAnswer(Delivery delivery) {
+        List<Map<String, Object>> blocks = delivery.blocks();
+
+        assertThat(delivery.result()).isEqualTo(SLACK_RESPONSE);
+        assertThat(blocks.toString()).doesNotContain("type your answer");
+    }
+
+    private static Map<String, Object> conversationQuestion(String channel, String threadId, String personId) {
+        Map<String, Object> parameters = questionParameters("Which one?", QUESTION_INPUTS);
+
+        parameters.put("channel", channel);
+        parameters.put("questionThreadId", threadId);
+        parameters.put("questionPersonId", personId);
+
+        return parameters;
+    }
+
+    private static Map<String, Object> hintBlock(String text) {
+        return Map.of("type", "context", "elements", List.of(Map.of("type", "plain_text", "text", text)));
+    }
+
     private static void assertOnlyTheFormLink(List<Map<String, Object>> blocks, String label) {
         assertThat(blocks).hasSize(2);
         assertThat(blocks.get(1)
@@ -403,8 +577,22 @@ class SlackApprovalChannelTest {
         return parameters;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> send(Map<String, Object> inputParameters, Map<String, Object> connection)
+        throws Exception {
+
+        Delivery delivery = deliver(inputParameters, connection);
+
+        return delivery.blocks();
+    }
+
+    private static Delivery deliver(Map<String, Object> inputParameters, Map<String, Object> connection)
+        throws Exception {
+
+        return deliver(inputParameters, connection, SLACK_RESPONSE);
+    }
+
+    private static Delivery deliver(
+        Map<String, Object> inputParameters, Map<String, Object> connection, Map<String, Object> slackResponse)
         throws Exception {
 
         ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
@@ -416,18 +604,40 @@ class SlackApprovalChannelTest {
         when(executor.body(bodyArgumentCaptor.capture())).thenReturn(executor);
         when(executor.configuration(any())).thenReturn(executor);
         when(executor.execute()).thenReturn(response);
-        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of("ok", true));
+        when(response.getBody(any(TypeReference.class))).thenReturn(slackResponse);
 
         ApprovalChannelFunction approvalChannelFunction = SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getElement();
 
-        approvalChannelFunction.apply(
+        Object result = approvalChannelFunction.apply(
             MockParametersFactory.create(inputParameters), MockParametersFactory.create(connection), FORM_URL,
             context);
 
-        Map<String, ?> content = (Map<String, ?>) bodyArgumentCaptor.getValue()
-            .getContent();
+        Body body = bodyArgumentCaptor.getValue();
 
-        return (List<Map<String, Object>>) content.get("blocks");
+        return new Delivery((Map<String, Object>) body.getContent(), result);
+    }
+
+    private static LoggedDelivery deliverAndCaptureLog(
+        Map<String, Object> inputParameters, Map<String, Object> slackResponse) throws Exception {
+
+        Logger logger = (Logger) LoggerFactory.getLogger(SlackApprovalChannel.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        try {
+            Delivery delivery = deliver(inputParameters, SIGNED_CONNECTION, slackResponse);
+
+            return new LoggedDelivery(
+                delivery, listAppender.list.stream()
+                    .filter(loggingEvent -> Level.WARN.equals(loggingEvent.getLevel()))
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList());
+        } finally {
+            logger.detachAppender(listAppender);
+        }
     }
 
     @Test
@@ -601,5 +811,15 @@ class SlackApprovalChannelTest {
         }
 
         return parameters;
+    }
+
+    private record Delivery(Map<String, Object> content, Object result) {
+
+        private List<Map<String, Object>> blocks() {
+            return (List<Map<String, Object>>) content.get("blocks");
+        }
+    }
+
+    private record LoggedDelivery(Delivery delivery, List<String> warnings) {
     }
 }

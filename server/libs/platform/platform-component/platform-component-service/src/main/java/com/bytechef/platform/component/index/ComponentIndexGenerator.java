@@ -189,6 +189,8 @@ public class ComponentIndexGenerator {
             agentReplyDefinition.flatMap(AgentReplyDefinition::getThreadIdProperty)
                 .orElse(null),
             agentChannelDefinition.getTypingIndicatorName()
+                .orElse(null),
+            agentRequestDefinition.getPersonIdPath()
                 .orElse(null));
     }
 

@@ -449,6 +449,8 @@ public final class ComponentDsl {
             .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
         agentRequestDefinition.getMessageIdPath()
             .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
+        agentRequestDefinition.getPersonIdPath()
+            .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
         agentRequestDefinition.getThreadIdPath()
             .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
     }
@@ -1208,6 +1210,7 @@ public final class ComponentDsl {
         private String conversationIdPath = AgentChannelDefinition.CONVERSATION_ID;
         private String messageIdPath;
         private String messagePath = AgentChannelDefinition.MESSAGE;
+        private String personIdPath;
         private String threadIdPath;
         private String unverifiedPathsReason;
 
@@ -1235,6 +1238,12 @@ public final class ComponentDsl {
 
         public ModifiableAgentRequestDefinition message(String messagePath) {
             this.messagePath = Objects.requireNonNull(messagePath, "'messagePath' must not be null");
+
+            return this;
+        }
+
+        public ModifiableAgentRequestDefinition personId(String personIdPath) {
+            this.personIdPath = personIdPath;
 
             return this;
         }
@@ -1273,6 +1282,11 @@ public final class ComponentDsl {
         }
 
         @Override
+        public Optional<String> getPersonIdPath() {
+            return Optional.ofNullable(personIdPath);
+        }
+
+        @Override
         public Optional<String> getThreadIdPath() {
             return Optional.ofNullable(threadIdPath);
         }
@@ -1295,14 +1309,15 @@ public final class ComponentDsl {
             return Objects.equals(attachmentsPath, that.attachmentsPath) &&
                 Objects.equals(conversationIdPath, that.conversationIdPath) &&
                 Objects.equals(messageIdPath, that.messageIdPath) && Objects.equals(messagePath, that.messagePath) &&
-                Objects.equals(threadIdPath, that.threadIdPath) &&
+                Objects.equals(personIdPath, that.personIdPath) && Objects.equals(threadIdPath, that.threadIdPath) &&
                 Objects.equals(unverifiedPathsReason, that.unverifiedPathsReason);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(
-                attachmentsPath, conversationIdPath, messageIdPath, messagePath, threadIdPath, unverifiedPathsReason);
+                attachmentsPath, conversationIdPath, messageIdPath, messagePath, personIdPath, threadIdPath,
+                unverifiedPathsReason);
         }
 
         @Override
@@ -1311,6 +1326,7 @@ public final class ComponentDsl {
                 "conversationIdPath='" + conversationIdPath + '\'' +
                 ", messagePath='" + messagePath + '\'' +
                 ", messageIdPath='" + messageIdPath + '\'' +
+                ", personIdPath='" + personIdPath + '\'' +
                 ", threadIdPath='" + threadIdPath + '\'' +
                 ", attachmentsPath='" + attachmentsPath + '\'' +
                 ", unverifiedPathsReason='" + unverifiedPathsReason + '\'' +

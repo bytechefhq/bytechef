@@ -59,7 +59,9 @@ import org.jspecify.annotations.Nullable;
 public class SlackNewMessageTrigger {
 
     private static final String MESSAGE_EVENT_TYPE = "message";
+    private static final String USER = "user";
     private static final Set<String> USER_CONTENT_SUBTYPES = Set.of("file_share", "thread_broadcast");
+    private static final String USER_ID = "userId";
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newMessage")
         .title("New Message")
@@ -71,11 +73,14 @@ public class SlackNewMessageTrigger {
             outputSchema(
                 agentChannelRequest(
                     string(THREAD_ID)
-                        .description("Timestamp of the thread the message was posted to; empty outside a thread."))))
+                        .description("Timestamp of the thread the message was posted to; empty outside a thread."),
+                    string(USER_ID)
+                        .description("ID of the user who posted the message; empty when Slack does not name one."))))
         .agentRequest(
             agentRequest()
                 .attachments(ATTACHMENTS)
-                .threadId(THREAD_ID))
+                .threadId(THREAD_ID)
+                .personId(USER_ID))
         .webhookRequest(SlackNewMessageTrigger::webhookRequest)
         .webhookValidateOnEnable(SlackAnyEventTrigger::webhookValidateOnEnable)
         .webhookValidateWithConnection(SlackWebhookUtils::validate)
@@ -122,6 +127,7 @@ public class SlackNewMessageTrigger {
         request.put(MESSAGE, text);
         request.put(ATTACHMENTS, SlackFileUtils.download(files, context));
         request.put(THREAD_ID, event.get(THREAD_TS) instanceof String threadTs ? threadTs : "");
+        request.put(USER_ID, event.get(USER) instanceof String userId ? userId : "");
 
         return List.of(request);
     }

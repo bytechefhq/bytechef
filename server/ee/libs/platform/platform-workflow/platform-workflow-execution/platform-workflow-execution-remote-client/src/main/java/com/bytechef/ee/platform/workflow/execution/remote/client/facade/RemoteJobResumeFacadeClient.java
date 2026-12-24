@@ -136,6 +136,16 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public JobResumeOutcome resumeJobWithReply(String id, String reply, Responder responder) {
+        return loadBalancedRestClient.post(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(JOB_RESUME_FACADE + "/resume-job-with-reply")
+                .build(),
+            new ResumeJobWithReplyRequest(id, reply, responder), JobResumeOutcome.class);
+    }
+
+    @Override
     public JobResumeOutcome resumeJobStreaming(
         String id, Map<String, Object> data, LongConsumer jobIdConsumer) {
 
@@ -168,5 +178,8 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     @SuppressFBWarnings("EI")
     private record ResumeJobWithChoicesRequest(
         String id, Map<Integer, List<Integer>> choices, Responder responder) {
+    }
+
+    private record ResumeJobWithReplyRequest(String id, String reply, Responder responder) {
     }
 }
