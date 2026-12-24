@@ -1,4 +1,5 @@
 import {callServer} from './calls';
+import {cutText} from './cutText';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
 import {registerEveryTableLoad} from './tableWrites';
 
@@ -12,6 +13,7 @@ export interface LinkValueI {
 
 export interface LinkChoicesI {
     error: Error | null;
+    isLoading: boolean;
     isTruncated: boolean;
     options: LinkValueI[];
 }
@@ -26,13 +28,16 @@ type ListenerType = (choices: LinkChoicesI) => void;
 
 const LINK_FIELDS = ['id', 'label', 'values'];
 const MAXIMUM_CHOICES = 50;
+const MAXIMUM_REMEMBERED_LABEL_LENGTH = 200;
+const MAXIMUM_REMEMBERED_LINKS = 10_000;
 const MISSING_NAMES_MESSAGE =
     'LinkSelect needs \'tableKey\' and \'column\', such as tableKey="requests" column="customer".';
 
+const rememberedLinks = new Set<string>();
 const sharedLoads = new Map<string, ReturnType<typeof createSharedLoad>>();
 
 export function followLinkChoices(request: ChoicesRequestI, listener: ListenerType) {
-    const name = JSON.stringify([request.tableKey, request.column, request.search]);
+    const name = toLoadName(request);
 
     const sharedLoad = sharedLoads.get(name) || createSharedLoad(request, () => sharedLoads.delete(name));
 
@@ -43,6 +48,10 @@ export function followLinkChoices(request: ChoicesRequestI, listener: ListenerTy
 
 export function getLinkLabel(id: RowIdType, label?: string) {
     return typeof label === 'string' && label.trim() !== '' ? label : `Entry ${id}`;
+}
+
+export function hasRememberedLink(column: string, id: RowIdType, label: string) {
+    return rememberedLinks.has(toRememberedLink(column, id, label));
 }
 
 export function isLinkValue(value: unknown): value is LinkValueI {
@@ -61,12 +70,39 @@ export function isRowId(value: unknown): value is RowIdType {
     return typeof value === 'number' || (typeof value === 'string' && value !== '');
 }
 
+export function joinSpaces(text: string) {
+    return text.split(/\s+/).filter(Boolean).join(' ');
+}
+
+export function rememberLink(column: string, {id, label}: Pick<LinkValueI, 'id' | 'label'>) {
+    const link = toRememberedLink(column, id, label);
+
+    rememberedLinks.delete(link);
+    rememberedLinks.add(link);
+
+    if (rememberedLinks.size > MAXIMUM_REMEMBERED_LINKS) {
+        const [oldestLink] = rememberedLinks;
+
+        rememberedLinks.delete(oldestLink);
+    }
+}
+
+export function retryLinkChoices(request: ChoicesRequestI) {
+    const sharedLoad = sharedLoads.get(toLoadName(request));
+
+    sharedLoad?.retry();
+}
+
 export function toIdName(column: string) {
     return `${column}Id`;
 }
 
 export function toLabel(value: unknown) {
     return isLinkValue(value) ? value.label : value;
+}
+
+export function toShortLinkLabel(id: RowIdType, label: string, maximumLength: number) {
+    return cutText(joinSpaces(getLinkLabel(id, label)), maximumLength);
 }
 
 export function toSentValue(value: unknown) {
@@ -95,6 +131,10 @@ function createSharedLoad(request: ChoicesRequestI, forget: () => void) {
         }
 
         isOpen = true;
+
+        if (choices?.error) {
+            show({...choices, isLoading: true});
+        }
 
         do {
             isRemembered = false;
@@ -140,6 +180,11 @@ function createSharedLoad(request: ChoicesRequestI, forget: () => void) {
                 }
             };
         },
+        retry: () => {
+            if (!isOpen) {
+                void load();
+            }
+        },
     };
 }
 
@@ -164,8 +209,16 @@ async function loadChoices({column, search, tableKey}: ChoicesRequestI): Promise
             throw new Error(UNREADABLE_ANSWER_MESSAGE);
         }
 
-        return {error: null, isTruncated: answer?.isTruncated === true, options};
+        return {error: null, isLoading: false, isTruncated: answer?.isTruncated === true, options};
     } catch (error) {
-        return {error: error as Error, isTruncated: false, options: []};
+        return {error: error as Error, isLoading: false, isTruncated: false, options: []};
     }
+}
+
+function toLoadName({column, search, tableKey}: ChoicesRequestI) {
+    return JSON.stringify([tableKey, column, search]);
+}
+
+function toRememberedLink(column: string, id: RowIdType, label: string) {
+    return JSON.stringify([column, String(id), cutText(label, MAXIMUM_REMEMBERED_LABEL_LENGTH)]);
 }

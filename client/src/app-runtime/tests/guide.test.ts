@@ -74,6 +74,7 @@ describe('guide', () => {
             "customer: {id: 3, label: 'smith', values: {city: 'berlin'}}",
             '<LinkSelect tableKey="requests" column="customer"',
             'Write its `id` or the object itself',
+            'It works only for a link the app may write (`writable`), also in a filter.',
             'Pass `row.customer` as `value`, not only its id',
             '`{customer: row.customer}`',
             "Rows can't be sorted by a link.",
