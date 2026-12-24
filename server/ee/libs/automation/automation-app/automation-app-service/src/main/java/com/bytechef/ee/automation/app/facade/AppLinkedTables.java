@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
@@ -51,9 +52,12 @@ public class AppLinkedTables {
 
     public Map<String, Long> resolve(
         long workspaceId, long environmentId, DataTableInfo dataTableInfo, TableNeed need,
-        Map<String, Long> storedDataTableIds, boolean chosen) {
+        @Nullable Confirmed<TableNeed> confirmed, boolean chosen) {
 
         Map<String, LinkNeed> links = need.links();
+        Map<String, Long> storedDataTableIds = confirmed == null ? Map.of() : confirmed.linkedDataTableIds();
+        Map<String, Long> confirmedDataTableIds = confirmed == null
+            ? Map.of() : AppNeedRules.getLinkedDataTableIds(need, confirmed);
         Map<String, Long> linkedDataTableIds = new TreeMap<>();
 
         for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
@@ -79,8 +83,14 @@ public class AppLinkedTables {
 
             Long storedDataTableId = storedDataTableIds.get(linkColumn);
 
-            if (!Objects.equals(storedDataTableId, targetDataTableId)) {
-                checkName(linkColumn, link, targetDataTableInfo, storedDataTableId == null || chosen);
+            if (!chosen && storedDataTableId != null && !storedDataTableId.equals(targetDataTableId)) {
+                throw newInvalidException(
+                    "The link column '%s' points to another table than the one that was confirmed".formatted(
+                        linkColumn));
+            }
+
+            if (!targetDataTableId.equals(confirmedDataTableIds.get(linkColumn))) {
+                checkName(linkColumn, link, targetDataTableInfo);
             }
 
             checkColumns(linkColumn, link, targetDataTableInfo);
@@ -160,15 +170,8 @@ public class AppLinkedTables {
         }
     }
 
-    private static void checkName(
-        String linkColumn, LinkNeed link, DataTableInfo targetDataTableInfo, boolean nameDecides) {
-
+    private static void checkName(String linkColumn, LinkNeed link, DataTableInfo targetDataTableInfo) {
         String targetTableName = targetDataTableInfo.name();
-
-        if (!nameDecides) {
-            throw newInvalidException(
-                "The link column '%s' points to another table than the one that was confirmed".formatted(linkColumn));
-        }
 
         if (!targetTableName.equalsIgnoreCase(link.tableName())) {
             throw newInvalidException(

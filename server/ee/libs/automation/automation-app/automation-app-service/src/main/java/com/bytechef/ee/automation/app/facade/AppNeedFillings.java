@@ -211,12 +211,8 @@ public class AppNeedFillings {
                 need, getRows(confirmedNeeds.tables(), key));
 
             if (dataTableId != null) {
-                Map<String, Long> storedDataTableIds = confirmedNeed
-                    .map(confirmed -> AppNeedRules.getLinkedDataTableIds(need, confirmed))
-                    .orElse(Map.of());
-
                 Map<String, Long> linkedDataTableIds = checkTable(
-                    appInstance, need, dataTableId, storedDataTableIds, true);
+                    appInstance, need, dataTableId, confirmedNeed.orElse(null), true);
 
                 appDataTableService.confirm(appInstanceId, key, need, dataTableId, linkedDataTableIds);
             } else if (confirmedNeed.isEmpty() || hasMovedLink(appInstance, need, confirmedNeed.get())) {
@@ -406,10 +402,9 @@ public class AppNeedFillings {
         AppInstance appInstance, TableNeed need, Confirmed<TableNeed> confirmed) {
 
         long dataTableId = Objects.requireNonNull(confirmed.fillingId());
-        Map<String, Long> storedDataTableIds = AppNeedRules.getLinkedDataTableIds(need, confirmed);
 
         try {
-            return Optional.of(checkTable(appInstance, need, dataTableId, storedDataTableIds, false));
+            return Optional.of(checkTable(appInstance, need, dataTableId, confirmed, false));
         } catch (ConfigurationException configurationException) {
             return Optional.empty();
         }
@@ -532,8 +527,8 @@ public class AppNeedFillings {
     }
 
     private Map<String, Long> checkTable(
-        AppInstance appInstance, TableNeed need, long dataTableId, Map<String, Long> storedDataTableIds,
-        boolean chosen) {
+        AppInstance appInstance, TableNeed need, long dataTableId,
+        @Nullable Confirmed<TableNeed> confirmed, boolean chosen) {
 
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
 
@@ -556,8 +551,7 @@ public class AppNeedFillings {
         }
 
         return appLinkedTables.resolve(
-            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, storedDataTableIds,
-            chosen);
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen);
     }
 
     private static void checkDeleteClearsNoLinks(

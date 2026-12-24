@@ -105,6 +105,29 @@ class AppLinkedTablesTest {
     }
 
     @Test
+    void testAWiderLinkNeedsTheStoredTableAndTheNameUnlessAPersonChose() {
+        List<LinkNeed> confirmedLinks = List.of(
+            new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name"),
+            new LinkNeed("customers", CUSTOMER_LINK.columns(), "city"),
+            new LinkNeed("people", CUSTOMER_LINK.columns(), "name"));
+
+        for (LinkNeed confirmedLink : confirmedLinks) {
+            assertThat(resolve(CUSTOMERS_ID, confirmedLink, Map.of("customer", CUSTOMERS_ID), false))
+                .isEqualTo(Map.of("customer", CUSTOMERS_ID));
+            assertThat(resolve(CUSTOMERS_ID, confirmedLink, Map.of("customer", CLIENTS_ID), true))
+                .isEqualTo(Map.of("customer", CUSTOMERS_ID));
+
+            assertBindingInvalid(
+                () -> resolve(CUSTOMERS_ID, confirmedLink, Map.of("customer", CLIENTS_ID), false));
+
+            for (boolean chosen : List.of(false, true)) {
+                assertBindingInvalid(
+                    () -> resolve(CLIENTS_ID, confirmedLink, Map.of("customer", CLIENTS_ID), chosen));
+            }
+        }
+    }
+
+    @Test
     void testAStoredTableStillNeedsTheWorkspaceTheColumnsAndTheLabel() {
         whenDataTable(CUSTOMERS_ID, "customers", 7L, LINKED_COLUMNS);
 
@@ -139,7 +162,7 @@ class AppLinkedTablesTest {
         for (LinkNeed link : links) {
             assertBindingInvalid(
                 () -> appLinkedTables.resolve(
-                    WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), newNeed(link), Map.of(), true));
+                    WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), newNeed(link), null, true));
         }
     }
 
@@ -159,7 +182,7 @@ class AppLinkedTablesTest {
         for (TableNeed need : needs) {
             assertBindingInvalid(
                 () -> appLinkedTables.resolve(
-                    WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, Map.of(), true));
+                    WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, null, true));
         }
     }
 
@@ -174,7 +197,8 @@ class AppLinkedTablesTest {
                 assertBindingInvalid(
                     () -> appLinkedTables.resolve(
                         WORKSPACE_ID, ENVIRONMENT_ID, dataTableInfo, newNeed(CUSTOMER_LINK),
-                        Map.of("customer", CUSTOMERS_ID), chosen));
+                        new Confirmed<>(newNeed(CUSTOMER_LINK), REQUESTS_ID, Map.of("customer", CUSTOMERS_ID)),
+                        chosen));
             }
         }
     }
@@ -184,7 +208,7 @@ class AppLinkedTablesTest {
         assertThat(
             appLinkedTables.resolve(
                 WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), newNeed(Map.of()),
-                Map.of("customer", CLIENTS_ID), false)).isEmpty();
+                new Confirmed<>(newNeed(CUSTOMER_LINK), REQUESTS_ID, Map.of("customer", CLIENTS_ID)), false)).isEmpty();
         assertThat(findMovedLinkColumn(newNeed(Map.of()), Map.of("customer", CLIENTS_ID))).isNull();
 
         verifyNoInteractions(dataTableService);
@@ -246,7 +270,7 @@ class AppLinkedTablesTest {
                 WORKSPACE_ID, ENVIRONMENT_ID, need, new Confirmed<>(need, REQUESTS_ID, linkedDataTableIds))).isNull();
         assertBindingInvalid(
             () -> withoutDataTables.resolve(
-                WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, Map.of(), true));
+                WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, null, true));
     }
 
     private static void assertBindingInvalid(Runnable runnable) {
@@ -298,9 +322,15 @@ class AppLinkedTablesTest {
     }
 
     private Map<String, Long> resolve(long targetDataTableId, Map<String, Long> storedDataTableIds, boolean chosen) {
+        return resolve(targetDataTableId, CUSTOMER_LINK, storedDataTableIds, chosen);
+    }
+
+    private Map<String, Long> resolve(
+        long targetDataTableId, LinkNeed confirmedLink, Map<String, Long> storedDataTableIds, boolean chosen) {
+
         return appLinkedTables.resolve(
             WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(targetDataTableId), newNeed(CUSTOMER_LINK),
-            storedDataTableIds, chosen);
+            new Confirmed<>(newNeed(confirmedLink), REQUESTS_ID, storedDataTableIds), chosen);
     }
 
     private void whenDataTable(

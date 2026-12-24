@@ -26,6 +26,7 @@ import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
+import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -375,7 +376,7 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
         assertThat(appPreviewFacade.getPreview(appId)
             .missingNeeds()).containsExactly("table requests");
 
-        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name"));
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
 
         assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
         assertThat(appPreviewFacade.getPreview(appId)
@@ -464,7 +465,36 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
-    void testOneMoreColumnOfAMovedLinkIsCheckedByTheNameOfTheNewTable() {
+    void testAMovedLinkAsksAPersonWhateverTheNeedAndTheName() {
+        for (String nextColumnName : List.of("name", "city")) {
+            long appId = createByteChefApp("Linked " + nextColumnName);
+
+            stubRequestsLinkedTo(71L, 110L);
+            stubLinkedTable(110L, "customers", "name", "city");
+
+            long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+            stubRequestsLinkedTo(71L, 120L);
+            stubLinkedTable(120L, "customers", "name", "city");
+
+            appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", nextColumnName));
+
+            assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+            assertThat(appPreviewFacade.getPreview(appId)
+                .missingNeeds()).containsExactly("table requests");
+
+            long appInstanceId = deployAcceptedDraft(appId);
+
+            assertThat(appDataTableService.getConfirmedRows(appInstanceId)).isEmpty();
+
+            appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null);
+
+            assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 120L));
+        }
+    }
+
+    @Test
+    void testOneMoreColumnOfAnUnmovedLinkKeepsTheTable() {
         long appId = createByteChefApp("Linked");
 
         stubRequestsLinkedTo(71L, 110L);
@@ -472,19 +502,35 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
         long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
 
-        stubRequestsLinkedTo(71L, 120L);
-        stubLinkedTable(120L, "customers", "name", "city");
-
         appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
 
-        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 120L));
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+        assertThat(getLinkedDataTableIds(deployAcceptedDraft(appId))).isEqualTo(Map.of("customer", 110L));
+    }
 
-        stubRequestsLinkedTo(71L, 130L);
-        stubLinkedTable(130L, "suppliers", "name", "city", "phone");
+    @Test
+    void testALinkMovedAfterTheAcceptanceIsAlsoAskedForInDevelopment() {
+        long appId = createByteChefApp("Linked");
 
-        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city", "phone"));
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name");
 
-        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+        confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        stubRequestsLinkedTo(71L, 120L);
+        stubLinkedTable(120L, "customers", "name");
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.DEVELOPMENT)).getId();
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).isEqualTo(Map.of("customer", 110L));
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion))
+            .extracting(MissingNeedDTO::linkColumn)
+            .containsExactly("customer");
+        assertErrorType(
+            () -> appInstanceFacade.enableAppInstance(appInstanceId, true), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
     }
 
     private long confirmLinkedPreview(long appId, AppNeeds needs) {

@@ -341,6 +341,36 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testAWiderVersionOfAMovedLinkAsksAPersonAlsoForATableOfTheSameName() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        replaceCustomersByAnotherTable();
+
+        int widerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city"));
+
+        assertNotConfirmed(() -> changeVersion(projectDeploymentId, widerVersion));
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, widerVersion, requestsChoice(REQUESTS_ID));
+        changeVersion(projectDeploymentId, widerVersion);
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactlyInAnyOrder(
+            Map.of("customer", CUSTOMERS_ID), Map.of("customer", CLIENTS_ID));
+    }
+
+    @Test
     void testAVersionWithFewerLinksLeavesTheOtherLinkedTablesOut() {
         long appId = createByteChefApp("Linked");
         long suppliersId = 130L;
