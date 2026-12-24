@@ -785,11 +785,35 @@ Where each check lives:
 | A real click or Enter (`isTrusted`), not within 500 ms after the app focused the link, not from a control inside it | `frame/events.ts`, `frame/personEvents.ts`, `frame/renderer.ts` |
 | Not the host name of ByteChef | `viewer/openableAddress.ts` |
 | The question, with Cancel focused | `viewer/LinkDialog.tsx` |
-| No click or key within 500 ms after the question or the bar appears, by the time of the press; the mouse has moved before Open | `viewer/useEarlyInputGuard.ts` |
+| No early click or key in the question and the bar; the mouse has moved before Open | `viewer/useEarlyInputGuard.ts` |
+| Focus that goes to the app while the question is open comes back to Cancel | `viewer/LinkDialog.tsx` |
 | Form and size of a file | `shared/download.ts`, in the frame and again in the viewer; the bytes in `viewer/downloadFile.ts` |
 | Five files in ten seconds | `frame/main.ts` |
 | Names of files and formulas in CSV | `viewer/downloadFile.ts` |
 
+- **The question is the boundary, not the checks of the frame.** The frame draws what the app sends, so its checks (a
+  real click, 500 ms after the app moved the focus, no control inside the link) only reduce questions that nobody asked
+  for. What keeps a page from opening is that the viewer opens it only after the person clicks Open.
+- **The guard of the question and the bar** (`useEarlyInputGuard`) refuses a click, Enter or Space until 500 ms have
+  passed. In the bar the count starts when it is on the screen, in the question when its fade-in of 200 ms is over
+  (`FADE_IN_TIME` in `LinkDialog.tsx`, next to the class of the fade).
+  - Every press or key that is too early starts the 500 ms again, so a run of taps, clicks or keys never gets through
+    and one after a pause does. The repeats of a key that is held down are always refused and don't start the count
+    again. Escape always closes the question.
+  - A click counts from its press. A click without a press seen by the window, as a screen reader or voice control can
+    make it, counts from its own time and needs no movement of the mouse. That is safe only because the guard listens
+    for presses in a layout effect, before the question or the bar is painted.
+  - Open under a mouse also needs a movement of 10 px since the question appeared. Touch, pen and keys don't.
+  - After a refused click on Open the question says "Move the pointer or wait a moment, then choose Open again." The
+    line has its place from the start, so that Open never moves.
+- **Focus.** When the app takes the focus while the question is open, the page only gets a `blur` of the window, and
+  Firefox names the frame as the active element after that event. So `LinkDialog` looks one task later.
+- **`loadAll()`** of `useTable` (`worker/hooks.ts`) reads every row that matches the filter, 200 at a time, and throws
+  above 5,000 rows (`MAXIMUM_DOWNLOAD_ROWS`). It sorts by `id` and asks for the rows with an `id` greater than the last
+  one it got, not by offset, so that rows added or deleted meanwhile don't make it skip or repeat others. The order of
+  `sort` is made in the worker at the end. This rests on the server: `id` can be filtered and sorted without being a
+  column of the need, also as text, and the own-rows rule applies to every page.
+  `ByteChefAppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
   cookies belong to a host name, not to a port.
@@ -800,8 +824,8 @@ Where each check lives:
 - A link opens with `noopener,noreferrer` in a new tab, `mailto:` too, so that a mail service in the browser does not
   replace the app.
 - jsdom can't make a trusted event. `byteChefAppLinksDownloads.spec.ts` and `byteChefAppIsolation.spec.ts` prove the
-  clicks, the keys, the saved bytes and the isolation in Chromium, Firefox and WebKit. Run them against the built client
-  served by the server, because the Vite dev server sends no Content Security Policy.
+  clicks, the taps, the keys, the saved bytes and the isolation in Chromium, Firefox and WebKit. Run them against the
+  built client served by the server, because the Vite dev server sends no Content Security Policy.
 
 ## Building apps in AI Hub
 
