@@ -190,6 +190,39 @@ chat.
   runs your ByteChef can change this time. When many people open such apps at the same time, totals can take longer to
   appear, or show an error.
 
+### Charts in an app
+
+An app that runs in ByteChef can show its totals as charts. Ask the assistant for one in the chat, for example *Show
+the requests per month as bars, one color per status*. An app can show three kinds:
+
+- **Bars** compare numbers, such as the requests per month or per team.
+- **Lines** show how a number changes over time.
+- **Pies** show the parts of a whole, such as the share of each customer.
+
+To see the numbers, move the mouse over the chart or tap it. With the keyboard, press **Tab** until the chart is
+selected, then use the left and right arrow keys, **Home** and **End**. Screen readers also find all numbers of a
+chart in a table.
+
+- A month, week or day without rows is shown as 0 when the chart counts or adds up. For an average it is a gap.
+- A chart has at most eight colors. When it counts or adds up and has more values to color, it shows the seven largest
+  and puts the others together as **Other**.
+- Numbers from 1,000 on are short beside the chart, such as `9.5K`. The whole number appears when you point at it.
+
+A line below a chart tells you when something is missing:
+
+| Text | What it means |
+|---|---|
+| **Not all groups are shown** | There are more groups, such as days or customers, than the app loaded or the chart can show. A chart over time shows the newest ones. Narrow the filter, or ask the assistant for weeks or months instead of days. A gap in such a chart means that the number is not known. |
+| **Not all rows are shown** | The chart uses only the rows of one page, not the whole table. Ask the assistant to use totals instead. |
+| **Rows without a date are not shown** | Some rows have no date, so a line has no place for them. |
+| **Rows without a number are not shown** | Some rows have no number, so a pie has no slice for them. |
+| **Loading…** | You changed a filter, and the chart still shows the numbers from before. |
+
+A pie that misses groups shows only the text and no slices, because the shares would be wrong.
+
+One chart shows at most 500 groups and 2,000 values, and one app at most 50 charts at the same time. If there are
+more, a sentence appears in place of the chart, and the rest of the app goes on.
+
 ## The app page
 
 Open the app from its project. The page has the **Draft**, **Needs**, **Preview**, **Versions** and **Activity** tabs.
