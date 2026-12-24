@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261224100000" author="Ivica Cardic">
+        <createTable tableName="open_question">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="component_name" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="connection_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="conversation_id" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="thread_id" type="VARCHAR(256)"/>
+            <column name="message_id" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="person_id" type="VARCHAR(256)"/>
+            <column name="resume_id" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="answer_message_id" type="VARCHAR(256)"/>
+            <column name="closed" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="open_question" indexName="idx_open_question_component_name_conversation_id">
+            <column name="component_name"/>
+            <column name="conversation_id"/>
+        </createIndex>
+        <createIndex tableName="open_question" indexName="idx_open_question_job_id">
+            <column name="job_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

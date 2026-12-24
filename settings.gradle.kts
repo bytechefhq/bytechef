@@ -284,6 +284,8 @@ include("server:libs:platform:platform-notification:platform-notification-servic
 include("server:libs:platform:platform-oauth2:platform-oauth2-api")
 include("server:libs:platform:platform-oauth2:platform-oauth2-service")
 include("server:libs:platform:platform-oauth2-authorization-server")
+include("server:libs:platform:platform-open-question:platform-open-question-api")
+include("server:libs:platform:platform-open-question:platform-open-question-service")
 include("server:libs:platform:platform-scheduler:platform-scheduler-api")
 include("server:libs:platform:platform-scheduler:platform-scheduler-impl")
 include("server:libs:platform:platform-scheduler:platform-scheduler-jobrunr")
