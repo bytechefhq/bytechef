@@ -38,8 +38,8 @@ import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -333,7 +333,7 @@ class AppTableExecutionFacadeTest {
         List<Thread> threads = occupyPlaces(firstAppInstanceId, placeCount, finishLatch);
 
         try {
-            assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
+            assertThatExceptionOfType(AppCallLimitExceededException.class)
                 .isThrownBy(() -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)))
                 .withMessage(expectedMessage)
                 .satisfies(exception -> assertThat(exception.getRetryAfterSeconds()).isEqualTo(2));

@@ -16,8 +16,8 @@ import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -522,7 +522,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         try {
             result = executeTranslated(getTableCall(principal, rows, key, allowedTableReachesOperator), function);
-        } catch (ByteChefAppCallLimitExceededException limitExceededException) {
+        } catch (AppCallLimitExceededException limitExceededException) {
             throw limitExceededException;
         } catch (RuntimeException runtimeException) {
             recordFailure(principal, key, operationName, start, runtimeException);

@@ -7,7 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -91,7 +91,7 @@ class AppTableSummaryPlaces {
                 "A summary of app instance {} found no free place, the limit of the {} is full", appInstanceId,
                 limitName);
 
-            throw new ByteChefAppCallLimitExceededException(refusalMessage, RETRY_AFTER_SECONDS);
+            throw new AppCallLimitExceededException(refusalMessage, RETRY_AFTER_SECONDS);
         }
     }
 
