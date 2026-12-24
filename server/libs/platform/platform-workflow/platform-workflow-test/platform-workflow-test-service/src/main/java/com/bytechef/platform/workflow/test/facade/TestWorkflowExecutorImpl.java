@@ -378,6 +378,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return resolution.data();
         }
 
+        if (QuestionFormInputs.isDecision(inputs, resumeData)) {
+            throw new ApprovalInputException(List.of("Send the form to answer it"));
+        }
+
         Map<String, Object> answeredData = new HashMap<>(resolution.data());
 
         answeredData.remove(QuestionFormInputs.ANSWERED_BY);
