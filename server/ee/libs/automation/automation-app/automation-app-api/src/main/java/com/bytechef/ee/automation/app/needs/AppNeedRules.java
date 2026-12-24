@@ -10,10 +10,12 @@ package com.bytechef.ee.automation.app.needs;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.util.AppHashes;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -97,7 +99,9 @@ public final class AppNeedRules {
             isOwnerColumnEqualOrAdded(need, confirmedNeed) &&
             containsAll(confirmedNeed.writableColumns(), need.writableColumns()) &&
             Objects.equals(
-                toCanonicalValues(need.serverSetValues()), toCanonicalValues(confirmedNeed.serverSetValues()));
+                toCanonicalValues(need.serverSetValues()), toCanonicalValues(confirmedNeed.serverSetValues()))
+            &&
+            areLinksWithin(need.links(), confirmedNeed.links());
     }
 
     public static boolean isWithin(WorkflowNeed need, WorkflowNeed confirmedNeed) {
@@ -184,6 +188,18 @@ public final class AppNeedRules {
         return containsAll(confirmedColumns, columns);
     }
 
+    private static boolean areLinksWithin(Map<String, LinkNeed> links, Map<String, LinkNeed> confirmedLinks) {
+        for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
+            LinkNeed confirmedLink = confirmedLinks.get(entry.getKey());
+
+            if (confirmedLink == null || !isLinkWithin(entry.getValue(), confirmedLink)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static boolean containsAll(Collection<?> confirmedValues, Collection<?> values) {
         return new HashSet<>(confirmedValues).containsAll(values);
     }
@@ -192,6 +208,15 @@ public final class AppNeedRules {
         return confirmedNeeds.stream()
             .filter(confirmedNeed -> filled ? confirmedNeed.fillingId() != null : confirmedNeed.fillingId() == null)
             .toList();
+    }
+
+    private static boolean isLinkWithin(LinkNeed link, LinkNeed confirmedLink) {
+        Map<String, ColumnType> columns = link.columns();
+        Map<String, ColumnType> confirmedColumns = confirmedLink.columns();
+
+        return Objects.equals(link.tableName(), confirmedLink.tableName()) &&
+            Objects.equals(link.labelColumn(), confirmedLink.labelColumn()) &&
+            containsAll(confirmedColumns.entrySet(), columns.entrySet());
     }
 
     private static boolean isOwnerColumnEqualOrAdded(TableNeed need, TableNeed confirmedNeed) {
@@ -244,10 +269,33 @@ public final class AppNeedRules {
         return canonicalForm;
     }
 
+    private static Map<String, Object> toCanonicalForm(LinkNeed link) {
+        Map<String, Object> canonicalForm = new TreeMap<>();
+
+        canonicalForm.put("columns", toCanonicalMap(link.columns(), Enum::name));
+
+        String labelColumn = link.labelColumn();
+
+        if (labelColumn != null) {
+            canonicalForm.put("labelColumn", labelColumn);
+        }
+
+        canonicalForm.put("tableName", link.tableName());
+
+        return canonicalForm;
+    }
+
     private static Map<String, Object> toCanonicalForm(TableNeed need) {
         Map<String, Object> canonicalForm = new TreeMap<>();
 
         canonicalForm.put("columns", toCanonicalMap(need.columns(), Enum::name));
+
+        Map<String, LinkNeed> links = need.links();
+
+        if (!links.isEmpty()) {
+            canonicalForm.put("links", toCanonicalMap(links, AppNeedRules::toCanonicalForm));
+        }
+
         canonicalForm.put(
             "operations",
             sort(
