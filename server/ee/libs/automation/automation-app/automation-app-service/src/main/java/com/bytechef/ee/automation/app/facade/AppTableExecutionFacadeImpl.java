@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -21,12 +22,13 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
 import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
-import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -118,6 +120,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         CALL_REFUSED_MESSAGE, LINKED_ROW_NOT_FOUND_MESSAGE, ROW_IN_USE_MESSAGE);
 
     private final AppInstanceService appInstanceService;
+    private final AppInstanceUsageService appInstanceUsageService;
     private final ApplicationProperties applicationProperties;
     private final AppReachResolver appReachResolver;
     private final AppService appService;
@@ -130,14 +133,15 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     @SuppressFBWarnings("EI")
     public AppTableExecutionFacadeImpl(
-        AppInstanceService appInstanceService, ApplicationProperties applicationProperties,
-        AppReachResolver appReachResolver, AppService appService, AppTableSummaryPlaces appTableSummaryPlaces,
-        ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
+        AppInstanceService appInstanceService, AppInstanceUsageService appInstanceUsageService,
+        ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
+        AppTableSummaryPlaces appTableSummaryPlaces, ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
         ObjectProvider<DataTableRowService> dataTableRowServiceProvider,
         ObjectProvider<DataTableService> dataTableServiceProvider,
         ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager) {
 
         this.appInstanceService = appInstanceService;
+        this.appInstanceUsageService = appInstanceUsageService;
         this.applicationProperties = applicationProperties;
         this.appReachResolver = appReachResolver;
         this.appService = appService;
@@ -150,8 +154,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     @Override
-    public void delete(String key, long rowId) {
-        execute(key, AppDataTableOperation.DELETE, tableCall -> {
+    public void delete(String key, @Nullable AppTableRows rows, long rowId) {
+        execute(key, rows, AppDataTableOperation.DELETE, tableCall -> {
             checkDataTable(tableCall, Set.of());
 
             return transactionTemplate.execute(status -> deleteRow(tableCall, rowId));
@@ -159,8 +163,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     @Override
-    public Map<String, Object> insert(String key, Map<String, Object> values) {
-        return execute(key, AppDataTableOperation.CREATE, tableCall -> {
+    public Map<String, Object> insert(String key, @Nullable AppTableRows rows, Map<String, Object> values) {
+        return execute(key, rows, AppDataTableOperation.CREATE, tableCall -> {
             Map<String, Object> rowValues = toWritableValues(tableCall, values);
 
             checkDataTable(tableCall, rowValues.keySet());
@@ -185,8 +189,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     @Override
-    public AppTablePageDTO list(String key, AppTableQueryDTO query) {
-        return execute(key, AppDataTableOperation.READ, tableCall -> {
+    public AppTablePageDTO list(String key, @Nullable AppTableRows rows, AppTableQueryDTO query) {
+        return execute(key, rows, AppDataTableOperation.READ, tableCall -> {
             if (query == null) {
                 throw newRequestInvalidException("The query is missing");
             }
@@ -223,21 +227,23 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                         tableCall.dataTableId(), conditions, sorts, limit, offset, linkColumns,
                         tableCall.environmentId()));
 
-            List<Map<String, Object>> rows = toRows(tableCall, dataTableRows);
+            List<Map<String, Object>> listedRows = toRows(tableCall, dataTableRows);
 
             long total = readRows(
                 tableCall,
                 () -> dataTableRowService.countRows(
                     tableCall.dataTableId(), conditions, tableCall.environmentId()));
 
-            return new AppTablePageDTO(rows, total);
+            return new AppTablePageDTO(listedRows, total);
         });
     }
 
     @Override
-    public AppTableOptionsDTO options(String key, String column, @Nullable String search, int limit, int offset) {
+    public AppTableOptionsDTO options(
+        String key, @Nullable AppTableRows rows, String column, @Nullable String search, int limit, int offset) {
+
         return execute(
-            key, OPTIONS_OPERATION_NAME, tableReaches -> getOptionTableReaches(key, column, tableReaches),
+            key, rows, OPTIONS_OPERATION_NAME, tableReaches -> getOptionTableReaches(key, column, tableReaches),
             tableCall -> {
                 checkOptionsQuery(search, limit, offset);
 
@@ -272,8 +278,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     @Override
-    public AppTableSummaryDTO summarize(String key, AppTableSummaryQueryDTO query) {
-        return execute(key, AppDataTableOperation.READ, SUMMARIZE_OPERATION_NAME, tableCall -> {
+    public AppTableSummaryDTO summarize(String key, @Nullable AppTableRows rows, AppTableSummaryQueryDTO query) {
+        return execute(key, rows, AppDataTableOperation.READ, SUMMARIZE_OPERATION_NAME, tableCall -> {
             if (query == null) {
                 throw newRequestInvalidException("The query is missing");
             }
@@ -315,8 +321,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     @Override
-    public Map<String, Object> update(String key, long rowId, Map<String, Object> values) {
-        return execute(key, AppDataTableOperation.UPDATE, tableCall -> {
+    public Map<String, Object> update(String key, @Nullable AppTableRows rows, long rowId, Map<String, Object> values) {
+        return execute(key, rows, AppDataTableOperation.UPDATE, tableCall -> {
             Map<String, Object> rowValues = toWritableValues(tableCall, values);
 
             checkDataTable(tableCall, rowValues.keySet());
@@ -354,6 +360,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         TableReach tableReach = tableCall.tableReach();
         TableNeed need = tableReach.need();
         String key = tableReach.key();
+
+        if (!isNeedOfRows(tableCall.rows(), need)) {
+            throw newUnavailableException(key, "The need is not one for the rows that were asked for");
+        }
 
         DataTableService dataTableService = getAvailable(dataTableServiceProvider, key);
 
@@ -482,22 +492,26 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return deletedDataTableRows;
     }
 
-    private <T> T execute(String sentKey, AppDataTableOperation operation, Function<TableCall, T> function) {
-        return execute(sentKey, operation, operation.name(), function);
+    private <T> T execute(
+        String sentKey, @Nullable AppTableRows rows, AppDataTableOperation operation,
+        Function<TableCall, T> function) {
+
+        return execute(sentKey, rows, operation, operation.name(), function);
     }
 
     private <T> T execute(
-        String sentKey, AppDataTableOperation operation, String operationName, Function<TableCall, T> function) {
+        String sentKey, @Nullable AppTableRows rows, AppDataTableOperation operation, String operationName,
+        Function<TableCall, T> function) {
 
         return execute(
-            sentKey, operationName,
+            sentKey, rows, operationName,
             tableReaches -> getAllowedTableReaches(AppInvocationTexts.toName(sentKey), operation, tableReaches),
             function);
     }
 
     private <T> T execute(
-        String sentKey, String operationName, UnaryOperator<List<TableReach>> allowedTableReachesOperator,
-        Function<TableCall, T> function) {
+        String sentKey, @Nullable AppTableRows rows, String operationName,
+        UnaryOperator<List<TableReach>> allowedTableReachesOperator, Function<TableCall, T> function) {
 
         AppPrincipal principal = AppPrincipal.getCurrent();
         String key = AppInvocationTexts.toName(sentKey);
@@ -507,7 +521,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         T result;
 
         try {
-            result = executeTranslated(getTableCall(principal, key, allowedTableReachesOperator), function);
+            result = executeTranslated(getTableCall(principal, rows, key, allowedTableReachesOperator), function);
         } catch (ByteChefAppCallLimitExceededException limitExceededException) {
             throw limitExceededException;
         } catch (RuntimeException runtimeException) {
@@ -521,7 +535,22 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         externalInvocationRecorder.record(builder.build());
 
+        Long userId = principal.userId();
+
+        if (rows != null && userId != null) {
+            touchLastUsedDate(userId, principal.appInstanceId());
+        }
+
         return result;
+    }
+
+    private static boolean dependsOnPerson(TableNeed need) {
+        Map<String, AppServerSetValue> serverSetValues = need.serverSetValues();
+
+        return need.ownerColumn() != null ||
+            serverSetValues.values()
+                .stream()
+                .anyMatch(serverSetValue -> serverSetValue.type() == AppServerSetValueType.CALLER_ID);
     }
 
     private static <T> T executeTranslated(TableCall tableCall, Function<TableCall, T> function) {
@@ -822,15 +851,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     private TableCall getTableCall(
-        AppPrincipal principal, String key, UnaryOperator<List<TableReach>> allowedTableReachesOperator) {
-
-        AppUser user = AppInstanceAccessChecks.requireUser(principal);
+        AppPrincipal principal, @Nullable AppTableRows rows, String key,
+        UnaryOperator<List<TableReach>> allowedTableReachesOperator) {
 
         AppInstance appInstance = AppInstanceAccessChecks.getEnabledAppInstance(
             principal, appInstanceService, appService);
 
-        if (!AppInstanceAccessChecks.isByteChef(appInstance)) {
-            throw new AccessDeniedException("Only an app run by ByteChef can call data tables");
+        if (AppInstanceAccessChecks.isByteChef(appInstance) != (rows == null)) {
+            throw new IllegalArgumentException("Only an app that ByteChef does not run says whose rows it wants");
         }
 
         AppReach appReach = appReachResolver.getReach(appInstance);
@@ -842,7 +870,17 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 "No data table is bound to the app under '%s'".formatted(key), AppErrorType.APP_DATA_TABLE_NOT_FOUND);
         }
 
-        List<TableReach> allowedTableReaches = allowedTableReachesOperator.apply(tableReaches);
+        List<TableReach> allowedTableReaches = allowedTableReachesOperator.apply(
+            getTableReachesOfFirstTable(getTableReachesOfRows(rows, key, tableReaches)));
+
+        Long userId = principal.userId();
+
+        if (userId == null && allowedTableReaches.stream()
+            .anyMatch(allowedTableReach -> dependsOnPerson(allowedTableReach.need()))) {
+
+            throw new ConfigurationException(
+                "The data table '%s' needs a signed-in person.".formatted(key), AppErrorType.APP_USER_REQUIRED);
+        }
 
         TableReach tableReach = allowedTableReaches.getFirst();
 
@@ -853,7 +891,45 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 .orElse(tableReach);
         }
 
-        return new TableCall(appInstance, tableReach, user.id());
+        return new TableCall(appInstance, tableReach, rows, userId);
+    }
+
+    private static List<TableReach> getTableReachesOfFirstTable(List<TableReach> tableReaches) {
+        TableReach firstTableReach = tableReaches.getFirst();
+
+        return tableReaches.stream()
+            .filter(tableReach -> tableReach.dataTableId() == firstTableReach.dataTableId())
+            .toList();
+    }
+
+    private static List<TableReach> getTableReachesOfRows(
+        @Nullable AppTableRows rows, String key, List<TableReach> tableReaches) {
+
+        List<TableReach> tableReachesOfRows = tableReaches.stream()
+            .filter(tableReach -> isNeedOfRows(rows, tableReach.need()))
+            .toList();
+
+        if (tableReachesOfRows.isEmpty()) {
+            String message = rows == AppTableRows.OWN
+                ? "The live version of the app has no owner column for '%s', so there are no own rows."
+                : "Each person sees only their own rows of '%s'. Ask for rows=OWN.";
+
+            throw newRequestInvalidException(message.formatted(key));
+        }
+
+        return tableReachesOfRows;
+    }
+
+    private static long getUserId(TableCall tableCall) {
+        Long userId = tableCall.userId();
+
+        if (userId == null) {
+            TableReach tableReach = tableCall.tableReach();
+
+            throw newUnavailableException(tableReach.key(), "The need depends on a person, but nobody is signed in");
+        }
+
+        return userId;
     }
 
     private boolean hasConfirmedTargets(AppInstance appInstance, TableReach tableReach) {
@@ -874,6 +950,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         Map<String, ColumnType> columns = need.columns();
 
         return columns.get(column) == ColumnType.LINK;
+    }
+
+    private static boolean isNeedOfRows(@Nullable AppTableRows rows, TableNeed need) {
+        return switch (rows) {
+            case ALL -> need.ownerColumn() == null;
+            case OWN -> need.ownerColumn() != null;
+            case null -> true;
+        };
     }
 
     private static boolean isSortName(String sortName, List<GroupColumn> groupColumns, List<Measure> measures) {
@@ -940,7 +1024,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             Object value = switch (serverSetValue.type()) {
                 case CONSTANT -> serverSetValue.value();
                 case NOW -> String.valueOf(Instant.now());
-                case CALLER_ID -> tableCall.userId();
+                case CALLER_ID -> getUserId(tableCall);
             };
 
             values.put(entry.getKey(), value);
@@ -949,7 +1033,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         String ownerColumn = need.ownerColumn();
 
         if (ownerColumn != null) {
-            values.put(ownerColumn, tableCall.userId());
+            values.put(ownerColumn, getUserId(tableCall));
         }
 
         return values;
@@ -968,6 +1052,9 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         TableNeed need = tableReach.need();
         String key = tableReach.key();
 
+        String ownerColumn = need.ownerColumn();
+        Long ownerUserId = ownerColumn == null ? null : getUserId(tableCall);
+
         DataTableRowFacade dataTableRowFacade = getAvailable(dataTableRowFacadeProvider, key);
 
         DataTableRow dataTableRow = dataTableRowFacade.insertRow(
@@ -976,10 +1063,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         Map<String, Object> storedValues = dataTableRow.values();
         Set<String> storedColumnNames = storedValues.keySet();
 
-        String ownerColumn = need.ownerColumn();
-
         if (!storedColumnNames.containsAll(rowValues.keySet()) ||
-            (ownerColumn != null && !holdsUserId(storedValues.get(ownerColumn), tableCall.userId()))) {
+            (ownerUserId != null && !holdsUserId(storedValues.get(ownerColumn), ownerUserId))) {
 
             throw newUnavailableException(key, "The columns of the data table changed during the insert");
         }
@@ -1083,7 +1168,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
             if (ownerColumn != null) {
                 conditionGroup.add(
-                    new DataTableRowFilter(ownerColumn, DataTableRowFilter.Operation.EQUALS, tableCall.userId()));
+                    new DataTableRowFilter(ownerColumn, DataTableRowFilter.Operation.EQUALS, getUserId(tableCall)));
             }
 
             if (conditionGroup.isEmpty()) {
@@ -1329,6 +1414,17 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return writableValues;
     }
 
+    private void touchLastUsedDate(long userId, long appInstanceId) {
+        try {
+            appInstanceUsageService.touchLastUsedDate(userId, appInstanceId);
+        } catch (RuntimeException runtimeException) {
+            Class<?> exceptionClass = runtimeException.getClass();
+
+            log.warn(
+                "Failed to record the last use of app instance {}: {}", appInstanceId, exceptionClass.getName());
+        }
+    }
+
     private Map<String, Object> toWrittenRow(TableCall tableCall, DataTableRow writtenDataTableRow) {
         TableReach tableReach = tableCall.tableReach();
         List<String> linkColumns = tableCall.linkColumns();
@@ -1380,7 +1476,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return row;
     }
 
-    private record TableCall(AppInstance appInstance, TableReach tableReach, long userId) {
+    private record TableCall(
+        AppInstance appInstance, TableReach tableReach, @Nullable AppTableRows rows, @Nullable Long userId) {
 
         long dataTableId() {
             return tableReach.dataTableId();

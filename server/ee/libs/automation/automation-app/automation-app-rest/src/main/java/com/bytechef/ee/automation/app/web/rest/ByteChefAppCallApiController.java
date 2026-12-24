@@ -180,24 +180,24 @@ public class ByteChefAppCallApiController {
     private Object call(ByteChefAppCallRequest byteChefAppCallRequest) {
         return switch (byteChefAppCallRequest) {
             case ByteChefAppCallRequest.DeleteRow(String key, long rowId) -> {
-                appTableExecutionFacade.delete(key, rowId);
+                appTableExecutionFacade.delete(key, null, rowId);
 
                 yield Map.of();
             }
             case ByteChefAppCallRequest.GetRun(String runId) ->
                 toRun(appWorkflowExecutionFacade.getWorkflowRun(runId));
             case ByteChefAppCallRequest.InsertRow(String key, Map<String, Object> values) ->
-                appTableExecutionFacade.insert(key, values);
+                appTableExecutionFacade.insert(key, null, values);
             case ByteChefAppCallRequest.ListOptions(String key, String column, String search, int limit, int offset) ->
-                toOptions(appTableExecutionFacade.options(key, column, search, limit, offset));
+                toOptions(appTableExecutionFacade.options(key, null, column, search, limit, offset));
             case ByteChefAppCallRequest.ListRows listRows ->
-                toPage(appTableExecutionFacade.list(listRows.key(), listRows.query()));
+                toPage(appTableExecutionFacade.list(listRows.key(), null, listRows.query()));
             case ByteChefAppCallRequest.RunWorkflow(String key, Map<String, Object> input) ->
                 toRun(appWorkflowExecutionFacade.executeWorkflow(key, input, null));
             case ByteChefAppCallRequest.SummarizeRows summarizeRows ->
-                toSummary(appTableExecutionFacade.summarize(summarizeRows.key(), summarizeRows.query()));
+                toSummary(appTableExecutionFacade.summarize(summarizeRows.key(), null, summarizeRows.query()));
             case ByteChefAppCallRequest.UpdateRow(String key, long rowId, Map<String, Object> values) ->
-                appTableExecutionFacade.update(key, rowId, values);
+                appTableExecutionFacade.update(key, null, rowId, values);
         };
     }
 

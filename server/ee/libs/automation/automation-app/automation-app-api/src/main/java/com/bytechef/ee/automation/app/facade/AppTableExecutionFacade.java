@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import java.util.Map;
@@ -22,15 +23,16 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppTableExecutionFacade {
 
-    void delete(String key, long rowId);
+    void delete(String key, @Nullable AppTableRows rows, long rowId);
 
-    Map<String, Object> insert(String key, Map<String, Object> values);
+    Map<String, Object> insert(String key, @Nullable AppTableRows rows, Map<String, Object> values);
 
-    AppTablePageDTO list(String key, AppTableQueryDTO query);
+    AppTablePageDTO list(String key, @Nullable AppTableRows rows, AppTableQueryDTO query);
 
-    AppTableOptionsDTO options(String key, String column, @Nullable String search, int limit, int offset);
+    AppTableOptionsDTO options(
+        String key, @Nullable AppTableRows rows, String column, @Nullable String search, int limit, int offset);
 
-    AppTableSummaryDTO summarize(String key, AppTableSummaryQueryDTO query);
+    AppTableSummaryDTO summarize(String key, @Nullable AppTableRows rows, AppTableSummaryQueryDTO query);
 
-    Map<String, Object> update(String key, long rowId, Map<String, Object> values);
+    Map<String, Object> update(String key, @Nullable AppTableRows rows, long rowId, Map<String, Object> values);
 }
