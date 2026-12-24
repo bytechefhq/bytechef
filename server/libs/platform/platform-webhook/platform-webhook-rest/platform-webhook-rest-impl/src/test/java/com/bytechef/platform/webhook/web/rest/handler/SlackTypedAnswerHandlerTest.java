@@ -212,6 +212,79 @@ class SlackTypedAnswerHandlerTest {
         assertPassesOnUntouched(changedEvent("channel", "C2"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "1700000000.000900, 1700000001.000100", "1700000001.000100, 1700000001.000100",
+        "999999999.000100, 1700000001.000100", "later, 1700000001.000100", "1700000002.000200, question"
+    })
+    void testAMessageThatIsNotLaterThanTheQuestionPassesOn(String messageId, String questionMessageId)
+        throws Exception {
+
+        OpenQuestion openQuestion = threadQuestion(1);
+
+        openQuestion.setMessageId(questionMessageId);
+
+        openQuestionService.add(openQuestion);
+
+        Map<String, Object> threadEvent = changedEvent("ts", messageId);
+
+        assertPassesOnUntouched(threadEvent);
+
+        Map<String, Object> directEvent = new HashMap<>(threadEvent);
+
+        directEvent.remove("thread_ts");
+        directEvent.put("channel_type", "im");
+
+        assertPassesOnUntouched(directEvent);
+    }
+
+    @Test
+    void testALaterMessageWithMoreDigitsIsTheAnswer() throws Exception {
+        OpenQuestion openQuestion = threadQuestion(1);
+
+        openQuestion.setMessageId("999999999.000100");
+
+        openQuestionService.add(openQuestion);
+
+        givenOutcome(JobResumeOutcome.OK);
+
+        expectSlackCall(
+            "chat.update",
+            Map.of(
+                "blocks", List.of(), "channel", CHANNEL, "text", "Answered by <@U1>", "ts", "999999999.000100"));
+
+        assertThat(handle(body(threadReply()))).isEqualTo(Result.ANSWERED);
+
+        assertRow(1, true, ANSWER_ID);
+    }
+
+    @Test
+    void testAnOlderMessageDoesNotCountAQuestionAskedAfterIt() throws Exception {
+        OpenQuestion laterOpenQuestion = threadQuestion(2);
+
+        laterOpenQuestion.setMessageId("1700000003.000300");
+
+        openQuestionService.add(laterOpenQuestion);
+
+        assertAnswers(threadQuestion(1), threadReply());
+
+        assertRow(2, false, null);
+    }
+
+    @Test
+    void testARepeatOfTheAnswerIsAnsweredWhileALaterQuestionIsOpen() throws Exception {
+        OpenQuestion laterOpenQuestion = threadQuestion(2);
+
+        laterOpenQuestion.setMessageId("1700000003.000300");
+
+        openQuestionService.add(closed(threadQuestion(1), ANSWER_ID));
+        openQuestionService.add(laterOpenQuestion);
+
+        assertThat(handle(body(threadReply()), SIGNING_SECRET, 1)).isEqualTo(Result.ANSWERED);
+
+        assertUntouched();
+    }
+
     @Test
     void testAConversationWithoutAQuestionPassesOnWithoutReadingConnections() throws Exception {
         assertPassesOnUntouched(threadReply());

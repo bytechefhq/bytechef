@@ -27,6 +27,7 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -132,6 +133,7 @@ public class SlackTypedAnswerHandler {
 
         List<OpenQuestion> askedOpenQuestions = verifiedOpenQuestions.stream()
             .filter(openQuestion -> !openQuestion.isClosed())
+            .filter(openQuestion -> isAskedBefore(openQuestion, typedMessage))
             .filter(openQuestion -> isAskedInPlace(openQuestion, typedMessage))
             .filter(openQuestion -> isAskedPerson(openQuestion, typedMessage))
             .toList();
@@ -294,6 +296,17 @@ public class SlackTypedAnswerHandler {
         }
     }
 
+    private static boolean isAskedBefore(OpenQuestion openQuestion, TypedMessage typedMessage) {
+        try {
+            BigDecimal questionTimestamp = new BigDecimal(openQuestion.getMessageId());
+            BigDecimal messageTimestamp = new BigDecimal(typedMessage.messageId());
+
+            return messageTimestamp.compareTo(questionTimestamp) > 0;
+        } catch (NumberFormatException numberFormatException) {
+            return false;
+        }
+    }
+
     private static boolean isAskedInPlace(OpenQuestion openQuestion, TypedMessage typedMessage) {
         if (typedMessage.directMessage()) {
             return true;
@@ -394,9 +407,11 @@ public class SlackTypedAnswerHandler {
     }
 
     private static String unescape(String text) {
-        return text.replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&");
+        String unescapedText = text.replace("&lt;", "<");
+
+        unescapedText = unescapedText.replace("&gt;", ">");
+
+        return unescapedText.replace("&amp;", "&");
     }
 
     public enum Result {
