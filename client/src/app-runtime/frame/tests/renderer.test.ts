@@ -1,8 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
-import {ATTRS, INPUT_TYPES, TAGS} from '../allowlist';
+import {ATTRS, CLASS_TALLIES, INPUT_TYPES, TAGS} from '../allowlist';
 import {createTestChart} from '../charts/tests/testCharts';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
+import {getLayoutFactor} from '../layoutCost';
 import {FORGED_ATTRIBUTES, FORGED_ATTRIBUTE_TAGS, FORGED_INPUT_TYPES, FORGED_TAGS} from './forgedMessages';
 import {createTestRenderer} from './testRenderer';
 
@@ -248,6 +249,15 @@ describe('renderer', () => {
 
             expect(element.className).toBe('app-card app-muted');
             expect(getAttributes(frame.drawElement('p', {className: 'mt-4', 'data-testid': 'x'}, 2))).toEqual({});
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('gives the box of a chart a class that costs as little as none', () => {
+            const frame = createTestRenderer();
+
+            expect(getAttributes(frame.drawElement('div', {className: 'app-chart'}))).toEqual({class: 'app-chart'});
+            expect(CLASS_TALLIES.get('app-chart')).toBeUndefined();
+            expect(getLayoutFactor('div', 'app-chart', [])).toBe(getLayoutFactor('div', '', []));
             expect(frame.messages).toEqual([]);
         });
 
