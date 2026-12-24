@@ -114,6 +114,9 @@ class UserServiceIntTest {
     private PersistentTokenRepository persistentTokenRepository;
 
     @Autowired
+    private PersistentTokenService persistentTokenService;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @MockitoSpyBean
@@ -925,6 +928,56 @@ class UserServiceIntTest {
             .orElseThrow();
 
         assertThat(revokedPersistentToken.isTwoFactorVerified()).isFalse();
+    }
+
+    @Test
+    void testRefreshOfAStaleTokenKeepsItsVerificationRevoked() {
+        User savedUser = userRepository.save(user);
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        PersistentToken staleToken = persistentTokenRepository.findById("1111-1111")
+            .orElseThrow();
+
+        staleToken.setTwoFactorVerified(true);
+
+        persistentTokenRepository.save(staleToken);
+
+        userService.enableTotp(DEFAULT_LOGIN);
+
+        LocalDate refreshedTokenDate = LocalDate.now()
+            .plusDays(1);
+
+        staleToken.setIpAddress("localhost");
+        staleToken.setTokenDate(refreshedTokenDate);
+        staleToken.setTokenValue("refreshed-value");
+        staleToken.setUserAgent(null);
+
+        assertThat(persistentTokenService.refresh(staleToken)).isTrue();
+
+        PersistentToken refreshedToken = persistentTokenRepository.findById("1111-1111")
+            .orElseThrow();
+
+        assertThat(refreshedToken.isTwoFactorVerified()).isFalse();
+        assertThat(refreshedToken.getIpAddress()).isEqualTo("localhost");
+        assertThat(refreshedToken.getTokenDate()).isEqualTo(refreshedTokenDate);
+        assertThat(refreshedToken.getTokenValue()).isEqualTo("refreshed-value");
+        assertThat(refreshedToken.getUserAgent()).isNull();
+    }
+
+    @Test
+    void testRefreshOfARemovedTokenReportsThatNothingWasUpdated() {
+        User savedUser = userRepository.save(user);
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        PersistentToken persistentToken = persistentTokenRepository.findById("1111-1111")
+            .orElseThrow();
+
+        persistentTokenService.delete("1111-1111");
+
+        assertThat(persistentTokenService.refresh(persistentToken)).isFalse();
+        assertThat(persistentTokenRepository.findById("1111-1111")).isEmpty();
     }
 
     private static String generateValidTotpCode() throws CodeGenerationException {
