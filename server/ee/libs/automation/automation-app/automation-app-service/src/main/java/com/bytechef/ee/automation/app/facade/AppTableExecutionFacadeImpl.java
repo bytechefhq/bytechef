@@ -230,11 +230,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
 
             AppPrincipal principal = AppPrincipal.getCurrent();
+            Duration timeout = getSummaryTimeout();
 
             try {
                 return appTableSummaryPlaces.runWithPlace(
                     principal.tenantId(), principal.appInstanceId(),
-                    () -> summarizeRows(dataTableRowService, tableCall, conditions, rowSummary));
+                    () -> summarizeRows(dataTableRowService, tableCall, conditions, rowSummary, timeout));
             } catch (QueryTimeoutException queryTimeoutException) {
                 throw new ConfigurationException(
                     "The summary took too long. Narrow the filter.", queryTimeoutException,
@@ -442,7 +443,16 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         Duration summaryTimeout = dataTable.getSummaryTimeout();
 
-        return summaryTimeout == null ? DEFAULT_SUMMARY_TIMEOUT : summaryTimeout;
+        if (summaryTimeout == null) {
+            return DEFAULT_SUMMARY_TIMEOUT;
+        }
+
+        if (!summaryTimeout.isPositive()) {
+            throw new IllegalStateException(
+                "bytechef.app.data-table.summary-timeout must be a positive duration, but was " + summaryTimeout);
+        }
+
+        return summaryTimeout;
     }
 
     private TableCall getTableCall(AppPrincipal principal, String key, AppDataTableOperation operation) {
@@ -472,6 +482,13 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 AppErrorType.APP_OPERATION_NOT_ALLOWED));
 
         return new TableCall(appInstance, tableReach, user.id());
+    }
+
+    private static boolean isSortName(String sortName, List<GroupColumn> groupColumns, List<Measure> measures) {
+        return groupColumns.stream()
+            .anyMatch(groupColumn -> sortName.equalsIgnoreCase(groupColumn.column())) ||
+            measures.stream()
+                .anyMatch(measure -> sortName.equalsIgnoreCase(measure.name()));
     }
 
     private static ConfigurationException newRequestInvalidException(String message) {
@@ -587,9 +604,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     private AppTableSummaryDTO summarizeRows(
         DataTableRowService dataTableRowService, TableCall tableCall, DataTableRowConditions conditions,
-        DataTableRowSummary rowSummary) {
+        DataTableRowSummary rowSummary, Duration timeout) {
 
-        Duration timeout = getSummaryTimeout();
         ZoneId timeZone = rowSummary.timeZone();
 
         DataTableRowGroups rowGroups;
@@ -716,6 +732,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 new Measure(
                     measure.name(), measure.function(),
                     columnName == null ? null : resolveColumnName(columnNames, columnName)));
+        }
+
+        for (DataTableRowSort sort : query.sorts()) {
+            if (!isSortName(sort.column(), groupColumns, measures)) {
+                throw newRequestInvalidException(
+                    "Sort '%s' names neither a group column nor a measure".formatted(
+                        AppInvocationTexts.toName(sort.column())));
+            }
         }
 
         return new DataTableRowSummary(

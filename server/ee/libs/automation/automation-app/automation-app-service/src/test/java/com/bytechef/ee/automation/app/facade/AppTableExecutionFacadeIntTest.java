@@ -1295,6 +1295,42 @@ class AppTableExecutionFacadeIntTest {
             .containsExactly(Map.of("rows", 1L));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "ASC, Desk, Phone, Laptop", "DESC, Laptop, Phone, Desk"
+    })
+    void testSummarizeSortsByAMeasure(
+        DataTableRowSort.Direction direction, String firstTitle, String secondTitle, String thirdTitle) {
+
+        insertRowOf(USER_A_ID, "Laptop", 20);
+        insertRowOf(USER_A_ID, "Desk", 5);
+        insertRowOf(USER_A_ID, "Phone", 15);
+        insertRowOf(USER_A_ID, "Laptop", 10);
+
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
+            KEY,
+            new AppTableSummaryQueryDTO(
+                null, List.of(new GroupColumn("title", null)), List.of(new Measure("total", Function.SUM, "amount")),
+                List.of(new DataTableRowSort("total", direction)), 100, null));
+
+        assertThat(summary.groups()).extracting(Group::keys)
+            .containsExactly(
+                Map.of("title", firstTitle), Map.of("title", secondTitle), Map.of("title", thirdTitle));
+    }
+
+    @Test
+    void testSummarizeRefusesASortByAColumnThatIsNotNamed() {
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.values()), Map.of("title", ColumnType.STRING));
+
+        assertRefusedWithMessage(
+            () -> appTableExecutionFacade.summarize(
+                KEY,
+                new AppTableSummaryQueryDTO(
+                    null, List.of(new GroupColumn("title", null)), List.of(COUNT_MEASURE),
+                    List.of(new DataTableRowSort("status", DataTableRowSort.Direction.ASC)), 100, null)),
+            "Sort 'status' names neither a group column nor a measure");
+    }
+
     @Test
     void testSummarizeRefusesAColumnInAnotherCase() {
         assertRefusedWithMessage(

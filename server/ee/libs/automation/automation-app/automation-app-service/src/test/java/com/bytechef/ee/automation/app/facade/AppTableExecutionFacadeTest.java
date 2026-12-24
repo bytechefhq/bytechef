@@ -49,6 +49,8 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSort.Direction;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
@@ -214,6 +216,43 @@ class AppTableExecutionFacadeTest {
             eq(DATA_TABLE_ID), any(), any(), eq(expectedTimeout), anyLong());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "PT0S", "PT-1S"
+    })
+    void testSummaryTimeoutThatIsNotPositiveIsAServerError(Duration summaryTimeout) {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.DataTable dataTable = app.getDataTable();
+
+        dataTable.setSummaryTimeout(summaryTimeout);
+
+        assertThatExceptionOfType(IllegalStateException.class)
+            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+            .withMessage(
+                "bytechef.app.data-table.summary-timeout must be a positive duration, but was " + summaryTimeout);
+
+        verify(dataTableRowService, never()).summarizeRows(anyLong(), any(), any(), any(), anyLong());
+
+        assertRecorded(ExternalInvocationStatus.ERROR);
+    }
+
+    @Test
+    void testUnknownSortIsRefusedWithAShortName() {
+        addDataTableModule();
+
+        AppTableSummaryQueryDTO query = new AppTableSummaryQueryDTO(
+            null, List.of(new GroupColumn("status", null)), List.of(new Measure("rows", Function.COUNT, null)),
+            List.of(new DataTableRowSort("a\n" + "b".repeat(200), Direction.ASC)), 100, null);
+
+        assertRefused(
+            () -> appTableExecutionFacade.summarize("requests", query), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            "Sort 'a?" + "b".repeat(98) + "' names neither a group column nor a measure");
+    }
+
     @Test
     void testTimeZoneThatTheDatabaseDoesNotKnowIsReplacedByUtc() {
         addDataTableModule();
@@ -222,8 +261,13 @@ class AppTableExecutionFacadeTest {
             .thenThrow(new DataTableUnknownTimeZoneException(ZoneId.of("Europe/Zagreb")))
             .thenReturn(GROUPS);
 
+        List<GroupColumn> groupColumns = List.of(new GroupColumn("status", null));
+        List<Measure> measures = List.of(new Measure("Rows", Function.COUNT, null));
+        List<DataTableRowSort> sorts = List.of(
+            new DataTableRowSort("rows", Direction.DESC), new DataTableRowSort("Status", Direction.ASC));
+
         AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            "requests", newQuery("status", "Europe/Zagreb"));
+            "requests", new AppTableSummaryQueryDTO(null, groupColumns, measures, sorts, 7, "Europe/Zagreb"));
 
         assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
 
@@ -232,8 +276,9 @@ class AppTableExecutionFacadeTest {
         verify(dataTableRowService, times(2)).summarizeRows(
             anyLong(), any(), summaryCaptor.capture(), any(), anyLong());
 
-        assertThat(summaryCaptor.getAllValues()).extracting(DataTableRowSummary::timeZone)
-            .containsExactly(ZoneId.of("Europe/Zagreb"), ZoneId.of("UTC"));
+        assertThat(summaryCaptor.getAllValues()).containsExactly(
+            new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("Europe/Zagreb")),
+            new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("UTC")));
         assertRecorded(ExternalInvocationStatus.SUCCESS);
     }
 

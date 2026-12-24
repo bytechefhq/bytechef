@@ -135,6 +135,35 @@ class AppTableSummaryPlacesTest {
     }
 
     @Test
+    void testBothWaitsShareOneDeadline() throws InterruptedException {
+        Duration maxWait = Duration.ofSeconds(4);
+
+        AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(maxWait);
+
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        occupyPlaces(appTableSummaryPlaces, TENANT_ID, 1, 3);
+        occupyPlaces(appTableSummaryPlaces, TENANT_ID, 1, 1, releaseLatch);
+        occupyPlaces(appTableSummaryPlaces, TENANT_ID, 2, 4);
+        occupyPlaces(appTableSummaryPlaces, TENANT_ID, 3, 2);
+
+        WaitingCall nextOnServerCall = startWaitingCall(appTableSummaryPlaces, 4, () -> await(finishLatch));
+        WaitingCall waitingCall = startWaitingCall(appTableSummaryPlaces, 1);
+
+        Thread.sleep(maxWait.dividedBy(2));
+
+        long release = System.nanoTime();
+
+        releaseLatch.countDown();
+        waitingCall.thread.join();
+
+        assertThat(Duration.ofNanos(System.nanoTime() - release)).isLessThan(maxWait);
+        assertThat(nextOnServerCall.ran).isTrue();
+        assertThat(waitingCall.ran).isFalse();
+        assertThat(waitingCall.throwableReference.get()).isInstanceOf(ByteChefAppCallLimitExceededException.class);
+    }
+
+    @Test
     void testInterruptWhileWaitingForTheServerFreesThePlaceOfTheApp() throws InterruptedException {
         AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(LONG_WAIT);
 
@@ -237,6 +266,13 @@ class AppTableSummaryPlacesTest {
         AppTableSummaryPlaces appTableSummaryPlaces, String tenantId, long appInstanceId, int count)
         throws InterruptedException {
 
+        occupyPlaces(appTableSummaryPlaces, tenantId, appInstanceId, count, finishLatch);
+    }
+
+    private void occupyPlaces(
+        AppTableSummaryPlaces appTableSummaryPlaces, String tenantId, long appInstanceId, int count,
+        CountDownLatch releaseLatch) throws InterruptedException {
+
         CountDownLatch runningLatch = new CountDownLatch(count);
 
         for (int index = 0; index < count; index++) {
@@ -245,7 +281,7 @@ class AppTableSummaryPlacesTest {
                     tenantId, appInstanceId,
                     () -> {
                         runningLatch.countDown();
-                        await(finishLatch);
+                        await(releaseLatch);
 
                         return "ran";
                     }),
@@ -278,6 +314,12 @@ class AppTableSummaryPlacesTest {
     }
 
     private WaitingCall startWaitingCall(AppTableSummaryPlaces appTableSummaryPlaces, long appInstanceId) {
+        return startWaitingCall(appTableSummaryPlaces, appInstanceId, () -> {});
+    }
+
+    private WaitingCall startWaitingCall(
+        AppTableSummaryPlaces appTableSummaryPlaces, long appInstanceId, Runnable runnable) {
+
         WaitingCall waitingCall = new WaitingCall();
 
         waitingCall.thread = startThread(
@@ -287,6 +329,8 @@ class AppTableSummaryPlacesTest {
                         TENANT_ID, appInstanceId,
                         () -> {
                             waitingCall.ran.set(true);
+
+                            runnable.run();
 
                             return "ran";
                         });
