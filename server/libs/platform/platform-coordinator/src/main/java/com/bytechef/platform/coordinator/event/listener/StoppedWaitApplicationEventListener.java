@@ -67,7 +67,8 @@ public class StoppedWaitApplicationEventListener implements ApplicationEventList
 
         long jobId = jobStatusApplicationEvent.getJobId();
 
-        Optional<Job> stoppedJobOptional = jobService.fetchJob(jobId)
+        Optional<Job> stoppedJobOptional = jobStatusApplicationEvent.fetchJobStoppedWhileWaiting()
+            .or(() -> jobService.fetchJob(jobId))
             .filter(JobSuspends::isStoppedWhileWaiting);
 
         if (stoppedJobOptional.isEmpty()) {
@@ -78,9 +79,22 @@ public class StoppedWaitApplicationEventListener implements ApplicationEventList
 
         deleteTaskState(job);
 
-        if (JobSuspends.hasOpenApproval(job)) {
+        if (JobSuspends.hasOpenApproval(job) && !isWaitingAgain(job)) {
             eventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
         }
+    }
+
+    /**
+     * The job may have been restarted since and wait on a new approval. The event closes every approval task of the
+     * job, so it is left to the reconciliation to expire the task of the old approval.
+     */
+    private boolean isWaitingAgain(Job stoppedJob) {
+        Object stoppedJobResumeId = stoppedJob.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        return jobService.fetchJob(Objects.requireNonNull(stoppedJob.getId()))
+            .map(job -> job.getMetadata(MetadataConstants.JOB_RESUME_ID))
+            .filter(jobResumeId -> !jobResumeId.equals(stoppedJobResumeId))
+            .isPresent();
     }
 
     private void deleteTaskState(Job job) {

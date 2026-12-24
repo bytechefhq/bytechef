@@ -19,6 +19,8 @@ package com.bytechef.atlas.coordinator.event;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +49,36 @@ class JobStatusApplicationEventTest {
 
         assertThat(readJobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(readJobStatusApplicationEvent.isSuspended()).isTrue();
+    }
+
+    @Test
+    void testAStoppedEventCarriesTheWaitThatTheStopClosed() {
+        Job job = new Job(1L);
+
+        job.setMetadata(Map.of(SuspendedJobs.JOB_RESUME_ID, "resumeId"));
+        job.setStatus(Job.Status.STOPPED);
+
+        SuspendedJobs.closeCancelledWait(job);
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = jsonMapper.readValue(
+            jsonMapper.writeValueAsString(JobStatusApplicationEvent.stopped(job)), JobStatusApplicationEvent.class);
+
+        SuspendedJobs.clearSuspends(job);
+
+        assertThat(jobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(jobStatusApplicationEvent.fetchJobStoppedWhileWaiting()).hasValueSatisfying(
+            stoppedJob -> assertThat(stoppedJob.getMetadata(SuspendedJobs.JOB_RESUME_ID)).isEqualTo("resumeId"));
+    }
+
+    @Test
+    void testAStoppedEventOfAJobThatDidNotWaitCarriesNoWait() {
+        Job job = new Job(1L);
+
+        job.setStatus(Job.Status.STOPPED);
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = JobStatusApplicationEvent.stopped(job);
+
+        assertThat(jobStatusApplicationEvent.fetchJobStoppedWhileWaiting()).isEmpty();
     }
 
     @Test

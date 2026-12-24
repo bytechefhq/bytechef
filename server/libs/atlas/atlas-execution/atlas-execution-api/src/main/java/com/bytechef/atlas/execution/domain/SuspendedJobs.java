@@ -79,6 +79,15 @@ public final class SuspendedJobs {
     }
 
     /**
+     * Tells whether the wait that the job's metadata describes was cancelled.
+     */
+    public static boolean isWaitCancelled(Job job) {
+        Object jobResumeId = job.getMetadata(JOB_RESUME_ID);
+
+        return jobResumeId != null && jobResumeId.equals(job.getMetadata(CANCELLED_JOB_RESUME_ID));
+    }
+
+    /**
      * Tells whether the job waits for an approval, a timer or a called workflow. Other branches of it may still run.
      */
     public static boolean isSuspended(Job job) {

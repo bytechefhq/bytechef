@@ -277,8 +277,7 @@ public class TaskCoordinator {
 
         unfinishedTaskExecutionCanceller.cancel(stopJobEvent.getJobId());
 
-        eventPublisher.publishEvent(
-            new JobStatusApplicationEvent(Validate.notNull(job.getId(), "id"), job.getStatus()));
+        eventPublisher.publishEvent(JobStatusApplicationEvent.stopped(job));
 
         if (log.isDebugEnabled()) {
             log.debug("Job id={} stopped", stopJobEvent.getJobId());

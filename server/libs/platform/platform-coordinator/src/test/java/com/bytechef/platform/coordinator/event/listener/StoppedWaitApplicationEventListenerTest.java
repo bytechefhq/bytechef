@@ -102,7 +102,42 @@ class StoppedWaitApplicationEventListenerTest {
         verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID));
     }
 
-    private void givenJob(Job.Status status, boolean stoppedWhileWaiting, boolean approval) {
+    @Test
+    void testTheWaitOfAJobRestartedSinceIsStillClosed() {
+        Job job = givenJob(Job.Status.STOPPED, true, true);
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = JobStatusApplicationEvent.stopped(job);
+
+        SuspendedJobs.clearSuspends(job);
+
+        job.setStatus(Job.Status.STARTED);
+
+        listener.onApplicationEvent(jobStatusApplicationEvent);
+
+        verify(taskStateFacade).delete(jobResumeId);
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID));
+    }
+
+    @Test
+    void testTheNewApprovalOfARestartedJobStaysOpen() {
+        Job job = givenJob(Job.Status.STOPPED, true, true);
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = JobStatusApplicationEvent.stopped(job);
+
+        JobResumeId newJobResumeId = JobResumeId.of(JOB_ID);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, newJobResumeId.toString()));
+        job.setStatus(Job.Status.WAITING);
+
+        listener.onApplicationEvent(jobStatusApplicationEvent);
+
+        verify(taskStateFacade).delete(jobResumeId);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    private Job givenJob(Job.Status status, boolean stoppedWhileWaiting, boolean approval) {
         Map<String, Object> metadata = new HashMap<>();
 
         metadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeId.toString());
@@ -121,5 +156,7 @@ class StoppedWaitApplicationEventListenerTest {
         }
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+
+        return job;
     }
 }

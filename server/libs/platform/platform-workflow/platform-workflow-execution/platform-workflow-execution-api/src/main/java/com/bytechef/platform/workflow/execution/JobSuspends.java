@@ -78,10 +78,7 @@ public final class JobSuspends {
      * Tells whether the job was stopped while it waited on the suspend its metadata still describes.
      */
     public static boolean isStoppedWhileWaiting(Job job) {
-        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
-
-        return job.getStatus() == Job.Status.STOPPED && jobResumeId != null &&
-            Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
+        return job.getStatus() == Job.Status.STOPPED && SuspendedJobs.isWaitCancelled(job);
     }
 
     /**

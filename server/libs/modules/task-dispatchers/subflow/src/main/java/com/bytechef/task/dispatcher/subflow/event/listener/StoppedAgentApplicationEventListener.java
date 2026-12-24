@@ -62,7 +62,8 @@ public class StoppedAgentApplicationEventListener implements ApplicationEventLis
         long agentJobId = jobStatusApplicationEvent.getJobId();
 
         try {
-            List<Long> childJobIds = jobService.fetchJob(agentJobId)
+            List<Long> childJobIds = jobStatusApplicationEvent.fetchJobStoppedWhileWaiting()
+                .or(() -> jobService.fetchJob(agentJobId))
                 .filter(JobSuspends::isStoppedWhileWaiting)
                 .map(JobSuspends::fetchRunningSubflowJobIds)
                 .orElse(List.of());
