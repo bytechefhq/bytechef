@@ -37,7 +37,7 @@ const FORGED_OPERATIONS = [
             note: `note ${TAGS}`,
             series: [
                 {...SERIES, label: `series ${TAGS}`, values: [1, 2]},
-                {...SERIES, label: STYLE, values: [2, 1]},
+                {...SERIES, label: STYLE, values: [2, null]},
             ],
             title: `title ${TAGS}`,
         }),
