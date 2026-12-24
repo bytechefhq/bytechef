@@ -17,6 +17,7 @@
 package com.bytechef.platform.billing.service;
 
 import com.bytechef.platform.billing.domain.BillingSubscription;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -27,6 +28,12 @@ public interface BillingSubscriptionService {
     Optional<BillingSubscription> fetchCurrentSubscription();
 
     Optional<BillingSubscription> fetchSubscriptionBySubscriptionId(String subscriptionId);
+
+    /**
+     * Returns the subscriptions of the tenant that exist at Stripe and are not canceled. There can be more than one,
+     * because a completed checkout adds a subscription without ending the previous one.
+     */
+    List<BillingSubscription> getUncanceledStripeSubscriptions();
 
     BillingSubscription save(BillingSubscription subscription);
 }

@@ -37,6 +37,7 @@ import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.CustomerListParams;
 import com.stripe.param.PriceListParams;
 import com.stripe.param.PriceRetrieveParams;
+import com.stripe.param.SubscriptionCancelParams;
 import com.stripe.param.SubscriptionScheduleCreateParams;
 import com.stripe.param.SubscriptionScheduleReleaseParams;
 import com.stripe.param.SubscriptionScheduleUpdateParams;
@@ -47,6 +48,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +62,8 @@ import org.springframework.util.Assert;
 @Service
 @ConditionalOnProperty(prefix = "billing", name = "enabled", havingValue = "true")
 public class StripeClientImpl implements StripeClient {
+
+    private static final Set<String> ENDED_SUBSCRIPTION_STATUSES = Set.of("canceled", "incomplete_expired");
 
     private static final Logger log = LoggerFactory.getLogger(StripeClientImpl.class);
 
@@ -110,6 +114,28 @@ public class StripeClientImpl implements StripeClient {
         } catch (StripeException stripeException) {
             throw new PaymentClientException(
                 "Failed to cancel subscription " + stripeSubscriptionId + " at period end", stripeException);
+        }
+    }
+
+    @Override
+    public void cancelImmediately(String stripeSubscriptionId) {
+        try {
+            Subscription subscription = Subscription.retrieve(stripeSubscriptionId);
+
+            if (ENDED_SUBSCRIPTION_STATUSES.contains(subscription.getStatus())) {
+                return;
+            }
+
+            releaseScheduleIfPresent(subscription);
+
+            subscription.cancel(
+                SubscriptionCancelParams.builder()
+                    .setInvoiceNow(false)
+                    .setProrate(false)
+                    .build());
+        } catch (StripeException stripeException) {
+            throw new PaymentClientException(
+                "Failed to cancel subscription " + stripeSubscriptionId + " immediately", stripeException);
         }
     }
 

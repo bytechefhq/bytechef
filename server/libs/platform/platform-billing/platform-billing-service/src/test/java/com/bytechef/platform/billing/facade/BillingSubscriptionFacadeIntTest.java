@@ -21,8 +21,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +33,7 @@ import com.bytechef.platform.billing.client.StripeClient;
 import com.bytechef.platform.billing.config.BillingIntTestConfiguration;
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import com.bytechef.platform.billing.dto.BillingSubscriptionDTO;
+import com.bytechef.platform.billing.exception.PaymentClientException;
 import com.bytechef.platform.billing.repository.BillingSubscriptionRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.stripe.model.Subscription;
@@ -156,6 +160,40 @@ class BillingSubscriptionFacadeIntTest {
     }
 
     @Test
+    void testCancelSubscriptionsImmediatelyCancelsAllAndReportsFailures() {
+        BillingSubscription trialSubscription = new BillingSubscription();
+
+        trialSubscription.setPlanName("TRIAL");
+        trialSubscription.setStatus(BillingSubscription.Status.ACTIVE);
+        trialSubscription.setSubscriptionModel(BillingSubscription.SubscriptionModel.METERED);
+        trialSubscription.setCurrentPeriodStart(Instant.parse("2026-05-01T00:00:00Z"));
+        trialSubscription.setCurrentPeriodEnd(Instant.parse("2026-06-01T00:00:00Z"));
+
+        billingSubscriptionRepository.save(trialSubscription);
+        billingSubscriptionRepository.save(starterSubscription());
+        billingSubscriptionRepository.save(growthSubscription());
+
+        doThrow(new PaymentClientException("Stripe is down", null)).when(stripeClient)
+            .cancelImmediately("sub_starter");
+
+        assertThat(billingSubscriptionFacade.cancelSubscriptionsImmediately())
+            .containsExactly("subscription sub_starter: Stripe is down");
+
+        verify(stripeClient, times(2)).cancelImmediately(any());
+
+        assertThat(getStatus("sub_starter")).isEqualTo(BillingSubscription.Status.ACTIVE);
+        assertThat(getStatus("sub_growth")).isEqualTo(BillingSubscription.Status.CANCELED);
+
+        doNothing().when(stripeClient)
+            .cancelImmediately("sub_starter");
+
+        assertThat(billingSubscriptionFacade.cancelSubscriptionsImmediately()).isEmpty();
+        assertThat(getStatus("sub_starter")).isEqualTo(BillingSubscription.Status.CANCELED);
+
+        verify(stripeClient, times(1)).cancelImmediately("sub_growth");
+    }
+
+    @Test
     void testCancelSubscriptionThrowsWhenNoActiveSubscription() {
         assertThatThrownBy(() -> billingSubscriptionFacade.cancelSubscription())
             .isInstanceOf(IllegalStateException.class)
@@ -194,6 +232,12 @@ class BillingSubscriptionFacadeIntTest {
         jdbcTemplate.update(
             "INSERT INTO principal_job (job_id, principal_id, type) SELECT id, 1, 0 FROM job WHERE workflow_id = ?",
             workflowId);
+    }
+
+    private BillingSubscription.Status getStatus(String subscriptionId) {
+        return billingSubscriptionRepository.findBySubscriptionId(subscriptionId)
+            .orElseThrow()
+            .getStatus();
     }
 
     private static BillingSubscription starterSubscription() {

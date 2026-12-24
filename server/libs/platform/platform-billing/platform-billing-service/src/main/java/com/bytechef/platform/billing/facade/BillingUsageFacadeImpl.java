@@ -60,7 +60,7 @@ public class BillingUsageFacadeImpl implements BillingUsageFacade {
         log.info("Tenant usage report START");
 
         for (String tenantId : tenantService.getTenantIds()) {
-            TenantContext.runWithTenantId(tenantId, () -> doReportUsage(scheduledFireTime));
+            TenantContext.runUnlessInactive(tenantId, () -> doReportUsage(scheduledFireTime));
         }
 
         log.info("Tenant usage report END");

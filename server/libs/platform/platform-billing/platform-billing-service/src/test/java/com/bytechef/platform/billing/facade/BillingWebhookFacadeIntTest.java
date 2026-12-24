@@ -25,16 +25,20 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.billing.client.StripeClient;
 import com.bytechef.platform.billing.config.BillingIntTestConfiguration;
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import com.bytechef.platform.billing.domain.BillingSubscriptionWebhookEvent;
 import com.bytechef.platform.billing.exception.InvalidWebhookSignatureException;
+import com.bytechef.platform.billing.exception.PaymentClientException;
 import com.bytechef.platform.billing.repository.BillingSubscriptionRepository;
 import com.bytechef.platform.billing.repository.BillingWebhookEventRepository;
 import com.bytechef.platform.billing.service.BillingWebhookEventService;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.domain.TenantDeletion;
+import com.bytechef.tenant.service.TenantDeletionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.stripe.model.Price;
 import com.stripe.model.Subscription;
@@ -46,6 +50,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -88,6 +93,9 @@ class BillingWebhookFacadeIntTest {
 
     @MockitoBean
     private StripeClient stripeClient;
+
+    @MockitoBean
+    private TenantDeletionService tenantDeletionService;
 
     @BeforeEach
     void beforeEach() {
@@ -254,6 +262,71 @@ class BillingWebhookFacadeIntTest {
         assertThat(billingWebhookEventRepository.count()).isZero();
 
         verify(stripeClient, never()).retrievePrice(any());
+    }
+
+    @Test
+    void testProcessWebhookEventCancelsACheckoutPaidAfterTheDeletionRequest() throws Exception {
+        stubDeletion(TenantDeletion.Status.PENDING_DELETION);
+        stubCheckoutStripeCalls(new AtomicReference<>());
+
+        doThrow(new PaymentClientException("Stripe is down", null))
+            .doNothing()
+            .when(stripeClient)
+            .cancelImmediately(CHECKOUT_SUBSCRIPTION_ID);
+
+        String payload = checkoutSessionCompletedPayload("acme");
+        String signature = signPayload(payload);
+
+        assertThatThrownBy(() -> billingWebhookFacade.processWebhookEvent(payload, signature))
+            .hasStackTraceContaining("Stripe is down");
+
+        // Stripe sends the event again because the first delivery failed.
+        billingWebhookFacade.processWebhookEvent(payload, signature);
+
+        assertThat(billingSubscriptionRepository.findAll()).singleElement()
+            .satisfies(subscription -> {
+                assertThat(subscription.getSubscriptionId()).isEqualTo(CHECKOUT_SUBSCRIPTION_ID);
+                assertThat(subscription.getStatus()).isEqualTo(BillingSubscription.Status.CANCELED);
+            });
+
+        verify(stripeClient, times(2)).cancelImmediately(CHECKOUT_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testProcessWebhookEventOfAPurgedTenantOnlyCancelsANewSubscription() throws Exception {
+        stubDeletion(TenantDeletion.Status.PURGED);
+
+        String payload = checkoutSessionCompletedPayload("acme");
+
+        billingWebhookFacade.processWebhookEvent(payload, signPayload(payload));
+
+        assertThat(billingSubscriptionRepository.count()).isZero();
+        assertThat(billingWebhookEventRepository.count()).isZero();
+
+        verify(stripeClient).cancelImmediately(CHECKOUT_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testProcessWebhookEventHandlesACancelledDeletionAsUsual() throws Exception {
+        stubDeletion(TenantDeletion.Status.CANCELLED);
+        stubCheckoutStripeCalls(new AtomicReference<>());
+
+        String payload = checkoutSessionCompletedPayload("acme");
+
+        billingWebhookFacade.processWebhookEvent(payload, signPayload(payload));
+
+        assertThat(billingSubscriptionRepository.findAll()).singleElement()
+            .extracting(BillingSubscription::getStatus)
+            .isEqualTo(BillingSubscription.Status.ACTIVE);
+
+        verify(stripeClient, never()).cancelImmediately(any());
+    }
+
+    private void stubDeletion(TenantDeletion.Status status) {
+        Instant now = Instant.now();
+
+        when(tenantDeletionService.fetchTenantDeletion("acme"))
+            .thenReturn(Optional.of(new TenantDeletion("acme", status, "admin", now, now, null)));
     }
 
     private void stubCheckoutStripeCalls(AtomicReference<String> tenantIdDuringHandling) {
