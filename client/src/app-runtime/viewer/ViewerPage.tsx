@@ -57,6 +57,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const fileCountRef = useRef(0);
     const isAskingAboutLinkRef = useRef(false);
     const requestRef = useRef(0);
+    const saveBarRef = useRef<HTMLDivElement>(null);
     const sessionRef = useRef<AppSessionI | null>(null);
 
     const previewReports = useMemo(
@@ -248,6 +249,10 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             onDownload: (content) => {
                 const file = toDownloadFile(content);
 
+                if (saveBarRef.current?.contains(document.activeElement)) {
+                    focusApp();
+                }
+
                 setPreparedFile({file, id: ++fileCountRef.current});
             },
             onEnd: (end) => {
@@ -299,7 +304,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
             run.finish('clean');
         };
-    }, [frameDocument, instanceId, state]);
+    }, [focusApp, frameDocument, instanceId, state]);
 
     return (
         <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
@@ -313,6 +318,20 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 ownerName={state.app?.ownerName}
             />
 
+            <p aria-live="polite" className="sr-only" role="status">
+                {shownFile && <span key={shownFile.id}>{`The app prepared a file: ${shownFile.file.name}`}</span>}
+            </p>
+
+            {shownFile && (
+                <SaveBar
+                    fileName={shownFile.file.name}
+                    key={shownFile.id}
+                    onDismiss={dismissFile}
+                    onSave={savePreparedFile}
+                    ref={saveBarRef}
+                />
+            )}
+
             {isSessionEnded && (
                 <p
                     className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
@@ -323,19 +342,6 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             )}
 
             {reports.count > 0 && <Reports reports={reports} />}
-
-            <p className="sr-only" role="status">
-                {shownFile && <span key={shownFile.id}>{`The app prepared a file: ${shownFile.file.name}`}</span>}
-            </p>
-
-            {shownFile && (
-                <SaveBar
-                    fileName={shownFile.file.name}
-                    key={shownFile.id}
-                    onDismiss={dismissFile}
-                    onSave={savePreparedFile}
-                />
-            )}
 
             {state.type === 'running' ? (
                 <div className="min-h-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0" ref={containerRef} />
