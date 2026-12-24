@@ -546,6 +546,12 @@ public class AppNeedFillings {
         DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
             appInstance, dataTableService, dataTableId);
 
+        boolean rightsNeeded = chosen && !AppInstanceAccessChecks.isByteChef(appInstance);
+
+        if (rightsNeeded && !isTableAllowed(need, dataTableId)) {
+            throw AppDataTableBindingRules.newNotFoundException(dataTableId);
+        }
+
         AppDataTableBindingRules.checkColumns(dataTableInfo, need.columns());
 
         AppDataTableBindingRules.normalize(
@@ -558,7 +564,25 @@ public class AppNeedFillings {
         }
 
         return appLinkedTables.resolve(
-            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen);
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen,
+            linkedDataTableId -> !rightsNeeded || hasDataTableScope(linkedDataTableId, "DATA_TABLE_VIEW"));
+    }
+
+    private boolean hasDataTableScope(long dataTableId, String scope) {
+        return permissionService.hasResourceScope(dataTableId, "DataTable", scope);
+    }
+
+    private boolean isTableAllowed(TableNeed need, long dataTableId) {
+        if (!hasDataTableScope(dataTableId, "DATA_TABLE_VIEW")) {
+            return false;
+        }
+
+        Set<AppDataTableOperation> operations = need.operations();
+
+        boolean writing = operations.stream()
+            .anyMatch(operation -> operation != AppDataTableOperation.READ);
+
+        return !writing || hasDataTableScope(dataTableId, "DATA_TABLE_EDIT");
     }
 
     private static void checkDeleteClearsNoLinks(

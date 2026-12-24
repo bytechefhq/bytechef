@@ -256,6 +256,56 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
     }
 
     @Test
+    void testTheTableOfAStandaloneAppIsSuggestedByNameOrReportedMissingAndNeverConfirmedByItself() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+
+        long sourceDataTableId = 7001L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+
+        AppNeeds chatNeeds = chatNeeds("sendMessage");
+        AppNeeds itemsNeeds = itemsNeeds();
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(workflowNeeds.workflows(), itemsNeeds.tables(), chatNeeds.connections(), Map.of()));
+
+        int projectVersion = publishProject();
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            new AppNeedChoices(
+                Map.of(ITEMS, sourceDataTableId), Map.of(CHAT, createConnection(Environment.DEVELOPMENT)), Map.of(),
+                Map.of()));
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("Portal", "table items")
+                .doesNotContain("suggested table"));
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of(itemsDataTableInfo(7002L)));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "Portal", "table items (suggested table \"Items\")"));
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        assertThat(getConfirmedNeeds(targetAppInstance.getId()))
+            .extracting(ConfirmedNeedDTO::kind)
+            .doesNotContain(AppNeedFillings.TABLE);
+    }
+
+    @Test
     void testWithoutAppDeployInTheTargetAVersionWithAppsIsRefused() {
         publishStandaloneApp("sendMessage");
 

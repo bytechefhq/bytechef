@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
@@ -143,7 +144,9 @@ class AppPreviews {
 
             Optional<Map<String, Long>> linkedDataTableIds = Optional.empty();
 
-            if (need != null && Objects.equals(need.tableName(), rowNeed.tableName())) {
+            if (need != null && Objects.equals(need.tableName(), rowNeed.tableName()) &&
+                (AppInstanceAccessChecks.isByteChef(preview) || AppNeedRules.isWithin(need, rowNeed))) {
+
                 linkedDataTableIds = appNeedFillings.fetchFittingLinkedTables(
                     preview, need,
                     new Confirmed<>(rowNeed, row.getDataTableId(), row.getLinkedDataTableIds()));
