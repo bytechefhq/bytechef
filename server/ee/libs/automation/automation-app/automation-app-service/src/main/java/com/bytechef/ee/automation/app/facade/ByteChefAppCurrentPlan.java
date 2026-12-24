@@ -148,6 +148,23 @@ record ByteChefAppCurrentPlan(
             .findFirst();
     }
 
+    @Nullable
+    String getAcceptedLinkedTableName(@Nullable String key, String linkColumn) {
+        Map<String, TableNeed> tableNeeds = acceptedNeeds.tables();
+
+        TableNeed tableNeed = key == null ? null : tableNeeds.get(key);
+
+        if (tableNeed == null) {
+            return null;
+        }
+
+        Map<String, LinkNeed> links = tableNeed.links();
+
+        LinkNeed link = links.get(linkColumn);
+
+        return link == null ? null : link.tableName();
+    }
+
     List<String> getKeptWorkflowKeys(ByteChefAppPlanDTO changedPlan) {
         return changedPlan.workflows()
             .stream()

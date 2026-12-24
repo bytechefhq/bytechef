@@ -31,6 +31,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -90,6 +91,7 @@ class ByteChefAppPlanLinksTest {
     private final Map<Long, DataTableInfo> dataTableInfos = new HashMap<>();
     private final DataTableService dataTableService = mock(DataTableService.class);
 
+    private ByteChefAppPlanLinks byteChefAppPlanLinks;
     private ByteChefAppPlanReviewer byteChefAppPlanReviewer;
 
     @BeforeEach
@@ -103,6 +105,7 @@ class ByteChefAppPlanLinksTest {
         when(dataTableService.fetchDataTable(anyLong(), anyString())).thenReturn(Optional.empty());
         when(permissionService.hasWorkspaceScope(eq(WORKSPACE_ID), anyString())).thenReturn(true);
 
+        byteChefAppPlanLinks = new ByteChefAppPlanLinks(dataTableServiceProvider);
         byteChefAppPlanReviewer = new ByteChefAppPlanReviewer(
             mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), mock(AppProjectAccess.class),
             mock(AppService.class), mock(CallableWorkflowChecker.class), dataTableServiceProvider, mock(),
@@ -542,6 +545,89 @@ class ByteChefAppPlanLinksTest {
     }
 
     @Test
+    void testLinkThatIsNeitherReadNorWritableOpensNothing() {
+        Set<AppDataTableOperation> create = Set.of(AppDataTableOperation.CREATE);
+        TableNeed tableNeed = newOrdersNeed(create, List.of("item"), "customers", "name");
+
+        assertThat(getChanges(tableNeed, CUSTOMERS, currentTable -> currentTable)).isEmpty();
+
+        TableNeed readTableNeed = newOrdersNeed(READ_AND_CREATE, List.of("item"), "customers", "name");
+
+        assertThat(
+            getChanges(
+                readTableNeed, CUSTOMERS,
+                currentTable -> new PlannedTable(
+                    "orders", ORDERS, null, null, currentTable.columns(), create, null, List.of("item"), null,
+                    Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))).isEmpty();
+    }
+
+    @Test
+    void testNeedThatShowsLessKeepsTheAcceptedNameOfARenamedLinkedTable() {
+        TableNeed tableNeed = newOrdersNeed("buyers", List.of(), "name", "name", "city");
+
+        assertThat(getLinkedTableName(tableNeed, newOrders(new PlannedLink(CUSTOMERS, List.of("name"), "name"))))
+            .isEqualTo("buyers");
+    }
+
+    @Test
+    void testNeedThatShowsMoreTakesTheNameOfTodayOfARenamedLinkedTable() {
+        TableNeed tableNeed = newOrdersNeed("buyers", List.of(), "name", "name");
+
+        assertThat(
+            getLinkedTableName(tableNeed, newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))
+                .isEqualTo("customers");
+    }
+
+    @Test
+    void testAcceptedNameThatAnotherPlannedTableHasIsReplaced() {
+        TableNeed tableNeed = newOrdersNeed("buyers", List.of(), "name", "name", "city");
+
+        ByteChefAppCurrentPlan currentPlan = newCurrentPlan(tableNeed, CUSTOMERS);
+        PlannedTable orders = newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"));
+        PlannedTable newTable = new PlannedTable(
+            "mine", null, "buyers", List.of(new PlannedColumn("owner", ColumnType.STRING)), null, READ, "owner", null,
+            null);
+        PlannedTable existingTable = new PlannedTable(
+            "mine", 10L, null, null, List.of("owner"), READ, "owner", null, null);
+
+        putDataTable(10L, "buyers", WORKSPACE_ID, new ColumnSpec("owner", ColumnType.STRING));
+
+        for (PlannedTable mine : List.of(newTable, existingTable)) {
+            for (List<PlannedTable> tables : List.of(List.of(orders, mine), List.of(mine, orders))) {
+                ByteChefAppPlanReviewDTO review = review(
+                    currentPlan, newPlan(tables.toArray(PlannedTable[]::new)));
+
+                assertThat(review.problems()).isEmpty();
+                assertThat(review.changes()).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void testTableWithoutAKeyIsAProblem() {
+        PlannedTable orders = newOrders(NAME_AND_CITY);
+
+        PlannedTable table = new PlannedTable(
+            null, ORDERS, null, null, orders.columns(), READ, null, null, null, orders.links());
+
+        assertThat(getProblems(table)).hasSize(1);
+    }
+
+    @Test
+    void testLinkToATableWithOwnRowsOfAHiddenNeedIsAProblem() {
+        TableNeed tableNeed = new TableNeed(
+            "customers", Map.of("name", ColumnType.STRING), READ, "name", List.of(), Map.of());
+
+        ByteChefAppCurrentPlan currentPlan = ByteChefAppCurrentPlan.of(
+            newApp("mine", tableNeed), UUID.randomUUID(),
+            new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of()), null);
+
+        assertThat(review(currentPlan, newPlan(newOrders(NAME_AND_CITY))).problems()).containsExactly(
+            "Data table 'orders': the column 'customer' links to the table 'customers', of which 'mine' shows each " +
+                "person only their own rows. The link would show the rows of all people, so leave the column out");
+    }
+
+    @Test
     void testReviewSaysThatALinkMoved() {
         TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "city");
 
@@ -650,6 +736,25 @@ class ByteChefAppPlanLinksTest {
         return review.changes();
     }
 
+    private String getLinkedTableName(TableNeed acceptedTableNeed, PlannedTable table) {
+        ByteChefAppCurrentPlan currentPlan = newCurrentPlan(acceptedTableNeed, CUSTOMERS);
+        DataTableInfo dataTableInfo = dataTableInfos.get(ORDERS);
+        List<String> problems = new ArrayList<>();
+
+        Map<String, ResolvedLink> resolvedLinks = byteChefAppPlanLinks.resolve(
+            WORKSPACE_ID, currentPlan, List.of(table), table, dataTableInfo, problems);
+
+        assertThat(problems).isEmpty();
+
+        TableNeed tableNeed = ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, resolvedLinks, currentPlan);
+
+        Map<String, LinkNeed> links = tableNeed.links();
+
+        LinkNeed link = links.get("customer");
+
+        return link.tableName();
+    }
+
     private List<String> getProblems(PlannedTable... tables) {
         return review(tables).problems();
     }
@@ -670,10 +775,14 @@ class ByteChefAppPlanLinksTest {
     }
 
     private static App newApp(TableNeed tableNeed) {
+        return newApp("orders", tableNeed);
+    }
+
+    private static App newApp(String key, TableNeed tableNeed) {
         App app = new App();
 
         app.setName("Orders");
-        app.setNeeds(new AppNeeds(Map.of(), Map.of("orders", tableNeed), Map.of(), Map.of()));
+        app.setNeeds(new AppNeeds(Map.of(), Map.of(key, tableNeed), Map.of(), Map.of()));
         app.acceptNeeds();
 
         return app;
@@ -764,6 +873,16 @@ class ByteChefAppPlanLinksTest {
             "orders", Map.of("item", ColumnType.STRING, "customer", ColumnType.LINK),
             writableColumns.isEmpty() ? READ : READ_AND_CREATE, null, writableColumns, Map.of(),
             Map.of("customer", new LinkNeed(linkedTableName, linkedColumnTypes, labelColumn)));
+    }
+
+    private static TableNeed newOrdersNeed(
+        Set<AppDataTableOperation> operations, List<String> writableColumns, String linkedTableName,
+        String linkedColumn) {
+
+        return new TableNeed(
+            "orders", Map.of("item", ColumnType.STRING, "customer", ColumnType.LINK), operations, null,
+            writableColumns, Map.of(),
+            Map.of("customer", new LinkNeed(linkedTableName, Map.of(linkedColumn, ColumnType.STRING), linkedColumn)));
     }
 
     private static ByteChefAppPlanDTO newPlan(PlannedTable... tables) {

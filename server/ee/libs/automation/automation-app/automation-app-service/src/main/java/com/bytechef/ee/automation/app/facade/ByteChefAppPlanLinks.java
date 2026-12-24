@@ -183,7 +183,8 @@ final class ByteChefAppPlanLinks {
                     columnSpec.name(),
                     new ResolvedLink(
                         linkNeed, linkTarget.dataTableId(),
-                        table.dataTableId() == null && linkTarget.dataTableId() != null));
+                        table.dataTableId() == null && linkTarget.dataTableId() != null,
+                        isAcceptedNameTaken(workspaceId, currentPlan, tables, table, columnSpec.name(), linkTarget)));
             } catch (ConfigurationException configurationException) {
                 problems.add(configurationException.getMessage());
             }
@@ -497,6 +498,37 @@ final class ByteChefAppPlanLinks {
         return targetKeys;
     }
 
+    private boolean isAcceptedNameTaken(
+        long workspaceId, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables, PlannedTable table,
+        String linkColumn, LinkTarget linkTarget) {
+
+        String acceptedTableName = currentPlan.getAcceptedLinkedTableName(table.key(), linkColumn);
+
+        if (acceptedTableName == null || acceptedTableName.equalsIgnoreCase(linkTarget.tableName())) {
+            return false;
+        }
+
+        for (PlannedTable otherTable : tables) {
+            if (otherTable == null) {
+                continue;
+            }
+
+            Long otherDataTableId = otherTable.dataTableId();
+
+            Optional<String> otherTableName = otherDataTableId == null
+                ? Optional.ofNullable(otherTable.newTableName())
+                : fetchDataTableInfo(workspaceId, otherDataTableId).map(DataTableInfo::name);
+
+            if (otherTableName.filter(acceptedTableName::equalsIgnoreCase)
+                .isPresent()) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static ConfigurationException newLinkException(String message) {
         return new ConfigurationException(message, AppErrorType.APP_PLAN_INVALID);
     }
@@ -593,7 +625,8 @@ final class ByteChefAppPlanLinks {
     }
 
     @SuppressFBWarnings("EI")
-    record ResolvedLink(LinkNeed need, @Nullable Long dataTableId, boolean blocksDeletes) {
+    record ResolvedLink(
+        LinkNeed need, @Nullable Long dataTableId, boolean blocksDeletes, boolean acceptedNameTaken) {
     }
 
     private record LinkTarget(

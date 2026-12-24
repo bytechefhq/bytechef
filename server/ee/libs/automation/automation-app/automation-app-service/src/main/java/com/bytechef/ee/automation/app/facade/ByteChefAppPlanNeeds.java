@@ -211,12 +211,12 @@ final class ByteChefAppPlanNeeds {
             Long linkedDataTableId = linkedDataTableIds.get(linkColumn);
             ResolvedLink resolvedLink = resolvedLinks.get(linkColumn);
 
-            boolean sameTarget = acceptedLink != null && linkedDataTableId != null &&
-                linkedDataTableId.equals(resolvedLink.dataTableId());
+            boolean nameKept = acceptedLink != null && linkedDataTableId != null &&
+                linkedDataTableId.equals(resolvedLink.dataTableId()) && !resolvedLink.acceptedNameTaken();
 
             linksWithAcceptedNames.put(
                 linkColumn,
-                sameTarget ? new LinkNeed(acceptedLink.tableName(), link.columns(), link.labelColumn()) : link);
+                nameKept ? new LinkNeed(acceptedLink.tableName(), link.columns(), link.labelColumn()) : link);
         }
 
         return new TableNeed(

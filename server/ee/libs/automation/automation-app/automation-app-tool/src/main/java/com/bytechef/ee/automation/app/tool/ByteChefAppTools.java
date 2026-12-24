@@ -325,13 +325,12 @@ public class ByteChefAppTools {
                 "an existing project; without it the app gets a new one. screens: one sentence per screen. tables: " +
                 "{key, dataTableId, columns} for an existing table, where columns are those the app may read, or " +
                 "{key, newTableName, newColumns: [{name, type}]} for a new one, with type STRING, NUMBER, INTEGER, " +
-                "DATE, DATE_TIME, BOOLEAN or LINK, which needs linkTo ({tableKey} or {dataTableId}); both with operations (READ, CREATE, UPDATE, DELETE), ownerColumn? (a "
-                +
-                "STRING or NUMBER column that holds the user id, so that each person gets only their own rows), " +
-                "writableColumns (those the app may write) and serverSetValues? ({column: {type, value?}}, set by " +
-                "the server on a write, with type CONSTANT, which needs value, NOW or CALLER_ID). A LINK column the app "
-                +
-                "uses needs links: {column: {dataTableId, columns, labelColumn?}}, with the id of the linked table " +
+                "DATE, DATE_TIME, BOOLEAN or LINK, which needs linkTo ({tableKey} or {dataTableId}); both with " +
+                "operations (READ, CREATE, UPDATE, DELETE), ownerColumn? (a STRING or NUMBER column that holds the " +
+                "user id, so that each person gets only their own rows), writableColumns (those the app may write) " +
+                "and serverSetValues? ({column: {type, value?}}, set by the server on a write, with type CONSTANT, " +
+                "which needs value, NOW or CALLER_ID). A LINK column the app uses needs links: {column: " +
+                "{dataTableId, columns, labelColumn?}}, with the id of the linked table " +
                 "(linksTo of listDataTables; not in a new table) and only those of its columns that the screens " +
                 "show. workflows: {key, " +
                 "purpose} for one to build, {key, purpose, workflowUuid} for one in the project, with " +

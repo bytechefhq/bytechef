@@ -101,6 +101,7 @@ final class ByteChefAppPlanChanges {
 
         Map<String, LinkNeed> currentLinks = toColumnKeys(currentTableNeed.links());
         Set<AppDataTableOperation> currentOperations = currentTableNeed.operations();
+        Set<AppDataTableOperation> operations = tableNeed.operations();
         Map<String, Long> linkedDataTableIds = toColumnKeys(currentTable.linkedDataTableIds());
 
         for (Map.Entry<String, ResolvedLink> entry : new TreeMap<>(links).entrySet()) {
@@ -112,6 +113,11 @@ final class ByteChefAppPlanChanges {
             LinkNeed currentLink = currentLinks.get(linkColumnKey);
 
             boolean writable = ByteChefAppPlanLinks.isWritable(tableNeed, linkColumn);
+
+            if (!writable && !operations.contains(AppDataTableOperation.READ)) {
+                continue;
+            }
+
             boolean currentlyWritable = ByteChefAppPlanLinks.isWritable(currentTableNeed, linkColumn);
             boolean shown = currentLink != null &&
                 (currentlyWritable || currentOperations.contains(AppDataTableOperation.READ));
