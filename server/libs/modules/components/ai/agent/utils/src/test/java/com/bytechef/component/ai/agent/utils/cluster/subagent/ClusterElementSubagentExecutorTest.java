@@ -172,7 +172,8 @@ class ClusterElementSubagentExecutorTest {
     void testSubagentAskUserQuestionDoesNotPause() throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
         ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> askUserQuestionToolDefinition =
-            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, mock(JobService.class));
+            AiAgentUtilsAskUserQuestionTool.of(
+                clusterElementDefinitionService, mock(JobService.class), mock());
         QuestionAskingChatModel chatModel = new QuestionAskingChatModel();
         ModelFunction modelFunction = (inputParameters, connectionParameters, responseFormatRequired) -> chatModel;
 

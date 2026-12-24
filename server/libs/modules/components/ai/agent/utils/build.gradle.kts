@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-component:platform-component-polyglot"))
     implementation(project(":server:libs:platform:platform-component:platform-component-runner:platform-component-runner-impl"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    implementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
     testImplementation("org.mockito:mockito-core")
