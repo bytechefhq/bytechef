@@ -21,6 +21,7 @@ fragment AppPreviewFields on AppPreview {
             key
             needHash
             fillingId
+            movedLinkColumns
         }
     }
     missingNeeds
