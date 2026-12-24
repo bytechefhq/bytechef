@@ -4,7 +4,14 @@ import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
-import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary, refuseFunction} from './summaries';
+import {
+    type SummaryGroupType,
+    type SummaryOptionsI,
+    TIME_ZONE,
+    loadSummary,
+    refuseFunction,
+    rememberPartialRows,
+} from './summaries';
 import {refreshAfterWrite} from './tableWrites';
 import {checkTableName, readOptions, serialize, toTableName, useServerData} from './useServerData';
 
@@ -60,6 +67,7 @@ const INITIAL_SUMMARY_STATE: SummaryStateI = {
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
 const MAXIMUM_POLL_DELAY = 10_000;
+const NOT_ALL_ROWS_NOTE = 'Not all rows are shown';
 const POLL_DELAY_FACTOR = 1.5;
 const TOO_MANY_ROWS_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
 
@@ -211,6 +219,10 @@ async function listRows(key: string, query: TableQueryI) {
 
 async function loadRows(key: string, options: TableOptionsI) {
     const {rows, total} = await listRows(key, toQuery(options));
+
+    if (total > rows.length) {
+        rememberPartialRows(rows, NOT_ALL_ROWS_NOTE);
+    }
 
     return {rows, total};
 }
