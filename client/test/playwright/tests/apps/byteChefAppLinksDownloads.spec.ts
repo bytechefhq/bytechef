@@ -38,6 +38,7 @@ interface PointI {
 interface RecordingWindowI extends Window {
     openCalls: unknown[][];
     pressTimes: number[];
+    touchEvents: string[];
 }
 
 interface WatchedPageI {
@@ -891,5 +892,93 @@ test.describe('Links of apps on a touch screen', () => {
         await page.touchscreen.tap(x, y);
 
         await expectOutsidePage(watchedPage, LARGE_LINK_ADDRESS);
+    });
+
+    test('a finger that is down before the bar of a file appears saves nothing when it lifts', async ({
+        authenticatedPage: page,
+        browserName,
+        createByteChefApp,
+    }) => {
+        test.skip(browserName !== 'chromium', 'Playwright can hold a touch only in Chromium');
+
+        const {instanceId} = await createByteChefApp(readByteChefAppSource('linksAndDownloads'));
+
+        const watchedPage = await watchPage(page);
+
+        await page.addInitScript(() => {
+            const recordingWindow = window as unknown as RecordingWindowI;
+
+            recordingWindow.touchEvents = [];
+
+            for (const eventType of ['click', 'pointerdown']) {
+                window.addEventListener(
+                    eventType,
+                    (event) => {
+                        const {pointerType, target} = event as PointerEvent;
+
+                        const button = target instanceof Element && target.closest('button');
+
+                        if (pointerType === 'touch' && button) {
+                            recordingWindow.touchEvents.push(`${eventType} on ${button.textContent}`);
+                        }
+                    },
+                    true
+                );
+            }
+        });
+
+        await openViewer(page, instanceId, true);
+
+        const app = getApp(page);
+
+        await expect(async () => {
+            await app.getByRole('button', {name: 'Export prices'}).tap();
+
+            await expect(getSaveButton(page)).toBeVisible({timeout: 1000});
+        }).toPass({timeout: 30000});
+
+        const {x, y} = await getCenter(getSaveButton(page));
+
+        await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
+
+        await page.getByRole('button', {name: 'Dismiss'}).tap();
+
+        await expect(getSaveButton(page)).toHaveCount(0);
+
+        await app.getByRole('button', {name: 'Export slowly'}).tap();
+
+        await page.evaluate(() => {
+            (window as unknown as RecordingWindowI).touchEvents = [];
+        });
+
+        const devToolsSession = await page.context().newCDPSession(page);
+
+        await devToolsSession.send('Input.dispatchTouchEvent', {touchPoints: [{x, y}], type: 'touchStart'});
+
+        await expect(getSaveButton(page)).toHaveCount(0);
+
+        await expect(getSaveButton(page)).toBeVisible();
+
+        await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
+
+        await devToolsSession.send('Input.dispatchTouchEvent', {touchPoints: [], type: 'touchEnd'});
+
+        await expect
+            .poll(() => page.evaluate(() => (window as unknown as RecordingWindowI).touchEvents), {
+                message: 'the lifted finger clicks Save, and the page has not seen its press',
+            })
+            .toEqual(['click on Save']);
+
+        await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
+
+        await expect(getSaveButton(page)).toBeVisible();
+
+        expect(watchedPage.downloads).toHaveLength(0);
+
+        await page.touchscreen.tap(x, y);
+
+        await expect.poll(() => watchedPage.downloads.length, {message: 'one file'}).toBe(1);
+
+        await expect(getSaveButton(page)).toHaveCount(0);
     });
 });

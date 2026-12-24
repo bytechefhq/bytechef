@@ -48,7 +48,13 @@ describe('LinkDialog', () => {
     const press = (button: HTMLElement, pointerType: string) =>
         fireEvent.pointerDown(button, {clientX: 100, clientY: 100, pointerType});
 
-    const release = (button: HTMLElement) => fireEvent.click(button, {detail: 1});
+    const release = (button: HTMLElement, pointerType?: string) =>
+        fireEvent(
+            button,
+            pointerType === undefined
+                ? createEvent.click(button, {detail: 1})
+                : new PointerEvent('click', {bubbles: true, cancelable: true, detail: 1, pointerType})
+        );
 
     const clickWithPointer = (button: HTMLElement, pointerType = 'mouse', time?: number) => {
         const pointerDown = createEvent.pointerDown(button, {clientX: 100, clientY: 100, pointerType});
@@ -305,18 +311,87 @@ describe('LinkDialog', () => {
             expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
         });
 
-        it.each(['Cancel', 'Open'])('judges a click on %s without a press by its own time', (name) => {
+        it.each([
+            ['mouse', 'Cancel'],
+            ['mouse', 'Open'],
+            ['', 'Cancel'],
+            ['', 'Open'],
+        ])('judges a click by "%s" on %s without a press by its own time', (pointerType, name) => {
             showDialog();
             wait(690);
 
             const button = screen.getByRole('button', {name});
 
-            release(button);
+            release(button, pointerType);
 
             expectOpenDialog();
 
             wait(500);
-            release(button);
+            release(button, pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['mouse', 'Cancel'],
+            ['mouse', 'Open'],
+            ['', 'Cancel'],
+            ['', 'Open'],
+        ])('takes a first late click by "%s" on %s without a press', (pointerType, name) => {
+            showDialog();
+            wait(5000);
+
+            release(screen.getByRole('button', {name}), pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['touch', 'Cancel'],
+            ['touch', 'Open'],
+            ['pen', 'Cancel'],
+            ['pen', 'Open'],
+            [undefined, 'Cancel'],
+            [undefined, 'Open'],
+        ])('refuses the first click by %s on %s without a press and starts the time again', (pointerType, name) => {
+            showDialog();
+            wait(5000);
+
+            const button = screen.getByRole('button', {name});
+
+            release(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(490);
+            release(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(500);
+            release(button, pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['touch', 'Cancel'],
+            ['touch', 'Open'],
+            ['pen', 'Cancel'],
+            ['pen', 'Open'],
+        ])('ignores a press by %s from before the dialog appeared that is released on %s', (pointerType, name) => {
+            sendPointer('pointerdown', 100, pointerType);
+            showDialog();
+            wait(5000);
+
+            const button = screen.getByRole('button', {name});
+
+            release(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(500);
+            clickWithPointer(button, pointerType);
 
             expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
         });
@@ -324,10 +399,10 @@ describe('LinkDialog', () => {
         it('forgets an early press after its click', () => {
             showDialog();
             press(screen.getByRole('alertdialog'), 'mouse');
-            release(screen.getByRole('alertdialog'));
+            release(screen.getByRole('alertdialog'), 'mouse');
             wait(5000);
 
-            release(getOpenButton());
+            release(getOpenButton(), 'mouse');
 
             expect(onOpen).toHaveBeenCalledTimes(1);
         });
@@ -568,6 +643,20 @@ describe('LinkDialog', () => {
             clickWithPointer(getOpenButton(), pointerType);
 
             expect(getMessage()).toBe(REFUSED_OPEN_MESSAGE);
+        });
+
+        it('changes the message for every refused click, so that it is announced again', () => {
+            showDialog();
+
+            const messages = [1, 2, 3].map(() => {
+                clickWithPointer(getOpenButton());
+
+                return getMessage()!;
+            });
+
+            expect(messages[1]).not.toBe(messages[0]);
+            expect(messages[2]).not.toBe(messages[1]);
+            expect(messages.map((message) => message.trim())).toEqual(Array(3).fill(REFUSED_OPEN_MESSAGE));
         });
 
         it('says nothing after an early click on Cancel', () => {

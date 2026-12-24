@@ -25,9 +25,10 @@ const FADE_IN_CLASS = 'duration-200';
 const FADE_IN_TIME = 200;
 
 const REFUSED_OPEN_MESSAGE = 'Move the pointer or wait a moment, then choose Open again.';
+const REPEATED_REFUSED_OPEN_MESSAGE = `${REFUSED_OPEN_MESSAGE}\u00a0`;
 
 export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDialogProps) => {
-    const [isOpenRefused, setIsOpenRefused] = useState(false);
+    const [refusedOpenCount, setRefusedOpenCount] = useState(0);
 
     const cancelButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -35,6 +36,8 @@ export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDia
     const targetId = useId();
 
     const {hostname, href, protocol} = address;
+
+    const refusedOpenMessage = refusedOpenCount % 2 === 0 ? REPEATED_REFUSED_OPEN_MESSAGE : REFUSED_OPEN_MESSAGE;
 
     const cancel = (event: MouseEvent) => {
         if (refuseEarlyInput(event)) {
@@ -46,7 +49,7 @@ export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDia
         if (refuseEarlyInput(event) || !hasMouseMoved()) {
             event.preventDefault();
 
-            setIsOpenRefused(true);
+            setRefusedOpenCount((count) => count + 1);
         } else {
             onOpen();
         }
@@ -112,11 +115,11 @@ export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDia
 
                 <div className="grid text-sm">
                     <span aria-hidden className="invisible col-start-1 row-start-1">
-                        {REFUSED_OPEN_MESSAGE}
+                        {REPEATED_REFUSED_OPEN_MESSAGE}
                     </span>
 
                     <p className="col-start-1 row-start-1" role="status">
-                        {isOpenRefused && REFUSED_OPEN_MESSAGE}
+                        {refusedOpenCount > 0 && refusedOpenMessage}
                     </p>
                 </div>
 
