@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.service;
 
+import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
@@ -35,11 +36,13 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.data.domain.Sort;
@@ -184,10 +187,13 @@ public class ProjectServiceImpl implements ProjectService {
         Boolean apiCollections, Long categoryId, Boolean projectDeployments, Long tagId,
         Status status, Long workspaceId) {
 
+        Set<Long> projectIdsWithDeployableContent = Boolean.FALSE.equals(apiCollections)
+            ? getProjectIdsWithDeployableContent(workspaceId) : Set.of();
+
         return projectRepository
             .findAllProjects(
-                apiCollections, categoryId, projectDeployments, tagId, status == null ? null : status.ordinal(),
-                workspaceId);
+                apiCollections, categoryId, projectDeployments, projectIdsWithDeployableContent, tagId,
+                status == null ? null : status.ordinal(), workspaceId);
     }
 
     @Override
@@ -324,5 +330,19 @@ public class ProjectServiceImpl implements ProjectService {
         project.setVisibility(visibility);
 
         return projectRepository.save(project);
+    }
+
+    private Set<Long> getProjectIdsWithDeployableContent(@Nullable Long workspaceId) {
+        Set<Long> projectIdsWithDeployableContent = new HashSet<>();
+
+        Map<String, ProjectContentContributor> projectContentContributors = applicationContext.getBeansOfType(
+            ProjectContentContributor.class);
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors.values()) {
+            projectIdsWithDeployableContent.addAll(
+                projectContentContributor.getProjectIdsWithDeployableContent(workspaceId));
+        }
+
+        return projectIdsWithDeployableContent;
     }
 }

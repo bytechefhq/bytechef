@@ -61,6 +61,8 @@ public interface AppService {
 
     List<App> getProjectApps(long projectId);
 
+    Set<Long> getProjectIds(@Nullable Long workspaceId);
+
     Set<Long> getProjectIdsWithAcceptedApps(Collection<Long> projectIds);
 
     boolean isSourceAssetFile(long assetFileId);

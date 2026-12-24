@@ -235,6 +235,11 @@ public class AppProjectContents {
     }
 
     @Transactional(readOnly = true)
+    public Set<Long> getProjectIdsWithApps(@Nullable Long workspaceId) {
+        return appService.getProjectIds(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
     public Set<Long> getProjectIdsWithAcceptedApps(Collection<Long> projectIds) {
         return appService.getProjectIdsWithAcceptedApps(projectIds);
     }

@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
@@ -62,6 +63,12 @@ public interface AppRepository extends AppLockRepository, ListCrudRepository<App
 
     @Query(SELECT_APPS + "WHERE app.project_id = :projectId AND app.name = :name AND app.removed_id = 0")
     Optional<App> findInDraftByProjectIdAndName(@Param("projectId") long projectId, @Param("name") String name);
+
+    @Query("""
+        SELECT DISTINCT app.project_id FROM app JOIN project ON project.id = app.project_id
+        WHERE project.workspace_id = COALESCE(:workspaceId, project.workspace_id)
+        """)
+    List<Long> findProjectIds(@Param("workspaceId") @Nullable Long workspaceId);
 
     @Query("""
         SELECT DISTINCT project_id FROM app
