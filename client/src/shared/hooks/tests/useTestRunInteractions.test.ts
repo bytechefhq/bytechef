@@ -145,6 +145,14 @@ describe('useTestRunInteractions', () => {
             expect(getCardData(messages[messages.length - 1]).workflowLabel).toBe('Refund customer');
         });
 
+        it('tells the card that the request is a form', () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request({...APPROVAL_EVENT, requestKind: 'FORM'}));
+
+            expect(getCardData(messages[messages.length - 1]).requestKind).toBe('FORM');
+        });
+
         it('appends the card after text the agent already streamed', () => {
             messages = [
                 {content: 'Hi', role: 'user'},

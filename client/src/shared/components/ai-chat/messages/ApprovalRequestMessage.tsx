@@ -82,6 +82,7 @@ const formatExpiry = (expiresAt?: string): string | null => {
 
 const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestDataI>) => {
     const [comment, setComment] = useState('');
+    const [submittedAnswer, setSubmittedAnswer] = useState(false);
     const [submittedApproval, setSubmittedApproval] = useState<boolean | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -118,15 +119,19 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
         };
     }, [resolveApproval, resumeId]);
 
-    const {inputs} = data;
+    const {inputs, requestKind} = data;
 
-    const testRunApprovalForm = useMemo(() => (inputs?.length ? ApprovalFormFromJSON({inputs}) : undefined), [inputs]);
+    const testRunApprovalForm = useMemo(
+        () => (inputs?.length ? ApprovalFormFromJSON({inputs, requestKind}) : undefined),
+        [inputs, requestKind]
+    );
 
     if (!resumeId) {
         return null;
     }
 
     const expiryLabel = formatExpiry(data.expiresAt);
+    const answered = data.answered || submittedAnswer;
     const resolved = data.approved === undefined ? submittedApproval : data.approved;
 
     const testRun = !!data.jobId && !data.formUrl;
@@ -135,6 +140,18 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
     const testRunEnded = testRun && !submitting && approvalResolution?.isTestRunActive?.(resumeId) === false;
 
     const disabled = submitting || testRunEnded;
+
+    const submitTestRunAnswer = async (formData: Record<string, unknown>) => {
+        setSubmitting(true);
+
+        try {
+            await answerHandler?.(formData);
+
+            setSubmittedAnswer(true);
+        } finally {
+            setSubmitting(false);
+        }
+    };
 
     const submitDecision = async (formData: Record<string, unknown>, approved: boolean) => {
         setSubmitting(true);
@@ -171,14 +188,14 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
             <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 <ShieldCheckIcon className="size-3.5" />
 
-                {(data.requestKind && HEADERS_BY_REQUEST_KIND[data.requestKind]) || 'Approval required'}
+                {(requestKind && HEADERS_BY_REQUEST_KIND[requestKind]) || 'Approval required'}
             </div>
 
-            {!testRun && !data.hasInputs && !data.answered && resolved === null && expiryLabel && (
+            {!testRun && !data.hasInputs && !answered && resolved === null && expiryLabel && (
                 <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
             )}
 
-            {data.answered ? (
+            {answered ? (
                 <div className="text-sm text-muted-foreground" role="status">
                     Answered. The workflow is continuing.
                 </div>
@@ -215,6 +232,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
 
                     {testRun && testRunApprovalForm ? (
                         <ApprovalForm
+                            answerHandler={submitTestRunAnswer}
                             approvalForm={testRunApprovalForm}
                             disabled={testRunEnded}
                             id={resumeId}
