@@ -22,6 +22,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.OctetSequenceKeyGenerator;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
+import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -233,10 +234,12 @@ class TrustedLoginJwtDecoderTest {
 
     @Test
     void testDecodeDoesNotReadKeysFromAPrivateHostNamedInTheMetadata() {
+        InetAddress loopbackAddress = InetAddress.getLoopbackAddress();
+
         testAuthorizationServer.respond("/.well-known/oauth-authorization-server/api/auth", 200, """
             {"issuer":"%s","jwks_uri":"%s/jwks"}""".formatted(
             issuerUri, testAuthorizationServer.getBaseUrl()
-                .replace("localhost", "127.0.0.1")));
+                .replace("localhost", loopbackAddress.getHostAddress())));
 
         assertUnavailable();
 
