@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.web.rest;
 
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Time;
@@ -40,6 +41,8 @@ final class ByteChefAppCallResults {
             case BigDecimal number -> toJsonNumber(number);
             case BigInteger number -> toJsonNumber(new BigDecimal(number));
             case Long number -> toJsonNumber(BigDecimal.valueOf(number));
+            case DataTableRow dataTableRow -> throw new IllegalStateException(
+                "The answer holds the whole data table row " + dataTableRow.id());
             case null, default -> value;
         };
     }

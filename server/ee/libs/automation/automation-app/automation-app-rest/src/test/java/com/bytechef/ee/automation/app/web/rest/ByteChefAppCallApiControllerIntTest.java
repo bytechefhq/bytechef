@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,6 +63,7 @@ import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
@@ -510,6 +512,61 @@ class ByteChefAppCallApiControllerIntTest {
                         "\"tooLongDecimal\":\"12345678901234567890123456789.123456789\"," +
                         "\"tooManyDigits\":\"1234567890.123456789\"," +
                         "\"negative\":\"-12345678901234567890.5\"}],\"total\":1}"));
+    }
+
+    @Test
+    void testLinkedRowsKeepTheirFormAndTheirNumbers() throws Exception {
+        Map<String, Object> linkedValues = new LinkedHashMap<>();
+
+        linkedValues.put("name", "Ana");
+        linkedValues.put("since", Date.valueOf("2026-12-16"));
+        linkedValues.put("credit", new BigDecimal("12345678901234567890.500000000"));
+        linkedValues.put("city", null);
+
+        Map<String, Object> linkedRow = new LinkedHashMap<>();
+
+        linkedRow.put("id", 9007199254740993L);
+        linkedRow.put("label", "Ana");
+        linkedRow.put("values", linkedValues);
+
+        Map<String, Object> row = new LinkedHashMap<>();
+
+        row.put("id", 7L);
+        row.put("customer", linkedRow);
+        row.put("agent", null);
+
+        String expectedRow = "{\"id\":7,\"customer\":{\"id\":\"9007199254740993\",\"label\":\"Ana\"," +
+            "\"values\":{\"name\":\"Ana\",\"since\":\"2026-12-16\",\"credit\":\"12345678901234567890.5\"," +
+            "\"city\":null}},\"agent\":null}";
+
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(row), 1));
+        when(appTableExecutionFacade.insert(eq("requests"), any())).thenReturn(row);
+        when(appTableExecutionFacade.update(eq("requests"), anyLong(), any())).thenReturn(row);
+
+        call(session("viewer"), LIST_BODY)
+            .andExpect(status().isOk())
+            .andExpect(content().string("{\"rows\":[" + expectedRow + "],\"total\":1}"));
+        call(session("viewer"), "{\"method\":\"insert\",\"key\":\"requests\",\"values\":{\"customer\":1}}")
+            .andExpect(status().isOk())
+            .andExpect(content().string(expectedRow));
+        call(
+            session("viewer"),
+            "{\"method\":\"update\",\"key\":\"requests\",\"rowId\":7,\"values\":{\"customer\":\"1\"}}")
+                .andExpect(status().isOk())
+                .andExpect(content().string(expectedRow));
+    }
+
+    @Test
+    void testAWholeRowOfTheRowServiceNeverLeavesTheServer() throws Exception {
+        DataTableRow dataTableRow = new DataTableRow(9L, "secret-external-id", Map.of("salary", "secret-salary"));
+
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "customer", dataTableRow)), 1));
+
+        call(session("viewer"), LIST_BODY)
+            .andExpect(status().isInternalServerError())
+            .andExpect(content().string(not(containsString("secret"))));
     }
 
     @Test

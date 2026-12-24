@@ -191,7 +191,7 @@ public class AppLinkedTables {
             .filter(dataTableInfo -> Objects.equals(dataTableInfo.workspaceId(), workspaceId));
     }
 
-    private static @Nullable Long getTargetDataTableId(DataTableInfo dataTableInfo, String linkColumn) {
+    static @Nullable Long getTargetDataTableId(DataTableInfo dataTableInfo, String linkColumn) {
         String linkColumnKey = AppDataTableBindingRules.toColumnKey(linkColumn);
 
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
