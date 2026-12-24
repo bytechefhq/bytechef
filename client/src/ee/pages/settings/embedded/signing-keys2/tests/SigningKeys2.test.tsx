@@ -43,6 +43,10 @@ vi.mock('@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDi
     default: ({apiKeyId}: {apiKeyId: number}) => <div role="alertdialog">{`Delete ${apiKeyId}`}</div>,
 }));
 
+vi.mock('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins', () => ({
+    default: () => <section>Trusted logins</section>,
+}));
+
 vi.mock('@/shared/layout/LayoutContainer', () => ({
     default: ({children, header}: {children: ReactNode; header: ReactNode}) => (
         <div>
