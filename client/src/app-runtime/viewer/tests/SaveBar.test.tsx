@@ -1,0 +1,130 @@
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import {userEvent} from '@testing-library/user-event';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {SaveBar} from '../SaveBar';
+
+describe('SaveBar', () => {
+    let onDismiss: ReturnType<typeof vi.fn<() => void>>;
+    let onSave: ReturnType<typeof vi.fn<() => void>>;
+    let user: ReturnType<typeof userEvent.setup>;
+
+    const wait = (time: number) => act(() => vi.advanceTimersByTime(time));
+
+    const showBar = () => {
+        render(<SaveBar fileName="requests.csv" onDismiss={onDismiss} onSave={onSave} />);
+
+        act(() => {
+            vi.advanceTimersToNextFrame();
+            vi.advanceTimersToNextFrame();
+        });
+    };
+
+    const getButton = (name: string) => screen.getByRole('button', {name});
+
+    const getHandler = (name: string) => (name === 'Dismiss' ? onDismiss : onSave);
+
+    const expectNothingDone = () => {
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(onSave).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({toFake: ['cancelAnimationFrame', 'performance', 'requestAnimationFrame']});
+        vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => performance.now());
+
+        onDismiss = vi.fn<() => void>();
+        onSave = vi.fn<() => void>();
+        user = userEvent.setup({advanceTimers: vi.advanceTimersByTime});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('names the file and offers to save or dismiss it', () => {
+        showBar();
+
+        const name = screen.getByText('requests.csv');
+
+        expect(name.tagName).toBe('BDI');
+        expect(name.parentElement).toHaveTextContent(/^The app prepared a file: requests\.csv$/);
+        expect(getButton('Save requests.csv')).toHaveTextContent(/^Save$/);
+        expect(getButton('Dismiss')).toBeInTheDocument();
+    });
+
+    it.each(['Save requests.csv', 'Dismiss'])('takes a click on %s only after 500 ms', (name) => {
+        showBar();
+        wait(490);
+
+        fireEvent.click(getButton(name));
+
+        expectNothingDone();
+
+        wait(10);
+
+        fireEvent.click(getButton(name));
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+        expect(onDismiss.mock.calls.length + onSave.mock.calls.length).toBe(1);
+    });
+
+    it('ignores an early press that is released late', () => {
+        showBar();
+        wait(420);
+
+        const button = getButton('Save requests.csv');
+
+        fireEvent.pointerDown(button);
+        wait(100);
+        fireEvent.click(button, {detail: 1});
+
+        expectNothingDone();
+    });
+
+    it('needs no movement of the mouse', () => {
+        showBar();
+        wait(600);
+
+        const button = getButton('Save requests.csv');
+
+        fireEvent.pointerDown(button, {clientX: 100, clientY: 100, pointerType: 'mouse'});
+        fireEvent.click(button, {detail: 1});
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['Save requests.csv', '{Enter}'],
+        ['Save requests.csv', ' '],
+        ['Dismiss', '{Enter}'],
+        ['Dismiss', ' '],
+    ])('takes a key on %s only after 500 ms: "%s"', async (name, key) => {
+        showBar();
+        wait(400);
+
+        act(() => getButton(name).focus());
+
+        await user.keyboard(key);
+
+        expectNothingDone();
+
+        wait(200);
+
+        await user.keyboard(key);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['Enter', ' '])('always ignores the repeated key "%s"', (key) => {
+        showBar();
+        wait(5000);
+
+        for (const name of ['Save requests.csv', 'Dismiss']) {
+            expect(fireEvent.keyDown(getButton(name), {key, repeat: true})).toBe(false);
+        }
+
+        expect(fireEvent.keyUp(getButton('Save requests.csv'), {key: ' '})).toBe(false);
+    });
+});

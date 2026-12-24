@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType} from '../../shared/download';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
@@ -367,6 +368,29 @@ describe('ViewerPage', () => {
             await waitFor(() => expect(frame).toHaveFocus());
         });
 
+        it('leaves the focus on a second question that opens right after the first one', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            const focusFrame = vi.spyOn(frame, 'focus');
+
+            openLink(options, 'https://example.com/first');
+            clickButton('Cancel');
+            openLink(options, 'https://example.com/second');
+
+            await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+
+            expect(focusFrame).not.toHaveBeenCalled();
+            expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+
+            clickButton('Cancel');
+
+            await waitFor(() => expect(frame).toHaveFocus());
+        });
+
         it('keeps the first address while the person decides', async () => {
             renderPage();
 
@@ -441,6 +465,210 @@ describe('ViewerPage', () => {
             expect(focusFrame).not.toHaveBeenCalled();
             expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
             expect(window.open).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('downloads', () => {
+        const REQUESTS: DownloadContentType = {columns: ['Item'], fileName: 'requests', rows: [['Desk']]};
+        const NOTES: DownloadContentType = {fileName: 'notes', text: 'Remember the desk'};
+
+        let savedFiles: {blob: Blob; name: string}[];
+
+        const wait = (time: number) =>
+            act(() => {
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersByTime(time);
+            });
+
+        const prepareFile = ({onDownload}: AppSessionOptionsI, content: DownloadContentType = REQUESTS, time = 600) => {
+            act(() => onDownload(content));
+
+            wait(time);
+        };
+
+        const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
+
+        const expectNoBar = () => {
+            expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers({toFake: ['cancelAnimationFrame', 'performance', 'requestAnimationFrame']});
+            vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => performance.now());
+
+            let blob: Blob;
+
+            savedFiles = [];
+
+            const createObjectURL = (file: Blob) => {
+                blob = file;
+
+                return 'blob:file';
+            };
+
+            vi.stubGlobal('URL', Object.assign(class extends URL {}, {createObjectURL, revokeObjectURL: vi.fn()}));
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                savedFiles.push({blob, name: this.download});
+            });
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        });
+
+        it('shows the bar above the app, announces the file and saves nothing by itself', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const status = screen.getByRole('status');
+
+            expectNoBar();
+
+            prepareFile(options);
+
+            const saveButton = screen.getByRole('button', {name: 'Save requests.csv'});
+
+            expect(saveButton.compareDocumentPosition(options.container)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(options.container).toBeInTheDocument();
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('The app prepared a file: requests.csv');
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('saves the file and removes the bar', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toEqual([{blob: expect.any(Blob), name: 'requests.csv'}]);
+            expect(savedFiles[0].blob.type).toBe('text/csv;charset=utf-8');
+            expectNoBar();
+        });
+
+        it('only removes the bar when the person dismisses the file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            clickButton('Dismiss');
+
+            expect(savedFiles).toEqual([]);
+            expectNoBar();
+        });
+
+        it.each(['Save requests.csv', 'Dismiss'])('gives the focus to the app after %s', async (name) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            prepareFile(options);
+
+            act(() => screen.getByRole('button', {name}).focus());
+
+            clickButton(name);
+
+            expect(frame).toHaveFocus();
+        });
+
+        it('replaces a file by the next one and starts its time anew', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            prepareFile(options, NOTES, 400);
+
+            expect(screen.queryByRole('button', {name: 'Save requests.csv'})).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+
+            clickButton('Save notes.txt');
+            clickButton('Dismiss');
+
+            expect(savedFiles).toEqual([]);
+
+            wait(200);
+            clickButton('Save notes.txt');
+
+            expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+            expectNoBar();
+        });
+
+        it('starts the time anew also for a file of the same name', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            prepareFile(options, REQUESTS, 400);
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('never restarts the app', async () => {
+            renderPage();
+
+            const session = await waitForSession();
+
+            prepareFile(session.options);
+            clickButton('Save requests.csv');
+            prepareFile(session.options, NOTES);
+            clickButton('Dismiss');
+
+            expect(startAppSession).toHaveBeenCalledTimes(1);
+            expect(session.isStopped).toBe(false);
+        });
+
+        it.each([
+            ['the person stops the app', () => clickButton('Stop')],
+            ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'overflow'}))],
+        ])('removes the bar when %s, also after a new start', async (_, end) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            end(options);
+
+            expectNoBar();
+
+            clickButton('Start again');
+
+            await waitForSession(2);
+
+            expectNoBar();
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('leaves a file that is too large to the app and does not report it', async () => {
+            const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, {status: 204}));
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            expect(() => options.onDownload({fileName: 'a', text: '\u20ac'.repeat(2_000_000)})).toThrow(
+                DOWNLOAD_TOO_LARGE_MESSAGE
+            );
+
+            await act(async () => undefined);
+
+            expectNoBar();
+            expect(screen.queryByText(/reported/)).not.toBeInTheDocument();
+            expect(fetchMock).not.toHaveBeenCalled();
         });
     });
 

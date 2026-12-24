@@ -116,7 +116,10 @@ describe('LinkDialog', () => {
             const dialog = screen.getByRole('alertdialog', {name: 'Open this address outside the app?'});
 
             expect(dialog.querySelector('strong')).toBeNull();
-            const describedElementIds = dialog.getAttribute('aria-describedby')!.split(' ');
+
+            const description = dialog.getAttribute('aria-describedby')!;
+
+            const describedElementIds = description.split(' ');
 
             for (const describedElementId of describedElementIds) {
                 expect(document.getElementById(describedElementId)).not.toHaveAttribute('aria-label');

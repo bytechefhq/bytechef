@@ -4,10 +4,12 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
 import {LinkDialog} from './LinkDialog';
+import {SaveBar} from './SaveBar';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
+import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 import {toOpenableAddress} from './openableAddress';
@@ -18,6 +20,11 @@ export interface ViewerPageProps {
     instanceId: string;
     mode: ViewerModeType;
     runtimeScript: string;
+}
+
+interface PreparedFileI {
+    file: DownloadFileI;
+    id: number;
 }
 
 interface ReportsI {
@@ -42,10 +49,13 @@ const NO_REPORTS: ReportsI = {count: 0, latest: []};
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
     const [isSessionEnded, setIsSessionEnded] = useState(false);
     const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
+    const [preparedFile, setPreparedFile] = useState<PreparedFileI | undefined>(undefined);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
     const containerRef = useRef<HTMLDivElement>(null);
+    const fileCountRef = useRef(0);
+    const isAskingAboutLinkRef = useRef(false);
     const requestRef = useRef(0);
     const sessionRef = useRef<AppSessionI | null>(null);
 
@@ -161,6 +171,10 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const closeLinkDialog = useCallback(() => setLinkAddress(undefined), []);
 
     const focusApp = useCallback(() => {
+        if (isAskingAboutLinkRef.current) {
+            return;
+        }
+
         const frame = containerRef.current?.querySelector('iframe');
 
         frame?.focus();
@@ -170,6 +184,27 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         if (linkAddress) {
             window.open(linkAddress.href, '_blank', 'noopener,noreferrer');
         }
+    }, [linkAddress]);
+
+    const dismissFile = useCallback(() => {
+        setPreparedFile(undefined);
+
+        focusApp();
+    }, [focusApp]);
+
+    const savePreparedFile = useCallback(() => {
+        if (preparedFile) {
+            saveFile(preparedFile.file);
+
+            dismissFile();
+        }
+    }, [dismissFile, preparedFile]);
+
+    const isStopped = state.type === 'ended' || state.type === 'failed';
+    const shownFile = state.type === 'running' ? preparedFile : undefined;
+
+    useEffect(() => {
+        isAskingAboutLinkRef.current = linkAddress !== undefined;
     }, [linkAddress]);
 
     useEffect(() => () => previewReports?.close(), [previewReports]);
@@ -210,6 +245,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             container: containerRef.current,
             frameDocument,
             onCallError: (error) => previewRun?.reportCallError(error),
+            onDownload: (content) => {
+                const file = toDownloadFile(content);
+
+                setPreparedFile({file, id: ++fileCountRef.current});
+            },
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
 
@@ -255,12 +295,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             sessionRef.current = null;
 
             setLinkAddress(undefined);
+            setPreparedFile(undefined);
 
             run.finish('clean');
         };
     }, [frameDocument, instanceId, state]);
-
-    const isStopped = state.type === 'ended' || state.type === 'failed';
 
     return (
         <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
@@ -284,6 +323,19 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             )}
 
             {reports.count > 0 && <Reports reports={reports} />}
+
+            <p className="sr-only" role="status">
+                {shownFile && <span key={shownFile.id}>{`The app prepared a file: ${shownFile.file.name}`}</span>}
+            </p>
+
+            {shownFile && (
+                <SaveBar
+                    fileName={shownFile.file.name}
+                    key={shownFile.id}
+                    onDismiss={dismissFile}
+                    onSave={savePreparedFile}
+                />
+            )}
 
             {state.type === 'running' ? (
                 <div className="min-h-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0" ref={containerRef} />

@@ -1,3 +1,4 @@
+import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, readDownload} from '../shared/download';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
 import {CallError} from './callSender';
@@ -25,6 +26,7 @@ export interface AppSessionOptionsI {
     container: HTMLElement;
     frameDocument: string;
     onCallError: (error: Error) => void;
+    onDownload: (content: DownloadContentType) => void;
     onEnd: (end: AppEndI) => void;
     onOpenLink: (address: string) => void;
     onRendered: () => void;
@@ -59,6 +61,7 @@ export function startAppSession({
     container,
     frameDocument,
     onCallError,
+    onDownload,
     onEnd,
     onOpenLink,
     onRendered,
@@ -153,6 +156,32 @@ export function startAppSession({
         }
     };
 
+    const receiveDownload = (message: Record<string, unknown>) => {
+        const {id} = message;
+
+        if (!Number.isSafeInteger(id)) {
+            return;
+        }
+
+        const result = {id: id as number, kind: 'result' as const, version: PROTOCOL_VERSION};
+
+        const content = readDownload(message);
+
+        if (!content) {
+            send({...result, error: DOWNLOAD_TOO_LARGE_MESSAGE});
+
+            return;
+        }
+
+        try {
+            onDownload(content);
+
+            send(result);
+        } catch (error) {
+            send({...result, error: error instanceof Error ? error.message : 'The file could not be prepared.'});
+        }
+    };
+
     const receiveReport = (kind: AppReportI['kind'], {line, message, where}: Record<string, unknown>) => {
         if (typeof message !== 'string') {
             return;
@@ -219,6 +248,8 @@ export function startAppSession({
             return;
         } else if (data.kind === 'call') {
             void receiveCall(data);
+        } else if (data.kind === 'download') {
+            receiveDownload(data);
         } else if (data.kind === 'error' || data.kind === 'renderError') {
             receiveReport(data.kind, data);
         } else if (data.kind === 'rendered') {
