@@ -427,10 +427,13 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
   - `JobApprovalClosedEvent`, `StopJobEvent` and a job status of COMPLETED, FAILED or CANCELLED: all rows of the job.
 - **Rows are deleted** by `OpenQuestionCleanupMonitor`, every hour in every tenant, one day after `expires_at`. An
   expired row is never read as open, so a row that stayed open does no harm after that.
-- **Cost.** Every signed Slack `message` event of a tenant does one indexed row lookup.
+- **Cost.** Every signed Slack `message` event of a tenant does one indexed row lookup, and every job that ends does one
+  indexed lookup of its questions.
 - **Known limits:**
   - Distributed EE cannot see that a question is queued. A typed answer to it closes the row and starts a run; the
     button stays.
+  - On distributed EE, while the row lookup fails, every Slack message of the verified app gets `RETRY` and starts its
+    run only on Slack's third retry, about six minutes later.
   - Distributed EE does not close rows on COMPLETED, on an ordinary FAILED, on a stop raised in coordinator-app or when
     the coordinator's sweep fails an approval, because coordinator-app publishes those events and the listener runs in
     execution-app. The rows expire. Until then a leftover row can cause the "more than one open question" note.
