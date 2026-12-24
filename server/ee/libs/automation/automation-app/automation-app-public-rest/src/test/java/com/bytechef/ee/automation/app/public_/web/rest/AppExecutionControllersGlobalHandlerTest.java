@@ -17,16 +17,21 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppExecutionFacade;
+import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.proxy.ProxyRequest;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
@@ -37,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Proves the controllers' own error handlers win over the {@code HIGHEST_PRECEDENCE} global advice, which would answer
@@ -48,18 +54,23 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class AppExecutionControllersGlobalHandlerTest {
 
     private AppExecutionFacade appExecutionFacade;
+    private AppTableExecutionFacade appTableExecutionFacade;
     private AppWorkflowExecutionFacade appWorkflowExecutionFacade;
     private MockMvc mockMvc;
 
     @BeforeEach
     void beforeEach() {
         appExecutionFacade = mock(AppExecutionFacade.class);
+        appTableExecutionFacade = mock(AppTableExecutionFacade.class);
         appWorkflowExecutionFacade = mock(AppWorkflowExecutionFacade.class);
 
         mockMvc = MockMvcBuilders
             .standaloneSetup(
                 new AppToolApiController(appExecutionFacade), new AppConnectionApiController(appExecutionFacade),
                 new AppProxyApiController(appExecutionFacade),
+                new AppTableApiController(
+                    mock(AppCallRateLimiter.class), new ApplicationProperties(), appTableExecutionFacade,
+                    new ObjectMapper()),
                 new AppWorkflowApiController(appWorkflowExecutionFacade))
             .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
             .build();
@@ -180,5 +191,29 @@ class AppExecutionControllersGlobalHandlerTest {
                 .content("{\"input\":{}}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("APP_WORKFLOW_INPUT_INVALID"));
+    }
+
+    @Test
+    void testTableErrorsKeepTheAppFormDespiteTheGlobalHandler() throws Exception {
+        when(appTableExecutionFacade.getTables())
+            .thenThrow(new AppCallLimitExceededException(9))
+            .thenThrow(new IllegalStateException("secret"));
+
+        mockMvc.perform(get("/api/app/v1/tables"))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "9"))
+            .andExpect(header().string("X-ByteChef-App-Error", "true"))
+            .andExpect(jsonPath("$.code").value("APP_CALL_LIMIT_EXCEEDED"));
+        mockMvc.perform(get("/api/app/v1/tables"))
+            .andExpect(status().isInternalServerError())
+            .andExpect(header().string("X-ByteChef-App-Error", "true"))
+            .andExpect(jsonPath("$.code").value("APP_EXECUTION_FAILED"))
+            .andExpect(content().string(not(containsString("secret"))));
+        mockMvc.perform(
+            post("/api/app/v1/tables/orders/rows/query").contentType(MediaType.TEXT_PLAIN)
+                .content("{}"))
+            .andExpect(status().isUnsupportedMediaType())
+            .andExpect(header().string("X-ByteChef-App-Error", "true"))
+            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 }

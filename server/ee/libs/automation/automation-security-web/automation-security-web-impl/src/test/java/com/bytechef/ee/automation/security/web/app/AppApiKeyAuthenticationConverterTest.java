@@ -76,7 +76,10 @@ class AppApiKeyAuthenticationConverterTest {
         assertThat(isUserOptional(appRequest("GET", "/api/app/v1/context/extra"))).isFalse();
         assertThat(isUserOptional(appRequest("GET", "/api/app/v1/api/context"))).isFalse();
 
-        for (String discoveryPath : List.of("connections", "actions", "tools", "workflows", "api-collections")) {
+        List<String> discoveryPaths = List.of(
+            "connections", "actions", "tools", "workflows", "api-collections", "tables");
+
+        for (String discoveryPath : discoveryPaths) {
             assertThat(isUserOptional(appRequest("GET", "/api/app/v1/" + discoveryPath))).isTrue();
             assertThat(isUserOptional(appRequest("POST", "/api/app/v1/" + discoveryPath))).isFalse();
             assertThat(isUserOptional(appRequest("GET", "/api/app/v1/api/" + discoveryPath))).isFalse();
@@ -88,6 +91,25 @@ class AppApiKeyAuthenticationConverterTest {
         assertThat(isUserOptional(appRequest("POST", "/api/app/v1/connections/crm/actions/getRecord"))).isFalse();
         assertThat(isUserOptional(appRequest("GET", "/api/app/v1/connections/crm"))).isFalse();
         assertThat(isUserOptional(appRequest("POST", "/api/app/v1/workflows/sync"))).isFalse();
+    }
+
+    @Test
+    void testEveryOtherRequestUnderTablesNeedsTheUser() {
+        List<String> tablePaths = List.of(
+            "tables/", "tables/orders", "tables/orders/rows", "tables/orders/rows/query", "tables/orders/rows/12",
+            "tables/orders/summary", "tables/orders/options", "tablesx", "Tables", "tables;a=b", "tables%2Forders");
+
+        for (String tablePath : tablePaths) {
+            for (String method : List.of("GET", "POST", "PATCH", "DELETE")) {
+                assertThat(isUserOptional(appRequest(method, "/api/app/v1/" + tablePath)))
+                    .as(method + " " + tablePath)
+                    .isFalse();
+            }
+        }
+
+        for (String method : List.of("HEAD", "POST", "PATCH", "PUT", "DELETE")) {
+            assertThat(isUserOptional(appRequest(method, "/api/app/v1/tables"))).isFalse();
+        }
     }
 
     @Test
