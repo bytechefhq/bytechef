@@ -1,8 +1,9 @@
 import {toMistakenValue} from './chartOptions';
 import {formatPeriod, toFirstDay} from './chartPeriods';
+import {getLinkLabel, isLinkValue, isRowId, toIdName} from './links';
 
 import type {ChartRowType} from './chartOptions';
-import type {SummaryUnitType} from './protocol';
+import type {RowIdType, SummaryUnitType} from './protocol';
 
 export interface ColumnValueI {
     key: string;
@@ -42,6 +43,11 @@ export function readColumnValue(
     locale?: string
 ): ColumnValueI {
     const value = readField(row, columnName);
+    const linkId = readLinkId(row, columnName);
+
+    if (linkId !== undefined) {
+        return {key: `link:${linkId}`, label: getLinkLabel(linkId, isLinkValue(value) ? value.label : String(value))};
+    }
 
     if (isWithoutValue(value)) {
         return NO_VALUE;
@@ -65,6 +71,18 @@ export function readColumnValue(
 
 export function readField(row: ChartRowType, columnName: string) {
     return Object.hasOwn(row, columnName) ? row[columnName] : undefined;
+}
+
+export function readLinkId(row: ChartRowType, columnName: string): RowIdType | undefined {
+    const value = readField(row, columnName);
+
+    if (isLinkValue(value)) {
+        return value.id;
+    }
+
+    const id = typeof value === 'string' ? readField(row, toIdName(columnName)) : undefined;
+
+    return isRowId(id) ? id : undefined;
 }
 
 export function toPeriodValue(period: string, unit: SummaryUnitType, locale?: string): ColumnValueI {

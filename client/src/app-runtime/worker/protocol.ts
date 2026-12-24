@@ -85,12 +85,16 @@ export type ChartDescriptionType =
 export type RowIdType = number | string;
 
 export interface CallRequestI {
+    column?: string;
     input?: Record<string, unknown>;
     key?: string;
-    method: 'delete' | 'getRun' | 'insert' | 'list' | 'runWorkflow' | 'summarize' | 'update';
+    limit?: number;
+    method: 'delete' | 'getRun' | 'insert' | 'list' | 'options' | 'runWorkflow' | 'summarize' | 'update';
+    offset?: number;
     query?: SummaryQueryI | TableQueryI;
     rowId?: RowIdType;
     runId?: string;
+    search?: string;
     values?: Record<string, unknown>;
 }
 

@@ -77,6 +77,24 @@ update(id, values), remove(id), loadAll()}`.
 - A number, in a row or in a workflow's output, is a number, or text when JavaScript can't hold it exactly, such as
   `'1234567890.123456789'`. One column can hold both, and an `id` can be either. Use `Number(row.amount)` to calculate.
 
+A link column holds a row of another table, or `null`:
+`customer: {id: 3, label: 'smith', values: {city: 'berlin'}}`. Show `row.customer?.label`; `values` has only the columns
+listed for the link. `LinkSelect` lets a person choose the row:
+
+    <LinkSelect tableKey="requests" column="customer" label="Customer" required
+        value={customer} onChange={(id, option) => setCustomer(option)} />
+
+- `tableKey` and `column` name the table with the link and its column, not the linked table. The list, its search, loading
+  and errors are done for you. `option` is an object like `row.customer`, or `null`.
+- Pass `row.customer` as `value`, not only its id: an id outside of the loaded choices shows as "Entry 3".
+- Write its `id` or the object itself: `insert({customer})`. `null` removes the link.
+- Filter by `{customer: row.customer}`, `{customer: {ne: row.customer}}` or `null`; other comparisons are refused.
+  Rows can't be sorted by a link.
+- `groupBy: 'customer'` in `useSummary` gives groups with `customer` (the label) and `customerId`. Labels can be equal,
+  so use `customerId` as the key. No measure or other grouping may have that name.
+- After a write to the linked table, `useTable` shows a changed label only after `reload()`.
+- The server can refuse to remove a row that others link to. Show the message.
+
 `useSummary(key, {filter, groupBy, measures, sort, limit})` returns `{groups, isTruncated, isLoading, error, reload,
 timeZone}`. Use it for totals; never add up `rows`, which hold one page. It needs READ on the table (operation `rows`).
 
@@ -128,6 +146,7 @@ list only once; copy it to send it twice.
 - `Form {onSubmit}`: calls `onSubmit` when the person submits and the required fields are filled
 - `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
 - `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.
+- `LinkSelect {tableKey, column, label, value, onChange(id, option), required?, disabled?, hint?, error?}`
 - `Checkbox {label, checked, onChange}`. `onChange` always receives an event, as in React.
 - `Table {columns: {key, title, align?, render?(row)}[], rows, rowKey?, empty?, onRowClick?(row)}`
 - `Badge {tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'}`,
@@ -145,8 +164,8 @@ list only once; copy it to send it twice.
       <Chart type="bar" title="Requests per month" summary={perMonth} x="created"
           series={[{key: 'total', label: 'Requests'}]} />
 
-    - Pass the whole result of `useSummary` as `summary`, unchanged. It then adds missing periods, unless sorted by
-      a measure, and says when groups are missing, it loads, fails or has no rows.
+    - Pass the whole result of `useSummary` as `summary`, unchanged. The chart then adds missing periods, unless
+      sorted by a measure, and says when groups are missing, it loads, fails or has no rows.
     - `data` is your own small list, one row per `x` (and `splitBy`), `[]` until you have it; never the rows of
       `useTable`, one page. Rows you calculate from `groups`, such as a share for `'percent'`, are `data` too: add
       missing periods and show `isLoading`, `error` and `isTruncated` yourself.

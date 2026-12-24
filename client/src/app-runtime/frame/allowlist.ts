@@ -89,6 +89,7 @@ export const ATTRS: ReadonlyMap<string, AttributeRuleI> = new Map<string, Attrib
         'disabled',
         {name: 'disabled', tags: toSet('button fieldset input optgroup option select textarea'), toText: toFlag},
     ],
+    ['form', {name: 'form', tags: toSet('input'), toText: (value) => (value === '' ? value : undefined)}],
     ['hidden', {name: 'hidden', toText: toFlag}],
     ['htmlFor', {name: 'for', tags: toSet('label output'), toText: toIdentifiers}],
     ['id', {name: 'id', toText: toIdentifier}],

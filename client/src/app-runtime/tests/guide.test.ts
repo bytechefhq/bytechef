@@ -64,5 +64,34 @@ describe('guide', () => {
         expect(words).toContain('For a chart per day, or with `splitBy`, set `limit: 500`');
         expect(words).toContain('A chart has no click events.');
         expect(words).toContain('no `img`, `iframe`, `script` or `svg`');
+        expect(words).toContain('The chart then adds missing periods');
+    });
+
+    it('says how linked rows are read, chosen, written and grouped', () => {
+        const words = guide.replace(/\s+/g, ' ');
+
+        for (const phrase of [
+            "customer: {id: 3, label: 'smith', values: {city: 'berlin'}}",
+            '<LinkSelect tableKey="requests" column="customer"',
+            'Write its `id` or the object itself',
+            'Pass `row.customer` as `value`, not only its id',
+            '`{customer: row.customer}`',
+            "Rows can't be sorted by a link.",
+            '`customer` (the label) and `customerId`',
+            'a changed label only after `reload()`',
+            'The server can refuse to remove a row',
+        ]) {
+            expect(words).toContain(phrase);
+        }
+    });
+
+    it('spends at most 1,600 bytes on linked rows', () => {
+        const start = guide.indexOf('A link column holds');
+        const end = guide.indexOf('`useSummary(key');
+
+        const componentLine = guide.split('\n').filter((line) => line.includes('`LinkSelect'));
+
+        expect(start).toBeGreaterThan(0);
+        expect(new TextEncoder().encode(guide.slice(start, end) + componentLine).length).toBeLessThanOrEqual(1600);
     });
 });

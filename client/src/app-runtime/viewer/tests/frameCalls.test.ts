@@ -26,6 +26,8 @@ const SUMMARY_QUERY = {
     timeZone: 'Europe/Zagreb',
 };
 
+const OPTIONS_CALL = {column: 'customer', key: 'requests', limit: 50, method: 'options', offset: 0, search: 'ana'};
+
 const toSummary = (query: Record<string, unknown>) => ({
     key: 'requests',
     method: 'summarize',
@@ -43,6 +45,8 @@ describe('toCallRequest', () => {
         [{method: 'getRun', runId: 'run-1'}],
         [{key: 'requests', method: 'summarize', query: SUMMARY_QUERY}],
         [toSummary({})],
+        [OPTIONS_CALL],
+        [{...OPTIONS_CALL, search: ''}],
         [toSummary({groupBy: ['DAY', 'WEEK', 'QUARTER', 'YEAR'].map((unit) => ({column: 'createdAt', unit}))})],
     ])('takes the call %j as the runtime sends it, without its message fields', (call) => {
         const message = toMessage(call);
@@ -123,6 +127,16 @@ describe('toCallRequest', () => {
         ['a hole in the measures', toSummary({measures: new Array(1)})],
         ['a hole in the conditions', {key: 'requests', method: 'list', query: {conditions: [new Array(1)]}}],
         ['a time zone that is no text', toSummary({timeZone: 2})],
+        ['no column for options', {key: 'requests', limit: 50, method: 'options', offset: 0, search: ''}],
+        ['no key for options', {column: 'customer', limit: 50, method: 'options', offset: 0, search: ''}],
+        ['an empty column for options', {...OPTIONS_CALL, column: ''}],
+        ['a search that is no text', {...OPTIONS_CALL, search: {contains: 'ana'}}],
+        ['a search that is null', {...OPTIONS_CALL, search: null}],
+        ['a limit of options that is text', {...OPTIONS_CALL, limit: '50'}],
+        ['an offset that is no whole number', {...OPTIONS_CALL, offset: 0.5}],
+        ['an own label column for options', {...OPTIONS_CALL, labelColumn: 'secret'}],
+        ['a query for options', {...OPTIONS_CALL, query: {}}],
+        ['a column for list', {column: 'customer', key: 'requests', method: 'list', query: {}}],
     ])('refuses a call with %s', (_, fields) => {
         expect(toCallRequest(toMessage(fields))).toBeUndefined();
     });
