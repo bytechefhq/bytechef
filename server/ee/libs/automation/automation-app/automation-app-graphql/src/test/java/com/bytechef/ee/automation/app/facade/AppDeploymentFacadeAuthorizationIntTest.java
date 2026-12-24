@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +44,7 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
@@ -59,6 +61,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -99,6 +102,9 @@ class AppDeploymentFacadeAuthorizationIntTest {
 
     @Autowired
     private AppInstanceService appInstanceService;
+
+    @Autowired
+    private AppMovedLinks appMovedLinks;
 
     @Autowired
     private AppService appService;
@@ -295,6 +301,38 @@ class AppDeploymentFacadeAuthorizationIntTest {
         assertThatThrownBy(() -> appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testReadingTheMovedLinksOfSeveralInstancesLeavesOutTheInstancesTheCallerMayNotSee() {
+        stubBatchReads();
+
+        when(appMovedLinks.getMovedLinks(anyList())).thenAnswer(invocation -> {
+            List<AppInstance> appInstances = invocation.getArgument(0);
+
+            return appInstances.stream()
+                .collect(
+                    Collectors.toMap(
+                        AppInstance::getId, appInstance -> List.of(new MovedLinkDTO("requests", "customer"))));
+        });
+
+        authenticate(WORKSPACE_ADMIN);
+
+        assertThat(appDeploymentFacade.getMovedLinks(BATCH_APP_INSTANCES))
+            .containsOnlyKeys(APP_INSTANCE, FOREIGN_APP_INSTANCE, DEVELOPMENT_APP_INSTANCE);
+
+        authenticate(DEVELOPMENT_ADMIN);
+
+        assertThat(appDeploymentFacade.getMovedLinks(BATCH_APP_INSTANCES)).containsOnlyKeys(DEVELOPMENT_APP_INSTANCE);
+
+        authenticate(OUTSIDER);
+
+        assertThat(appDeploymentFacade.getMovedLinks(BATCH_APP_INSTANCES)).containsOnlyKeys(FOREIGN_APP_INSTANCE);
+
+        authenticateAnonymously();
+
+        assertThatThrownBy(() -> appDeploymentFacade.getMovedLinks(BATCH_APP_INSTANCES))
             .isInstanceOf(AccessDeniedException.class);
     }
 

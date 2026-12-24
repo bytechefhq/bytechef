@@ -15,6 +15,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -79,6 +80,11 @@ public class RemoteDataTableServiceClient implements DataTableService {
 
     @Override
     public List<DataTable> getWorkspaceDataTables(long workspaceId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<DataTableLinkColumn> getLinkColumns(Collection<Long> dataTableIds, long environmentId) {
         throw new UnsupportedOperationException();
     }
 

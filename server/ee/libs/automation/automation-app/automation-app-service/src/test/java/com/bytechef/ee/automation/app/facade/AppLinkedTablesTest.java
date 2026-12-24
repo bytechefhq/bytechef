@@ -229,6 +229,21 @@ class AppLinkedTablesTest {
     }
 
     @Test
+    void testEveryMovedLinkIsNamed() {
+        TableNeed need = newNeed(Map.of("supplier", CUSTOMER_LINK, "customer", CUSTOMER_LINK, "branch", CUSTOMER_LINK));
+
+        whenRequests(requestsLinkedTo(CLIENTS_ID));
+
+        assertThat(
+            appLinkedTables.getMovedLinkColumns(
+                WORKSPACE_ID, ENVIRONMENT_ID, need,
+                new Confirmed<>(
+                    need, REQUESTS_ID,
+                    Map.of("branch", CLIENTS_ID, "customer", CLIENTS_ID, "supplier", CLIENTS_ID))))
+                        .containsExactly("branch", "supplier");
+    }
+
+    @Test
     void testAnUnexpectedErrorOfALookupIsPassedOn() {
         IllegalStateException illegalStateException = new IllegalStateException("No connection");
 

@@ -17,6 +17,7 @@
 package com.bytechef.platform.data.table.configuration.repository;
 
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.CrudRepository;
@@ -27,6 +28,9 @@ import org.springframework.data.repository.CrudRepository;
 public interface DataTableLinkColumnRepository extends CrudRepository<DataTableLinkColumn, Long> {
 
     List<DataTableLinkColumn> findAllByDataTableIdAndEnvironmentId(long dataTableId, long environmentId);
+
+    List<DataTableLinkColumn> findAllByDataTableIdInAndEnvironmentId(
+        Collection<Long> dataTableIds, long environmentId);
 
     Optional<DataTableLinkColumn> findByDataTableIdAndEnvironmentIdAndColumnName(
         long dataTableId, long environmentId, String columnName);

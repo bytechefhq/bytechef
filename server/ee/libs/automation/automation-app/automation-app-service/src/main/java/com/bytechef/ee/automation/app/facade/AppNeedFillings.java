@@ -338,7 +338,8 @@ public class AppNeedFillings {
                     API_COLLECTION, row.getKey(), row.getNeedHash(), row.getNeed(), row.getApiCollectionId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::apiCollections, confirmedNeeds.apiCollections(), row.getKey(),
-                        toConfirmed(row), AppNeedRules::match)));
+                        toConfirmed(row), AppNeedRules::match),
+                    List.of()));
         }
 
         for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
@@ -347,16 +348,21 @@ public class AppNeedFillings {
                     CONNECTION, row.getBindingKey(), row.getNeedHash(), row.getNeed(), row.getConnectionId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::connections, confirmedNeeds.connections(), row.getBindingKey(),
-                        toConfirmed(row), AppNeedRules::match)));
+                        toConfirmed(row), AppNeedRules::match),
+                    List.of()));
         }
 
         for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
+            Confirmed<TableNeed> confirmed = toConfirmed(row);
+
             confirmedNeedDTOs.add(
                 toConfirmedNeedDTO(
                     TABLE, row.getKey(), row.getNeedHash(), row.getNeed(), row.getDataTableId(),
                     getLiveUse(
-                        liveNeeds, AppNeeds::tables, confirmedNeeds.tables(), row.getKey(), toConfirmed(row),
-                        AppNeedRules::match)));
+                        liveNeeds, AppNeeds::tables, confirmedNeeds.tables(), row.getKey(), confirmed,
+                        AppNeedRules::match),
+                    appLinkedTables.getMovedLinkColumns(
+                        appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), confirmed.need(), confirmed)));
         }
 
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
@@ -365,7 +371,8 @@ public class AppNeedFillings {
                     WORKFLOW, row.getWorkflowKey(), row.getNeedHash(), row.getNeed(), row.getProjectDeploymentId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::workflows, confirmedNeeds.workflows(), row.getWorkflowKey(),
-                        toConfirmed(row), (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid))));
+                        toConfirmed(row), (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid)),
+                    List.of()));
         }
 
         return new ConfirmedNeedsDTO(appInstanceId, confirmedNeedDTOs);
@@ -801,10 +808,12 @@ public class AppNeedFillings {
     }
 
     private static ConfirmedNeedDTO toConfirmedNeedDTO(
-        String kind, String key, String needHash, String need, @Nullable Long fillingId, LiveUse liveUse) {
+        String kind, String key, String needHash, String need, @Nullable Long fillingId, LiveUse liveUse,
+        List<String> movedLinkColumns) {
 
         return new ConfirmedNeedDTO(
-            kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow());
+            kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow(),
+            movedLinkColumns);
     }
 
     @FunctionalInterface

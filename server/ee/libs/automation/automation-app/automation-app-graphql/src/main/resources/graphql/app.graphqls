@@ -181,6 +181,7 @@ type AppInstance {
     deploymentProviderAvailable: Boolean!
     deploymentSettings: Map!
     deployments(limit: Int = 50): [AppDeployment!]!
+    movedLinks: [AppMovedLink!]!
     createdBy: String
     createdDate: String
     lastModifiedBy: String
@@ -602,6 +603,12 @@ type AppConfirmedNeed {
     fillingId: ID
     usedByLiveVersion: Boolean!
     coveredByOtherRow: Boolean!
+    movedLinkColumns: [String!]!
+}
+
+type AppMovedLink {
+    key: String!
+    linkColumn: String!
 }
 
 type AppMissingNeed {
