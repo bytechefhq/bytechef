@@ -116,10 +116,9 @@ class StoppedJobTaskDispatcherIntTest {
         Job job = createStartedJob();
 
         job.setMetadata(Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+        job.setStatus(Job.Status.WAITING);
 
         jobService.update(job);
-
-        jobService.setStatusToStopped(getId(job));
 
         TaskExecution taskExecution = createTaskExecution(getId(job), TaskExecution.Status.CREATED);
 
@@ -136,10 +135,9 @@ class StoppedJobTaskDispatcherIntTest {
         Job job = createStartedJob();
 
         job.setMetadata(Map.of(SuspendedJobs.WAIT_FOR_APPROVAL, true));
+        job.setStatus(Job.Status.WAITING);
 
         jobService.update(job);
-
-        jobService.setStatusToStopped(getId(job));
 
         TaskExecution taskExecution = createTaskExecution(getId(job), TaskExecution.Status.CREATED);
 
@@ -160,12 +158,12 @@ class StoppedJobTaskDispatcherIntTest {
     }
 
     @Test
-    void testDispatchPassesTaskAfterStoppedJobResumes() {
+    void testDispatchPassesTaskAfterStoppedJobRestarts() {
         Job job = createStartedJob();
 
         jobService.setStatusToStopped(getId(job));
 
-        jobService.resumeToStatusStarted(getId(job));
+        jobService.restartToStatusStarted(getId(job));
 
         TaskExecution taskExecution = createTaskExecution(getId(job), TaskExecution.Status.CREATED);
 

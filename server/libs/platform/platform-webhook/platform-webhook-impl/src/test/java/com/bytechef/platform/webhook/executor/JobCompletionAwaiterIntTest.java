@@ -159,6 +159,22 @@ class JobCompletionAwaiterIntTest {
     }
 
     @Test
+    void testCompletesWhenTheJobWaitsForAnApproval() throws Exception {
+        Job job = createJob(Job.Status.STARTED);
+
+        CompletableFuture<Job> future = jobCompletionAwaiter.await(getJobId(job), EVENT_AWAIT_TIMEOUT);
+
+        job.setMetadata(
+            Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        finishJob(job, Job.Status.WAITING);
+
+        Job awaitedJob = future.get(FUTURE_WAIT_SECONDS, TimeUnit.SECONDS);
+
+        assertEquals(Job.Status.WAITING, awaitedJob.getStatus());
+    }
+
+    @Test
     void testWaitsThroughASuspendThatWaitsOnASubflow() throws Exception {
         Job job = createJob(Job.Status.STARTED);
         Job sentinelJob = createJob(Job.Status.STARTED);
@@ -172,7 +188,7 @@ class JobCompletionAwaiterIntTest {
 
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         job = jobService.update(job);
 
@@ -212,7 +228,7 @@ class JobCompletionAwaiterIntTest {
     @Test
     void testKeepsWaitingWhenTheSubflowSuspendIsReadWhileItsResumeIsInFlight() throws Exception {
         assertKeepsWaitingThroughASubflowSuspendReadAs(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true,
                 MetadataConstants.CONSUMED_JOB_RESUME_ID, "resume-1"));

@@ -200,7 +200,7 @@ class MattermostInteractivityControllerIntTest {
                 MetadataConstants.JOB_RESUME_ID, String.valueOf(JobResumeId.of(TENANT_ID, JOB_ID)),
                 MetadataConstants.QUEUED_SUSPENDS,
                 List.of(Map.of(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId))));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
         when(jobResumeFacade.resumeJob(eq(signedToken), eq(Map.of("approved", true))))

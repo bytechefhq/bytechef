@@ -32,6 +32,7 @@ import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
+import com.bytechef.task.dispatcher.subflow.event.listener.StoppedAgentApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -79,6 +80,13 @@ public class SubflowTaskDispatcherConfiguration {
             JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService) {
 
             return new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService);
+        }
+
+        @Bean
+        StoppedAgentApplicationEventListener stoppedAgentApplicationEventListener(
+            JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService) {
+
+            return new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService);
         }
 
         @Bean

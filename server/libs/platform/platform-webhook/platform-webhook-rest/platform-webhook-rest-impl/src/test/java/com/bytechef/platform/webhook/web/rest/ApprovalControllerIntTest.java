@@ -115,11 +115,11 @@ class ApprovalControllerIntTest {
     }
 
     @Nested
-    class LegacyStoppedJob {
+    class LegacyWaitingJob {
 
         @BeforeEach
         void setUp() {
-            stubJob(Job.Status.STOPPED, Map.of());
+            stubJob(Job.Status.WAITING, Map.of());
         }
 
         @Test
@@ -199,7 +199,7 @@ class ApprovalControllerIntTest {
             storedJobResumeId = JobResumeId.of(TENANT_ID, JOB_ID)
                 .toString();
 
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of()));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of()));
         }
 
         @Test
@@ -213,7 +213,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveRejectsAnUnsignedTokenForASuspendedApproval() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             String unsignedToken = ApprovalId.of(TENANT_ID, JOB_ID, true)
                 .toString();
@@ -232,7 +232,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveRejectsATamperedTokenForASuspendedApproval() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             String signedToken = sign(ApprovalId.of(TENANT_ID, JOB_ID, true));
 
@@ -250,7 +250,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveResolvesASuspendedApprovalForASignedToken() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 
@@ -300,7 +300,7 @@ class ApprovalControllerIntTest {
                 .toString();
 
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.CONSUMED_APPROVAL_IDS, List.of(pairUuid))));
 
             mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, pairUuid, false, 3L))))
@@ -312,7 +312,7 @@ class ApprovalControllerIntTest {
         @Test
         void testApproveRejectsAnAlreadyResolvedSuspend() throws Exception {
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.CONSUMED_JOB_RESUME_ID, storedJobResumeId)));
 
             mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, true))))
@@ -336,7 +336,7 @@ class ApprovalControllerIntTest {
         @Test
         void testApproveRejectsALinkIssuedForAnEarlierSuspend() throws Exception {
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.LAST_RESUMED_TASK_EXECUTION_ID, 5L)));
 
             String pairUuid = UUID.randomUUID()
@@ -417,7 +417,7 @@ class ApprovalControllerIntTest {
         }
 
         private void stubApprovalWithARequiredInput() {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 
@@ -475,7 +475,7 @@ class ApprovalControllerIntTest {
         }
 
         private void stubRuleApprovalSuspend() {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 

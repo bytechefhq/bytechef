@@ -144,13 +144,13 @@ class CallAiAgentFanOutIntTest {
         List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
         }
 
         Set<Long> parentTaskExecutionIds = new HashSet<>();
 
         for (long childJobId : childJobIds) {
-            assertEquals(Job.Status.STOPPED, rig.jobStatus(childJobId));
+            assertEquals(Job.Status.WAITING, rig.jobStatus(childJobId));
 
             Long parentTaskExecutionId = rig.parentTaskExecutionId(childJobId);
 
@@ -195,7 +195,7 @@ class CallAiAgentFanOutIntTest {
         assertEquals(List.of(true, true), rig.subflowEditorEnvironmentFlags);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
             rig.resume(childJobId);
         }
 
@@ -211,13 +211,13 @@ class CallAiAgentFanOutIntTest {
         List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
         }
 
         Set<Long> parentTaskExecutionIds = new HashSet<>();
 
         for (long childJobId : childJobIds) {
-            assertEquals(Job.Status.STOPPED, rig.jobStatus(childJobId));
+            assertEquals(Job.Status.WAITING, rig.jobStatus(childJobId));
 
             Long parentTaskExecutionId = rig.parentTaskExecutionId(childJobId);
 

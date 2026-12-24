@@ -50,6 +50,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -95,19 +97,38 @@ class JobSuspenderIntTest {
     }
 
     @Test
-    void testSuspendStopsTheJobOnTheTaskThatAskedForIt() {
+    void testSuspendMakesTheJobWaitOnTheTaskThatAskedForIt() {
         String jobResumeId = suspend(
             FIRST_TASK_EXECUTION_ID, Map.of(MetadataConstants.APPROVAL_RESUME, true), FIRST_EXPIRES_AT);
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
             .isEqualTo(FIRST_TASK_EXECUTION_ID);
         assertThat(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
+        assertThat(job.getEndDate()).isNull();
         assertThat(publishedEvents).singleElement()
             .isInstanceOf(JobStatusApplicationEvent.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "STOPPED"
+    })
+    void testSuspendDoesNotMakeAStoppedJobWait(Job.Status status) {
+        Job job = getJob();
+
+        job.setStatus(status);
+
+        jobRepository.save(job);
+
+        assertThatThrownBy(() -> suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(getJob().getStatus()).isEqualTo(status);
+        assertThat(publishedEvents).isEmpty();
     }
 
     @Test
@@ -140,7 +161,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(secondJobResumeId);
         assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
             .isEqualTo(SECOND_TASK_EXECUTION_ID);
@@ -175,7 +196,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(jobResumeId.toString());
         assertThat(SubflowBatch.fetch(job)).contains(batch);
         assertThat(publishedEvents).singleElement()
@@ -196,7 +217,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
             .isEqualTo(FIRST_TASK_EXECUTION_ID);
         assertThat(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS))
@@ -243,7 +264,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(secondJobResumeId);
         assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.QUEUED_SUSPENDS);
         assertThat(SubflowBatch.fetch(job)).contains(batch);
@@ -313,7 +334,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(secondJobResumeId);
         assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
             .isEqualTo(SECOND_TASK_EXECUTION_ID);
@@ -325,7 +346,7 @@ class JobSuspenderIntTest {
     }
 
     @Test
-    void testPromotionDoesNothingWhenTheJobIsAlreadyStoppedOnAnotherSuspend() {
+    void testPromotionDoesNothingWhenTheJobIsAlreadyWaitingOnAnotherSuspend() {
         suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT);
 
         String queuedJobResumeId = suspend(SECOND_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
@@ -338,7 +359,7 @@ class JobSuspenderIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(freshJobResumeId);
         assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
             .isEqualTo(THIRD_TASK_EXECUTION_ID);
@@ -381,7 +402,7 @@ class JobSuspenderIntTest {
     }
 
     private void resumeTheSuspendTheJobWaitsOn() {
-        jobService.resumeToStatusStarted(jobId);
+        assertThat(jobService.tryClaimResume(getJob())).isTrue();
 
         Job job = getJob();
 

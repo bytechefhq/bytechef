@@ -751,8 +751,8 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     }
 
     private WorkflowToolRunResult getWorkflowRunResult(Job job) {
-        if (job.getStatus() == Job.Status.STOPPED) {
-            return describeStoppedJob(job);
+        if (job.getStatus() == Job.Status.STOPPED || job.getStatus() == Job.Status.WAITING) {
+            return describeUnfinishedJob(job);
         }
 
         JobExecutionErrors.checkForError(job, taskExecutionService);
@@ -784,28 +784,28 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         }
     }
 
-    private WorkflowToolRunResult describeStoppedJob(Job job) {
+    private WorkflowToolRunResult describeUnfinishedJob(Job job) {
         Map<String, Object> result = new HashMap<>();
 
         result.put("jobId", job.getId());
 
         WorkflowToolRunResult.Status status;
 
-        if (isSuspendedForApproval(job)) {
-            result.put("status", APPROVAL_REQUIRED_STATUS);
-            result.put("message", "Approval required — the workflow run is paused waiting for a human decision.");
-
-            status = WorkflowToolRunResult.Status.APPROVAL_REQUIRED;
-        } else if (job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null) {
-            result.put("status", "suspended");
-            result.put("message", "The workflow run is paused and resumes later on its own.");
-
-            status = WorkflowToolRunResult.Status.PAUSED;
-        } else {
+        if (job.getStatus() == Job.Status.STOPPED) {
             result.put("status", "stopped");
             result.put("message", STOPPED_MESSAGE);
 
             status = WorkflowToolRunResult.Status.STOPPED;
+        } else if (isSuspendedForApproval(job)) {
+            result.put("status", APPROVAL_REQUIRED_STATUS);
+            result.put("message", "Approval required — the workflow run is paused waiting for a human decision.");
+
+            status = WorkflowToolRunResult.Status.APPROVAL_REQUIRED;
+        } else {
+            result.put("status", "suspended");
+            result.put("message", "The workflow run is paused and resumes later on its own.");
+
+            status = WorkflowToolRunResult.Status.PAUSED;
         }
 
         return new WorkflowToolRunResult(status, result);

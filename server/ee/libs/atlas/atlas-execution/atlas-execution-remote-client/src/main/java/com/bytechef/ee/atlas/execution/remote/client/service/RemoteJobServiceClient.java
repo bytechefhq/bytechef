@@ -146,11 +146,11 @@ public class RemoteJobServiceClient implements JobService {
     }
 
     @Override
-    public Job resumeToStatusStarted(long id) {
+    public Job restartToStatusStarted(long id) {
         return loadBalancedRestClient.put(
             uriBuilder -> uriBuilder
                 .host(EXECUTION_APP)
-                .path(JOB_SERVICE + "/resume-to-status-started/{id}")
+                .path(JOB_SERVICE + "/restart-to-status-started/{id}")
                 .build(id),
             null, Job.class);
     }

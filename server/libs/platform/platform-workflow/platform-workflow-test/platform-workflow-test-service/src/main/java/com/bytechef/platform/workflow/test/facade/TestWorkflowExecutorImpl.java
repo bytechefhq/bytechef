@@ -677,7 +677,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) && !JobSuspends.isSuspendedForSubflow(job) &&
+        return JobSuspends.isWaitingOnSuspend(job) && !JobSuspends.isSuspendedForSubflow(job) &&
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
@@ -1042,10 +1042,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private JobDTO toJobDTO(Job job, @Nullable Object webhookResponse) {
         if (webhookResponse != null) {
             storeWebhookResponse(job, webhookResponse);
-        }
-
-        if (job.getStatus() == Job.Status.CANCELLED && JobSuspends.isSuspendedForSubflow(job)) {
-            job.setStatus(Job.Status.STOPPED);
         }
 
         return new JobDTO(job, getOutputs(job), getJobTaskExecutions(Validate.notNull(job.getId(), "id")));

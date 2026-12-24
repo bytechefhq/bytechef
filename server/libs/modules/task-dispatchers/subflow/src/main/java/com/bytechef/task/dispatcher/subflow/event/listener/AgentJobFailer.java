@@ -105,10 +105,7 @@ class AgentJobFailer {
     }
 
     private static boolean isWaitingOn(Job agentJob, String agentJobResumeId) {
-        return agentJob.getStatus() == Job.Status.STOPPED &&
-            Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID)) &&
-            !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)) &&
-            !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID)) &&
-            !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID));
+        return agentJob.getStatus() == Job.Status.WAITING &&
+            Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
     }
 }

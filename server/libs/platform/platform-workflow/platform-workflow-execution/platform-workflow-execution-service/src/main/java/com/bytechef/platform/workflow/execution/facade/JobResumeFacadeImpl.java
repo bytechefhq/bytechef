@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.execution.facade;
 
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
@@ -31,7 +32,6 @@ import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
-import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
@@ -133,7 +133,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     @Override
     public boolean cancelSuspendedJob(long jobId) {
-        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingResume);
+        return cancelSuspendedJob(jobId, SuspendedJobs::isSuspended);
     }
 
     private boolean cancelSuspendedJob(long jobId, Predicate<Job> cancellable) {
@@ -144,30 +144,31 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 return null;
             }
 
-            JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
-            boolean approval = JobSuspends.isSuspendedForApproval(job);
-            List<Long> subflowJobIds = JobSuspends.isSuspendedForSubflow(job)
-                ? fetchRunningSubflowJobIds(job) : List.of();
+            String jobResumeIdString = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+            boolean approval = JobSuspends.hasOpenApproval(job);
+            List<Long> subflowJobIds = JobSuspends.fetchRunningSubflowJobIds(job);
 
-            JobSuspends.closeCancelledSuspend(job);
+            SuspendedJobs.closeCancelledWait(job);
 
             job.setEndDate(Instant.now());
-            job.setStatus(Job.Status.CANCELLED);
+            job.setStatus(Job.Status.STOPPED);
 
             jobService.update(job);
 
-            taskStateFacade.delete(jobResumeId);
+            if (jobResumeIdString != null) {
+                taskStateFacade.delete(JobResumeId.parse(jobResumeIdString));
+            }
 
-            applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
+            applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.STOPPED));
 
             if (approval) {
                 applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
 
-                log.info("Cancelled job {} while it waited on an approval", jobId);
+                log.info("Stopped job {} while it waited on an approval", jobId);
             } else if (!subflowJobIds.isEmpty()) {
-                log.info("Cancelled job {} while it waited on sub-workflow jobs {}", jobId, subflowJobIds);
+                log.info("Stopped job {} while it waited on sub-workflow jobs {}", jobId, subflowJobIds);
             } else {
-                log.info("Cancelled job {} while it was suspended", jobId);
+                log.info("Stopped job {} while it waited", jobId);
             }
 
             return new CancelledSuspend(subflowJobIds);
@@ -184,21 +185,13 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return true;
     }
 
-    private static List<Long> fetchRunningSubflowJobIds(Job job) {
-        return SubflowBatch.fetch(job)
-            .map(SubflowBatch::runningChildJobIds)
-            .orElseGet(() -> JobSuspends.fetchSubflowJobId(job)
-                .map(List::of)
-                .orElse(List.of()));
-    }
-
     private void stopSubflowJob(long jobId, long subflowJobId) {
         AtomicInteger attemptCount = new AtomicInteger();
         AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
 
         try {
             boolean stopped = VersionedWriteRetries.retry(
-                () -> "stopping sub-workflow job " + subflowJobId + " of cancelled job " + jobId, attempt -> {
+                () -> "stopping sub-workflow job " + subflowJobId + " of stopped job " + jobId, attempt -> {
                     attemptCount.set(attempt);
 
                     try {
@@ -214,11 +207,11 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             if (!stopped && attemptCount.get() == VersionedWriteRetries.MAX_ATTEMPTS) {
                 log.warn(
-                    "Cancelled job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
+                    "Stopped job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
                     subflowJobId, attemptCount.get(), lastExceptionReference.get());
             }
         } catch (RuntimeException exception) {
-            log.error("Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
+            log.error("Stopped job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
         }
     }
 
@@ -230,7 +223,9 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
             .getStatus();
 
-        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
+        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED ||
+            subflowJobStatus == Job.Status.WAITING) {
+
             jobFacade.stopJob(subflowJobId);
         }
     }
@@ -272,7 +267,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             jobService.update(job);
 
-            jobFacade.resumeJob(jobId);
+            jobFacade.restartJob(jobId);
         });
     }
 
@@ -348,7 +343,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 transactionOperations.execute(
                     transactionStatus -> resumeSuspendedApproval(approvalId, approvalInputErrorsReference)));
 
-            return outcomeOptional.orElseGet(() -> resumeStoppedApproval(approvalId));
+            return outcomeOptional.orElseGet(() -> resumeWaitingApproval(approvalId));
         });
 
         throwIfApprovalInputsInvalid(approvalInputErrorsReference);
@@ -734,7 +729,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         }
     }
 
-    private JobResumeOutcome resumeStoppedApproval(ApprovalId approvalId) {
+    private JobResumeOutcome resumeWaitingApproval(ApprovalId approvalId) {
         try {
             transactionOperations.executeWithoutResult(
                 transactionStatus -> jobFacade.resumeApproval(
@@ -995,7 +990,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             return JobResumeOutcome.JOB_FAILED;
         }
 
-        if (status != Job.Status.STOPPED) {
+        if (status != Job.Status.WAITING) {
             log.warn("Cannot resume job {}; status is {}", job.getId(), status);
 
             return JobResumeOutcome.GONE;

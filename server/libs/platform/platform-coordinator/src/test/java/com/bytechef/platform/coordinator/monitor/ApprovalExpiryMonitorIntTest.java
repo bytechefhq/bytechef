@@ -158,7 +158,7 @@ class ApprovalExpiryMonitorIntTest {
 
         Job job = getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(applicationEvents.stream()).noneMatch(JobStatusApplicationEvent.class::isInstance);
 
         Search search = meterRegistry.find("bytechef_approval_pending");
@@ -179,9 +179,23 @@ class ApprovalExpiryMonitorIntTest {
 
         Job job = getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
 
         verify(taskExecutionService, never()).getTaskExecution(anyLong());
+    }
+
+    @Test
+    void testExpiredApprovalOfAStoppedJobIsIgnored() {
+        long jobId = saveApprovalJob(hoursFromNow(-1));
+
+        jobService.setStatusToStopped(jobId);
+
+        approvalExpiryMonitor.sweepExpiredApprovals();
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(applicationEvents.stream(JobApprovalClosedEvent.class)).isEmpty();
     }
 
     @Test
@@ -241,7 +255,7 @@ class ApprovalExpiryMonitorIntTest {
 
         Job job = getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
 
         verify(jobService, never()).update(any());
     }
@@ -319,7 +333,7 @@ class ApprovalExpiryMonitorIntTest {
     private long saveApprovalJob(Instant expiresAt) {
         Job job = new Job();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
         job.setWorkflowId("demo:1234");
 
         job = jobRepository.save(job);

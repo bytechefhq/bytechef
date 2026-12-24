@@ -22,8 +22,11 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -48,27 +51,27 @@ class JobSuspendsTest {
     }
 
     @Test
-    void testAStoppedJobSuspendedForASubflowIsAwaitingTheSubflow() {
+    void testAWaitingJobSuspendedForASubflowIsAwaitingTheSubflow() {
         Job job = job(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true));
 
         assertThat(JobSuspends.isAwaitingSubflow(job)).isTrue();
     }
 
     @Test
-    void testAStoppedJobSuspendedForAWaitIsNotAwaitingASubflow() {
+    void testAWaitingJobSuspendedForAWaitIsNotAwaitingASubflow() {
         Job job = job(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, false));
 
         assertThat(JobSuspends.isAwaitingSubflow(job)).isFalse();
     }
 
     @Test
-    void testAStoppedJobWhoseSubflowResumeIsInFlightIsStillAwaitingTheSubflow() {
+    void testAWaitingJobWhoseSubflowResumeIsInFlightIsStillAwaitingTheSubflow() {
         Job job = job(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true,
                 MetadataConstants.CONSUMED_JOB_RESUME_ID, "resume-1"));
@@ -86,7 +89,7 @@ class JobSuspendsTest {
     @Test
     void testAJobSuspendedForAWaitWasNotSuspendedForASubflow() {
         Job job = job(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, false));
 
         assertThat(JobSuspends.isSuspendedForSubflow(job)).isFalse();
@@ -99,6 +102,73 @@ class JobSuspendsTest {
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true));
 
         assertThat(JobSuspends.isAwaitingSubflow(job)).isFalse();
+    }
+
+    @Test
+    void testAJobWaitingOnAWaitForApprovalTaskDoesNotWaitOnASuspend() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, "resume-1",
+                SuspendedJobs.WAIT_FOR_APPROVAL, true));
+
+        assertThat(JobSuspends.isWaitingOnSuspend(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = "WAITING", mode = EnumSource.Mode.EXCLUDE)
+    void testAJobInAnotherStatusWaitsOnNothingWhateverItsMetadata(Job.Status status) {
+        Job job = job(
+            status, Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        assertThat(JobSuspends.isWaitingOnSuspend(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+        assertThat(JobSuspends.isWaitingWithoutApproval(job)).isFalse();
+    }
+
+    @Test
+    void testAJobWaitingOnATimerWaitsWithoutAnApproval() {
+        Job job = job(Job.Status.WAITING, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        assertThat(JobSuspends.isWaitingWithoutApproval(job)).isTrue();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+    }
+
+    @Test
+    void testOnlyAStopThatClosedTheCurrentWaitIsAStopWhileWaiting() {
+        Job stoppedWhileWaitingJob = job(
+            Job.Status.STOPPED,
+            Map.of(
+                MetadataConstants.CANCELLED_JOB_RESUME_ID, "resume-1", MetadataConstants.JOB_RESUME_ID, "resume-1"));
+        Job stoppedWhileRunningJob = job(Job.Status.STOPPED, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        assertThat(JobSuspends.isStoppedWhileWaiting(stoppedWhileWaitingJob)).isTrue();
+        assertThat(JobSuspends.isStoppedWhileWaiting(stoppedWhileRunningJob)).isFalse();
+    }
+
+    @Test
+    void testAnApprovalQueuedBehindATimerIsOpen() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUEUED_SUSPENDS,
+                List.of(Map.of(MetadataConstants.JOB_RESUME_ID, "resume-2"))));
+
+        assertThat(JobSuspends.hasOpenApproval(job)).isTrue();
+        assertThat(JobSuspends.hasOpenApproval(job(Job.Status.WAITING, Map.of()))).isFalse();
+    }
+
+    @Test
+    void testTheCalledWorkflowOfTheCurrentWaitIsStillRunning() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true));
+
+        JobSuspends.setSubflowJob(job, 7L);
+
+        assertThat(JobSuspends.fetchRunningSubflowJobIds(job)).containsExactly(7L);
+        assertThat(JobSuspends.fetchRunningSubflowJobIds(job(Job.Status.WAITING, Map.of()))).isEmpty();
     }
 
     private static Job job(Job.Status status, Map<String, ?> metadata) {

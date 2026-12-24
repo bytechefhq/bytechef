@@ -87,14 +87,9 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
             }
 
             switch (status) {
-                case CREATED, STARTED -> {
+                case CREATED, STARTED, WAITING -> {
                 }
-                case CANCELLED -> stopParentJob(job);
-                case STOPPED -> {
-                    if (!jobStatusApplicationEvent.isSuspended()) {
-                        stopParentJob(job);
-                    }
-                }
+                case CANCELLED, STOPPED -> stopParentJob(job);
                 case FAILED -> {
                     TaskExecution erroredTaskExecution = taskExecutionService.getTaskExecution(
                         job.getParentTaskExecutionId());

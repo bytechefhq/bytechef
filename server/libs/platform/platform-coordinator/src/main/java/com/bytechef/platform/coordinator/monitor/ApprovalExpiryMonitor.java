@@ -101,10 +101,10 @@ public class ApprovalExpiryMonitor {
     private long sweepCurrentTenant() {
         Instant now = Instant.now();
 
-        List<Job> stoppedJobs;
+        List<Job> waitingJobs;
 
         try {
-            stoppedJobs = jobService.getStaleJobs(Job.Status.STOPPED, now);
+            waitingJobs = jobService.getStaleJobs(Job.Status.WAITING, now);
         } catch (UnsupportedOperationException unsupportedOperationException) {
             if (log.isDebugEnabled()) {
                 log.debug("Stale-job finder unavailable; skipping approval-expiry sweep");
@@ -115,7 +115,7 @@ public class ApprovalExpiryMonitor {
 
         long pending = 0;
 
-        for (Job job : stoppedJobs) {
+        for (Job job : waitingJobs) {
             if (JobSuspends.isAwaitingApproval(job) && !sweepJob(job, now)) {
                 pending++;
             }

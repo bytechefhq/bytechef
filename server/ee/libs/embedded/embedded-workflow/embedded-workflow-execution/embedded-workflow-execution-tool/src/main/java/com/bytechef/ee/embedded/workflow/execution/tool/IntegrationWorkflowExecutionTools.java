@@ -107,7 +107,7 @@ public class IntegrationWorkflowExecutionTools {
     public List<IntegrationWorkflowExecutionSummary> listIntegrationWorkflowExecutions(
         @ToolParam(
             required = false,
-            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, PAYMENT_REQUIRED") @Nullable String jobStatus,
+            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, PAYMENT_REQUIRED, WAITING") @Nullable String jobStatus,
         @ToolParam(required = false, description = "Optional integration id") @Nullable Long integrationId,
         @ToolParam(required = false, description = "Optional connected user id") @Nullable Long connectedUserId,
         @ToolParam(required = false, description = "Optional integration workflow id") @Nullable String workflowId,

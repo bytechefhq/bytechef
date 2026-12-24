@@ -201,12 +201,23 @@ class NotificationJobStatusApplicationEventListenerIntTest {
     }
 
     @Test
-    void testSuspendedJobStatusEventIsSentAsAJobStoppedNotification() {
-        long jobId = saveJob(Job.Status.STOPPED);
+    void testAWaitingJobIsNotAnnouncedAsStopped() {
+        long jobId = saveJob(Job.Status.WAITING);
 
         saveNotification("email", Notification.Type.EMAIL, NotificationEvent.Type.JOB_STOPPED);
 
         listener(true).onApplicationEvent(JobStatusApplicationEvent.suspended(jobId));
+
+        assertThat(attemptedNotificationNames).isEmpty();
+    }
+
+    @Test
+    void testStoppedJobStatusEventIsSentAsAJobStoppedNotification() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        saveNotification("email", Notification.Type.EMAIL, NotificationEvent.Type.JOB_STOPPED);
+
+        listener(true).onApplicationEvent(new JobStatusApplicationEvent(jobId, Job.Status.STOPPED));
 
         Delivery delivery = getDelivery("email");
 

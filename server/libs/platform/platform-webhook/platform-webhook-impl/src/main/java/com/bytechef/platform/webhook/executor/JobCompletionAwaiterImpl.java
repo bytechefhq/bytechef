@@ -62,7 +62,7 @@ public class JobCompletionAwaiterImpl implements JobCompletionAwaiter {
 
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
-        if (jobOptional.isPresent() && isTerminal(jobOptional.get())) {
+        if (jobOptional.isPresent() && isSettled(jobOptional.get())) {
             future.complete(jobOptional.get());
 
             return future;
@@ -93,12 +93,12 @@ public class JobCompletionAwaiterImpl implements JobCompletionAwaiter {
         String status = payload != null ? payload.toString() : "";
 
         if ("COMPLETED".equals(status) || "FAILED".equals(status) || "STOPPED".equals(status) ||
-            "CANCELLED".equals(status) || "PAYMENT_REQUIRED".equals(status)) {
+            "CANCELLED".equals(status) || "PAYMENT_REQUIRED".equals(status) || "WAITING".equals(status)) {
 
             try {
                 Job job = jobService.getJob(jobId);
 
-                if (isTerminal(job)) {
+                if (isSettled(job)) {
                     future.complete(job);
                 }
             } catch (Exception exception) {
@@ -115,7 +115,7 @@ public class JobCompletionAwaiterImpl implements JobCompletionAwaiter {
         try {
             Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
-            if (jobOptional.isPresent() && isTerminal(jobOptional.get())) {
+            if (jobOptional.isPresent() && isSettled(jobOptional.get())) {
                 future.complete(jobOptional.get());
 
                 return;
@@ -130,11 +130,15 @@ public class JobCompletionAwaiterImpl implements JobCompletionAwaiter {
                     jobId, timeout)));
     }
 
-    private static boolean isTerminal(Job job) {
+    /**
+     * A job that waits for an approval or a timer settles too: the caller learns that it is paused. A wait for a called
+     * workflow ends by itself, so the caller keeps waiting.
+     */
+    private static boolean isSettled(Job job) {
         Job.Status status = job.getStatus();
 
         return status == Job.Status.COMPLETED || status == Job.Status.FAILED || status == Job.Status.CANCELLED ||
-            status == Job.Status.PAYMENT_REQUIRED
-            || (status == Job.Status.STOPPED && !JobSuspends.isAwaitingSubflow(job));
+            status == Job.Status.PAYMENT_REQUIRED || status == Job.Status.STOPPED ||
+            (status == Job.Status.WAITING && !JobSuspends.isAwaitingSubflow(job));
     }
 }

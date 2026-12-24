@@ -31,12 +31,31 @@ class JobStatusApplicationEventTest {
         .build();
 
     @Test
-    void testSuspendedJobStatusApplicationEventKeepsTheSuspendedFlag() {
+    void testSuspendedJobStatusApplicationEventIsReadAsWaiting() {
         JobStatusApplicationEvent readJobStatusApplicationEvent = jsonMapper.readValue(
             jsonMapper.writeValueAsString(JobStatusApplicationEvent.suspended(7L)), JobStatusApplicationEvent.class);
 
         assertThat(readJobStatusApplicationEvent.getJobId()).isEqualTo(7L);
-        assertThat(readJobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(readJobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(readJobStatusApplicationEvent.isSuspended()).isTrue();
+    }
+
+    @Test
+    void testAnEventOfAnOlderVersionWithTheSuspendedFlagIsReadAsWaiting() {
+        JobStatusApplicationEvent readJobStatusApplicationEvent = jsonMapper.readValue(
+            "{\"jobId\":7,\"status\":\"STOPPED\",\"suspended\":true}", JobStatusApplicationEvent.class);
+
+        assertThat(readJobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.WAITING);
+        assertThat(readJobStatusApplicationEvent.isSuspended()).isTrue();
+    }
+
+    @Test
+    void testAStoppedEventIsNotSuspended() {
+        JobStatusApplicationEvent readJobStatusApplicationEvent = jsonMapper.readValue(
+            jsonMapper.writeValueAsString(new JobStatusApplicationEvent(7L, Job.Status.STOPPED)),
+            JobStatusApplicationEvent.class);
+
+        assertThat(readJobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(readJobStatusApplicationEvent.isSuspended()).isFalse();
     }
 }

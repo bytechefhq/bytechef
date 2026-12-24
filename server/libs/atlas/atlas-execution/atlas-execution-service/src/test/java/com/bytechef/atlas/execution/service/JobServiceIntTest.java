@@ -81,8 +81,8 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedRestartsFailedJobFromCurrentTask() {
-        long jobId = saveResumableJob(Job.Status.FAILED);
+    public void testRestartToStatusStartedRestartsFailedJobFromCurrentTask() {
+        long jobId = saveRestartableJob(Job.Status.FAILED);
 
         Job failedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -91,9 +91,9 @@ public class JobServiceIntTest {
 
         jobRepository.save(failedJob);
 
-        Job resumedJob = jobService.resumeToStatusStarted(jobId);
+        Job restartedJob = jobService.restartToStatusStarted(jobId);
 
-        assertThat(resumedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -106,12 +106,12 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedForgetsTheSuspendsOfAFailedJob() {
-        long jobId = saveResumableJob(Job.Status.FAILED);
+    public void testRestartToStatusStartedForgetsTheSuspendsOfAFailedJob() {
+        long jobId = saveRestartableJob(Job.Status.FAILED);
 
         saveSuspends(jobId);
 
-        jobService.resumeToStatusStarted(jobId);
+        jobService.restartToStatusStarted(jobId);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -120,27 +120,26 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedKeepsTheSuspendsOfAStoppedJob() {
-        long jobId = saveResumableJob(Job.Status.STOPPED);
+    public void testRestartToStatusStartedForgetsTheSuspendsOfAStoppedJob() {
+        long jobId = saveRestartableJob(Job.Status.STOPPED);
 
         saveSuspends(jobId);
 
-        jobService.resumeToStatusStarted(jobId);
+        jobService.restartToStatusStarted(jobId);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        assertThat(persistedJob.getMetadata()).containsOnlyKeys(
-            SuspendedJobs.JOB_RESUME_ID, SuspendedJobs.QUEUED_SUSPENDS, SuspendedJobs.TASK_EXECUTION_RESUME_ID, "type");
+        assertThat(persistedJob.getMetadata()).containsOnlyKeys("type");
     }
 
     @Test
-    public void testResumeToStatusStartedContinuesStoppedJob() {
-        long jobId = saveResumableJob(Job.Status.STOPPED);
+    public void testRestartToStatusStartedContinuesStoppedJob() {
+        long jobId = saveRestartableJob(Job.Status.STOPPED);
 
-        Job resumedJob = jobService.resumeToStatusStarted(jobId);
+        Job restartedJob = jobService.restartToStatusStarted(jobId);
 
-        assertThat(resumedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -150,31 +149,34 @@ public class JobServiceIntTest {
         assertThat(persistedJob.getStartDate()).isEqualTo(ORIGINAL_START_DATE);
     }
 
-    @Test
-    public void testResumeToStatusStartedRejectsCompletedJob() {
-        long jobId = saveResumableJob(Job.Status.COMPLETED);
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "CREATED", "STARTED", "WAITING"
+    })
+    public void testRestartToStatusStartedRejectsAJobThatIsNotStoppedOrFailed(Job.Status status) {
+        long jobId = saveRestartableJob(status);
 
         Job originalJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        assertThatThrownBy(() -> jobService.resumeToStatusStarted(jobId))
+        assertThatThrownBy(() -> jobService.restartToStatusStarted(jobId))
             .isInstanceOf(IllegalArgumentException.class);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(persistedJob.getStatus()).isEqualTo(status);
         assertThat(persistedJob.getEndDate()).isEqualTo(originalJob.getEndDate());
         assertThat(persistedJob.getLastModifiedDate()).isEqualTo(originalJob.getLastModifiedDate());
     }
 
     @Test
-    public void testResumeToStatusStartedResumesSuspendedSubflowChild() {
-        long jobId = saveResumableChildJob(Job.Status.STOPPED);
+    public void testRestartToStatusStartedContinuesStoppedSubflowChild() {
+        long jobId = saveRestartableChildJob(Job.Status.STOPPED);
 
-        Job resumedJob = jobService.resumeToStatusStarted(jobId);
+        Job restartedJob = jobService.restartToStatusStarted(jobId);
 
-        assertThat(resumedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -184,13 +186,13 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedRejectsFailedSubflowChild() {
-        long jobId = saveResumableChildJob(Job.Status.FAILED);
+    public void testRestartToStatusStartedRejectsFailedSubflowChild() {
+        long jobId = saveRestartableChildJob(Job.Status.FAILED);
 
         Job originalJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        assertThatThrownBy(() -> jobService.resumeToStatusStarted(jobId))
+        assertThatThrownBy(() -> jobService.restartToStatusStarted(jobId))
             .isInstanceOf(IllegalArgumentException.class);
 
         Job persistedJob = jobRepository.findById(jobId)
@@ -201,8 +203,68 @@ public class JobServiceIntTest {
     }
 
     @Test
+    public void testSetStatusToStoppedCancelsAJobThatNeverStarted() {
+        long jobId = saveRestartableJob(Job.Status.CREATED);
+
+        jobService.setStatusToStopped(jobId);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(persistedJob.getEndDate()).isNotNull();
+    }
+
+    @Test
+    public void testSetStatusToStoppedStopsARunningJobAndKeepsItsMetadata() {
+        long jobId = saveRestartableJob(Job.Status.STARTED);
+
+        saveSuspends(jobId);
+
+        jobService.setStatusToStopped(jobId);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(persistedJob.getMetadata()).doesNotContainKey(SuspendedJobs.CANCELLED_JOB_RESUME_ID);
+    }
+
+    @Test
+    public void testSetStatusToStoppedClosesTheWaitOfAWaitingJobInTheSameWrite() {
+        long jobId = saveRestartableJob(Job.Status.WAITING);
+
+        saveSuspends(jobId);
+
+        Job waitingJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        jobService.setStatusToStopped(jobId);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(persistedJob.getEndDate()).isNotNull();
+        assertThat(persistedJob.getMetadata(SuspendedJobs.CANCELLED_JOB_RESUME_ID)).isEqualTo("resume-id");
+        assertThat(persistedJob.getMetadata(SuspendedJobs.CONSUMED_JOB_RESUME_ID)).isEqualTo("resume-id");
+        assertThat(persistedJob.getVersion()).isEqualTo(waitingJob.getVersion() + 1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CREATED", "STARTED", "WAITING"
+    }, mode = EnumSource.Mode.EXCLUDE)
+    public void testSetStatusToStoppedRejectsAnEndedJob(Job.Status status) {
+        long jobId = saveRestartableJob(status);
+
+        assertThatThrownBy(() -> jobService.setStatusToStopped(jobId))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     public void testSetStatusToStartedRefusedByGuardRequiresPayment() {
-        long jobId = saveResumableJob(Job.Status.CREATED);
+        long jobId = saveRestartableJob(Job.Status.CREATED);
 
         Job startedJob = newRefusingJobService(new AtomicInteger()).setStatusToStarted(jobId);
 
@@ -218,7 +280,7 @@ public class JobServiceIntTest {
 
     @Test
     public void testSetStatusToStartedWithoutGuards() {
-        long jobId = saveResumableJob(Job.Status.CREATED);
+        long jobId = saveRestartableJob(Job.Status.CREATED);
 
         Job startedJob = jobService.setStatusToStarted(jobId);
 
@@ -229,10 +291,10 @@ public class JobServiceIntTest {
     @EnumSource(value = Job.Status.class, names = {
         "CREATED", "STARTED"
     }, mode = EnumSource.Mode.EXCLUDE)
-    public void testSetStatusToStartedLeavesAnEndedJobAlone(Job.Status status) {
+    public void testSetStatusToStartedLeavesAnotherJobAlone(Job.Status status) {
         AtomicInteger guardCallCount = new AtomicInteger();
 
-        long jobId = saveResumableJob(status);
+        long jobId = saveRestartableJob(status);
 
         Job originalJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -253,10 +315,10 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedRestartsPaymentRequiredJob() {
-        long jobId = saveResumableJob(Job.Status.PAYMENT_REQUIRED);
+    public void testRestartToStatusStartedRestartsPaymentRequiredJob() {
+        long jobId = saveRestartableJob(Job.Status.PAYMENT_REQUIRED);
 
-        jobService.resumeToStatusStarted(jobId);
+        jobService.restartToStatusStarted(jobId);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -267,20 +329,20 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedRechecksGuardForFailedAndPaymentRequiredJobs() {
+    public void testRestartToStatusStartedRechecksGuardForFailedAndPaymentRequiredJobs() {
         AtomicInteger guardCallCount = new AtomicInteger();
 
         JobService refusingJobService = newRefusingJobService(guardCallCount);
 
-        long failedJobId = saveResumableJob(Job.Status.FAILED);
+        long failedJobId = saveRestartableJob(Job.Status.FAILED);
 
-        Job failedJob = refusingJobService.resumeToStatusStarted(failedJobId);
+        Job failedJob = refusingJobService.restartToStatusStarted(failedJobId);
 
         assertThat(failedJob.getStatus()).isEqualTo(Job.Status.PAYMENT_REQUIRED);
 
-        long paymentRequiredJobId = saveResumableJob(Job.Status.PAYMENT_REQUIRED);
+        long paymentRequiredJobId = saveRestartableJob(Job.Status.PAYMENT_REQUIRED);
 
-        refusingJobService.resumeToStatusStarted(paymentRequiredJobId);
+        refusingJobService.restartToStatusStarted(paymentRequiredJobId);
 
         Job persistedJob = jobRepository.findById(paymentRequiredJobId)
             .orElseThrow();
@@ -291,14 +353,14 @@ public class JobServiceIntTest {
     }
 
     @Test
-    public void testResumeToStatusStartedNeverChecksGuardForStoppedJob() {
+    public void testRestartToStatusStartedNeverChecksGuardForStoppedJob() {
         AtomicInteger guardCallCount = new AtomicInteger();
 
-        long jobId = saveResumableJob(Job.Status.STOPPED);
+        long jobId = saveRestartableJob(Job.Status.STOPPED);
 
-        Job resumedJob = newRefusingJobService(guardCallCount).resumeToStatusStarted(jobId);
+        Job restartedJob = newRefusingJobService(guardCallCount).restartToStatusStarted(jobId);
 
-        assertThat(resumedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(guardCallCount).hasValue(0);
     }
 
@@ -329,7 +391,7 @@ public class JobServiceIntTest {
         return Validate.notNull(childJob.getId(), "id");
     }
 
-    private long saveResumableChildJob(Job.Status status) {
+    private long saveRestartableChildJob(Job.Status status) {
         Job parentJob = jobRepository.save(newJob(Job.Status.STOPPED));
 
         long parentTaskExecutionId = saveTaskExecution(Validate.notNull(parentJob.getId(), "id"));
@@ -345,7 +407,7 @@ public class JobServiceIntTest {
         return Validate.notNull(job.getId(), "id");
     }
 
-    private long saveResumableJob(Job.Status status) {
+    private long saveRestartableJob(Job.Status status) {
         Job job = newJob(status);
 
         job.setCurrentTask(2);

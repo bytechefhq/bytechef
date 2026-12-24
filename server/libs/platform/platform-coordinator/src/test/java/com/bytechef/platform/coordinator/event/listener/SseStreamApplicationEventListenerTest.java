@@ -153,28 +153,28 @@ class SseStreamApplicationEventListenerTest {
     }
 
     @Test
-    void testStoppedJobStatusEventDoesNotLookUpTheWebhookResponse() {
+    void testWaitingJobStatusEventDoesNotLookUpTheWebhookResponse() {
         sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(JOB_ID));
 
         verify(taskExecutionService, never()).getJobTaskExecutions(anyLong());
     }
 
     @Test
-    void testStoppedJobStatusEventOfASuspendedJobIsMarkedSuspended() {
+    void testWaitingJobStatusEventOfASuspendedJobIsMarkedSuspended() {
         sseStreamApplicationEventListener.onApplicationEvent(
             JobStatusApplicationEvent.suspended(JOB_ID));
 
         SseStreamEvent sseStreamEvent = captureSentEvent();
 
-        assertThat(sseStreamEvent.getPayload()).isEqualTo("STOPPED");
+        assertThat(sseStreamEvent.getPayload()).isEqualTo("WAITING");
         assertThat(sseStreamEvent.getMetadata(SseStreamEvent.METADATA_SUSPENDED)).isEqualTo(true);
     }
 
     @Test
-    void testStoppedJobStatusEventOfAJobWaitingOnASubflowIsMarkedAwaitingSubflow() {
+    void testWaitingJobStatusEventOfAJobWaitingOnASubflowIsMarkedAwaitingSubflow() {
         Job job = new Job();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.SUBFLOW_RESUME, true));
 
@@ -189,10 +189,10 @@ class SseStreamApplicationEventListenerTest {
     }
 
     @Test
-    void testStoppedJobStatusEventOfASuspendedJobNotWaitingOnASubflowIsNotMarkedAwaitingSubflow() {
+    void testWaitingJobStatusEventOfASuspendedJobNotWaitingOnASubflowIsNotMarkedAwaitingSubflow() {
         Job job = new Job();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1"));
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
@@ -209,7 +209,7 @@ class SseStreamApplicationEventListenerTest {
 
         Job agentJob = new Job();
 
-        agentJob.setStatus(Job.Status.STOPPED);
+        agentJob.setStatus(Job.Status.WAITING);
         agentJob.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "agent-resume-1", MetadataConstants.SUBFLOW_RESUME, true));
 
@@ -220,7 +220,7 @@ class SseStreamApplicationEventListenerTest {
 
         Job longChildJob = new Job();
 
-        longChildJob.setStatus(Job.Status.STOPPED);
+        longChildJob.setStatus(Job.Status.WAITING);
         longChildJob.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "child-resume-1"));
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(agentJob));
@@ -243,7 +243,7 @@ class SseStreamApplicationEventListenerTest {
         assertThat(awaitingSubflowEvents.getFirst()
             .getJobId()).isEqualTo(JOB_ID);
         assertThat(awaitingSubflowEvents.getFirst()
-            .getPayload()).isEqualTo("STOPPED");
+            .getPayload()).isEqualTo("WAITING");
     }
 
     @Test

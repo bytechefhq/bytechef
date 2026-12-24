@@ -126,7 +126,7 @@ class AgentJobResumerIntTest {
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
     private static final AtomicLong TRACKED_JOB_ID = new AtomicLong();
     private static final List<TrackedUpdate> TRACKED_UPDATES = new CopyOnWriteArrayList<>();
-    private static final AtomicInteger TRANSIENT_FAILURES_OF_STOPPED_WRITES = new AtomicInteger();
+    private static final AtomicInteger TRANSIENT_FAILURES_OF_WAITING_WRITES = new AtomicInteger();
     private static final AtomicInteger TRY_CLAIM_RESUME_CALLS = new AtomicInteger();
 
     @MockitoBean
@@ -174,7 +174,7 @@ class AgentJobResumerIntTest {
         AFTER_NEXT_CONSUMING_UPDATE.set(null);
         TRACKED_JOB_ID.set(0);
         TRACKED_UPDATES.clear();
-        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(0);
+        TRANSIENT_FAILURES_OF_WAITING_WRITES.set(0);
         TRY_CLAIM_RESUME_CALLS.set(0);
 
         for (Job job : jobRepository.findAll()) {
@@ -184,7 +184,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testResumesTheAgentAndConsumesTheSuspend() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         boolean resumed = resume(agentJob);
 
@@ -206,7 +206,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testDoesNotResumeTheSameSuspendTwice() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         assertThat(resume(agentJob)).isTrue();
         assertThat(resume(agentJob)).isFalse();
@@ -215,8 +215,26 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testDoesNotResumeAnAgentThatIsNotStopped() {
+    void testDoesNotResumeAnAgentThatDoesNotWait() {
         Job agentJob = saveAgentJob(Job.Status.STARTED, waitingMetadata());
+
+        assertNotResumedAndUnchanged(agentJob);
+    }
+
+    @Test
+    void testDoesNotResumeAStoppedAgentWhateverItsMetadata() {
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+
+        assertNotResumedAndUnchanged(agentJob);
+    }
+
+    @Test
+    void testDoesNotRecordTheEndOfACalledWorkflowOnAStoppedAgent() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
 
         assertNotResumedAndUnchanged(agentJob);
     }
@@ -227,7 +245,7 @@ class AgentJobResumerIntTest {
 
         metadata.put(MetadataConstants.JOB_RESUME_ID, "another-resume-id");
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, metadata);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, metadata);
 
         assertNotResumedAndUnchanged(agentJob);
     }
@@ -238,7 +256,7 @@ class AgentJobResumerIntTest {
 
         metadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, metadata);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, metadata);
 
         assertNotResumedAndUnchanged(agentJob);
     }
@@ -249,7 +267,7 @@ class AgentJobResumerIntTest {
 
         metadata.remove(MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, metadata);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, metadata);
 
         assertThat(resume(agentJob)).isFalse();
 
@@ -263,9 +281,9 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
-        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(2);
+        TRANSIENT_FAILURES_OF_WAITING_WRITES.set(2);
 
         assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
 
@@ -278,9 +296,9 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
-        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(Integer.MAX_VALUE);
+        TRANSIENT_FAILURES_OF_WAITING_WRITES.set(Integer.MAX_VALUE);
 
         assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
 
@@ -291,7 +309,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testRetriesTheResumeWhenAConcurrentUpdateWins() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         CONCURRENT_UPDATE_ON_NEXT_GET.set(true);
 
@@ -312,7 +330,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testDoesNotResumeWhenAConcurrentUpdateConsumesTheSuspend() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         CONCURRENT_CONSUME_ON_NEXT_GET.set(true);
 
@@ -325,7 +343,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testGivesUpAfterRepeatedConcurrentUpdates() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         CONCURRENTLY_UPDATED_JOB_ID.set(Objects.requireNonNull(agentJob.getId()));
         CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(Integer.MAX_VALUE);
@@ -340,7 +358,7 @@ class AgentJobResumerIntTest {
 
     @Test
     void testDoesNotResumeWhenTheClaimIsLost() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         CONCURRENT_START_BEFORE_NEXT_CLAIM.set(true);
 
@@ -352,8 +370,8 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testRollsTheJobBackToStoppedWhenDispatchingTheResumeFails() {
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+    void testRollsTheJobBackToWaitingWhenDispatchingTheResumeFails() {
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         agentJob.setEndDate(Instant.now());
 
@@ -370,8 +388,8 @@ class AgentJobResumerIntTest {
 
         Map<String, Object> storedMetadata = new HashMap<>(storedAgentJob.getMetadata());
 
-        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
-        assertThat(storedAgentJob.getEndDate()).isNotNull();
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
+        assertThat(storedAgentJob.getEndDate()).isNull();
         assertThat(storedMetadata).containsEntry(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
         assertThat(resumerLogAppender.list).noneMatch(
             loggingEvent -> loggingEvent.getFormattedMessage()
@@ -383,7 +401,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         agentJob.setEndDate(Instant.now());
 
@@ -397,7 +415,7 @@ class AgentJobResumerIntTest {
 
         Job rolledBackAgentJob = getStoredJob(agentJob);
 
-        assertThat(rolledBackAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(rolledBackAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(rolledBackAgentJob.getEndDate()).isNotNull();
         assertThat(new HashMap<String, Object>(rolledBackAgentJob.getMetadata())).containsEntry(
             MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID)
@@ -432,7 +450,7 @@ class AgentJobResumerIntTest {
             requestIds.add("request-" + index);
         }
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), pendingBatch(requestIds, childJobs));
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata(), pendingBatch(requestIds, childJobs));
 
         List<Callable<Boolean>> completions = new ArrayList<>();
 
@@ -468,7 +486,7 @@ class AgentJobResumerIntTest {
         Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob)));
 
         assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isTrue();
@@ -496,7 +514,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.STARTED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
 
@@ -516,7 +534,7 @@ class AgentJobResumerIntTest {
         Job runningChildJob = saveChildJob(Job.Status.STARTED, "running");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("ended", "running"), List.of(endedChildJob, runningChildJob)));
 
         assertThat(record(agentJob, "unknown", getJobId(runningChildJob), Job.Status.COMPLETED, null)).isFalse();
@@ -541,7 +559,7 @@ class AgentJobResumerIntTest {
         SubflowBatch subflowBatch = SubflowBatch.pending(AGENT_JOB_RESUME_ID, List.of("launched", "failed"))
             .withChildJobId("launched", getJobId(launchedChildJob));
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata(), subflowBatch);
 
         runTogether(
             List.of(
@@ -562,7 +580,7 @@ class AgentJobResumerIntTest {
         Job siblingChildJob = saveChildJob(Job.Status.COMPLETED, "sibling");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("lost", "sibling"), List.of(lostChildJob, siblingChildJob)));
 
         assertThat(record(agentJob, "sibling", getJobId(siblingChildJob), Job.Status.COMPLETED, null)).isTrue();
@@ -587,7 +605,7 @@ class AgentJobResumerIntTest {
         Job siblingChildJob = saveChildJob(Job.Status.STARTED, "sibling");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("exhausted", "sibling"), List.of(exhaustedChildJob, siblingChildJob)));
 
         CONCURRENTLY_UPDATED_JOB_ID.set(getJobId(agentJob));
@@ -600,7 +618,7 @@ class AgentJobResumerIntTest {
 
         Job storedAgentJob = getStoredJob(agentJob);
 
-        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(getStoredBatch(agentJob).entries()
             .get("exhausted")
             .state()).isEqualTo(SubflowBatch.State.PENDING);
@@ -623,7 +641,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         CONCURRENTLY_UPDATED_JOB_ID.set(getAgentJobId(agentJob));
         CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(1);
@@ -642,7 +660,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         AFTER_NEXT_CONSUMING_UPDATE.set(() -> updateConcurrently(agentJob));
 
@@ -663,7 +681,7 @@ class AgentJobResumerIntTest {
         SubflowBatch subflowBatch = pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob))
             .withDone("first", getJobId(firstChildJob), Job.Status.COMPLETED, null);
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata(), subflowBatch);
 
         THROW_ON_NEXT_CLAIM.set(true);
 
@@ -671,7 +689,7 @@ class AgentJobResumerIntTest {
 
         Job crashedAgentJob = getStoredJob(agentJob);
 
-        assertThat(crashedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(crashedAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(new HashMap<String, Object>(crashedAgentJob.getMetadata())).containsEntry(
             MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
         assertThat(crashedAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CLAIMED_JOB_RESUME_ID);
@@ -697,7 +715,7 @@ class AgentJobResumerIntTest {
         SubflowBatch subflowBatch = pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob))
             .withDone("first", getJobId(firstChildJob), Job.Status.COMPLETED, null);
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata(), subflowBatch);
 
         AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
             // The closer stalls after its consuming write: a sibling's duplicate re-drives the resume, and the agent
@@ -715,7 +733,7 @@ class AgentJobResumerIntTest {
             metadata.put(MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_RESUME_ID + 1);
 
             resumedAgentJob.setMetadata(metadata);
-            resumedAgentJob.setStatus(Job.Status.STOPPED);
+            resumedAgentJob.setStatus(Job.Status.WAITING);
 
             jobRepository.save(resumedAgentJob);
         });
@@ -730,7 +748,7 @@ class AgentJobResumerIntTest {
 
         Job storedAgentJob = getStoredJob(agentJob);
 
-        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(new HashMap<String, Object>(storedAgentJob.getMetadata())).containsEntry(
             MetadataConstants.JOB_RESUME_ID, NEXT_AGENT_JOB_RESUME_ID);
     }
@@ -740,11 +758,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.STARTED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
-
-        agentJob.setEndDate(Instant.now());
-
-        agentJob = jobRepository.save(agentJob);
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         TRACKED_JOB_ID.set(getAgentJobId(agentJob));
 
@@ -774,7 +788,7 @@ class AgentJobResumerIntTest {
         Job otherChildJob = saveChildJob(Job.Status.COMPLETED, "other");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         assertThat(record(agentJob, "only", getJobId(otherChildJob), Job.Status.COMPLETED, null)).isFalse();
 
@@ -792,7 +806,7 @@ class AgentJobResumerIntTest {
         Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob)));
 
         assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isTrue();
@@ -827,7 +841,7 @@ class AgentJobResumerIntTest {
             List.of("restarted", "sibling"), List.of(restartedChildJob, siblingChildJob))
                 .withDone("restarted", getJobId(restartedChildJob), Job.Status.FAILED, null);
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata(), subflowBatch);
 
         assertThat(record(agentJob, "sibling", getJobId(siblingChildJob), Job.Status.COMPLETED, null)).isTrue();
 
@@ -839,23 +853,23 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testLongChildKeepsTheAgentStoppedUntilItEnds() {
+    void testLongChildKeepsTheAgentWaitingUntilItEnds() {
         Job shortChildJob = saveChildJob(Job.Status.COMPLETED, "short");
-        Job longChildJob = saveChildJob(Job.Status.STOPPED, "long");
+        Job longChildJob = saveChildJob(Job.Status.WAITING, "long");
 
         longChildJob.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "long-child-resume-id"));
 
         jobRepository.save(longChildJob);
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("short", "long"), List.of(shortChildJob, longChildJob)));
 
         assertThat(record(agentJob, "short", getJobId(shortChildJob), Job.Status.COMPLETED, null)).isTrue();
 
         Job waitingAgentJob = getStoredJob(agentJob);
 
-        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(waitingAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
         assertThat(getStoredBatch(agentJob).entries()
             .get("long")
@@ -882,7 +896,7 @@ class AgentJobResumerIntTest {
         Job siblingChildJob = saveChildJob(Job.Status.STARTED, "sibling");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(),
+            Job.Status.WAITING, waitingMetadata(),
             pendingBatch(List.of("stopped", "sibling"), List.of(stoppedChildJob, siblingChildJob)));
 
         linkToAgent(stoppedChildJob, agentJob, "stopped");
@@ -906,7 +920,7 @@ class AgentJobResumerIntTest {
 
         Job waitingAgentJob = getStoredJob(agentJob);
 
-        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(waitingAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
         assertThat(getStoredJob(siblingChildJob).getStatus()).isEqualTo(Job.Status.STARTED);
 
@@ -945,7 +959,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
             // The consuming write landed; a concurrent update makes its claim lose, and every re-drive loses too.
@@ -971,7 +985,7 @@ class AgentJobResumerIntTest {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
         Job agentJob = saveAgentJob(
-            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+            Job.Status.WAITING, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
 
         AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
             updateConcurrently(agentJob);
@@ -993,7 +1007,7 @@ class AgentJobResumerIntTest {
     void testLegacyRecordResumesAtOnceWithTheFlatOutcome() {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "legacy");
 
-        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+        Job agentJob = saveAgentJob(Job.Status.WAITING, waitingMetadata());
 
         assertThat(record(agentJob, null, getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
 
@@ -1259,8 +1273,8 @@ class AgentJobResumerIntTest {
                         throw new IllegalStateException("crashed before the claim");
                     }
 
-                    if (job.getStatus() == Job.Status.STOPPED &&
-                        TRANSIENT_FAILURES_OF_STOPPED_WRITES.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+                    if (job.getStatus() == Job.Status.WAITING &&
+                        TRANSIENT_FAILURES_OF_WAITING_WRITES.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
 
                         throw new TransientDataAccessResourceException("connection reset");
                     }
@@ -1274,7 +1288,7 @@ class AgentJobResumerIntTest {
                                 updatedJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID) != null));
                     }
 
-                    if (updatedJob.getStatus() == Job.Status.STOPPED &&
+                    if (updatedJob.getStatus() == Job.Status.WAITING &&
                         updatedJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID) != null) {
 
                         Runnable afterConsumingUpdate = AFTER_NEXT_CONSUMING_UPDATE.getAndSet(null);
@@ -1298,7 +1312,7 @@ class AgentJobResumerIntTest {
                     if (CONCURRENT_START_BEFORE_NEXT_CLAIM.getAndSet(false)) {
                         concurrentTransactionTemplate.executeWithoutResult(
                             status -> jobRepository.updateStatusAndClearEndDateIfCurrentStatus(
-                                Objects.requireNonNull(job.getId()), Job.Status.STOPPED.ordinal(),
+                                Objects.requireNonNull(job.getId()), Job.Status.WAITING.ordinal(),
                                 Job.Status.STARTED.ordinal()));
                     }
 

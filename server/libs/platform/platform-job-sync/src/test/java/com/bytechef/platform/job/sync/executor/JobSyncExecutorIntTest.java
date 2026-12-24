@@ -39,6 +39,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
@@ -558,7 +559,7 @@ class JobSyncExecutorIntTest {
     void testWorkerTaskExecutionEventForSuspendedJobIsExecuted() {
         long jobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
 
-        sendWorkerTaskExecutionEvent(jobId, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+        sendWorkerTaskExecutionEvent(jobId, Job.Status.WAITING, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         assertThat(executedJobIds).containsExactly(jobId);
     }
@@ -567,7 +568,7 @@ class JobSyncExecutorIntTest {
     void testWorkerTaskExecutionEventForStoppedJobIsSkipped() {
         long jobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
 
-        sendWorkerTaskExecutionEvent(jobId, Map.of());
+        sendWorkerTaskExecutionEvent(jobId, Job.Status.STOPPED, Map.of());
 
         assertThat(executedJobIds).isEmpty();
     }
@@ -1000,19 +1001,7 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
-    void testStopOfAJobClaimedForItsResumeSpendsTheResumeIdBeforeTheJobIsStopped() {
-        String jobResumeId = "resume-id";
-        AtomicReference<Object> consumedJobResumeIdReference = new AtomicReference<>();
-
-        doAnswer(invocation -> {
-            Job job = jobService.getJob(invocation.getArgument(0));
-
-            consumedJobResumeIdReference.set(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
-
-            return jobService.setStatusToStopped(invocation.getArgument(0));
-        }).when(recordingJobService)
-            .setStatusToStopped(anyLong());
-
+    void testAJobStoppedAfterItWasClaimedForItsResumeCannotBeResumed() {
         long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
 
         taskGates.awaitStarted(jobId);
@@ -1021,7 +1010,7 @@ class JobSyncExecutorIntTest {
 
         Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
 
-        jobMetadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeId);
+        jobMetadata.put(MetadataConstants.JOB_RESUME_ID, "resume-id");
         jobMetadata.put(MetadataConstants.SUBFLOW_RESUME, true);
 
         job.setMetadata(jobMetadata);
@@ -1030,7 +1019,9 @@ class JobSyncExecutorIntTest {
 
         jobSyncExecutor.stopJobNow(jobId);
 
-        assertThat(consumedJobResumeIdReference).hasValue(jobResumeId);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(jobService.tryClaimResume(jobService.getJob(jobId))).isFalse();
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isFalse();
         assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
     }
 
@@ -1407,6 +1398,47 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testStopOfAPausedRunEndsItAsStoppedAndItCannotBeResumed() {
+        long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        assertThat(jobSyncExecutor.awaitJob(jobId, true)
+            .getStatus()).isEqualTo(Job.Status.WAITING);
+
+        jobSyncExecutor.stopJobNow(jobId);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isFalse();
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(executedJobIds).isEmpty();
+    }
+
+    @Test
+    void testARunThatCannotPauseEndsAsStoppedWhenItWaits() {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_OUTPUT_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        Job job = jobService.getJob(jobId);
+
+        job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "resume-id"));
+        job.setStatus(Job.Status.WAITING);
+
+        jobService.update(job);
+
+        send(TaskCoordinatorMessageRoute.APPLICATION_EVENTS, JobStatusApplicationEvent.suspended(jobId));
+
+        assertThat(CompletableFuture.supplyAsync(() -> jobSyncExecutor.awaitJob(jobId, true)))
+            .succeedsWithin(EVENT_TIMEOUT)
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.STOPPED);
+        assertThat(jobService.tryClaimResume(jobService.getJob(jobId))).isFalse();
+        assertThat(executedJobIds).doesNotContain(jobId);
+    }
+
+    @Test
     void testResumeJobClaimsTheJobBeforeReturning() {
         long jobId = startPausableJob(SUSPEND_THEN_GATE_WORKFLOW_ID);
 
@@ -1669,7 +1701,7 @@ class JobSyncExecutorIntTest {
         return Objects.requireNonNull(job.getId());
     }
 
-    private void sendWorkerTaskExecutionEvent(long jobId, Map<String, Object> jobMetadata) {
+    private void sendWorkerTaskExecutionEvent(long jobId, Job.Status status, Map<String, Object> jobMetadata) {
         long taskExecutionId = getTaskExecutionId(jobId, "greeting");
 
         observedMessageBroker.awaitQuiescence();
@@ -1677,7 +1709,7 @@ class JobSyncExecutorIntTest {
         Job job = jobService.getJob(jobId);
 
         job.setMetadata(jobMetadata);
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(status);
 
         jobService.update(job);
 

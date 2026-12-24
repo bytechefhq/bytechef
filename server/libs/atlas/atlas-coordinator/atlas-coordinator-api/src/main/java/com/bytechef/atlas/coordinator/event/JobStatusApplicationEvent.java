@@ -43,32 +43,34 @@ public class JobStatusApplicationEvent extends AbstractEvent implements Applicat
         this.status = status;
     }
 
+    /**
+     * The job started to wait for an approval, a timer or a called workflow.
+     */
     public static JobStatusApplicationEvent suspended(long jobId) {
-        JobStatusApplicationEvent jobStatusApplicationEvent = new JobStatusApplicationEvent(jobId, Status.STOPPED);
-
-        jobStatusApplicationEvent.suspended = true;
-
-        return jobStatusApplicationEvent;
+        return new JobStatusApplicationEvent(jobId, Status.WAITING);
     }
 
     public long getJobId() {
         return jobId;
     }
 
+    /**
+     * Before WAITING existed, a wait was published as STOPPED with the suspended flag. A broker may still hold such an
+     * event, so it is read as WAITING.
+     */
     public Status getStatus() {
-        return status;
+        return suspended ? Status.WAITING : status;
     }
 
     public boolean isSuspended() {
-        return suspended;
+        return getStatus() == Status.WAITING;
     }
 
     @Override
     public String toString() {
         return "JobStatusApplicationEvent{" +
             "jobId=" + jobId +
-            ", status=" + status +
-            ", suspended=" + suspended +
+            ", status=" + getStatus() +
             ", createdDate=" + createDate +
             ", route=" + route +
             "} ";

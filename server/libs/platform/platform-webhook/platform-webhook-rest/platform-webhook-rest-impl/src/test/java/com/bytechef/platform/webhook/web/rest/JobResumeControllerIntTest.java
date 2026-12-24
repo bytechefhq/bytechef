@@ -149,7 +149,7 @@ class JobResumeControllerIntTest {
             sseStreamBridgeRegistry.onSseStreamEvent(
                 new SseStreamEvent(jobId, SseStreamEvent.EVENT_TYPE_COMPLETE, null));
             sseStreamBridgeRegistry.onSseStreamEvent(
-                new SseStreamEvent(jobId, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "STOPPED"));
+                new SseStreamEvent(jobId, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
 
             sseStreamBridgeRegistry.onSseStreamEvent(
                 new SseStreamEvent(

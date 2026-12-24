@@ -46,10 +46,10 @@ public final class JobSuspends {
     }
 
     /**
-     * Tells whether a job is stopped on a suspend that waits for an approval decision.
+     * Tells whether a job waits on a suspend for an approval decision.
      */
     public static boolean isAwaitingApproval(Job job) {
-        return SuspendedJobs.isSuspended(job) && isSuspendedForApproval(job);
+        return isWaitingOnSuspend(job) && isSuspendedForApproval(job);
     }
 
     /**
@@ -60,13 +60,52 @@ public final class JobSuspends {
     }
 
     /**
-     * True when the job is stopped on any suspend whose resume id is unspent.
+     * True for a job that waits on a suspend with a resume id, false for one that waits on a waitForApproval/v1 task.
      */
-    public static boolean isAwaitingResume(Job job) {
+    public static boolean isWaitingOnSuspend(Job job) {
+        return SuspendedJobs.isSuspended(job) && job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null &&
+            !Boolean.TRUE.equals(job.getMetadata(SuspendedJobs.WAIT_FOR_APPROVAL));
+    }
+
+    /**
+     * True for a job that waits for a timer, an answer or a called workflow, false for one that waits for an approval.
+     */
+    public static boolean isWaitingWithoutApproval(Job job) {
+        return isWaitingOnSuspend(job) && !isSuspendedForApproval(job);
+    }
+
+    /**
+     * Tells whether the job was stopped while it waited on the suspend its metadata still describes.
+     */
+    public static boolean isStoppedWhileWaiting(Job job) {
         Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
-        return SuspendedJobs.isSuspended(job) &&
-            !Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+        return job.getStatus() == Job.Status.STOPPED && jobResumeId != null &&
+            Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
+    }
+
+    /**
+     * Tells whether an approval of the job is open: the one it waits on, or one queued behind it.
+     */
+    public static boolean hasOpenApproval(Job job) {
+        return isSuspendedForApproval(job) ||
+            (job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends &&
+                !queuedSuspends.isEmpty());
+    }
+
+    /**
+     * The called workflows the job's current suspend still waits for.
+     */
+    public static List<Long> fetchRunningSubflowJobIds(Job job) {
+        if (!isSuspendedForSubflow(job)) {
+            return List.of();
+        }
+
+        return SubflowBatch.fetch(job)
+            .map(SubflowBatch::runningChildJobIds)
+            .orElseGet(() -> fetchSubflowJobId(job)
+                .map(List::of)
+                .orElse(List.of()));
     }
 
     public static Optional<Map<?, ?>> fetchQueuedSuspend(Job job, JobResumeId jobResumeId) {
@@ -86,7 +125,7 @@ public final class JobSuspends {
     }
 
     public static boolean isAwaitingSubflow(Job job) {
-        return SuspendedJobs.isSuspended(job) && isSuspendedForSubflow(job);
+        return isWaitingOnSuspend(job) && isSuspendedForSubflow(job);
     }
 
     public static boolean isSuspendedForSubflow(Job job) {
@@ -125,20 +164,6 @@ public final class JobSuspends {
     }
 
     /**
-     * Spends the resume id, so the sub-workflow's completion cannot resume the job.
-     */
-    public static void closeCancelledSubflowWait(Job job) {
-        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
-    }
-
-    /**
-     * Spends the resume id, so neither a resume nor the suspend's timer can run the job.
-     */
-    public static void closeCancelledSuspend(Job job) {
-        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
-    }
-
-    /**
      * The error a run gets when its pending approval expires.
      */
     public static String approvalExpiredReason(Instant expiresAt) {
@@ -152,18 +177,11 @@ public final class JobSuspends {
     public static void failExpiredApproval(Job job, Instant expiresAt, Instant now) {
         String reason = approvalExpiredReason(expiresAt);
 
-        closeApproval(job, MetadataConstants.EXPIRED_JOB_RESUME_ID);
+        closeExpiredApproval(job);
 
         job.setEndDate(now);
         job.setError(new ExecutionError(reason, List.of()));
         job.setStatus(Job.Status.FAILED);
-    }
-
-    /**
-     * Spends the job's resume id and records that the approval was cancelled rather than decided.
-     */
-    public static void closeCancelledApproval(Job job) {
-        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
     }
 
     /**
@@ -176,13 +194,13 @@ public final class JobSuspends {
             Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID));
     }
 
-    private static void closeApproval(Job job, String closureMetadataKey) {
+    private static void closeExpiredApproval(Job job) {
         Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
 
         Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
         jobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, jobResumeId);
-        jobMetadata.put(closureMetadataKey, jobResumeId);
+        jobMetadata.put(MetadataConstants.EXPIRED_JOB_RESUME_ID, jobResumeId);
 
         Object taskExecutionResumeId = job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID);
 

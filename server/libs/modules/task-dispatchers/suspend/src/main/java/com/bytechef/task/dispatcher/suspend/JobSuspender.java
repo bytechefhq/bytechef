@@ -18,6 +18,7 @@ package com.bytechef.task.dispatcher.suspend;
 
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
@@ -70,18 +71,22 @@ public class JobSuspender {
     public void suspend(long jobId, long taskExecutionId, String jobResumeIdString, Suspend suspend) {
         Outcome outcome = Objects.requireNonNull(writeWithRetries(
             jobId, job -> {
+                Assert.isTrue(
+                    SuspendedJobs.canRunTasks(job),
+                    "Job id=" + jobId + " can not suspend as it is " + job.getStatus());
+
                 if (isWaitingOnAnotherTask(job, taskExecutionId)) {
                     queue(job, taskExecutionId, jobResumeIdString);
 
                     return new Outcome(false, (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
                 }
 
-                stop(job, taskExecutionId, jobResumeIdString, suspend, jobMetadata -> {});
+                startWaiting(job, taskExecutionId, jobResumeIdString, suspend, jobMetadata -> {});
 
                 return new Outcome(true, null);
             }));
 
-        if (outcome.stopped()) {
+        if (outcome.waiting()) {
             eventPublisher.publishEvent(JobStatusApplicationEvent.suspended(jobId));
 
             return;
@@ -119,7 +124,7 @@ public class JobSuspender {
 
                 Suspend suspend = suspendOptional.orElseGet(() -> new Suspend(Map.of(), null));
 
-                stop(
+                startWaiting(
                     job, taskExecutionId.longValue(), jobResumeIdString, suspend,
                     jobMetadata -> removeQueuedSuspend(jobMetadata, jobResumeIdString));
 
@@ -128,7 +133,7 @@ public class JobSuspender {
 
         if (promotion == null) {
             if (log.isDebugEnabled()) {
-                log.debug("Job id={} has nothing to promote: no queued suspend, or it is not free to stop", jobId);
+                log.debug("Job id={} has nothing to promote: no queued suspend, or it is not free to wait", jobId);
             }
 
             return;
@@ -204,7 +209,7 @@ public class JobSuspender {
         jobService.update(job);
     }
 
-    private void stop(
+    private void startWaiting(
         Job job, long taskExecutionId, String jobResumeIdString, Suspend suspend,
         Consumer<Map<String, Object>> metadataChange) {
 
@@ -227,11 +232,10 @@ public class JobSuspender {
         job.setMetadata(jobMetadata);
 
         Assert.isTrue(
-            job.getStatus() == Job.Status.STARTED || job.getStatus() == Job.Status.CREATED,
-            "Job id=" + job.getId() + " can not be stopped as it is " + job.getStatus());
+            job.getStatus() == Job.Status.STARTED,
+            "Job id=" + job.getId() + " can not wait as it is " + job.getStatus());
 
-        job.setEndDate(Instant.now());
-        job.setStatus(job.getStatus() == Job.Status.CREATED ? Job.Status.CANCELLED : Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         jobService.update(job);
     }
@@ -327,7 +331,7 @@ public class JobSuspender {
             number.longValue() != taskExecutionId;
     }
 
-    private record Outcome(boolean stopped, @Nullable String activeJobResumeId) {
+    private record Outcome(boolean waiting, @Nullable String activeJobResumeId) {
     }
 
     private record Promotion(String jobResumeIdString, Suspend suspend, boolean suspendStateFound) {

@@ -119,7 +119,7 @@ class SuspendTaskDispatcherPreSendProcessorIntTest {
 
         Job job = getJob();
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(queuedJobResumeId.toString());
         assertThat(job.getMetadata()).doesNotContainKeys(
             MetadataConstants.QUEUED_SUSPENDS, MetadataConstants.RESUME_DATA);

@@ -248,7 +248,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     public List<PendingApproval> getPendingApprovals(@Nullable Integer environmentId) {
         List<PendingApproval> pendingApprovals = new ArrayList<>();
 
-        for (Job job : jobService.getStaleJobs(Job.Status.STOPPED, Instant.now())) {
+        for (Job job : jobService.getStaleJobs(Job.Status.WAITING, Instant.now())) {
             Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
             Long jobId = job.getId();
 
