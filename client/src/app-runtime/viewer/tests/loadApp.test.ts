@@ -42,6 +42,25 @@ describe('loadApp', () => {
         }
     });
 
+    it('passes on the public URL of ByteChef', async () => {
+        answers['/api/automation/internal/bytechef-app-instances/7/published-source'] = () =>
+            new Response(
+                JSON.stringify({...APP, publicUrl: 'https://bytechef.example.com', sha256: SHA_256, source: SOURCE})
+            );
+
+        expect((await loadApp('7', 'published')).publicUrl).toBe('https://bytechef.example.com');
+    });
+
+    it.each([
+        ['no public URL', {}],
+        ['a public URL that is a number', {publicUrl: 7}],
+    ])('leaves the public URL out for %s', async (_, answer) => {
+        answers['/api/automation/internal/bytechef-app-instances/7/published-source'] = () =>
+            new Response(JSON.stringify({...APP, ...answer, sha256: SHA_256, source: SOURCE}));
+
+        expect(await loadApp('7', 'published')).not.toHaveProperty('publicUrl');
+    });
+
     it('loads the draft in preview mode', async () => {
         answers['/api/automation/internal/bytechef-app-instances/7/source'] = () =>
             new Response(JSON.stringify({...APP, environment: 'DEVELOPMENT', sha256: SHA_256, source: 'draft'}));
