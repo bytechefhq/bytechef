@@ -13,6 +13,8 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
@@ -24,6 +26,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +55,7 @@ final class ByteChefAppPlanNeeds {
     static ByteChefAppPlanDTO toBuiltPlan(ByteChefAppPlanDTO plan, Map<String, Long> dataTableIds) {
         List<PlannedTable> tables = plan.tables()
             .stream()
-            .map(table -> toBuiltTable(table, dataTableIds.get(table.key())))
+            .map(table -> toBuiltTable(table, dataTableIds))
             .toList();
 
         return new ByteChefAppPlanDTO(
@@ -148,7 +151,37 @@ final class ByteChefAppPlanNeeds {
         return project.orElse(null);
     }
 
-    private static PlannedTable toBuiltTable(PlannedTable table, long dataTableId) {
+    private static Map<String, PlannedLink> toBuiltLinks(PlannedTable table, Map<String, Long> dataTableIds) {
+        Map<String, Long> linkedDataTableIds = new HashMap<>();
+
+        for (PlannedColumn column : table.newColumns()) {
+            PlannedLinkTarget linkTarget = column.linkTo();
+
+            if (linkTarget != null) {
+                linkedDataTableIds.put(
+                    AppDataTableBindingRules.toColumnKey(column.name()),
+                    linkTarget.tableKey() == null
+                        ? linkTarget.dataTableId() : dataTableIds.get(linkTarget.tableKey()));
+            }
+        }
+
+        Map<String, PlannedLink> links = table.links();
+        Map<String, PlannedLink> builtLinks = new LinkedHashMap<>();
+
+        for (Map.Entry<String, PlannedLink> entry : links.entrySet()) {
+            PlannedLink link = entry.getValue();
+
+            builtLinks.put(
+                entry.getKey(),
+                new PlannedLink(
+                    linkedDataTableIds.get(AppDataTableBindingRules.toColumnKey(entry.getKey())), link.columns(),
+                    link.labelColumn()));
+        }
+
+        return builtLinks;
+    }
+
+    private static PlannedTable toBuiltTable(PlannedTable table, Map<String, Long> dataTableIds) {
         if (table.dataTableId() != null) {
             return table;
         }
@@ -159,8 +192,8 @@ final class ByteChefAppPlanNeeds {
             .toList();
 
         return new PlannedTable(
-            table.key(), dataTableId, null, null, columns, table.operations(), table.ownerColumn(),
-            table.writableColumns(), table.serverSetValues(), table.links());
+            table.key(), dataTableIds.get(table.key()), null, null, columns, table.operations(), table.ownerColumn(),
+            table.writableColumns(), table.serverSetValues(), toBuiltLinks(table, dataTableIds));
     }
 
     private static TableNeed withAcceptedLinkNames(

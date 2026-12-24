@@ -67,13 +67,24 @@ class ByteChefAppPlansTest {
                         new PlannedColumn("supplier", ColumnType.LINK, new PlannedLinkTarget(null, 5L))),
                     List.of(), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
                     Map.of(
-                        "customer", new PlannedLink(List.of("name", "city"), "name"),
-                        "supplier", new PlannedLink(List.of("name"), null)))),
+                        "customer", new PlannedLink(null, List.of("name", "city"), "name"),
+                        "supplier", new PlannedLink(5L, List.of("name"), null)))),
             List.of());
 
         Map<String, Object> writtenPlan = JsonUtils.read(JsonUtils.write(plan), new TypeReference<>() {});
 
         assertThat(ByteChefAppPlans.parse(writtenPlan)).isEqualTo(plan);
+    }
+
+    @Test
+    void testLinkOfAStoredPlanWithoutItsTargetIsWrittenAndReadAsBefore() {
+        String storedLink = """
+            {"columns":["name","city"],"labelColumn":"name"}""";
+
+        PlannedLink link = JsonUtils.read(storedLink, PlannedLink.class);
+
+        assertThat(link).isEqualTo(new PlannedLink(null, List.of("name", "city"), "name"));
+        assertThat(JsonUtils.write(link)).isEqualTo(storedLink);
     }
 
     @Test

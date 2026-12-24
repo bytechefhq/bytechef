@@ -56,6 +56,9 @@ class ByteChefAppToolArgumentChecksTest {
         "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'dataTableId':'5'}}]}|",
         "{'links':{'customer':{'columns':['name'],'labelColumn':'name'}}}|",
         "{'links':{'customer':{'columns':['name']}}}|",
+        "{'links':{'customer':{'dataTableId':'5','columns':['name']}}}|",
+        "{'links':{'customer':{'dataTableId':'five','columns':['name']}}}|"
+            + "The plan is not valid at tables[0].links.customer.dataTableId: it must be an id",
         "{'newColumns':[{'name':'customer','type':'LINK','linkTo':'customers'}]}|"
             + "The plan is not valid at tables[0].newColumns[0].linkTo: it must be a JSON object, not text",
         "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'dataTableId':'five'}}]}|"

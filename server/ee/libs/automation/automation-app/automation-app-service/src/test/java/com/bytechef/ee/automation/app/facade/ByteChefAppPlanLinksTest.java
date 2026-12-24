@@ -21,7 +21,9 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
@@ -80,7 +82,7 @@ class ByteChefAppPlanLinksTest {
     private static final long SECRETS = 8L;
     private static final long WORKSPACE_ID = 1L;
 
-    private static final PlannedLink NAME_AND_CITY = new PlannedLink(List.of("name", "city"), null);
+    private static final PlannedLink NAME_AND_CITY = new PlannedLink(CUSTOMERS, List.of("name", "city"), null);
     private static final Set<AppDataTableOperation> READ = Set.of(AppDataTableOperation.READ);
     private static final Set<AppDataTableOperation> READ_AND_CREATE = Set.of(
         AppDataTableOperation.READ, AppDataTableOperation.CREATE);
@@ -124,14 +126,79 @@ class ByteChefAppPlanLinksTest {
         String problem = "Data table 'orders': the column 'customer' links to the table 'customers'. List in links " +
             "which of its columns the app may show. It has the columns name, city, visits";
 
-        assertThat(getProblems(newOrders(Map.of()))).containsExactly(problem);
-        assertThat(getProblems(newOrders(Map.of("customer", new PlannedLink(null, null))))).containsExactly(problem);
+        String targetProblem = "Data table 'orders': the link 'customer' needs the id of the table it links to. Give " +
+            "it dataTableId 6, the id of 'customers'";
+
+        assertThat(getProblems(newOrders(Map.of()))).containsExactly(targetProblem, problem);
+        assertThat(getProblems(newOrders(Map.of("customer", new PlannedLink(CUSTOMERS, null, null)))))
+            .containsExactly(problem);
 
         Map<String, PlannedLink> links = new LinkedHashMap<>();
 
         links.put("customer", null);
 
-        assertThat(getProblems(newOrders(links))).containsExactly(problem);
+        assertThat(getProblems(newOrders(links))).containsExactly(targetProblem, problem);
+    }
+
+    @Test
+    void testLinkOfAnExistingTableNeedsItsTarget() {
+        assertThat(getProblems(newOrders(new PlannedLink(null, List.of("name", "phone"), null)))).containsExactly(
+            "Data table 'orders': the link 'customer' needs the id of the table it links to. Give it dataTableId 6, " +
+                "the id of 'customers'",
+            "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone'. " +
+                "It has the columns name, city, visits");
+        assertThat(getProblems(newOrders(new PlannedLink(null, List.of("name", "city"), null)))).hasSize(1);
+    }
+
+    @Test
+    void testAnotherTargetIsAProblemWithTheSameTextForEveryTable() {
+        for (long dataTableId : List.of(CLIENTS, SECRETS, 99L)) {
+            assertThat(getProblems(newOrders(new PlannedLink(dataTableId, List.of("name", "city"), null))))
+                .containsExactly(
+                    "Data table 'orders': the column 'customer' links to another table than the plan says. It links to "
+                        +
+                        "'customers' now, so give the link dataTableId 6 and columns of that table");
+        }
+    }
+
+    @Test
+    void testLinkThatMovedToATableOfAnotherWorkspaceIsNotNamed() {
+        putOrders(SECRETS, "password");
+
+        assertThat(getProblems(newOrders(NAME_AND_CITY))).containsExactly(
+            "Data table 'orders': the column 'customer' links to a table that was not found in the workspace. Leave " +
+                "the column out");
+    }
+
+    @Test
+    void testTargetOfANewLinkColumnIsNamedOnlyInLinkTo() {
+        PlannedTable orders = newNewOrders(new PlannedLinkTarget(null, CUSTOMERS));
+
+        assertThat(getProblems(withTarget(orders, CUSTOMERS))).isEmpty();
+        assertThat(getProblems(withTarget(orders, CLIENTS))).containsExactly(
+            "Data table 'orders': linkTo already names the table of the column 'customer'. Leave dataTableId out of its "
+                +
+                "link");
+        assertThat(
+            getProblems(
+                withTarget(newNewOrders(new PlannedLinkTarget("customers", null)), CUSTOMERS),
+                newNewTable("customers", "city", null))).containsExactly(
+                    "Data table 'orders': linkTo already names the table of the column 'customer'. Leave dataTableId " +
+                        "out of its link");
+    }
+
+    @Test
+    void testUnchangedPlanWithAMovedLinkIsAProblem() {
+        ByteChefAppCurrentPlan currentPlan = newCurrentPlan(
+            newOrdersNeed("customers", List.of(), "name", "name", "city"), CUSTOMERS);
+
+        assertThat(review(currentPlan, currentPlan.plan()).problems()).isEmpty();
+
+        putOrders(CLIENTS, "name");
+
+        assertThat(review(currentPlan, currentPlan.plan()).problems()).containsExactly(
+            "Data table 'orders': the column 'customer' links to another table than the plan says. It links to " +
+                "'clients' now, so give the link dataTableId 7 and columns of that table");
     }
 
     @Test
@@ -149,10 +216,12 @@ class ByteChefAppPlanLinksTest {
     void testLabelIsTheOneOfTheDataTableElseTheFirstListedText() {
         assertThat(review(newOrders(NAME_AND_CITY)).links()).containsExactly(
             new PlanLink("orders", "customer", "customers", List.of("name", "city"), "city", false, false));
-        assertThat(review(newOrders(new PlannedLink(List.of("visits", "Name"), null))).links()).containsExactly(
-            new PlanLink("orders", "customer", "customers", List.of("visits", "name"), "name", false, false));
-        assertThat(review(newOrders(new PlannedLink(List.of("name", "city"), "NAME"))).links()).containsExactly(
-            new PlanLink("orders", "customer", "customers", List.of("name", "city"), "name", false, false));
+        assertThat(review(newOrders(new PlannedLink(CUSTOMERS, List.of("visits", "Name"), null))).links())
+            .containsExactly(
+                new PlanLink("orders", "customer", "customers", List.of("visits", "name"), "name", false, false));
+        assertThat(review(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "NAME"))).links())
+            .containsExactly(
+                new PlanLink("orders", "customer", "customers", List.of("name", "city"), "name", false, false));
     }
 
     @Test
@@ -161,19 +230,21 @@ class ByteChefAppPlanLinksTest {
             "Data table 'orders': labelColumn of the link 'customer' must be a text column that is " +
                 "listed in its columns, and 'city' is not. Text columns of 'customers' are name, city";
 
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("visits"), null)))).containsExactly(
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("visits"), null)))).containsExactly(
             "Data table 'orders': the link 'customer' needs a text column as its label. Add one of name, city to its " +
                 "columns");
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("name"), "city")))).containsExactly(unlistedLabel);
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("name", "visits"), "visits")))).containsExactly(
-            unlistedLabel.replace("'city' is not", "'visits' is not"));
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name"), "city"))))
+            .containsExactly(unlistedLabel);
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "visits"), "visits"))))
+            .containsExactly(
+                unlistedLabel.replace("'city' is not", "'visits' is not"));
     }
 
     @Test
     void testLinkToATableWithoutTextCannotBeUsed() {
         putOrders(COUNTS, null);
 
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("total"), null)))).containsExactly(
+        assertThat(getProblems(newOrders(new PlannedLink(COUNTS, List.of("total"), null)))).containsExactly(
             "Data table 'orders': the column 'customer' links to the table 'counts', which has no text column for the "
                 +
                 "label. Leave the column out, or give that table a text column");
@@ -181,14 +252,17 @@ class ByteChefAppPlanLinksTest {
 
     @Test
     void testLinkedColumnsMustExistAndBeNoLinks() {
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("name", "phone"), null)))).containsExactly(
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "phone"), null)))).containsExactly(
             "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone'. " +
                 "It has the columns name, city, visits");
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("name", "account"), null)))).containsExactly(
-            "Data table 'orders': the column 'customer' links to the table 'customers', whose column 'account' is a " +
-                "link too. An app cannot show it, so leave it out of links");
-        assertThat(getProblems(newOrders(new PlannedLink(Arrays.asList("name", null), null)))).containsExactly(
-            "Data table 'orders': a column in the link 'customer' has no name");
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "account"), null))))
+            .containsExactly(
+                "Data table 'orders': the column 'customer' links to the table 'customers', whose column 'account' is a "
+                    +
+                    "link too. An app cannot show it, so leave it out of links");
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, Arrays.asList("name", null), null))))
+            .containsExactly(
+                "Data table 'orders': a column in the link 'customer' has no name");
     }
 
     @Test
@@ -205,7 +279,7 @@ class ByteChefAppPlanLinksTest {
     void testTableOfAnotherWorkspaceIsNotNamed() {
         putOrders(SECRETS, "password");
 
-        List<String> problems = getProblems(newOrders(new PlannedLink(List.of("password"), null)));
+        List<String> problems = getProblems(newOrders(new PlannedLink(SECRETS, List.of("password"), null)));
 
         assertThat(problems).containsExactly(
             "Data table 'orders': the column 'customer' links to a table that was not found in the workspace. Leave " +
@@ -216,7 +290,7 @@ class ByteChefAppPlanLinksTest {
     void testLinkToItsOwnTableCannotBeUsed() {
         putOrders(ORDERS, null);
 
-        assertThat(getProblems(newOrders(new PlannedLink(List.of("item"), null)))).containsExactly(
+        assertThat(getProblems(newOrders(new PlannedLink(ORDERS, List.of("item"), null)))).containsExactly(
             "Data table 'orders': the column 'customer' links to its own table, which an app cannot show. Leave the " +
                 "column out");
     }
@@ -381,7 +455,7 @@ class ByteChefAppPlanLinksTest {
         PlannedTable orders = new PlannedTable(
             "orders", null, "new_orders",
             List.of(new PlannedColumn("customer", ColumnType.LINK, new PlannedLinkTarget("customers", null))), null,
-            READ, null, null, null, Map.of("customer", new PlannedLink(List.of("name"), null)));
+            READ, null, null, null, Map.of("customer", new PlannedLink(null, List.of("name"), null)));
 
         assertThat(getProblems(orders, customers)).anySatisfy(
             problem -> assertThat(problem).startsWith("Data table 'customers': Invalid data table name"));
@@ -400,11 +474,12 @@ class ByteChefAppPlanLinksTest {
             "orders", Map.of("item", ColumnType.STRING), READ, null, List.of(), Map.of());
 
         assertThat(
-            getChanges(tableNeed, null, currentTable -> newOrders(new PlannedLink(List.of("name", "city"), null))))
-                .containsExactly(
-                    "Data table 'orders': the app can now also read 'customer' of all people",
-                    "Data table 'orders': the app now follows the link 'customer' and can show 'name', 'city' of " +
-                        "'customers'");
+            getChanges(tableNeed, null,
+                currentTable -> newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), null))))
+                    .containsExactly(
+                        "Data table 'orders': the app can now also read 'customer' of all people",
+                        "Data table 'orders': the app now follows the link 'customer' and can show 'name', 'city' of " +
+                            "'customers'");
     }
 
     @Test
@@ -413,7 +488,7 @@ class ByteChefAppPlanLinksTest {
 
         assertThat(
             getChanges(tableNeed, CUSTOMERS,
-                currentTable -> newOrders(new PlannedLink(List.of("name", "city"), "name"))))
+                currentTable -> newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))
                     .containsExactly("Data table 'orders': the app can now also show 'city' of 'customers'");
     }
 
@@ -423,7 +498,7 @@ class ByteChefAppPlanLinksTest {
 
         assertThat(
             getChanges(tableNeed, CUSTOMERS,
-                currentTable -> newOrders(new PlannedLink(List.of("name", "city"), "city"))))
+                currentTable -> newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "city"))))
                     .containsExactly(
                         "Data table 'orders': the link 'customer' now shows 'city' of 'customers' as its label instead of "
                             +
@@ -467,12 +542,12 @@ class ByteChefAppPlanLinksTest {
     }
 
     @Test
-    void testUnchangedPlanSaysThatALinkMoved() {
+    void testReviewSaysThatALinkMoved() {
         TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "city");
 
         putOrders(CLIENTS, "name");
 
-        assertThat(getChanges(tableNeed, CUSTOMERS, currentTable -> currentTable)).containsExactly(
+        assertThat(getChanges(tableNeed, CUSTOMERS, currentTable -> withTarget(currentTable, CLIENTS))).containsExactly(
             "Data table 'orders': the column 'customer' now links to the table 'clients' instead of 'customers'. The " +
                 "app can show 'city', 'name' of 'clients'");
     }
@@ -483,7 +558,7 @@ class ByteChefAppPlanLinksTest {
 
         putOrders(CLIENTS, "name");
 
-        assertThat(getChanges(tableNeed, CUSTOMERS, currentTable -> currentTable)).containsExactly(
+        assertThat(getChanges(tableNeed, CUSTOMERS, currentTable -> withTarget(currentTable, CLIENTS))).containsExactly(
             "Data table 'orders': the column 'customer' now links to the table 'clients' instead of 'customers'. The " +
                 "app can show 'city', 'name' of 'clients'",
             "Data table 'orders': everyone who can use the app can now look through all rows of 'clients' (city, name)");
@@ -493,7 +568,7 @@ class ByteChefAppPlanLinksTest {
     void testLinkThatMovedToATableOfTheSameNameIsListed() {
         TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "city");
 
-        assertThat(getChanges(tableNeed, 77L, currentTable -> currentTable)).containsExactly(
+        assertThat(getChanges(tableNeed, 77L, currentTable -> withTarget(currentTable, CUSTOMERS))).containsExactly(
             "Data table 'orders': the column 'customer' now links to another table, which is also named 'customers'. " +
                 "The app can show 'city', 'name' of it");
     }
@@ -523,7 +598,7 @@ class ByteChefAppPlanLinksTest {
 
         PlannedTable table = new PlannedTable(
             "again", ORDERS, null, null, List.of("item", "customer"), READ, null, null, null,
-            Map.of("customer", NAME_AND_CITY));
+            Map.of("customer", new PlannedLink(CLIENTS, List.of("name", "city"), null)));
 
         assertThat(review(currentPlan, newPlan(table)).changes()).containsExactly(
             "Data table 'again': the column 'customer' now links to the table 'clients' instead of 'customers'. The " +
@@ -539,6 +614,23 @@ class ByteChefAppPlanLinksTest {
 
         assertThat(hashes).doesNotHaveDuplicates();
         assertThat(getSha256(newOrdersNeed("buyers", List.of(), "name", "name"))).isEqualTo(hashes.getFirst());
+    }
+
+    @Test
+    void testCurrentPlanNamesTheConfirmedTargetElseTheStoredOne() {
+        TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "city");
+        ByteChefAppPlanDTO storedPlan = newPlan(newOrders(NAME_AND_CITY));
+
+        assertThat(getTarget(newCurrentPlan(tableNeed, CLIENTS, storedPlan))).isEqualTo(CLIENTS);
+        assertThat(getTarget(newCurrentPlan(tableNeed, null, storedPlan))).isEqualTo(CUSTOMERS);
+        assertThat(getTarget(newCurrentPlan(tableNeed, null, null))).isNull();
+    }
+
+    @Test
+    void testHashOfTheCurrentPlanDoesNotChangeWithTheTarget() {
+        TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "city");
+
+        assertThat(newCurrentPlan(tableNeed, null).sha256()).isEqualTo(newCurrentPlan(tableNeed, CLIENTS).sha256());
     }
 
     private List<String> getChanges(
@@ -566,6 +658,17 @@ class ByteChefAppPlanLinksTest {
         return newCurrentPlan(tableNeed, CUSTOMERS).sha256();
     }
 
+    private static @Nullable Long getTarget(ByteChefAppCurrentPlan currentPlan) {
+        PlannedTable table = currentPlan.fetchTable("orders")
+            .orElseThrow();
+
+        Map<String, PlannedLink> links = table.links();
+
+        PlannedLink link = links.get("customer");
+
+        return link.dataTableId();
+    }
+
     private static App newApp(TableNeed tableNeed) {
         App app = new App();
 
@@ -577,12 +680,19 @@ class ByteChefAppPlanLinksTest {
     }
 
     private static ByteChefAppCurrentPlan newCurrentPlan(TableNeed tableNeed, @Nullable Long linkedDataTableId) {
+        return newCurrentPlan(tableNeed, linkedDataTableId, null);
+    }
+
+    private static ByteChefAppCurrentPlan newCurrentPlan(
+        TableNeed tableNeed, @Nullable Long linkedDataTableId, @Nullable ByteChefAppPlanDTO storedPlan) {
+
         Confirmed<TableNeed> confirmed = new Confirmed<>(
             tableNeed, ORDERS, linkedDataTableId == null ? Map.of() : Map.of("customer", linkedDataTableId));
 
         return ByteChefAppCurrentPlan.of(
             newApp(tableNeed), UUID.randomUUID(),
-            new ConfirmedNeeds(Map.of(), Map.of("orders", List.of(confirmed)), Map.of(), Map.of()), null);
+            new ConfirmedNeeds(Map.of(), Map.of("orders", List.of(confirmed)), Map.of(), Map.of()),
+            storedPlan == null ? null : new AppBuilderPlan(1L, JsonUtils.write(storedPlan), false, List.of()));
     }
 
     private static DataTableLinkColumn newDataTableLinkColumn(LinkDeleteRule onDelete) {
@@ -606,7 +716,7 @@ class ByteChefAppPlanLinksTest {
             List.of(
                 new PlannedColumn("name", ColumnType.STRING),
                 new PlannedColumn("other", ColumnType.LINK, new PlannedLinkTarget(targetKey, null))),
-            null, READ, null, null, null, Map.of("other", new PlannedLink(List.of("name"), null)));
+            null, READ, null, null, null, Map.of("other", new PlannedLink(null, List.of("name"), null)));
     }
 
     private static PlannedTable newNewOrders(@Nullable PlannedLinkTarget linkTarget) {
@@ -615,7 +725,7 @@ class ByteChefAppPlanLinksTest {
             List.of(
                 new PlannedColumn("item", ColumnType.STRING),
                 new PlannedColumn("customer", ColumnType.LINK, linkTarget)),
-            null, READ, null, null, null, Map.of("customer", new PlannedLink(List.of("name", "city"), "name")));
+            null, READ, null, null, null, Map.of("customer", new PlannedLink(null, List.of("name", "city"), "name")));
     }
 
     private static PlannedTable newNewTable(
@@ -663,7 +773,18 @@ class ByteChefAppPlanLinksTest {
     private static PlannedTable newWritableOrders(Set<AppDataTableOperation> operations) {
         return new PlannedTable(
             "orders", ORDERS, null, null, List.of("item", "customer"), operations, null, List.of("customer"), null,
-            Map.of("customer", new PlannedLink(List.of("name", "city"), "name")));
+            Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name")));
+    }
+
+    private static PlannedTable withTarget(PlannedTable table, long dataTableId) {
+        Map<String, PlannedLink> links = table.links();
+
+        PlannedLink link = links.get("customer");
+
+        return new PlannedTable(
+            table.key(), table.dataTableId(), table.newTableName(), table.newColumns(), table.columns(),
+            table.operations(), table.ownerColumn(), table.writableColumns(), table.serverSetValues(),
+            Map.of("customer", new PlannedLink(dataTableId, link.columns(), link.labelColumn())));
     }
 
     private void putDataTable(long dataTableId, String name, long workspaceId, ColumnSpec... columnSpecs) {

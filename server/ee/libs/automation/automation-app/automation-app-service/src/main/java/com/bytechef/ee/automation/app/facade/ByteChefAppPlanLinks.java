@@ -116,6 +116,28 @@ final class ByteChefAppPlanLinks {
             findColumn(writableColumns, linkColumn).isPresent();
     }
 
+    void checkTargets(long workspaceId, List<PlannedTable> tables) {
+        for (PlannedTable table : tables) {
+            Long dataTableId = table == null ? null : table.dataTableId();
+
+            if (dataTableId == null) {
+                continue;
+            }
+
+            Map<String, PlannedLink> links = table.links();
+
+            if (links.isEmpty()) {
+                continue;
+            }
+
+            Optional<DataTableInfo> dataTableInfo = fetchDataTableInfo(workspaceId, dataTableId);
+
+            if (dataTableInfo.isPresent()) {
+                checkTargets(table, dataTableInfo.get());
+            }
+        }
+    }
+
     Map<String, ResolvedLink> resolve(
         long workspaceId, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables, PlannedTable table,
         DataTableInfo dataTableInfo, List<String> problems) {
@@ -146,7 +168,16 @@ final class ByteChefAppPlanLinks {
 
                 checkOwnRows(currentPlan, tables, columnSpec.name(), linkTarget);
 
-                LinkNeed linkNeed = toLinkNeed(columnSpec.name(), linkTarget, plannedLinks.get(columnKey));
+                PlannedLink plannedLink = plannedLinks.get(columnKey);
+
+                String plannedTargetProblem = getPlannedTargetProblem(
+                    table, columnSpec.name(), linkTarget, plannedLink);
+
+                if (plannedTargetProblem != null) {
+                    problems.add(plannedTargetProblem);
+                }
+
+                LinkNeed linkNeed = toLinkNeed(columnSpec.name(), linkTarget, plannedLink);
 
                 resolvedLinks.put(
                     columnSpec.name(),
@@ -225,6 +256,27 @@ final class ByteChefAppPlanLinks {
                 ("the column '%s' links to the table '%s', of which '%s' shows each person only their own rows. The "
                     + "link would show the rows of all people, so leave the column out").formatted(
                         linkColumn, linkTarget.tableName(), ownedKey));
+        }
+    }
+
+    private static void checkTargets(PlannedTable table, DataTableInfo dataTableInfo) {
+        Map<String, PlannedLink> plannedLinks = getPlannedLinks(table, new ArrayList<>());
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            LinkSpec linkSpec = columnSpec.link();
+            PlannedLink plannedLink = plannedLinks.get(AppDataTableBindingRules.toColumnKey(columnSpec.name()));
+
+            Long plannedDataTableId = plannedLink == null ? null : plannedLink.dataTableId();
+
+            if (linkSpec != null && plannedDataTableId != null &&
+                plannedDataTableId != linkSpec.targetDataTableId()) {
+
+                throw new ConfigurationException(
+                    ("The column '%s' of the data table '%s' links to another table than the plan says. Call "
+                        + "reviewByteChefAppPlan again and solve its problems").formatted(
+                            columnSpec.name(), table.key()),
+                    AppErrorType.APP_PLAN_CHANGED);
+            }
         }
     }
 
@@ -402,6 +454,32 @@ final class ByteChefAppPlanLinks {
         }
 
         return plannedLinks;
+    }
+
+    private static @Nullable String getPlannedTargetProblem(
+        PlannedTable table, String linkColumn, LinkTarget linkTarget, @Nullable PlannedLink plannedLink) {
+
+        Long plannedDataTableId = plannedLink == null ? null : plannedLink.dataTableId();
+        Long dataTableId = linkTarget.dataTableId();
+
+        if (table.dataTableId() == null) {
+            return plannedDataTableId == null || plannedDataTableId.equals(dataTableId)
+                ? null
+                : "linkTo already names the table of the column '%s'. Leave dataTableId out of its link".formatted(
+                    linkColumn);
+        }
+
+        if (plannedDataTableId == null) {
+            return "the link '%s' needs the id of the table it links to. Give it dataTableId %s, the id of '%s'"
+                .formatted(linkColumn, dataTableId, linkTarget.tableName());
+        }
+
+        if (plannedDataTableId.equals(dataTableId)) {
+            return null;
+        }
+
+        return ("the column '%s' links to another table than the plan says. It links to '%s' now, so give the link "
+            + "dataTableId %s and columns of that table").formatted(linkColumn, linkTarget.tableName(), dataTableId);
     }
 
     private static List<String> getTargetKeys(Map<String, PlannedTable> newTables, String key) {

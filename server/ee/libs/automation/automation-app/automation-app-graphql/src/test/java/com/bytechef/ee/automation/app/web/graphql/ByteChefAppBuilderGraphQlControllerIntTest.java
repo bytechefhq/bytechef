@@ -31,6 +31,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
@@ -89,7 +90,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         List.of(
             new PlannedTable(
                 "requests", null, "requests", List.of(new PlannedColumn("title", ColumnType.STRING)), List.of(),
-                Set.of(AppDataTableOperation.READ), null, List.of(), Map.of())),
+                Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+                Map.of("customer", new PlannedLink(5L, List.of("name"), null)))),
         List.of(new PlannedWorkflow("notify", "Tells the manager", null, null)));
 
     private static final Map<String, Object> PLAN_INPUT = Map.of(
@@ -97,7 +99,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         List.of(
             Map.of(
                 "key", "requests", "newTableName", "requests", "newColumns",
-                List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"))),
+                List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"), "links",
+                Map.of("customer", Map.of("dataTableId", "5", "columns", List.of("name"))))),
         "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")));
 
     private static final String REVIEW_DOCUMENT = """
