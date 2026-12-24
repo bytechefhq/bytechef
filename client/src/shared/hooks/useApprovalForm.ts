@@ -90,15 +90,26 @@ export const findMissingRequiredField = (
     return missingInput ? missingInput.fieldLabel || missingInput.fieldName : undefined;
 };
 
-export const toAnswerValues = (values: Record<string, unknown>): Record<string, unknown> => {
+const FREE_TEXT_FIELD_TYPES = new Set([FieldType.EMAIL_INPUT, FieldType.INPUT, FieldType.TEXTAREA]);
+
+export const toAnswerValues = (
+    inputs: ApprovalFormInputI[] | undefined,
+    values: Record<string, unknown>
+): Record<string, unknown> => {
     const answerValues: Record<string, unknown> = {};
+
+    const freeTextFieldNames = new Set(
+        (inputs || [])
+            .filter(({fieldType}) => fieldType !== undefined && FREE_TEXT_FIELD_TYPES.has(fieldType))
+            .map(({fieldName}) => fieldName)
+    );
 
     Object.entries(values).forEach(([fieldName, value]) => {
         if (typeof value === 'string') {
             const trimmedValue = value.trim();
 
             if (trimmedValue !== '') {
-                answerValues[fieldName] = trimmedValue;
+                answerValues[fieldName] = freeTextFieldNames.has(fieldName) ? trimmedValue : value;
             }
 
             return;
@@ -235,7 +246,7 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
         }
 
         if (answering) {
-            const answerValues = toAnswerValues(submittedValues);
+            const answerValues = toAnswerValues(definition?.inputs, submittedValues);
 
             if (isFormRequest(definition?.requestKind)) {
                 const missingField = findMissingRequiredField(definition?.inputs, answerValues);
