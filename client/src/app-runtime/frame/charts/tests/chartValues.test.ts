@@ -1,4 +1,4 @@
-import {fireEvent} from '@testing-library/dom';
+import {createEvent, fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {captureDomFunctions} from '../../domFunctions';
@@ -19,6 +19,14 @@ const COSTS = createTestChart({
         {color: 1, label: 'Cost', values: [1, 2, 40]},
     ],
 });
+
+function firePointerMove(plot: HTMLElement, init: PointerEventInit, movement: number) {
+    const event = createEvent.pointerMove(plot, init);
+
+    Object.defineProperties(event, {movementX: {value: movement}, movementY: {value: 0}});
+
+    return fireEvent(plot, event);
+}
 
 describe('findCategory', () => {
     it('finds the nearest category, also beside the bars and outside the area', () => {
@@ -116,7 +124,7 @@ describe('the values of a chart', () => {
             chart,
             container,
             moveTo: (x: number, y = 100, pointerType = 'mouse') =>
-                fireEvent.pointerMove(plot, {clientX: x, clientY: y, pointerType}),
+                firePointerMove(plot, {clientX: x, clientY: y, pointerType}, 1),
             plot,
             press: (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(plot, {key, ...init}),
             readBox: () =>
@@ -257,6 +265,25 @@ describe('the values of a chart', () => {
             moveTo(440);
 
             expect(readLeft() + 240).toBeLessThan(342);
+        });
+
+        it.each([
+            ['bars', createTestChart({categoryCount: 4}), 590, 100, '3'],
+            ['a pie', createTestPie([12, 18]), 290, 200, 'Slice 1'],
+        ])('belong to the place in the plot, wherever the plot of %s is on the page', (_, description, x, y, name) => {
+            const {moveTo, plot, readBox} = createTestedValues(description);
+
+            vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+                return this === plot ? new DOMRect(200, 300, 600, 240) : new DOMRect(0, 0, 600, 0);
+            });
+
+            moveTo(200 + x, 300 + y);
+
+            expect(readBox()[0]).toBe(name);
+
+            moveTo(200 + 310, 300 + 60);
+
+            expect(readBox()[0]).toBe(name === '3' ? '2' : 'Slice 0');
         });
 
         it('go away when the pointer leaves', () => {
@@ -482,7 +509,168 @@ describe('the values of a chart', () => {
         });
     });
 
+    describe('on the keyboard while the mouse is on the plot', () => {
+        const moveWithoutMovement = (plot: HTMLElement, x: number) =>
+            firePointerMove(plot, {clientX: x, clientY: 100, pointerType: 'mouse'}, 0);
+
+        it('are said when the pointer already shows them', () => {
+            const {moveTo, plot, press, readBox, readSpoken} = createTestedValues();
+
+            moveTo(330);
+
+            plot.focus();
+
+            expect(readBox()[0]).toBe('Nov 2026');
+            expect(readSpoken()).toBe('Nov 2026: Total No value, Cost 2');
+
+            moveTo(100);
+            press('Home');
+
+            expect(readSpoken()).toBe('Oct 2026: Total 1,234,567, Cost 1');
+        });
+
+        it('stay and are said when the pointer leaves', () => {
+            const {plot, press, readBox, readSpoken} = createTestedValues();
+
+            plot.focus();
+            press('ArrowRight');
+
+            fireEvent.pointerLeave(plot, {pointerType: 'mouse'});
+
+            expect(readBox()[0]).toBe('Nov 2026');
+            expect(readSpoken()).toBe('Nov 2026: Total No value, Cost 2');
+        });
+
+        it.each([
+            ['bars', COSTS, 590, 'Oct 2026'],
+            ['a pie', createTestPie([12, 18]), 20, 'Slice 0'],
+        ])('stay and are said when the page moves %s below the resting pointer', (_, description, x, name) => {
+            const {plot, readBox, readSpoken} = createTestedValues(description);
+
+            plot.focus();
+
+            moveWithoutMovement(plot, x);
+
+            expect(readBox()[0]).toBe(name);
+            expect(readSpoken()).toContain(`${name}: `);
+        });
+
+        it('stay when the mouse moves over the same category or beside the circle', () => {
+            const bars = createTestedValues();
+
+            bars.plot.focus();
+            bars.moveTo(100);
+
+            expect(bars.readSpoken()).toBe('Oct 2026: Total 1,234,567, Cost 1');
+
+            const pie = createTestedValues(createTestPie([12, 18]));
+
+            pie.plot.focus();
+            pie.moveTo(20);
+
+            expect(pie.readBox()[0]).toBe('Slice 0');
+            expect(pie.readSpoken()).toBe('Slice 0: 12, 40%');
+        });
+
+        it('give way to a mouse that really moves to another category', () => {
+            const {container, moveTo, plot, readBox, readSpoken} = createTestedValues();
+
+            plot.focus();
+
+            moveTo(590);
+
+            expect(readBox()[0]).toBe('Dec 2026');
+            expect(readSpoken()).toBe('');
+
+            moveWithoutMovement(plot, 100);
+
+            expect(readBox()[0]).toBe('Oct 2026');
+
+            fireEvent.pointerLeave(plot, {pointerType: 'mouse'});
+
+            expect(container.querySelector('.chart-box')).toBeNull();
+        });
+
+        it('follow the page below the resting pointer again after the focus has left', () => {
+            const {plot, readBox} = createTestedValues();
+
+            plot.focus();
+            plot.blur();
+
+            moveWithoutMovement(plot, 590);
+
+            expect(readBox()[0]).toBe('Dec 2026');
+        });
+
+        it('are neither shown nor said when the focus is not visible', () => {
+            vi.spyOn(Element.prototype, 'matches').mockImplementation((selector) => selector !== ':focus-visible');
+
+            const {plot, press, readBox, readSpoken} = createTestedValues();
+
+            plot.focus();
+
+            expect(readBox()).toEqual([]);
+            expect(readSpoken()).toBe('');
+
+            press('ArrowRight');
+
+            expect(readBox()[0]).toBe('Oct 2026');
+        });
+    });
+
     describe('when the chart changes', () => {
+        it('are those below the resting pointer after new data', () => {
+            const {container, moveTo, readBox, show} = createTestedValues(createTestChart({categoryCount: 12}));
+
+            moveTo(560);
+            moveTo(590);
+
+            show(createTestChart({categoryCount: 24}));
+
+            expect(readBox()[0]).toBe('23');
+
+            show(createTestChart({categoryCount: 3}));
+
+            expect(readBox()[0]).toBe('2');
+
+            show(createTestPie([1, 3]));
+
+            expect(container.querySelector('.chart-box')).toBeNull();
+        });
+
+        it('keep their number after new data when a key showed them', () => {
+            const {moveTo, plot, press, readBox, show} = createTestedValues(createTestChart({categoryCount: 12}));
+
+            moveTo(590);
+
+            plot.focus();
+            press('ArrowLeft');
+
+            moveTo(530);
+
+            show(createTestChart({categoryCount: 24}));
+
+            expect(readBox()[0]).toBe('10');
+        });
+
+        it('keep their number when the width has changed since the pointer moved', () => {
+            const {moveTo, readBox, setWidth, show} = createTestedValues(createTestChart({categoryCount: 12}));
+
+            moveTo(300);
+
+            const [name] = readBox();
+
+            setWidth(300);
+
+            vi.advanceTimersByTime(100);
+
+            expect(readBox()[0]).toBe(name);
+
+            show(createTestChart({categoryCount: 24}));
+
+            expect(readBox()[0]).toBe(name);
+        });
+
         it('stay at a category that exists, keep the focus and are not said again', () => {
             const {container, plot, press, readBox, readSpoken, show} = createTestedValues();
 

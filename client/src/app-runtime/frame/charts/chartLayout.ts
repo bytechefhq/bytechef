@@ -4,7 +4,7 @@ import type {ChartDescriptionType, ChartSeriesI, ChartTypeType} from '../../work
 
 export type DrawnChartType = Extract<ChartDescriptionType, {type: ChartTypeType}>;
 
-interface PointI {
+export interface PointI {
     x: number;
     y: number;
 }
