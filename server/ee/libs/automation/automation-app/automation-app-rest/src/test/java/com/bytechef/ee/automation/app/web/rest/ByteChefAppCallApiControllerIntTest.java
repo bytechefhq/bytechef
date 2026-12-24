@@ -454,11 +454,12 @@ class ByteChefAppCallApiControllerIntTest {
     @Test
     void testSummarizeWithoutAFreePlaceIs429() throws Exception {
         when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
-            new ByteChefAppCallLimitExceededException(2));
+            new ByteChefAppCallLimitExceededException("The server is busy, try again later", 2));
 
         call(session("viewer"), SUMMARIZE_BODY)
             .andExpect(status().isTooManyRequests())
             .andExpect(header().string("Retry-After", "2"))
+            .andExpect(jsonPath("$.detail").value("The server is busy, try again later"))
             .andExpect(jsonPath("$.errorCode").value("APP_CALL_LIMIT_EXCEEDED"));
     }
 
