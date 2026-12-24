@@ -166,6 +166,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -4133,9 +4134,10 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         @Bean
         DataTableStorageService dataTableStorageService(
-            ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate) {
+            ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager platformTransactionManager) {
 
-            return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate);
+            return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate, platformTransactionManager);
         }
 
         @Bean

@@ -22,10 +22,15 @@ import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -42,15 +47,23 @@ public class DataTableStorageServiceImpl implements DataTableStorageService {
             "FROM pg_tables WHERE schemaname = current_schema() AND tablename LIKE 'dt\\_%' ESCAPE '\\'";
 
     private static final Pattern PHYSICAL_TABLE_NAME_PATTERN = Pattern.compile("dt_[a-z0-9_]+");
+    private static final String UNDEFINED_TABLE_SQL_STATE = "42P01";
 
     private final ApplicationProperties applicationProperties;
     private final DatabaseDialect databaseDialect = new DatabaseDialect();
     private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate nestedTransactionTemplate;
 
     @SuppressFBWarnings("EI")
-    public DataTableStorageServiceImpl(ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate) {
+    public DataTableStorageServiceImpl(
+        ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate,
+        PlatformTransactionManager platformTransactionManager) {
+
         this.applicationProperties = applicationProperties;
         this.jdbcTemplate = jdbcTemplate;
+        this.nestedTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        this.nestedTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
 
     @Override
@@ -122,8 +135,27 @@ public class DataTableStorageServiceImpl implements DataTableStorageService {
         List<String> physicalTableNames = jdbcTemplate.queryForList(TABLE_NAMES_SQL, String.class);
 
         return physicalTableNames.stream()
-            .mapToLong(this::getLiveTableBytes)
+            .mapToLong(this::getLiveTableBytesUnlessDropped)
             .sum();
+    }
+
+    private long getLiveTableBytesUnlessDropped(String physicalTableName) {
+        try {
+            Long liveBytes = nestedTransactionTemplate.execute(status -> getLiveTableBytes(physicalTableName));
+
+            return liveBytes == null ? 0 : liveBytes;
+        } catch (DataAccessException dataAccessException) {
+            if (isUndefinedTable(dataAccessException)) {
+                return 0;
+            }
+
+            throw dataAccessException;
+        }
+    }
+
+    private static boolean isUndefinedTable(DataAccessException dataAccessException) {
+        return dataAccessException.getMostSpecificCause() instanceof SQLException sqlException &&
+            UNDEFINED_TABLE_SQL_STATE.equals(sqlException.getSQLState());
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

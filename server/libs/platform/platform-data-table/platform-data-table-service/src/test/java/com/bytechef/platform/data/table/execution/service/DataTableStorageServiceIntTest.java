@@ -19,7 +19,6 @@ package com.bytechef.platform.data.table.execution.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,10 +30,13 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -149,32 +151,47 @@ class DataTableStorageServiceIntTest {
 
     @Test
     void testGetUsageLeavesOutATableThatIsDroppedMeanwhile() {
-        jdbcTemplate.execute("CREATE TABLE \"dt_0_999999\" (\"id\" BIGINT)");
+        DataTableStorageUsage dataTableStorageUsage = executeWhileATableIsDropped(dataTableStorageService::getUsage);
 
-        TransactionTemplate snapshotTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+        assertEquals(getAllocatedBytes(), dataTableStorageUsage.usedBytes());
+    }
 
-        snapshotTransactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    @Test
+    void testCheckLimitThrowsWhenTheLimitIsReachedWhileATableIsDropped() {
+        insertRows(10);
 
-        TransactionTemplate otherTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+        long liveBytes = getLiveBytes();
 
-        otherTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        setLimit(1);
 
-        DataTableStorageUsage dataTableStorageUsage = snapshotTransactionTemplate.execute(status -> {
-            jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+        DataTableStorageLimitExceededException dataTableStorageLimitExceededException = executeWhileATableIsDropped(
+            () -> assertThrows(
+                DataTableStorageLimitExceededException.class, () -> dataTableStorageService.checkLimit(1)));
 
-            otherTransactionTemplate.executeWithoutResult(
-                otherStatus -> jdbcTemplate.execute("DROP TABLE \"dt_0_999999\""));
+        assertEquals(
+            new DataTableStorageLimitExceededException(liveBytes, 1).getMessage(),
+            dataTableStorageLimitExceededException.getMessage());
+    }
 
-            List<String> physicalTableNames = jdbcTemplate.queryForList(
-                DataTableStorageServiceImpl.TABLE_NAMES_SQL, String.class);
+    @Test
+    void testCheckLimitLeavesTheTransactionUsableWhileATableIsDropped() {
+        insertRowsAndDeleteAllButTheLast();
 
-            assertTrue(physicalTableNames.contains("dt_0_999999"));
+        setLimit(getLiveBytes() + 10_000);
 
-            return dataTableStorageService.getUsage();
+        assertTrue(getAllocatedBytes() > getLiveBytes() + 10_000);
+
+        executeWhileATableIsDropped(() -> {
+            dataTableStorageService.checkLimit(1);
+
+            insertRows(1);
+
+            return true;
         });
 
-        assertNotNull(dataTableStorageUsage);
-        assertEquals(getAllocatedBytes(), dataTableStorageUsage.usedBytes());
+        List<DataTableRow> dataTableRows = dataTableRowService.listRows(dataTableId, 10, 0, DEV_ENVIRONMENT_ID);
+
+        assertEquals(2, dataTableRows.size());
     }
 
     @Test
@@ -236,6 +253,34 @@ class DataTableStorageServiceIntTest {
         dataTableRowService.insertRows(dataTableId, List.of(Map.of("title", "y".repeat(250))), DEV_ENVIRONMENT_ID);
 
         assertTrue(dataTableStorageService.getTableBytes(dataTableId, DEV_ENVIRONMENT_ID) > oneRowBytes + 250);
+    }
+
+    private <T> T executeWhileATableIsDropped(Supplier<T> supplier) {
+        jdbcTemplate.execute("CREATE TABLE \"dt_0_999999\" (\"id\" BIGINT)");
+
+        TransactionTemplate snapshotTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        snapshotTransactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        TransactionTemplate otherTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        otherTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        T result = snapshotTransactionTemplate.execute(status -> {
+            jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+
+            otherTransactionTemplate.executeWithoutResult(
+                otherStatus -> jdbcTemplate.execute("DROP TABLE \"dt_0_999999\""));
+
+            List<String> physicalTableNames = jdbcTemplate.queryForList(
+                DataTableStorageServiceImpl.TABLE_NAMES_SQL, String.class);
+
+            assertTrue(physicalTableNames.contains("dt_0_999999"));
+
+            return supplier.get();
+        });
+
+        return Objects.requireNonNull(result);
     }
 
     private long getAllocatedBytes() {
