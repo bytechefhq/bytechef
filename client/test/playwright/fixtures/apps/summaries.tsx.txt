@@ -1,0 +1,53 @@
+import {useState} from 'react';
+import {Button, Page, Stat, Table, useSummary, useTable} from '@bytechef/app';
+
+const MONTH_COLUMNS = [
+    {key: 'requested', title: 'Month'},
+    {key: 'total', title: 'Requests'},
+    {key: 'cost', title: 'Cost'},
+];
+
+export default function App() {
+    const [message, setMessage] = useState('');
+
+    const requests = useTable('requests', {limit: 200});
+
+    const totals = useSummary('requests', {measures: {cost: {sum: 'amount'}, total: 'count'}});
+
+    const perMonth = useSummary('requests', {
+        groupBy: {column: 'requested', unit: 'month'},
+        measures: {cost: {sum: 'amount'}, total: 'count'},
+    });
+
+    const error = requests.error || totals.error || perMonth.error;
+
+    async function addRequest() {
+        try {
+            await requests.insert({amount: 1000.5, item: 'Added request', requested: '2026-10-31T11:30:00Z'});
+
+            setMessage('The request was added');
+        } catch (insertError: any) {
+            setMessage(insertError.message);
+        }
+    }
+
+    return (
+        <Page
+            actions={<Button onClick={addRequest}>Add request</Button>}
+            description={`Months in the time zone ${perMonth.timeZone}`}
+            title="Request totals"
+        >
+            {error && <p>{error.message}</p>}
+
+            {message && <p>{message}</p>}
+
+            <Stat label="Loaded rows" value={String(requests.rows.length)} />
+
+            <Stat label="All requests" value={String(totals.groups[0]?.total)} />
+
+            <Stat label="Total cost" value={String(totals.groups[0]?.cost)} />
+
+            <Table columns={MONTH_COLUMNS} rowKey="requested" rows={perMonth.groups} />
+        </Page>
+    );
+}
