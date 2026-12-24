@@ -6,7 +6,12 @@ import useProjectDeploymentApps, {
     ProjectDeploymentAppInstanceType,
     ProjectDeploymentRefI,
 } from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
-import {describeMissingAppNeed, getMissingNeedLinkTexts} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {
+    describeMissingAppNeed,
+    getMissingNeedLinkTexts,
+    getMissingNeedVisitorTexts,
+} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {TABLE_VISITORS_LABEL, toTableVisitorContext} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import hasSameCallableInputSchema from '@/pages/automation/apps/utils/hasSameCallableInputSchema';
 import {toEnvironmentName} from '@/shared/constants';
 import {Workflow} from '@/shared/middleware/automation/configuration';
@@ -19,7 +24,7 @@ import {
     useAppVersionsQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 
 const toReviewStateKey = (appInstanceId: string, projectVersion: number) => `${appInstanceId}:${projectVersion}`;
 
@@ -175,6 +180,8 @@ const AppReviewItem = ({
 
     const environmentName = toEnvironmentName(Number(appInstance.environmentId));
 
+    const visitorContext = toTableVisitorContext(appInstance);
+
     useEffect(() => {
         onStateChange(toReviewStateKey(appInstance.id, newProjectVersion), {
             blocked: checking || missingNeeds.length > 0,
@@ -222,13 +229,27 @@ const AppReviewItem = ({
                         {`${appInstance.app.name} needs what nobody confirmed in ${environmentName} yet: ${missingNeeds.map(describeMissingAppNeed).join(', ')}`}
                     </p>
 
-                    {missingNeeds.map((missingNeed) => (
-                        <AppLinkTexts
-                            ariaLabel={`What the links of ${describeMissingAppNeed(missingNeed)} open`}
-                            key={`${missingNeed.kind}:${missingNeed.key}`}
-                            texts={getMissingNeedLinkTexts(missingNeed)}
-                        />
-                    ))}
+                    {missingNeeds.map((missingNeed) => {
+                        const visitorTexts = getMissingNeedVisitorTexts(missingNeed, visitorContext);
+
+                        return (
+                            <Fragment key={`${missingNeed.kind}:${missingNeed.key}`}>
+                                {visitorTexts.length > 0 && (
+                                    <p className="text-sm font-medium">{describeMissingAppNeed(missingNeed)}</p>
+                                )}
+
+                                <AppLinkTexts
+                                    ariaLabel={`${TABLE_VISITORS_LABEL} of ${describeMissingAppNeed(missingNeed)}`}
+                                    texts={visitorTexts}
+                                />
+
+                                <AppLinkTexts
+                                    ariaLabel={`What the links of ${describeMissingAppNeed(missingNeed)} open`}
+                                    texts={getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone)}
+                                />
+                            </Fragment>
+                        );
+                    })}
 
                     <Button
                         label={canManage ? 'Confirm needs' : 'Who can confirm'}

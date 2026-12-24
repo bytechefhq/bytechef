@@ -278,6 +278,39 @@ describe('DeployedAppPanel', () => {
         ).toBeInTheDocument();
     });
 
+    it('says who reaches the rows of a confirmed table of a standalone app, and that it needs sign-in', () => {
+        hoisted.confirmedNeeds = [
+            {
+                ...hoisted.confirmedNeeds[0],
+                need: {
+                    columns: {created_by: 'NUMBER'},
+                    operations: ['CREATE', 'READ'],
+                    serverSetValues: {created_by: {type: 'CALLER_ID'}},
+                    tableName: 'stock',
+                    writableColumns: [],
+                },
+            },
+        ];
+
+        const toInstance = (overrides: object) => ({...(standaloneInstance as object), ...overrides}) as never;
+
+        const {unmount} = renderPanel({appInstance: toInstance({userAuthMode: 'NONE'})});
+
+        const stockItem = within(screen.getByRole('listitem', {name: 'table stock'}));
+
+        expect(stockItem.getByText('Whoever the app lets in can see and add these rows.')).toBeInTheDocument();
+        expect(
+            stockItem.getByText('This table needs sign-in, which is switched off for this app.')
+        ).toBeInTheDocument();
+
+        unmount();
+
+        renderPanel({appInstance: toInstance({hostingTarget: 'BYTECHEF', userAuthMode: 'NONE'})});
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/needs sign-in/)).not.toBeInTheDocument();
+    });
+
     it.each([
         [true, /cannot use the table until you confirm it again/],
         [false, /someone who may manage apps in Production confirms it again: a workspace admin there/],

@@ -281,14 +281,20 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
     const needChanges = useMemo(
         () =>
             appDraft
-                ? diffAppNeeds(appDraft.accepted ? null : appDraft.acceptedNeeds, appDraft.needs, {workflowLabel})
+                ? diffAppNeeds(appDraft.accepted ? null : appDraft.acceptedNeeds, appDraft.needs, {
+                      isStandalone: !runByByteChef,
+                      workflowLabel,
+                  })
                 : [],
-        [appDraft, workflowLabel]
+        [appDraft, runByByteChef, workflowLabel]
     );
 
     const changesSinceReview = useMemo(
-        () => (appDraft && refusedDraft ? diffAppNeeds(refusedDraft.needs, appDraft.needs, {workflowLabel}) : []),
-        [appDraft, refusedDraft, workflowLabel]
+        () =>
+            appDraft && refusedDraft
+                ? diffAppNeeds(refusedDraft.needs, appDraft.needs, {isStandalone: !runByByteChef, workflowLabel})
+                : [],
+        [appDraft, refusedDraft, runByByteChef, workflowLabel]
     );
 
     const acceptedSourceChangedSinceReview =

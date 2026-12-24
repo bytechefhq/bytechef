@@ -7,6 +7,7 @@ import {
 } from '@/shared/middleware/graphql';
 
 import {AppLinkTextI, getTableLinkTexts} from './appLinkTexts';
+import {getTableVisitorTexts} from './appTableVisitorTexts';
 
 export type AppNeedsType = AppNeedsFieldsFragment;
 
@@ -44,7 +45,7 @@ const CALLER_ID_COLUMN_TYPES: ColumnType[] = [ColumnType.Number, ColumnType.Stri
 const NOW_COLUMN_TYPES: ColumnType[] = [ColumnType.Date, ColumnType.DateTime];
 
 export const getAllowedNeedGroups = (kind: AppKind): AppNeedGroupType[] =>
-    kind === AppKind.Bytechef ? ['workflows', 'tables'] : ['workflows', 'connections', 'apiCollections'];
+    kind === AppKind.Bytechef ? ['workflows', 'tables'] : APP_NEED_GROUPS;
 
 const toFlatKey = (key: string) => key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
 
@@ -296,10 +297,6 @@ export const validateAppNeeds = (kind: AppKind, needs: AppNeedsType): string[] =
         errors.push('An app ByteChef runs cannot need connections or API collections.');
     }
 
-    if (kind === AppKind.Standalone && needs.tables.length > 0) {
-        errors.push('An app that runs on its own host cannot need data tables.');
-    }
-
     APP_NEED_GROUPS.forEach((group) => checkKeys(group, needs[group], errors));
 
     for (const workflowNeed of needs.workflows) {
@@ -507,18 +504,34 @@ export interface AppNeedChangeI {
     group: AppNeedGroupType;
     key: string;
     linkTexts?: AppLinkTextI[];
+    visitorTexts?: AppLinkTextI[];
 }
 
-const getLinkTexts = (group: AppNeedGroupType, need: AppNeedsType[AppNeedGroupType][number]) => {
-    const linkTexts = group === 'tables' ? getTableLinkTexts(need as AppTableNeedType) : [];
+export interface DiffAppNeedsOptionsI extends DescribeAppNeedOptionsI {
+    isStandalone?: boolean;
+}
 
-    return linkTexts.length > 0 ? {linkTexts} : {};
+const getTableTexts = (
+    group: AppNeedGroupType,
+    need: AppNeedsType[AppNeedGroupType][number],
+    isStandalone: boolean
+): Pick<AppNeedChangeI, 'linkTexts' | 'visitorTexts'> => {
+    if (group !== 'tables') {
+        return {};
+    }
+
+    const tableNeed = need as AppTableNeedType;
+
+    const linkTexts = getTableLinkTexts(tableNeed, [], isStandalone);
+    const visitorTexts = getTableVisitorTexts({isStandalone, tableNeed});
+
+    return {...(linkTexts.length > 0 ? {linkTexts} : {}), ...(visitorTexts.length > 0 ? {visitorTexts} : {})};
 };
 
 export const diffAppNeeds = (
     before: AppNeedsType | null | undefined,
     after: AppNeedsType,
-    options: DescribeAppNeedOptionsI = {}
+    {isStandalone = false, ...options}: DiffAppNeedsOptionsI = {}
 ): AppNeedChangeI[] => {
     const previousNeeds = before ?? EMPTY_APP_NEEDS;
     const changes: AppNeedChangeI[] = [];
@@ -534,7 +547,13 @@ export const diffAppNeeds = (
             const description = describeAppNeed(group, need, options);
 
             if (previousNeed === undefined) {
-                changes.push({after: description, change: 'added', group, key: need.key, ...getLinkTexts(group, need)});
+                changes.push({
+                    after: description,
+                    change: 'added',
+                    group,
+                    key: need.key,
+                    ...getTableTexts(group, need, isStandalone),
+                });
 
                 continue;
             }
@@ -549,7 +568,7 @@ export const diffAppNeeds = (
                     changedFields,
                     group,
                     key: need.key,
-                    ...getLinkTexts(group, need),
+                    ...getTableTexts(group, need, isStandalone),
                 });
             }
         }

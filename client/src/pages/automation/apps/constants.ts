@@ -22,7 +22,7 @@ export const APP_KIND_LABELS: Record<AppKind, string> = {
 export const APP_KIND_DESCRIPTIONS: Record<AppKind, string> = {
     [AppKind.Bytechef]: 'ByteChef serves the app and runs its source. It can use workflows and data tables.',
     [AppKind.Standalone]:
-        'You host the app yourself. It calls ByteChef with a key and can use workflows, connections and API collections.',
+        'You host the app yourself. It calls ByteChef with a key and can use workflows, data tables, connections and API collections.',
 };
 
 export const HOSTING_TARGET_LABELS: Record<AppHostingTarget, string> = {
@@ -98,6 +98,10 @@ export const APP_DEPLOY_SCOPE = 'APP_DEPLOY';
 export const APP_MANAGE_SCOPE = 'APP_MANAGE';
 
 export const APP_VIEW_SCOPE = 'APP_VIEW';
+
+export const DATA_TABLE_EDIT_SCOPE = 'DATA_TABLE_EDIT';
+
+export const DATA_TABLE_VIEW_SCOPE = 'DATA_TABLE_VIEW';
 
 export const APP_DEPLOYMENT_POLL_INTERVAL_MILLIS = 5000;
 

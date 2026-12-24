@@ -272,8 +272,89 @@ describe('ProjectDeploymentAppsReview', () => {
         ).toEqual([
             "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
             "With each row, the app also shows name of its entry in 'customers' (column 'customer').",
-            "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.",
+            "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one.",
         ]);
+    });
+
+    describe('for an unconfirmed table', () => {
+        const visitorSentence = 'Whoever the app lets in can see, change and delete these rows.';
+
+        const signInSentence = 'This table needs sign-in, which is switched off for this app.';
+
+        const useMissingTable = (hostingTarget: string, need: Record<string, unknown>, userAuthMode = 'NONE') => {
+            hoisted.appInstances = [
+                appInstance({
+                    app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+                    hostingTarget,
+                    id: '13',
+                    userAuthMode,
+                }),
+            ];
+            hoisted.missingNeeds['13'] = [
+                {
+                    ...missingNeed('table', 'stock'),
+                    need: {columns: {}, operations: ['DELETE', 'READ', 'UPDATE'], tableName: 'stock', ...need},
+                },
+            ];
+        };
+
+        it('says who reaches its rows before the button that confirms', () => {
+            useMissingTable('SELF_HOSTED', {});
+
+            renderReview();
+
+            const text = within(screen.getByRole('list', {name: 'Who reaches the rows of table "stock"'})).getByText(
+                visitorSentence
+            );
+
+            expect(text.parentElement).toHaveClass('text-content-warning-primary');
+            expect(text.compareDocumentPosition(screen.getByRole('button', {name: 'Confirm needs'}))).toBe(
+                Node.DOCUMENT_POSITION_FOLLOWING
+            );
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it('goes by the need of the version, which added an owner column, and by the sign-in', () => {
+            useMissingTable('SELF_HOSTED', {ownerColumn: 'owner_id'});
+
+            const {unmount} = renderReview();
+
+            expect(screen.getByText(signInSentence)).toBeInTheDocument();
+            expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+
+            unmount();
+
+            useMissingTable('SELF_HOSTED', {ownerColumn: 'owner_id'}, 'REQUIRED');
+
+            renderReview();
+
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it('names each table above what it says about it', () => {
+            useMissingTable('SELF_HOSTED', {});
+
+            hoisted.missingNeeds['13'].push({
+                ...missingNeed('table', 'notes'),
+                need: {columns: {}, operations: ['READ'], ownerColumn: 'owner_id', tableName: 'notes'},
+            });
+
+            renderReview();
+
+            expect(screen.getByText('table "stock"').nextElementSibling).toHaveTextContent(visitorSentence);
+            expect(screen.getByText('table "notes"').nextElementSibling).toHaveTextContent(signInSentence);
+        });
+
+        it('says nothing about visitors or sign-in for an app ByteChef runs', () => {
+            useMissingTable('BYTECHEF', {serverSetValues: {created_by: {type: 'CALLER_ID'}}});
+
+            renderReview();
+
+            expect(screen.getByRole('button', {name: 'Confirm needs'})).toBeInTheDocument();
+            expect(screen.queryByText('table "stock"')).not.toBeInTheDocument();
+            expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
     });
 
     it('does not block the deploy when every switched-on app has what the version needs', async () => {

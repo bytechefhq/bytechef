@@ -6,6 +6,7 @@ import {
     EMPTY_APP_NEEDS,
     describeAppNeed,
     diffAppNeeds,
+    getAllowedNeedGroups,
     toAppNeedsInput,
     validateAppNeeds,
 } from '../appNeeds';
@@ -50,18 +51,42 @@ const connectionNeed = {
 
 const needsWith = (needs: Partial<AppNeedsType>): AppNeedsType => ({...EMPTY_APP_NEEDS, ...needs});
 
+describe('getAllowedNeedGroups', () => {
+    it('lets a standalone app need everything, and an app ByteChef runs workflows and data tables', () => {
+        expect(getAllowedNeedGroups(AppKind.Standalone)).toEqual([
+            'workflows',
+            'tables',
+            'connections',
+            'apiCollections',
+        ]);
+        expect(getAllowedNeedGroups(AppKind.Bytechef)).toEqual(['workflows', 'tables']);
+    });
+});
+
 describe('validateAppNeeds', () => {
     it('accepts valid needs of each kind of app', () => {
         expect(validateAppNeeds(AppKind.Bytechef, needsWith({tables: [tableNeed]}))).toEqual([]);
-        expect(validateAppNeeds(AppKind.Standalone, needsWith({connections: [connectionNeed]}))).toEqual([]);
+        expect(
+            validateAppNeeds(AppKind.Standalone, needsWith({connections: [connectionNeed], tables: [linkedTableNeed]}))
+        ).toEqual([]);
     });
 
-    it('refuses connections and API collections for an app ByteChef runs, and tables for a standalone app', () => {
+    it('checks the tables of a standalone app like those of an app ByteChef runs', () => {
+        const needs = needsWith({
+            tables: [
+                {...linkedTableNeed, links: [], operations: [], ownerColumn: 'nobody', writableColumns: ['missing']},
+            ],
+        });
+
+        const errors = validateAppNeeds(AppKind.Standalone, needs);
+
+        expect(errors).toHaveLength(4);
+        expect(errors).toEqual(validateAppNeeds(AppKind.Bytechef, needs));
+    });
+
+    it('refuses connections and API collections for an app ByteChef runs', () => {
         expect(validateAppNeeds(AppKind.Bytechef, needsWith({connections: [connectionNeed]}))).toEqual([
             'An app ByteChef runs cannot need connections or API collections.',
-        ]);
-        expect(validateAppNeeds(AppKind.Standalone, needsWith({tables: [tableNeed]}))).toEqual([
-            'An app that runs on its own host cannot need data tables.',
         ]);
     });
 
@@ -391,6 +416,31 @@ describe('diffAppNeeds', () => {
 
         expect(added.linkTexts).toHaveLength(1);
         expect(removed.linkTexts).toBeUndefined();
+    });
+
+    it('says who reaches the rows of an added or changed table of a standalone app only', () => {
+        const openTableNeed = {...linkedTableNeed, ownerColumn: null, writableColumns: ['customer']};
+
+        const options = {isStandalone: true};
+
+        const [added] = diffAppNeeds(null, needsWith({tables: [openTableNeed]}), options);
+        const [changed] = diffAppNeeds(
+            needsWith({tables: [linkedTableNeed]}),
+            needsWith({tables: [openTableNeed]}),
+            options
+        );
+        const [removed] = diffAppNeeds(needsWith({tables: [openTableNeed]}), EMPTY_APP_NEEDS, options);
+        const [addedToByteChefApp] = diffAppNeeds(null, needsWith({tables: [openTableNeed]}));
+
+        const visitorTexts = [{text: 'Whoever the app lets in can see and add these rows.', warning: true}];
+
+        expect(added.visitorTexts).toEqual(visitorTexts);
+        expect(changed.visitorTexts).toEqual(visitorTexts);
+        expect(removed.visitorTexts).toBeUndefined();
+        expect(addedToByteChefApp.visitorTexts).toBeUndefined();
+
+        expect(added.linkTexts?.[1].text).toMatch(/^Whoever the app lets in can search and see every entry/);
+        expect(addedToByteChefApp.linkTexts?.[1].text).toMatch(/^Everyone who can use the app can search and see/);
     });
 
     it('treats every need as added when nothing was accepted', () => {
