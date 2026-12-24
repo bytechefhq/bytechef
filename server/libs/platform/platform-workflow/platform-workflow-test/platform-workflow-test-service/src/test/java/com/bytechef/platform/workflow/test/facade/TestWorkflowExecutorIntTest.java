@@ -2889,6 +2889,29 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testDecisionDoesNotAnswerAFormWithOptionalFields() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getApprovalFormWorkflowDefinition()
+                .replace(
+                    "\"type\": \"approval_request\",", "\"type\": \"approval_request\", \"requestKind\": \"FORM\",")
+                .replace("\"required\": true", "\"required\": false"));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        assertThatExceptionOfType(ApprovalInputException.class)
+            .isThrownBy(() -> resumeRun(jobId, Map.of("approved", false), new RecordingSseStreamBridge()))
+            .satisfies(exception -> assertThat(exception.getErrors()).containsExactly("Send the form to answer it"));
+
+        assertThat(getPausedTestRuns().peek(jobId)).isPresent();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of(), resumeSseStreamBridge)).isEqualTo(TestRunResumeOutcome.RESUMED);
+        assertThat(getResult(resumeSseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
     void testApprovalStoresAnUploadedFile() throws InterruptedException {
         FileEntry fileEntry = new FileEntry("invoice.pdf", "file://invoice");
 
