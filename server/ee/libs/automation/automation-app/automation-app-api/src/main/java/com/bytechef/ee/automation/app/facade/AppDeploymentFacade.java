@@ -44,10 +44,6 @@ public interface AppDeploymentFacade {
 
     Map<Long, List<AppDeploymentDTO>> getDeployments(Collection<Long> appInstanceIds, int limit);
 
-    /**
-     * The link columns that no longer point to the confirmed table, or are gone, and that the live version of an
-     * instance uses. Instances without such a column, and instances the caller may not see, are left out.
-     */
     Map<Long, List<MovedLinkDTO>> getMovedLinks(Collection<Long> appInstanceIds);
 
     /**
