@@ -179,14 +179,16 @@ chat.
 
 - If the app shows people only their own rows, the totals cover only their own rows too.
 - An app can count rows, add up numbers, and show an average, a smallest and a largest value. It can do this for all
-  rows, or per day, week, month, quarter, year or value of a column. Weeks start on Monday.
+  rows, or per day, week, month, quarter, year or value of a column (not a link to another table). Weeks start on
+  Monday.
 - Days and months follow the time zone of your browser. The same request can count for November for one person and for
   December for another. If ByteChef does not know your time zone, it uses UTC. A column that holds only a date is the
   same for everyone.
-- Totals follow a moment after a change.
+- Totals follow a moment after the app adds, changes or deletes a row. Changes made elsewhere, also by a workflow,
+  appear when the app loads the total again, at the latest when you open the app again.
 - A total that takes longer than 10 seconds stops with *The summary took too long. Narrow the filter.* The person who
   runs your ByteChef can change this time. When many people open such apps at the same time, totals can take longer to
-  appear.
+  appear, or show an error.
 
 ## The app page
 
