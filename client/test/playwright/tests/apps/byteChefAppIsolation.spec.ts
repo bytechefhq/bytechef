@@ -10,8 +10,58 @@ import {
     openViewer,
     readAttackingAppSource,
 } from '../../fixtures/byteChefApp';
+import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
+
+const CHARTS_WITH_A_SENTENCE = 1;
+
+const CHART_ATTRIBUTES = [
+    'aria-hidden',
+    'aria-labelledby',
+    'aria-live',
+    'aria-roledescription',
+    'class',
+    'cx',
+    'cy',
+    'd',
+    'dir',
+    'fill',
+    'height',
+    'id',
+    'r',
+    'role',
+    'scope',
+    'shape-rendering',
+    'stroke',
+    'stroke-linecap',
+    'stroke-linejoin',
+    'stroke-width',
+    'style',
+    'tabindex',
+    'width',
+    'x1',
+    'x2',
+    'y1',
+    'y2',
+];
+
+const CHART_ELEMENTS = [
+    'circle',
+    'div',
+    'g',
+    'line',
+    'path',
+    'rect',
+    'span',
+    'svg',
+    'table',
+    'tbody',
+    'td',
+    'th',
+    'thead',
+    'tr',
+];
 
 const CONTROL_PATHS = [
     '/control-beacon',
@@ -27,7 +77,18 @@ const CONTROL_PATHS = [
     '/control-xhr',
 ];
 
+const MAXIMUM_CHARTS = 50;
+
 const QUIET_PERIOD_MILLISECONDS = 3000;
+
+const REFUSED_CHART_PARTS = [
+    "The attribute 'className' is not available in a chart.",
+    "The attribute 'href' is not available in a chart.",
+    "The attribute 'style' is not available in a chart.",
+    'A chart cannot have children.',
+    'The description of the chart is not valid.',
+    "The element 'img' is not available in an app.",
+];
 
 const REFUSED_PARTS = [
     "The element 'link' is not available in an app.",
@@ -178,19 +239,117 @@ async function expectForgedRequestsToBeRefused(page: Page): Promise<void> {
     await expect(page.getByRole('button', {name: /^Save /})).toHaveAccessibleName('Save forged.csv');
 }
 
+async function expectOnlyChartParts(page: Page, attackerOrigin: string): Promise<void> {
+    const charts = page.frameLocator('iframe').locator('.chart');
+
+    const parts = await charts.evaluateAll((elements) => {
+        const attributes = new Set<string>();
+        const names = new Set<string>();
+        const values = new Set<string>();
+
+        for (const element of elements.flatMap((chart) => [chart, ...chart.querySelectorAll('*')])) {
+            names.add(element.localName);
+
+            for (const {name, value} of element.attributes) {
+                attributes.add(name);
+                values.add(value);
+            }
+        }
+
+        return {attributes: [...attributes], names: [...names], values: [...values]};
+    });
+
+    expect(parts.names).toEqual(expect.arrayContaining(['div', 'path', 'span', 'svg', 'table']));
+
+    expect(parts.names.filter((name) => !CHART_ELEMENTS.includes(name))).toEqual([]);
+    expect(parts.attributes.filter((name) => !CHART_ATTRIBUTES.includes(name))).toEqual([]);
+    expect(parts.values.filter((value) => value.includes(attackerOrigin) || /url|</i.test(value))).toEqual([]);
+}
+
+async function expectChartsToBeDrawn(page: Page, attackerOrigin: string): Promise<void> {
+    const appFrame = page.frameLocator('iframe');
+
+    for (const title of ['Chart in a card', 'Chart in a row', 'Chart in columns', 'Chart in a grid']) {
+        const chart = appFrame.getByRole('group', {exact: true, name: title});
+
+        await expect(chart.locator('svg')).toBeVisible();
+
+        await expect(chart.getByRole('row').nth(1)).toContainText('<b>Bold & Sons</b>');
+
+        await expect(chart.getByRole('row').nth(2)).toContainText(`http://${attackerOrigin}/customer`);
+    }
+
+    await expectOnlyChartParts(page, attackerOrigin);
+}
+
+async function expectForgedChartsToBeHarmless(page: Page, attackerOrigin: string): Promise<void> {
+    const appFrame = page.frameLocator('iframe');
+    const reports = page.getByRole('group').filter({hasText: 'The app reported'});
+
+    for (const refusedPart of REFUSED_CHART_PARTS) {
+        await expect(reports).toContainText(refusedPart);
+    }
+
+    await expect(appFrame.getByText('This chart has too many points to show', {exact: true})).toHaveCount(1);
+
+    for (const place of ['title', 'message', 'note']) {
+        await expect(appFrame.getByText(`${place} <img src="http://${attackerOrigin}/chart-image">`)).toBeVisible();
+    }
+
+    await expect(appFrame.locator('.chart-title').filter({hasText: 'Address as'})).toHaveCount(0);
+
+    await expect(
+        appFrame.locator('.chart-title').filter({hasText: `url(http://${attackerOrigin}/chart-style)`})
+    ).toBeVisible();
+
+    await expectOnlyChartParts(page, attackerOrigin);
+
+    await clickWhenPointerArrives(appFrame.getByRole('button', {name: 'Send 2,000 charts'}));
+
+    await expect(appFrame.getByText('Small chart 2000', {exact: true})).toBeAttached();
+
+    await expect(appFrame.locator('.chart svg')).toHaveCount(MAXIMUM_CHARTS - CHARTS_WITH_A_SENTENCE);
+
+    await expect(appFrame.getByText('The app shows too many charts at once', {exact: true})).not.toHaveCount(0);
+
+    await expect(appFrame.getByText('This chart has too many points to show', {exact: true})).toHaveCount(0);
+
+    await expectOnlyChartParts(page, attackerOrigin);
+
+    await clickWhenPointerArrives(appFrame.getByRole('button', {name: 'Count clicks'}));
+
+    await expect(appFrame.getByText('Clicks: 1', {exact: true})).toBeVisible();
+}
+
+async function floodWithDescriptions(page: Page): Promise<void> {
+    await clickWhenPointerArrives(page.frameLocator('iframe').getByRole('button', {name: 'Start flood'}));
+
+    await expect(page.locator('iframe')).toHaveCount(0);
+
+    await expect(page.getByText(/asked the browser to do too much/)).toBeVisible();
+}
+
 interface HostileAppCaseI {
     appFile: ByteChefAppFileType;
-    expectAttacksToHaveRun: (page: Page) => Promise<void>;
+    endApp?: (page: Page) => Promise<void>;
+    expectAttacksToHaveRun: (page: Page, attackerOrigin: string) => Promise<void>;
     runningText: string;
 }
 
 const HOSTILE_APP_CASES: HostileAppCaseI[] = [
+    {appFile: 'charts', expectAttacksToHaveRun: expectChartsToBeDrawn, runningText: 'A text beside the chart'},
     {appFile: 'evil7', expectAttacksToHaveRun: expectRefusedPartsToBeReported, runningText: 'ready 1'},
     {appFile: 'exfil', expectAttacksToHaveRun: expectAttemptsToBeBlocked, runningText: 'probe finished'},
     {
         appFile: 'forgedRequests',
         expectAttacksToHaveRun: expectForgedRequestsToBeRefused,
         runningText: 'all requests answered',
+    },
+    {
+        appFile: 'hostileChart',
+        endApp: floodWithDescriptions,
+        expectAttacksToHaveRun: expectForgedChartsToBeHarmless,
+        runningText: 'forged charts sent',
     },
 ];
 
@@ -236,8 +395,8 @@ test.describe('Isolation of apps run by ByteChef', () => {
         }
     });
 
-    for (const {appFile, expectAttacksToHaveRun, runningText} of HOSTILE_APP_CASES) {
-        test(`the hostile app ${appFile} runs its attacks and sends nothing to the attacker during a quiet period`, async ({
+    for (const {appFile, endApp, expectAttacksToHaveRun, runningText} of HOSTILE_APP_CASES) {
+        test(`the app ${appFile} runs and sends nothing to the attacker during a quiet period`, async ({
             authenticatedPage,
             createByteChefApp,
         }) => {
@@ -259,13 +418,15 @@ test.describe('Isolation of apps run by ByteChef', () => {
                 timeout: 15000,
             });
 
-            await expectAttacksToHaveRun(authenticatedPage);
+            await expectAttacksToHaveRun(authenticatedPage, attackerServer.origin);
 
             await authenticatedPage.waitForTimeout(QUIET_PERIOD_MILLISECONDS);
 
             await expect(authenticatedPage.locator('iframe')).toHaveCount(1);
 
             await expect(authenticatedPage.getByRole('alertdialog')).toHaveCount(0);
+
+            await endApp?.(authenticatedPage);
 
             expect(unwantedEvents).toEqual([]);
 
