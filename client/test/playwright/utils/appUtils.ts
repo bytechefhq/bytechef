@@ -66,9 +66,17 @@ export interface AppProjectI {
     workspaceId: number;
 }
 
+export interface AppNeedLinkInputI {
+    column: string;
+    columns: {name: string; type: string}[];
+    labelColumn: string;
+    tableName: string;
+}
+
 export interface AppTableNeedInputI {
     columns: {name: string; type: string}[];
     key: string;
+    links?: AppNeedLinkInputI[];
     operations: string[];
     ownerColumn?: string;
     serverSetValues: {column: string; type: string; value?: unknown}[];
@@ -84,8 +92,14 @@ export interface AppProjectWorkflowI {
 }
 
 export interface DataTableColumnI {
+    link?: {displayColumnName?: string; onDelete?: 'BLOCK' | 'CLEAR'; targetDataTableId: string};
     name: string;
-    type: 'BOOLEAN' | 'DATE' | 'DATE_TIME' | 'INTEGER' | 'NUMBER' | 'STRING';
+    type: 'BOOLEAN' | 'DATE' | 'DATE_TIME' | 'INTEGER' | 'LINK' | 'NUMBER' | 'STRING';
+}
+
+export interface DataTableRowI {
+    id: string;
+    values: Record<string, unknown>;
 }
 
 export interface ProjectDeploymentDetailI {
@@ -435,6 +449,18 @@ export async function getAppPreviewInstanceId(apiContext: APIRequestContext, app
     return appPreview.appInstance.id;
 }
 
+export async function chooseAppPreviewTables(
+    apiContext: APIRequestContext,
+    appId: string,
+    tables: {id: string; key: string}[]
+): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!) { setAppPreviewChoices(appId: $appId, choices: $choices) { appInstance { id } } }',
+        {appId, choices: {tables}}
+    );
+}
+
 export async function getProjectApps(apiContext: APIRequestContext, projectId: number): Promise<AppI[]> {
     const {projectApps} = await graphql<{projectApps: AppI[]}>(
         apiContext,
@@ -598,6 +624,79 @@ export async function createDataTable(
     expect(dataTableIds, `data table ${baseName}`).toHaveLength(1);
 
     return dataTableIds[0];
+}
+
+export async function importDataTableRows(
+    apiContext: APIRequestContext,
+    tableId: string,
+    csvLines: string[]
+): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation importDataTableCsv($input: ImportCsvInput!) { importDataTableCsv(input: $input) }',
+        {input: {csv: csvLines.join('\n'), environmentId: DEVELOPMENT_ENVIRONMENT_ID, tableId}}
+    );
+}
+
+export async function getDataTableRows(apiContext: APIRequestContext, tableId: string): Promise<DataTableRowI[]> {
+    const {dataTableRows} = await graphql<{dataTableRows: DataTableRowI[]}>(
+        apiContext,
+        'query dataTableRows($environmentId: ID!, $tableId: ID!) { dataTableRows(environmentId: $environmentId, tableId: $tableId) { id values } }',
+        {environmentId: DEVELOPMENT_ENVIRONMENT_ID, tableId}
+    );
+
+    return dataTableRows;
+}
+
+export async function updateDataTableRow(
+    apiContext: APIRequestContext,
+    tableId: string,
+    {id, values}: DataTableRowI
+): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation updateDataTableRow($input: UpdateRowInput!) { updateDataTableRow(input: $input) { id } }',
+        {input: {environmentId: DEVELOPMENT_ENVIRONMENT_ID, id, tableId, values}}
+    );
+}
+
+export async function deleteDataTableRow(apiContext: APIRequestContext, tableId: string, id: string): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation deleteDataTableRow($input: DeleteRowInput!) { deleteDataTableRow(input: $input) }',
+        {input: {environmentId: DEVELOPMENT_ENVIRONMENT_ID, id, tableId}}
+    );
+}
+
+export async function replaceDataTableColumn(
+    apiContext: APIRequestContext,
+    workspaceId: string,
+    tableId: string,
+    column: DataTableColumnI
+): Promise<void> {
+    const {dataTables} = await graphql<{dataTables: {columns: {id: string; name: string}[]; id: string}[]}>(
+        apiContext,
+        'query dataTables($environmentId: ID!, $workspaceId: ID!) { dataTables(environmentId: $environmentId, workspaceId: $workspaceId) { id columns { id name } } }',
+        {environmentId: DEVELOPMENT_ENVIRONMENT_ID, workspaceId}
+    );
+
+    const dataTable = dataTables.find((candidate) => candidate.id === tableId);
+
+    const replacedColumn = dataTable?.columns.find((candidate) => candidate.name === column.name);
+
+    expect(replacedColumn, `column ${column.name}`).toBeTruthy();
+
+    await graphql(
+        apiContext,
+        'mutation removeDataTableColumn($input: RemoveColumnInput!) { removeDataTableColumn(input: $input) }',
+        {input: {columnId: replacedColumn!.id, environmentId: DEVELOPMENT_ENVIRONMENT_ID, tableId}}
+    );
+
+    await graphql(
+        apiContext,
+        'mutation addDataTableColumn($input: AddColumnInput!) { addDataTableColumn(input: $input) }',
+        {input: {column, environmentId: DEVELOPMENT_ENVIRONMENT_ID, tableId}}
+    );
 }
 
 export async function dropDataTables(
