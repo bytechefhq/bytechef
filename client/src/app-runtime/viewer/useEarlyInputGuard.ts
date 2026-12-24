@@ -1,9 +1,9 @@
-import {type KeyboardEvent, type SyntheticEvent, useCallback, useEffect, useMemo, useRef} from 'react';
+import {type KeyboardEvent, type SyntheticEvent, useCallback, useLayoutEffect, useMemo, useRef} from 'react';
 
 export interface EarlyInputGuardI {
     hasMouseMoved: () => boolean;
     ignoreKeys: (event: KeyboardEvent) => void;
-    isTooEarly: (event: SyntheticEvent<Element, UIEvent>) => boolean;
+    refuseEarlyInput: (event: SyntheticEvent<Element, UIEvent>) => boolean;
 }
 
 interface PointI {
@@ -14,21 +14,35 @@ interface PointI {
 const EARLY_TIME = 500;
 const MINIMUM_MOVEMENT = 10;
 
-export function useEarlyInputGuard(): EarlyInputGuardI {
+export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
     const hasMovedRef = useRef(false);
     const isMouseRef = useRef(true);
     const isSpacePressedRef = useRef(false);
-    const pressTimeRef = useRef(-Infinity);
+    const pressTimeRef = useRef(Infinity);
+    const shownTimeRef = useRef(Infinity);
     const startPointRef = useRef<PointI | undefined>(undefined);
     const startTimeRef = useRef(Infinity);
 
     const hasMouseMoved = useCallback(() => !isMouseRef.current || hasMovedRef.current, []);
 
-    const isTooEarly = useCallback(({nativeEvent: {detail, timeStamp}}: SyntheticEvent<Element, UIEvent>) => {
-        const inputTime = detail > 0 ? Math.min(pressTimeRef.current, timeStamp) : timeStamp;
+    const refuseEarlyTime = useCallback((inputTime: number, restartTime: number) => {
+        if (inputTime - startTimeRef.current >= EARLY_TIME) {
+            return false;
+        }
 
-        return inputTime - startTimeRef.current < EARLY_TIME;
+        startTimeRef.current = Math.max(startTimeRef.current, restartTime);
+
+        return true;
     }, []);
+
+    const refuseEarlyInput = useCallback(
+        ({nativeEvent: {detail, timeStamp}}: SyntheticEvent<Element, UIEvent>) => {
+            const inputTime = detail > 0 ? Math.min(pressTimeRef.current, timeStamp) : timeStamp;
+
+            return refuseEarlyTime(inputTime, timeStamp);
+        },
+        [refuseEarlyTime]
+    );
 
     const ignoreKeys = useCallback(
         (event: KeyboardEvent) => {
@@ -44,18 +58,19 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
                 }
 
                 isSpacePressedRef.current = false;
-            } else if (repeat || isTooEarly(event)) {
+            } else if (repeat || refuseEarlyInput(event)) {
                 event.preventDefault();
             } else if (key === ' ') {
                 isSpacePressedRef.current = true;
             }
         },
-        [isTooEarly]
+        [refuseEarlyInput]
     );
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const start = () => {
-            startTimeRef.current = performance.now();
+            shownTimeRef.current = performance.now();
+            startTimeRef.current = shownTimeRef.current + fadeInTime;
         };
 
         let frameId = requestAnimationFrame(() => {
@@ -68,9 +83,11 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
             if (type === 'pointerdown') {
                 isMouseRef.current = isMouse;
                 pressTimeRef.current = timeStamp;
+
+                refuseEarlyTime(timeStamp, timeStamp);
             }
 
-            if (!isMouse || timeStamp < startTimeRef.current) {
+            if (!isMouse || timeStamp < shownTimeRef.current) {
                 return;
             }
 
@@ -82,12 +99,19 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
         };
 
         const followClick = ({detail}: MouseEvent) => {
-            if (detail === 0) {
+            if (detail === 0 || pressTimeRef.current === Infinity) {
                 isMouseRef.current = false;
             }
         };
 
+        const forgetPress = ({detail}: MouseEvent) => {
+            if (detail > 0) {
+                pressTimeRef.current = Infinity;
+            }
+        };
+
         window.addEventListener('click', followClick, true);
+        window.addEventListener('click', forgetPress);
         window.addEventListener('pointerdown', followPointer, true);
         window.addEventListener('pointermove', followPointer, true);
 
@@ -95,10 +119,14 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
             cancelAnimationFrame(frameId);
 
             window.removeEventListener('click', followClick, true);
+            window.removeEventListener('click', forgetPress);
             window.removeEventListener('pointerdown', followPointer, true);
             window.removeEventListener('pointermove', followPointer, true);
         };
-    }, []);
+    }, [fadeInTime, refuseEarlyTime]);
 
-    return useMemo(() => ({hasMouseMoved, ignoreKeys, isTooEarly}), [hasMouseMoved, ignoreKeys, isTooEarly]);
+    return useMemo(
+        () => ({hasMouseMoved, ignoreKeys, refuseEarlyInput}),
+        [hasMouseMoved, ignoreKeys, refuseEarlyInput]
+    );
 }
