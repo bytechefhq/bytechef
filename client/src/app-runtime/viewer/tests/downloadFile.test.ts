@@ -79,14 +79,33 @@ describe('toCsv', () => {
         expect(toCsv([text], [[text]])).toBe(`${field}\r\n${field}\r\n`);
     });
 
-    it.each(['1;-5', '1; -5;+2.5', 'a;b=c', 'a; b', 'a;', 'a b -c'])('leaves the parts of %j as they are', (text) =>
-        expect(toCsv([text], [[text]])).toBe(`${text}\r\n${text}\r\n`)
+    it.each([
+        ['a;"=SUM(A1);b', '"a;""\'=SUM(A1);b"'],
+        ['a; " "=b', '"a; "" ""\'=b"'],
+        ['x\n"=y', '"x\n""\'=y"'],
+        [' =x', " '=x"],
+        ['"=x"', '"""\'=x"""'],
+        [' "@x', '" ""\'@x"'],
+        [' \uff1d1', " '\uff1d1"],
+        [' -5-1', " '-5-1"],
+        [' =a; =b', " '=a; '=b"],
+    ])('keeps a spreadsheet from running %j behind quotes and spaces, in cells and headers', (text, field) => {
+        expect(toCsv([text], [[text]])).toBe(`${field}\r\n${field}\r\n`);
+    });
+
+    it.each([' -5', ' +2.5', ' a', '1;-5', '1; -5;+2.5', 'a;b=c', 'a; b', 'a;', 'a b -c'])(
+        'leaves the parts of %j as they are',
+        (text) => expect(toCsv([text], [[text]])).toBe(`${text}\r\n${text}\r\n`)
     );
 
     it.each([
         ['separators', ';'.repeat(1_000_000), ';'.repeat(1_000_000)],
         ['separators before formulas', ';='.repeat(1_000_000), ";'=".repeat(1_000_000)],
         ['spaces before a formula', `;${' '.repeat(1_000_000)}=x`, `;${' '.repeat(1_000_000)}'=x`],
+        ['spaces at the start', `${' '.repeat(1_000_000)}=x`, `${' '.repeat(1_000_000)}'=x`],
+        ['quotes at the start', `${'"'.repeat(1_000_000)}=x`, `"${'"'.repeat(2_000_000)}'=x"`],
+        ['quotes after a separator', `;${'"'.repeat(1_000_000)}=x`, `";${'"'.repeat(2_000_000)}'=x"`],
+        ['quotes before other text', `;${'"'.repeat(1_000_000)}x`, `";${'"'.repeat(2_000_000)}x"`],
         ['spaces before other text', `;${' '.repeat(1_000_000)}x`, `;${' '.repeat(1_000_000)}x`],
     ])('reads 1,000,000 %s in a short time', (_, text, field) => {
         const startTime = performance.now();

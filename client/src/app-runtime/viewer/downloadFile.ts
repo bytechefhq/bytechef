@@ -15,8 +15,8 @@ type ExtensionType = 'csv' | 'json' | 'txt';
 const ADDRESS_LIFETIME = 60_000;
 const BYTE_ORDER_MARK = '\ufeff';
 const DEFAULT_NAME = 'download';
-const FORMULA_START = /^[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/;
-const FORMULA_PART = /([;\t\r\n] *)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;
+const FORMULA_START = /^(?:[ "]*(?=[=+\-@\uff1d\uff0b\uff0d\uff20])|(?=[\t\r\n]))/;
+const FORMULA_PART = /([;\t\r\n][ "]*)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;
 const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cs}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const MAXIMUM_NAME_LENGTH = 100;
 const NAME_END = /[. \p{Cs}]+$/u;
@@ -95,7 +95,9 @@ function toField(cell: CellType) {
         NUMBER.test(part) ? match : `${start}'${part}`
     );
 
-    const text = FORMULA_START.test(cell) && !NUMBER.test(cell) ? `'${guardedParts}` : guardedParts;
+    const text = guardedParts.replace(FORMULA_START, (start) =>
+        NUMBER.test(cell.slice(start.length)) ? start : `${start}'`
+    );
 
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
