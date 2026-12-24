@@ -112,8 +112,9 @@ class AppContentFilesTest {
 
     @Test
     void testTheOrderOfTheLinksChangesNeitherTheFileNorTheHash() {
-        AppNeeds needs = newNeeds(newLinks("customer", CUSTOMER_LINK, "product", PRODUCT_LINK));
-        AppNeeds reversedNeeds = newNeeds(newLinks("product", PRODUCT_LINK, "customer", CUSTOMER_LINK));
+        AppNeeds needs = newNeeds(newLinks("customer", newCustomerLink("name", "city"), "product", PRODUCT_LINK));
+        AppNeeds reversedNeeds = newNeeds(
+            newLinks("product", PRODUCT_LINK, "customer", newCustomerLink("city", "name")));
 
         assertThat(write(reversedNeeds)).isEqualTo(write(needs));
         assertThat(write(needs)).contains("\"links\"")
@@ -180,6 +181,15 @@ class AppContentFilesTest {
         assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(needs.tables()))
             .isInstanceOf(ConfigurationException.class)
             .hasMessageContaining("'customer' needs a label column");
+    }
+
+    private static LinkNeed newCustomerLink(String firstColumn, String secondColumn) {
+        Map<String, ColumnType> columns = new LinkedHashMap<>();
+
+        columns.put(firstColumn, ColumnType.STRING);
+        columns.put(secondColumn, ColumnType.STRING);
+
+        return new LinkNeed("customers", columns, "name");
     }
 
     private static Map<String, LinkNeed> newLinks(
