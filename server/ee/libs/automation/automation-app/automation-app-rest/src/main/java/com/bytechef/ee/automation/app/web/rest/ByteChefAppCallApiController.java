@@ -10,9 +10,6 @@ package com.bytechef.ee.automation.app.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
-import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
@@ -26,13 +23,12 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
+import com.bytechef.ee.automation.app.table.AppTableCallResults;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +108,7 @@ public class ByteChefAppCallApiController {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_JSON)
-            .body(ByteChefAppCallResults.toJsonValue(result));
+            .body(AppTableCallResults.toJsonValue(result));
     }
 
     @GetMapping("/{id}/published-source")
@@ -189,13 +185,14 @@ public class ByteChefAppCallApiController {
             case ByteChefAppCallRequest.InsertRow(String key, Map<String, Object> values) ->
                 appTableExecutionFacade.insert(key, null, values);
             case ByteChefAppCallRequest.ListOptions(String key, String column, String search, int limit, int offset) ->
-                toOptions(appTableExecutionFacade.options(key, null, column, search, limit, offset));
+                AppTableCallResults.toJson(appTableExecutionFacade.options(key, null, column, search, limit, offset));
             case ByteChefAppCallRequest.ListRows listRows ->
-                toPage(appTableExecutionFacade.list(listRows.key(), null, listRows.query()));
+                AppTableCallResults.toJson(appTableExecutionFacade.list(listRows.key(), null, listRows.query()));
             case ByteChefAppCallRequest.RunWorkflow(String key, Map<String, Object> input) ->
                 toRun(appWorkflowExecutionFacade.executeWorkflow(key, input, null));
             case ByteChefAppCallRequest.SummarizeRows summarizeRows ->
-                toSummary(appTableExecutionFacade.summarize(summarizeRows.key(), null, summarizeRows.query()));
+                AppTableCallResults
+                    .toJson(appTableExecutionFacade.summarize(summarizeRows.key(), null, summarizeRows.query()));
             case ByteChefAppCallRequest.UpdateRow(String key, long rowId, Map<String, Object> values) ->
                 appTableExecutionFacade.update(key, null, rowId, values);
         };
@@ -232,24 +229,6 @@ public class ByteChefAppCallApiController {
         return toResponse(problemDetail, httpHeaders);
     }
 
-    private static Map<String, Object> toOptions(AppTableOptionsDTO appTableOptionsDTO) {
-        Map<String, Object> options = new LinkedHashMap<>();
-
-        options.put("options", appTableOptionsDTO.options());
-        options.put("isTruncated", appTableOptionsDTO.truncated());
-
-        return options;
-    }
-
-    private static Map<String, Object> toPage(AppTablePageDTO appTablePageDTO) {
-        Map<String, Object> page = new LinkedHashMap<>();
-
-        page.put("rows", appTablePageDTO.rows());
-        page.put("total", appTablePageDTO.total());
-
-        return page;
-    }
-
     private static ResponseEntity<ProblemDetail> toResponse(ProblemDetail problemDetail, HttpHeaders httpHeaders) {
         return ResponseEntity.status(problemDetail.getStatus())
             .headers(httpHeaders)
@@ -277,26 +256,5 @@ public class ByteChefAppCallApiController {
         run.put("errorMessage", appWorkflowRunDTO.errorMessage());
 
         return run;
-    }
-
-    private static Map<String, Object> toSummary(AppTableSummaryDTO appTableSummaryDTO) {
-        List<Map<String, Object>> groups = new ArrayList<>();
-
-        for (Group group : appTableSummaryDTO.groups()) {
-            Map<String, Object> groupValues = new LinkedHashMap<>();
-
-            groupValues.put("keys", group.keys());
-            groupValues.put("values", group.values());
-
-            groups.add(groupValues);
-        }
-
-        Map<String, Object> summary = new LinkedHashMap<>();
-
-        summary.put("groups", groups);
-        summary.put("isTruncated", appTableSummaryDTO.truncated());
-        summary.put("timeZone", appTableSummaryDTO.timeZone());
-
-        return summary;
     }
 }

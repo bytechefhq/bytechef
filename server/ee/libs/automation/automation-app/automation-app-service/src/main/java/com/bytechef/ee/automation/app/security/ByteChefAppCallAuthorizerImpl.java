@@ -31,19 +31,19 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
 
     private final AppInstanceService appInstanceService;
     private final AppProjectAccess appProjectAccess;
-    private final ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
+    private final AppCallRateLimiter appCallRateLimiter;
     private final PermissionService permissionService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallAuthorizerImpl(
         AppInstanceService appInstanceService, AppProjectAccess appProjectAccess,
-        ByteChefAppCallRateLimiter byteChefAppCallRateLimiter,
+        AppCallRateLimiter appCallRateLimiter,
         PermissionService permissionService, UserService userService) {
 
         this.appInstanceService = appInstanceService;
         this.appProjectAccess = appProjectAccess;
-        this.byteChefAppCallRateLimiter = byteChefAppCallRateLimiter;
+        this.appCallRateLimiter = appCallRateLimiter;
         this.permissionService = permissionService;
         this.userService = userService;
     }
@@ -67,7 +67,7 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
             TenantContext.getCurrentTenantId(), appInstance.getAppId(), appInstanceId, appInstance.getWorkspaceId(),
             appInstance.getEnvironment(), new AppUser(user.getId(), user.getLogin()));
 
-        byteChefAppCallRateLimiter.countCall(appPrincipal);
+        appCallRateLimiter.countCall(appPrincipal);
 
         return appPrincipal;
     }
