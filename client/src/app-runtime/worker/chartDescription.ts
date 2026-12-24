@@ -6,7 +6,7 @@ import {
     listCategories,
     sortColumnValues,
 } from './chartCategories';
-import {OTHER_COLOR, takeColors} from './chartColors';
+import {OTHER_COLOR, holdColors, takeColors} from './chartColors';
 import {type ColumnValueI, isWithoutValue, listColumnValues, readColumnValue, readField} from './chartColumns';
 import {
     ChartMistakeError,
@@ -46,6 +46,8 @@ interface ShapeI {
 
 export const TOO_MANY_POINTS_MESSAGE = 'This chart has too many points to show';
 export const TOO_MANY_SERIES_MESSAGE = 'This chart has too many series to show';
+
+const colorsByDescription = new WeakMap<ChartDescriptionType, [groupName: string, keys: string[]]>();
 
 const DATELESS_ROWS_NOTE = 'Rows without a date are not shown';
 const LOADING_MESSAGE = 'Loading\u2026';
@@ -109,6 +111,12 @@ export function getShownOptions(
     return options;
 }
 
+export function holdDescriptionColors(description: ChartDescriptionType) {
+    const colors = colorsByDescription.get(description);
+
+    return colors && holdColors(...colors);
+}
+
 export function isAnswered({summary}: ChartOptionsI): boolean {
     return !summary || getStateTexts(summary).length === 0;
 }
@@ -151,12 +159,11 @@ function createDescription(
         return createMessage(options, TOO_MANY_POINTS_MESSAGE, notes);
     }
 
-    const colors = takeColors(
-        colorGroup,
-        series.filter(({isOther}) => !isOther).map(({key}) => key)
-    );
+    const colorKeys = series.filter(({isOther}) => !isOther).map(({key}) => key);
 
-    return {
+    const colors = takeColors(colorGroup, colorKeys);
+
+    const description: ChartDescriptionType = {
         categories: categories.map((category) => cutText(category, MAXIMUM_LABEL_LENGTH)),
         format: readFormat(options.format),
         ...toNote(notes),
@@ -168,6 +175,10 @@ function createDescription(
         title: cutText(options.title, MAXIMUM_TEXT_LENGTH),
         type: options.type,
     };
+
+    colorsByDescription.set(description, [colorGroup, colorKeys]);
+
+    return description;
 }
 
 function cutText(text: string, maximumLength: number) {

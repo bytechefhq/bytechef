@@ -723,6 +723,114 @@ describe('components', () => {
             expect(readCharts()).toEqual([{message, title: 'Many'}]);
         });
 
+        const CUT_OFF_PIE_MISTAKE =
+            "A pie needs every group, and this summary was cut off. Raise 'limit', group by a column with fewer " +
+            "values, or use type: 'bar'.";
+
+        const CUSTOMERS_APP = `
+            export default function App() {
+                const customers = useSummary('requests', {groupBy: 'customer', measures: {total: 'count'}});
+
+                return (
+                    <section>
+                        <button onClick={customers.reload}>Reload</button>
+                        <output>{customers.groups.length}</output>
+                        {['pie', 'pie', 'bar'].map((type, index) => (
+                            <Chart key={index} series={[{key: 'total'}]} summary={customers} title={type} type={type}
+                                x="customer" />
+                        ))}
+                    </section>
+                );
+            }
+        `;
+
+        it('reports a pie of cut-off groups once and draws the bars of the same summary', async () => {
+            const {getErrors, readCharts} = await startChartApp(CUSTOMERS_APP, () =>
+                toAnswer([{customer: 'Acme', total: 3}], true)
+            );
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0]).toMatchObject({message: CUT_OFF_PIE_MISTAKE, where: 'render'});
+
+            const sentence = {message: 'Not all groups are shown', title: 'pie'};
+
+            expect(readCharts()).toEqual([
+                sentence,
+                sentence,
+                expect.objectContaining({note: 'Not all groups are shown', type: 'bar'}),
+            ]);
+        });
+
+        it('reports a pie that is cut off because the data grew once, and the app goes on', async () => {
+            let count = 0;
+
+            const {click, getErrors, readCharts, screen} = await startChartApp(CUSTOMERS_APP, () => {
+                count++;
+
+                return toAnswer(
+                    Array.from({length: count}, (_, index) => ({customer: `Customer ${index}`, total: 1})),
+                    count > 1
+                );
+            });
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('type', 'pie'));
+
+            expect(getErrors()).toEqual([]);
+
+            for (const groupCount of ['2', '3', '4']) {
+                click('Reload');
+
+                await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(groupCount));
+            }
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0].message).toBe(CUT_OFF_PIE_MISTAKE);
+            expect(readCharts()[0]).toEqual({message: 'Not all groups are shown', title: 'pie'});
+            expect(readCharts()[2].categories).toHaveLength(4);
+        });
+
+        it('keeps the colors of a chart on the page while other charts show 1,040 more values', async () => {
+            const {click, getErrors, readCharts} = await startChartApp(`
+                const STATUSES = [{name: 'open', total: 3}, {name: 'closed', total: 2}];
+
+                const Customers = ({first}) => {
+                    const customers = Array.from({length: 8}, (_, index) => ({name: 'c' + (first + index), total: 1}));
+
+                    return <Chart data={customers} series={[{key: 'total'}]} title="Customers" type="pie" x="name" />;
+                };
+
+                export default function App() {
+                    const [areShown, setAreShown] = useState(false);
+                    const [statuses, setStatuses] = useState(STATUSES);
+
+                    return (
+                        <section>
+                            <button onClick={() => setAreShown(true)}>Customers</button>
+                            <button onClick={() => setStatuses(STATUSES.slice(1))}>Closed</button>
+                            <Chart data={statuses} series={[{key: 'total'}]} title="Statuses" type="pie" x="name" />
+                            {areShown &&
+                                Array.from({length: 130}, (_, index) => <Customers first={index * 8} key={index} />)}
+                        </section>
+                    );
+                }
+            `);
+
+            expect(readCharts()[0].series.map(({color}: {color: number}) => color)).toEqual([0, 1]);
+
+            click('Customers');
+
+            await waitFor(() => expect(readCharts()).toHaveLength(131));
+
+            click('Closed');
+
+            await waitFor(() => expect(readCharts()[0].series).toHaveLength(1));
+
+            expect(readCharts()[0].series[0].color).toBe(1);
+            expect(getErrors()).toEqual([]);
+        });
+
         const SELECTION_APP = `
             export default function App() {
                 const [name, setName] = useState('requests');

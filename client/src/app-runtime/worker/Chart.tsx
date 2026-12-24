@@ -8,9 +8,11 @@ import {
     createChartDescription,
     createMessage,
     getShownOptions,
+    holdDescriptionColors,
     isAnswered,
 } from './chartDescription';
 import {getErrorMessage, reportError} from './errors';
+import {NOT_ALL_GROUPS_NOTE} from './summaries';
 import {serialize} from './useServerData';
 
 import type {ChartDescriptionType} from './protocol';
@@ -21,7 +23,16 @@ interface ShownChartI {
 }
 
 const MISTAKE_MESSAGE = "This chart can't be shown";
-const REPORTED_MESSAGES = [TOO_MANY_POINTS_MESSAGE, TOO_MANY_SERIES_MESSAGE];
+
+const MISTAKES_BY_MESSAGE = new Map([
+    [
+        NOT_ALL_GROUPS_NOTE,
+        "A pie needs every group, and this summary was cut off. Raise 'limit', group by a column with fewer values, " +
+            "or use type: 'bar'.",
+    ],
+    [TOO_MANY_POINTS_MESSAGE, TOO_MANY_POINTS_MESSAGE],
+    [TOO_MANY_SERIES_MESSAGE, TOO_MANY_SERIES_MESSAGE],
+]);
 
 export const Chart = (options: ChartOptionsI) => {
     const answeredOptionsRef = useRef<ChartOptionsI>(undefined);
@@ -37,7 +48,7 @@ export const Chart = (options: ChartOptionsI) => {
 
     const {error, groups, isLoading} = summary || {};
 
-    const {isDrawn, mistake, text} = useMemo(() => {
+    const {description, isDrawn, mistake, text} = useMemo(() => {
         const {description, mistake} = describeChart({
             data: dataContent ? data : undefined,
             format,
@@ -49,7 +60,7 @@ export const Chart = (options: ChartOptionsI) => {
             x,
         });
 
-        return {isDrawn: 'type' in description, mistake, text: JSON.stringify(description)};
+        return {description, isDrawn: 'type' in description, mistake, text: JSON.stringify(description)};
     }, [data, dataContent, error, format, groups, hasSummary, isLoading, series, splitBy, title, type, x]);
 
     useEffect(() => {
@@ -59,6 +70,8 @@ export const Chart = (options: ChartOptionsI) => {
 
         drawnOptionsRef.current = isDrawn ? shownOptions : undefined;
     }, [isDrawn, options, shownOptions]);
+
+    useEffect(() => holdDescriptionColors(description), [description]);
 
     useEffect(() => {
         if (mistake) {
@@ -75,7 +88,7 @@ function describeChart(options: ChartOptionsI): ShownChartI {
 
         const message = 'message' in description ? description.message : '';
 
-        return {description, mistake: REPORTED_MESSAGES.find((reportedMessage) => reportedMessage === message)};
+        return {description, mistake: MISTAKES_BY_MESSAGE.get(message)};
     } catch (error) {
         return {
             description: createMessage(options, MISTAKE_MESSAGE),
