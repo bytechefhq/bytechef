@@ -38,6 +38,12 @@ export default function App() {
         measures: {total: 'count'},
     });
 
+    const newest = useSummary('requests', {
+        groupBy: [{column: 'requested', unit: 'month'}, 'status'],
+        limit: 3,
+        measures: {total: 'count'},
+    });
+
     async function addRequest() {
         try {
             await requests.insert({
@@ -45,6 +51,7 @@ export default function App() {
                 item: 'Added request',
                 needed: '2026-11-15',
                 requested: '2026-11-15T09:00:00Z',
+                status: 'open',
             });
 
             setMessage('The request was added');
@@ -78,6 +85,15 @@ export default function App() {
             </div>
 
             <Chart series={COUNT} summary={perDay} title="Requests per day" type="bar" x="needed" />
+
+            <Chart
+                series={COUNT}
+                splitBy="status"
+                summary={newest}
+                title="Newest requests by status"
+                type="bar"
+                x="requested"
+            />
 
             <Card title="Card">
                 <CustomerChart title="Chart in a card" type="pie" />

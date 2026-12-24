@@ -25,6 +25,7 @@ const COLUMNS: DataTableColumnI[] = [
     {name: 'amount', type: 'NUMBER'},
     {name: 'needed', type: 'DATE'},
     {name: 'requested', type: 'DATE_TIME'},
+    {name: 'status', type: 'STRING'},
 ];
 
 const DAY_IN_A_WRONG_YEAR = '0202-11-15';
@@ -57,6 +58,10 @@ const LAYOUT_TITLES = [
 const MINIMUM_CHART_WIDTH = 200;
 const NARROW_WIDTH = 375;
 const RESIZE_STEPS = 60;
+const STATUSES = ['closed', 'open'];
+
+const STATUS_BY_MONTH: Record<string, string> = {'2026-11': 'open', '2026-12': 'closed'};
+
 const VIEWPORT = {height: 900, width: 1200};
 
 type ChartsAppPropsType = Pick<ByteChefAppFixturesType, 'cleanUpAfterwards' | 'createByteChefApp'> &
@@ -87,14 +92,21 @@ async function openChartsApp({
     const tableId = await createDataTable(adminApi, workspaceId, tableName, COLUMNS);
 
     const rows = MONTHS.flatMap(({count, month}) =>
-        Array.from({length: count}, (_, index) => ({day: `${month}-15`, item: `Request ${index + 1}`}))
+        Array.from({length: count}, (_, index) => ({
+            day: `${month}-15`,
+            item: `Request ${index + 1}`,
+            status: STATUS_BY_MONTH[month] || STATUSES[index % STATUSES.length],
+        }))
     );
 
     expect(rows).toHaveLength(250);
 
     const csv = [
-        'item,amount,needed,requested',
-        ...rows.map(({day, item}, index) => `${item},2.5,${index === 0 ? DAY_IN_A_WRONG_YEAR : day},${day}T09:00:00`),
+        'item,amount,needed,requested,status',
+        ...rows.map(
+            ({day, item, status}, index) =>
+                `${item},2.5,${index === 0 ? DAY_IN_A_WRONG_YEAR : day},${day}T09:00:00,${status}`
+        ),
     ].join('\n');
 
     await graphql(
@@ -180,6 +192,38 @@ test.describe('Charts in apps run by ByteChef', () => {
         await expect(monthChart.locator('[aria-live="polite"]')).toHaveText('Dec 2025: Requests 12');
     });
 
+    test('a chart of cut-off groups says so and shows no 0 for a month whose groups were cut off', async ({
+        adminApi,
+        authenticatedPage,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const app = await openChartsApp({
+            adminApi,
+            authenticatedPage,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const rows = getRows(app, 'Newest requests by status');
+
+        await expect(rows).toHaveCount(3);
+
+        await expect(rows.nth(0).getByRole('columnheader')).toHaveText(['open', 'closed']);
+
+        await expect(rows.nth(1)).toHaveText('Nov 2026130');
+
+        await expect(rows.nth(2)).toHaveText('Dec 2026017');
+
+        await expect(
+            app.locator('.chart').filter({hasText: 'Newest requests by status'}).locator('.chart-note')
+        ).toHaveText('Not all groups are shown');
+
+        await expect(getChart(app, 'Newest requests by status').locator('svg path')).toHaveCount(2);
+    });
+
     test('a chart in a hidden part is drawn when the part is shown', async ({
         adminApi,
         authenticatedPage,
@@ -229,6 +273,12 @@ test.describe('Charts in apps run by ByteChef', () => {
 
         const getOverflow = () => frameRoot.evaluate((element) => element.scrollWidth - element.clientWidth);
 
+        const getTableOverflow = () =>
+            app.locator('.app-scroll').evaluate((element) => element.scrollWidth - element.clientWidth);
+
+        const waitForWidth = (width: number) =>
+            expect.poll(() => frameRoot.evaluate((element) => element.clientWidth)).toBe(width);
+
         const getImageGaps = () =>
             app
                 .locator('.chart-plot')
@@ -256,28 +306,31 @@ test.describe('Charts in apps run by ByteChef', () => {
         await expect(getRows(app, 'Requests per day')).toHaveCount(501);
 
         expect(await getOverflow()).toBe(0);
+        expect(await getTableOverflow()).toBe(0);
 
-        const wideningSteps: {overflow: number; width: number}[] = [];
+        const wideningSteps: {overflow: number; tableOverflow: number; width: number}[] = [];
 
         for (let step = 1; step <= RESIZE_STEPS; step++) {
             const width = Math.round(VIEWPORT.width - (step * (VIEWPORT.width - NARROW_WIDTH)) / RESIZE_STEPS);
 
             await authenticatedPage.setViewportSize({height: VIEWPORT.height, width});
 
-            const overflow = await getOverflow();
+            await waitForWidth(width);
 
-            if (overflow > 0) {
-                wideningSteps.push({overflow, width});
+            const overflow = await getOverflow();
+            const tableOverflow = await getTableOverflow();
+
+            if (overflow > 0 || tableOverflow > 0) {
+                wideningSteps.push({overflow, tableOverflow, width});
             }
         }
 
-        expect(wideningSteps, 'window widths at which the page scrolls sideways').toEqual([]);
+        expect(wideningSteps, 'window widths at which the page or the table scrolls sideways').toEqual([]);
 
-        await expect.poll(() => frameRoot.evaluate((element) => element.clientWidth)).toBe(NARROW_WIDTH);
-
-        await expect.poll(getImageGaps).toEqual(Array(LAYOUT_TITLES.length + 2).fill(0));
+        await expect.poll(getImageGaps).toEqual(Array(LAYOUT_TITLES.length + 3).fill(0));
 
         expect(await getOverflow()).toBe(0);
+        expect(await getTableOverflow()).toBe(0);
 
         await clickWhenPointerArrives(app.getByRole('button', {name: 'Add request'}));
 

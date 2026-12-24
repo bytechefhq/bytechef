@@ -34,6 +34,8 @@ const CHART_ATTRIBUTES = [
     'scope',
     'shape-rendering',
     'stroke',
+    'stroke-dasharray',
+    'stroke-dashoffset',
     'stroke-linecap',
     'stroke-linejoin',
     'stroke-width',
