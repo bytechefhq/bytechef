@@ -477,5 +477,6 @@ export const GetWorkflowExecutionsPageJobStatusEnum = {
     Failed: 'FAILED',
     Completed: 'COMPLETED',
     PaymentRequired: 'PAYMENT_REQUIRED',
+    Waiting: 'WAITING',
 } as const;
 export type GetWorkflowExecutionsPageJobStatusEnum = typeof GetWorkflowExecutionsPageJobStatusEnum[keyof typeof GetWorkflowExecutionsPageJobStatusEnum];
