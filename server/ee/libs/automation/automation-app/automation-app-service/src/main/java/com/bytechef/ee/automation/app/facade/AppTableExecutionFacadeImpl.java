@@ -68,6 +68,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -75,6 +76,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -211,24 +213,23 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
             List<String> linkColumns = tableCall.linkColumns();
 
-            List<DataTableRow> dataTableRows = linkColumns.isEmpty()
-                ? dataTableRowService.findRows(
-                    tableCall.dataTableId(), conditions, sorts, limit, offset, tableCall.environmentId())
-                : dataTableRowService.findRows(
-                    tableCall.dataTableId(), conditions, sorts, limit, offset, linkColumns,
-                    tableCall.environmentId());
+            List<DataTableRow> dataTableRows = readRows(
+                tableCall,
+                () -> linkColumns.isEmpty()
+                    ? dataTableRowService.findRows(
+                        tableCall.dataTableId(), conditions, sorts, limit, offset, tableCall.environmentId())
+                    : dataTableRowService.findRows(
+                        tableCall.dataTableId(), conditions, sorts, limit, offset, linkColumns,
+                        tableCall.environmentId()));
 
-            AppLinkedRows linkedRows = getLinkedRows(tableCall);
+            List<Map<String, Object>> rows = toRows(tableCall, dataTableRows);
 
-            List<Map<String, Object>> rows = new ArrayList<>();
+            long total = readRows(
+                tableCall,
+                () -> dataTableRowService.countRows(
+                    tableCall.dataTableId(), conditions, tableCall.environmentId()));
 
-            for (DataTableRow dataTableRow : dataTableRows) {
-                rows.add(toRow(tableCall, dataTableRow, linkedRows));
-            }
-
-            return new AppTablePageDTO(
-                rows,
-                dataTableRowService.countRows(tableCall.dataTableId(), conditions, tableCall.environmentId()));
+            return new AppTablePageDTO(rows, total);
         });
     }
 
@@ -239,22 +240,22 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             tableCall -> {
                 checkOptionsQuery(search, limit, offset);
 
-                AppLinkedRows linkedRows = getLinkedRows(tableCall);
+                AppLinkedRows linkedRows = getLinkedRows(tableCall, Set.of(column));
 
                 List<DataTableRow> dataTableRows;
 
                 try {
-                    dataTableRows = findOptionRows(
-                        tableCall, column, linkedRows.fetchLabelColumn(column), search, limit + 1, offset);
+                    dataTableRows = readRows(
+                        tableCall,
+                        () -> findOptionRows(
+                            tableCall, column, linkedRows.fetchLabelColumn(column), search, limit + 1, offset));
                 } catch (IllegalArgumentException illegalArgumentException) {
-                    checkDataTable(tableCall, Set.of());
-
                     throw newRefusal(
                         tableCall, CALL_REFUSED_MESSAGE, illegalArgumentException,
                         AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
                 }
 
-                AppLinkedRows currentLinkedRows = getLinkedRows(tableCall);
+                AppLinkedRows currentLinkedRows = getLinkedRows(tableCall, Set.of(column));
 
                 List<Map<String, Object>> options = dataTableRows.stream()
                     .limit(limit)
@@ -295,11 +296,11 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 throw new ConfigurationException(
                     "The summary took too long. Narrow the filter.", queryTimeoutException,
                     AppErrorType.APP_DATA_TABLE_TIMEOUT);
-            } catch (IllegalArgumentException illegalArgumentException) {
+            } catch (DataTableException | IllegalArgumentException exception) {
                 checkDataTable(tableCall, Set.of());
                 checkLabelColumns(tableCall, rowSummary);
 
-                throw illegalArgumentException;
+                throw exception;
             }
 
             checkLabelColumns(tableCall, rowSummary);
@@ -401,7 +402,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             return;
         }
 
-        AppLinkedRows linkedRows = getLinkedRows(tableCall);
+        AppLinkedRows linkedRows = getLinkedRows(tableCall, groupedLinkColumns);
 
         for (String linkColumn : groupedLinkColumns) {
             if (linkedRows.fetchLabelColumn(linkColumn) == null) {
@@ -656,7 +657,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return new AppDataTableColumnNames(columnNames);
     }
 
-    private AppLinkedRows getLinkedRows(TableCall tableCall) {
+    private AppLinkedRows getLinkedRows(TableCall tableCall, Collection<String> usedLinkColumns) {
         List<String> linkColumns = tableCall.linkColumns();
 
         if (linkColumns.isEmpty()) {
@@ -675,7 +676,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         Map<String, Long> linkedDataTableIds = tableReach.linkedDataTableIds();
         Map<String, DataTableInfo> linkedDataTableInfos = new HashMap<>();
 
-        for (String linkColumn : linkColumns) {
+        for (String linkColumn : usedLinkColumns) {
             try {
                 linkedDataTableInfos.put(
                     linkColumn,
@@ -787,6 +788,26 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         return summaryTimeout;
+    }
+
+    private static List<String> getUsedLinkColumns(TableCall tableCall, List<DataTableRow> dataTableRows) {
+        Set<String> usedColumnKeys = new HashSet<>();
+
+        for (DataTableRow dataTableRow : dataTableRows) {
+            Map<String, Object> values = dataTableRow.values();
+
+            for (Map.Entry<String, Object> entry : values.entrySet()) {
+                if (entry.getValue() instanceof DataTableRow) {
+                    usedColumnKeys.add(AppDataTableBindingRules.toColumnKey(entry.getKey()));
+                }
+            }
+        }
+
+        List<String> linkColumns = tableCall.linkColumns();
+
+        return linkColumns.stream()
+            .filter(linkColumn -> usedColumnKeys.contains(AppDataTableBindingRules.toColumnKey(linkColumn)))
+            .toList();
     }
 
     private TableCall getTableCall(
@@ -966,6 +987,16 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return new ConfigurationException(
             "The data table bound under '%s' no longer fits its binding".formatted(key), configurationException,
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    private <T> T readRows(TableCall tableCall, Supplier<T> supplier) {
+        try {
+            return supplier.get();
+        } catch (DataTableException | IllegalArgumentException exception) {
+            checkDataTable(tableCall, Set.of());
+
+            throw exception;
+        }
     }
 
     private void recordFailure(
@@ -1156,6 +1187,22 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return row;
     }
 
+    private List<Map<String, Object>> toRows(TableCall tableCall, List<DataTableRow> dataTableRows) {
+        if (dataTableRows.isEmpty()) {
+            return List.of();
+        }
+
+        AppLinkedRows linkedRows = getLinkedRows(tableCall, getUsedLinkColumns(tableCall, dataTableRows));
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+
+        for (DataTableRow dataTableRow : dataTableRows) {
+            rows.add(toRow(tableCall, dataTableRow, linkedRows));
+        }
+
+        return rows;
+    }
+
     private static DataTableRowConditions toRowConditions(TableCall tableCall, long rowId) {
         return toConditions(
             tableCall,
@@ -1276,21 +1323,25 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         List<String> linkColumns = tableCall.linkColumns();
 
         if (linkColumns.isEmpty() || !tableReach.allows(AppDataTableOperation.READ)) {
-            return toRow(tableCall, writtenDataTableRow, getLinkedRows(tableCall));
+            return toRow(tableCall, writtenDataTableRow, getLinkedRows(tableCall, Set.of()));
         }
 
         String key = tableReach.key();
 
         DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
 
-        DataTableRow dataTableRow = dataTableRowService.getRow(
-            tableCall.dataTableId(), writtenDataTableRow.id(), linkColumns, tableCall.environmentId());
+        DataTableRow dataTableRow = readRows(
+            tableCall,
+            () -> dataTableRowService.getRow(
+                tableCall.dataTableId(), writtenDataTableRow.id(), linkColumns, tableCall.environmentId()));
 
         if (dataTableRow == null) {
             throw newRowNotFoundException(key, writtenDataTableRow.id());
         }
 
-        return toRow(tableCall, dataTableRow, getLinkedRows(tableCall));
+        List<Map<String, Object>> rows = toRows(tableCall, List.of(dataTableRow));
+
+        return rows.getFirst();
     }
 
     private Map<String, Object> updateRow(TableCall tableCall, long rowId, Map<String, Object> rowValues) {

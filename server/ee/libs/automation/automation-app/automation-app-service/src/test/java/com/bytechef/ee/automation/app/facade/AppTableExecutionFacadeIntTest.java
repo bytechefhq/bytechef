@@ -132,6 +132,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.stubbing.Answer;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1649,7 +1650,9 @@ class AppTableExecutionFacadeIntTest {
             assertNothingHidden(answer);
         }
 
-        assertOnlyPlainValues(list(TICKETS_KEY, null).rows());
+        AppTablePageDTO page = list(TICKETS_KEY, null);
+
+        assertOnlyPlainValues(page.rows());
         assertOnlyPlainValues(appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId)));
         assertOnlyPlainValues(
             appTableExecutionFacade.update(TICKETS_KEY, firstTicketId, Map.of("title", "Monitor")));
@@ -2338,13 +2341,7 @@ class AppTableExecutionFacadeIntTest {
         confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
         insertTicket(USER_A_ID, "Laptop", customerId);
 
-        doAnswer(invocation -> {
-            Object rowGroups = invocation.callRealMethod();
-
-            moveCustomerLinkInTheDatabase();
-
-            return rowGroups;
-        }).when(dataTableRowService)
+        doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
             .summarizeRows(anyLong(), any(), any(), any(), anyLong());
 
         assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
@@ -2358,12 +2355,10 @@ class AppTableExecutionFacadeIntTest {
         confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
         insertTicket(USER_A_ID, "Laptop", customerId);
 
-        doAnswer(invocation -> {
-            dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
-
-            return invocation.callRealMethod();
-        }).when(dataTableRowService)
-            .summarizeRows(anyLong(), any(), any(), any(), anyLong());
+        doAnswer(
+            runThenCall(() -> dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID)))
+                .when(dataTableRowService)
+                .summarizeRows(anyLong(), any(), any(), any(), anyLong());
 
         assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
@@ -2598,13 +2593,7 @@ class AppTableExecutionFacadeIntTest {
         createTicketsTable();
         confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
 
-        doAnswer(invocation -> {
-            Object dataTableRows = invocation.callRealMethod();
-
-            moveCustomerLinkInTheDatabase();
-
-            return dataTableRows;
-        }).when(dataTableRowService)
+        doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
             .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
 
         assertRefused(() -> options(search), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
@@ -2616,12 +2605,10 @@ class AppTableExecutionFacadeIntTest {
         createTicketsTable();
         confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
 
-        doAnswer(invocation -> {
-            dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
-
-            return invocation.callRealMethod();
-        }).when(dataTableRowService)
-            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
+        doAnswer(
+            runThenCall(() -> dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID)))
+                .when(dataTableRowService)
+                .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
 
         assertRefusedWithExactMessage(
             () -> options(null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
@@ -2658,6 +2645,175 @@ class AppTableExecutionFacadeIntTest {
             .getReach(any());
 
         assertRefused(() -> options(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testListIsUnavailableWhenTheLinkMovesMeanwhile() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+        insertTicket(USER_A_ID, "Desk", null);
+
+        doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+
+        assertRefused(() -> list(TICKETS_KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testListIsUnavailableWhenTheLinkMovesAndNoRowHoldsIt() {
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Desk", null);
+
+        doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+
+        assertRefused(() -> list(TICKETS_KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testListIsUnavailableWhenTheLinkColumnIsRemovedMeanwhile(boolean filtered) {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(runThenCall(this::removeCustomerLink)).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+
+        List<List<DataTableRowFilter>> conditions = filtered
+            ? customerConditions(Operation.EQUALS, customerId) : null;
+
+        assertRefused(() -> list(TICKETS_KEY, conditions), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testListIsUnavailableWhenTheLinkColumnIsRemovedBeforeTheRowsAreCounted() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(runThenCall(this::removeCustomerLink)).when(dataTableRowService)
+            .countRows(anyLong(), any(), anyLong());
+
+        assertRefused(
+            () -> list(TICKETS_KEY, customerConditions(Operation.EQUALS, customerId)),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testSummarizeByALinkIsUnavailableWhenTheLinkColumnIsRemovedMeanwhile() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(runThenCall(this::replaceCustomerLinkByANumber)).when(dataTableRowService)
+            .summarizeRows(anyLong(), any(), any(), any(), anyLong());
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testSummarizeByALinkIsUnavailableWhenTheLabelColumnBecomesALinkMeanwhile() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(runThenCall(this::replaceCustomerNameByALink)).when(dataTableRowService)
+            .summarizeRows(anyLong(), any(), any(), any(), anyLong());
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testOptionsAreUnavailableWhenTheLinkMovesAndTheLabelColumnBecomesALink() {
+        insertCustomer("Ana", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        doAnswer(
+            runThenCall(() -> {
+                replaceCustomerNameByALink();
+                moveCustomerLinkInTheDatabase();
+            })).when(dataTableRowService)
+                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+
+        assertRefused(() -> options("an"), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testAServerSetValueIsStoredWithALink() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+
+        TableNeed ticketsNeed = newTicketsNeed(AppDataTableOperation.values());
+
+        confirmTickets(
+            new TableNeed(
+                ticketsNeed.tableName(), ticketsNeed.columns(), ticketsNeed.operations(), ticketsNeed.ownerColumn(),
+                List.of("customer"), Map.of("title", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Fixed")),
+                ticketsNeed.links()));
+
+        Map<String, Object> insertedRow = appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId));
+
+        assertThat(insertedRow).containsEntry("title", "Fixed")
+            .containsKey("customer");
+
+        long ticketId = (long) insertedRow.get("id");
+
+        assertThat(getStoredCustomerId(ticketId)).isEqualTo(customerId);
+
+        committedDataTableWebhookEvents.clear();
+
+        assertRefusedWithExactMessage(
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", 987654L)),
+            AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, "The chosen entry no longer exists.");
+
+        assertThat(getNewestTicketId()).isEqualTo(ticketId);
+        assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
+    }
+
+    @Test
+    void testListLooksUpALinkedTableOnlyForRowsThatHoldTheLink() {
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.values()));
+
+        int emptyPageStatementCount = countListStatements();
+
+        insertTicket(USER_A_ID, "Desk", null);
+
+        int unlinkedPageStatementCount = countListStatements();
+
+        insertTicket(USER_A_ID, "Laptop", insertCustomer("Ana", "Split"));
+
+        int linkedPageStatementCount = countListStatements();
+
+        TableNeed ticketsNeed = newTicketsNeed(AppDataTableOperation.values());
+
+        confirmTickets(
+            new TableNeed(
+                ticketsNeed.tableName(), Map.of("title", ColumnType.STRING), ticketsNeed.operations(),
+                ticketsNeed.ownerColumn(), List.of("title"), Map.of()));
+
+        int statementCountWithoutLinks = countListStatements();
+
+        assertThat(emptyPageStatementCount).isEqualTo(statementCountWithoutLinks);
+        assertThat(unlinkedPageStatementCount).isGreaterThan(statementCountWithoutLinks)
+            .isLessThan(linkedPageStatementCount);
     }
 
     @Test
@@ -3179,7 +3335,7 @@ class AppTableExecutionFacadeIntTest {
     private void assertEveryTicketCallIsUnavailable(long ticketId, long linkedRowId) {
         DataTableRow before = dataTableRowService.getRow(ticketsTableId, ticketId, ENVIRONMENT_ID);
 
-        Mockito.clearInvocations(dataTableRowFacade);
+        Mockito.clearInvocations(dataTableRowFacade, dataTableRowService);
 
         for (ThrowingCallable call : getEveryTicketCall(ticketId, linkedRowId)) {
             assertRefusedWithExactMessage(
@@ -3187,7 +3343,7 @@ class AppTableExecutionFacadeIntTest {
                 "The data table bound under 'tickets' no longer fits its binding");
         }
 
-        verifyNoInteractions(dataTableRowFacade);
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
 
         assertThat(dataTableRowService.listRows(ticketsTableId, 100, 0, ENVIRONMENT_ID)).containsExactly(before);
     }
@@ -3226,28 +3382,17 @@ class AppTableExecutionFacadeIntTest {
 
         committedDataTableWebhookEvents.clear();
 
-        doAnswer(invocation -> {
-            Object dataTableRow = invocation.callRealMethod();
-
-            runnable.run();
-
-            return dataTableRow;
-        }).when(dataTableRowFacade)
+        doAnswer(callThenRun(runnable)).when(dataTableRowFacade)
             .insertRow(anyLong(), anyMap(), anyLong());
-        doAnswer(invocation -> {
-            Object dataTableRow = invocation.callRealMethod();
-
-            runnable.run();
-
-            return dataTableRow;
-        }).when(dataTableRowFacade)
+        doAnswer(callThenRun(runnable)).when(dataTableRowFacade)
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
-        assertThatThrownBy(() -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId)))
-            .isInstanceOf(ConfigurationException.class);
-        assertThatThrownBy(
-            () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", customerId)))
-                .isInstanceOf(ConfigurationException.class);
+        assertRefused(
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId)),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        assertRefused(
+            () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", customerId)),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(dataTableRowService.listRows(ticketsTableId, 100, 0, ENVIRONMENT_ID)).containsExactly(before);
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
@@ -3539,6 +3684,48 @@ class AppTableExecutionFacadeIntTest {
         }
 
         return rowCounts;
+    }
+
+    private int countListStatements() {
+        List<String> statements = getStatements(() -> list(TICKETS_KEY, null));
+
+        return statements.size();
+    }
+
+    private void replaceCustomerNameByALink() {
+        createdDataTableIds.remove(requestsTableId);
+        createdDataTableIds.addFirst(requestsTableId);
+
+        dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+        dataTableService.addColumn(customersTableId, linkTo("name", requestsTableId), ENVIRONMENT_ID);
+    }
+
+    private void removeCustomerLink() {
+        dataTableService.removeColumn(ticketsTableId, "customer", ENVIRONMENT_ID);
+    }
+
+    private void replaceCustomerLinkByANumber() {
+        removeCustomerLink();
+
+        dataTableService.addColumn(ticketsTableId, new ColumnSpec("customer", ColumnType.NUMBER), ENVIRONMENT_ID);
+    }
+
+    private static Answer<Object> callThenRun(Runnable runnable) {
+        return invocation -> {
+            Object result = invocation.callRealMethod();
+
+            runnable.run();
+
+            return result;
+        };
+    }
+
+    private static Answer<Object> runThenCall(Runnable runnable) {
+        return invocation -> {
+            runnable.run();
+
+            return invocation.callRealMethod();
+        };
     }
 
     private void moveCustomerLinkInTheDatabase() {
