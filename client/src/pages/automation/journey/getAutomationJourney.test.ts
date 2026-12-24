@@ -9,6 +9,14 @@ const draftProjectWithWorkflow: Project = {id: 2, name: 'Invoice digest', projec
 
 const otherDraftProjectWithWorkflow: Project = {id: 3, name: 'Ticket triage', projectWorkflowIds: [31], workspaceId: 1};
 
+const draftProjectWithApp: Project = {
+    id: 5,
+    name: 'Customer portal',
+    projectWorkflowIds: [],
+    publishable: true,
+    workspaceId: 1,
+};
+
 const publishedProject: Project = {
     id: 4,
     lastPublishedDate: new Date('2026-10-01T10:00:00Z'),
@@ -51,6 +59,12 @@ describe('getAutomationJourney stage', () => {
             projects: [draftProject, draftProjectWithWorkflow],
             stage: 'publish',
             title: 'a workflow but nothing published',
+        },
+        {
+            deployments: [],
+            projects: [draftProject, draftProjectWithApp],
+            stage: 'publish',
+            title: 'an app but no workflow and nothing published',
         },
         {deployments: [], projects: [publishedProject], stage: 'deploy', title: 'published but not deployed'},
         {
@@ -116,6 +130,14 @@ describe('getAutomationJourney next project', () => {
         expect(getAutomationJourney([draftProject, draftProjectWithWorkflow], []).nextProject).toBe(
             draftProjectWithWorkflow
         );
+    });
+
+    it('names the only project that can be published when it contains only apps', () => {
+        expect(getAutomationJourney([draftProject, draftProjectWithApp], []).nextProject).toBe(draftProjectWithApp);
+    });
+
+    it('names no project when a project with an app and one with a workflow could be published', () => {
+        expect(getAutomationJourney([draftProjectWithWorkflow, draftProjectWithApp], []).nextProject).toBeUndefined();
     });
 
     it('names no project when more than one could be published', () => {
