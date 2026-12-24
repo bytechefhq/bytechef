@@ -11,7 +11,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bytechef.ee.platform.external.invocation.log.job.ExternalInvocationLogRetentionJob;
+import com.bytechef.ee.platform.openquestion.remote.web.rest.service.RemoteOpenQuestionServiceController;
+import com.bytechef.platform.openquestion.domain.OpenQuestion;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +37,12 @@ public class ExecutionApplicationIntTest {
     @Autowired
     private ObjectProvider<ExternalInvocationLogRetentionJob> externalInvocationLogRetentionJobProvider;
 
+    @Autowired
+    private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
+
+    @Autowired
+    private ObjectProvider<RemoteOpenQuestionServiceController> remoteOpenQuestionServiceControllerProvider;
+
     @Test
     void testContextLoads() {
     }
@@ -44,5 +55,32 @@ public class ExecutionApplicationIntTest {
         assertThat(externalInvocationLogRetentionJob).isNotNull();
 
         assertThatCode(externalInvocationLogRetentionJob::purgeExpiredLogs).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testOpenQuestionIsStoredWithItsCreatedDate() {
+        OpenQuestionService openQuestionService = openQuestionServiceProvider.getObject();
+        OpenQuestion openQuestion = new OpenQuestion();
+
+        openQuestion.setComponentName("slack");
+        openQuestion.setConnectionId(1);
+        openQuestion.setConversationId("C1");
+        openQuestion.setExpiresAt(Instant.parse("2100-01-01T00:00:00Z"));
+        openQuestion.setJobId(4);
+        openQuestion.setMessageId("question1");
+        openQuestion.setResumeId("resume1");
+
+        openQuestionService.create(openQuestion);
+
+        List<OpenQuestion> openQuestions = openQuestionService.getJobOpenQuestions(4);
+
+        assertThat(openQuestions).hasSize(1);
+        assertThat(openQuestions.getFirst()
+            .getCreatedDate()).isNotNull();
+    }
+
+    @Test
+    void testOpenQuestionsAreReachableFromTheOtherApps() {
+        assertThat(remoteOpenQuestionServiceControllerProvider.getIfAvailable()).isNotNull();
     }
 }

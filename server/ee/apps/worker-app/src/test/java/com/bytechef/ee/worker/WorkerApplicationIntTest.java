@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
+import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,5 +48,11 @@ public class WorkerApplicationIntTest {
     public void testComponentRuleSettingsAreReadFromTheConfigurationApp() {
         assertThat(applicationContext.getBean(ComponentRuleSettingsService.class))
             .isInstanceOf(RemoteComponentRuleSettingsServiceClient.class);
+    }
+
+    @Test
+    public void testOpenQuestionsAreStoredInTheExecutionApp() {
+        assertThat(applicationContext.getBean(OpenQuestionService.class))
+            .isInstanceOf(RemoteOpenQuestionServiceClient.class);
     }
 }
