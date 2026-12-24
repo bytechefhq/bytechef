@@ -48,4 +48,16 @@ describe('guide', () => {
         expect(words).toContain('While a new filter loads, `groups` are the old ones and `isLoading` is true');
         expect(words).toContain('Totals follow a moment after a write.');
     });
+
+    it('says what a chart takes and what it does itself', () => {
+        const words = guide.replace(/\s+/g, ' ');
+
+        expect(words).toContain('Pass the whole result of `useSummary` as `summary`, not its groups as `data`');
+        expect(words).toContain('Use `data` only for small lists of your own, never for the rows of `useTable`');
+        expect(words).toContain('`title` is required');
+        expect(words).toContain("a currency code such as `'EUR'`");
+        expect(words).toContain('set `limit: 500` in `useSummary`');
+        expect(words).toContain('A chart has no click events.');
+        expect(words).toContain('no `img`, `iframe`, `script` or `svg`');
+    });
 });

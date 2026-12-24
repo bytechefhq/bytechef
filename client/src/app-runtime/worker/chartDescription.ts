@@ -79,14 +79,36 @@ export function createChartDescription(options: ChartOptionsI, locale?: string):
     }
 }
 
-export function getShownOptions(options: ChartOptionsI, answeredOptions?: ChartOptionsI): ChartOptionsI {
+export function createMessage({title}: ChartOptionsI, message: string, notes: string[] = []): ChartDescriptionType {
+    return {
+        message: cutText(message, MAXIMUM_TEXT_LENGTH),
+        ...toNote(notes),
+        title: typeof title === 'string' ? cutText(title, MAXIMUM_TEXT_LENGTH) : '',
+    };
+}
+
+export function getShownOptions(
+    options: ChartOptionsI,
+    answeredOptions?: ChartOptionsI,
+    drawnOptions?: ChartOptionsI
+): ChartOptionsI {
     const {summary} = options;
 
-    if (!summary || !answeredOptions || isAnswered(options)) {
+    if (!summary || isAnswered(options)) {
         return options;
     }
 
-    return summary.groups === answeredOptions.summary?.groups ? {...answeredOptions, summary} : options;
+    if (summary.groups && summary.groups === answeredOptions?.summary?.groups) {
+        return {...answeredOptions, summary};
+    }
+
+    if (drawnOptions && summary.isLoading && !summary.groups?.length) {
+        const {summary: drawnSummary} = drawnOptions;
+
+        return {...drawnOptions, summary: drawnSummary && {...drawnSummary, error: null, isLoading: true}};
+    }
+
+    return options;
 }
 
 export function isAnswered({summary}: ChartOptionsI): boolean {
@@ -147,14 +169,6 @@ function createDescription(
         })),
         title: cutText(options.title, MAXIMUM_TEXT_LENGTH),
         type: options.type,
-    };
-}
-
-function createMessage({title}: ChartOptionsI, message: string, notes: string[] = []): ChartDescriptionType {
-    return {
-        message: cutText(message, MAXIMUM_TEXT_LENGTH),
-        ...toNote(notes),
-        title: cutText(title, MAXIMUM_TEXT_LENGTH),
     };
 }
 
