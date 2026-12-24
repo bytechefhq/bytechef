@@ -217,6 +217,17 @@ type StringProperty implements Property {
     regex: String
 }
 
+type TaskProperty implements Property {
+    advancedOption: Boolean
+    description: String
+    displayCondition: String
+    expressionEnabled: Boolean
+    hidden: Boolean
+    name: String
+    required: Boolean
+    type: PropertyType!
+}
+
 type TimeProperty implements Property {
     advancedOption: Boolean
     description: String
