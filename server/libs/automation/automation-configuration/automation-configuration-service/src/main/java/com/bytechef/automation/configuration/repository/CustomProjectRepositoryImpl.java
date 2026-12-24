@@ -53,8 +53,8 @@ public class CustomProjectRepositoryImpl implements CustomProjectRepository {
 
         if (apiCollections != null) {
             query += """
-                JOIN project_workflow ON project.id = project_workflow.project_id
-                JOIN workflow ON project_workflow.workflow_id = workflow.id
+                LEFT JOIN project_workflow ON project.id = project_workflow.project_id
+                LEFT JOIN workflow ON project_workflow.workflow_id = workflow.id
                 """;
         }
 
@@ -73,7 +73,7 @@ public class CustomProjectRepositoryImpl implements CustomProjectRepository {
             if (apiCollections) {
                 query += "AND workflow.definition LIKE '%newApiRequest%' ";
             } else {
-                query += "AND workflow.definition NOT LIKE '%newApiRequest%' ";
+                query += "AND (project_workflow.id IS NULL OR workflow.definition NOT LIKE '%newApiRequest%') ";
             }
         }
 
