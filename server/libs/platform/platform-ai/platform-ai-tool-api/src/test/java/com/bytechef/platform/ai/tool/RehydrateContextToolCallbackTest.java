@@ -25,6 +25,7 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,13 +34,19 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+@ExtendWith(ObjectMapperSetupExtension.class)
 class RehydrateContextToolCallbackTest {
 
     private static final class RecordingRehydrator extends SecurityContextRehydrator {
@@ -121,6 +128,20 @@ class RehydrateContextToolCallbackTest {
 
         assertThat(LookupPropertyTracker.fetchUnresolvedPropertyMentionedIn(
             toolContext, List.of("Which Slack channel?"))).isEqualTo("channel");
+    }
+
+    @Test
+    void testReportsAMissingRequiredNumberAsAToolError() {
+        ToolCallback getRunTool = ToolCallbacks.from(new RunTools())[0];
+
+        ToolCallback wrapped = RehydrateContextToolCallback.wrap(getRunTool, new RecordingRehydrator());
+
+        assertThatThrownBy(() -> wrapped.call("{\"id\":\"17\"}", new ToolContext(Map.of())))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessageContaining("getRun")
+            .hasMessageContaining("runId");
+
+        assertThat(wrapped.call("{\"runId\":\"17\"}", new ToolContext(Map.of()))).contains("run 17");
     }
 
     @AfterEach
@@ -360,5 +381,13 @@ class RehydrateContextToolCallbackTest {
             .hasMessage("boom");
 
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    static class RunTools {
+
+        @Tool(description = "Get a run")
+        String getRun(@ToolParam(description = "The run id") long runId) {
+            return "run " + runId;
+        }
     }
 }

@@ -41,6 +41,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -547,7 +548,8 @@ class ApprovalControllerIntTest {
 
             return new JobResumeFacadeImpl(
                 applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryObjectProvider,
-                TransactionOperations.withoutTransaction(), taskExecutionService, mock(TaskStateFacade.class));
+                TransactionOperations.withoutTransaction(), taskExecutionService, mock(TaskStateFacade.class),
+                mock(TempFileStorage.class));
         }
     }
 }

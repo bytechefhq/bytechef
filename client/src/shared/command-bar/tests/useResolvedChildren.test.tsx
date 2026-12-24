@@ -51,6 +51,7 @@ describe('useResolvedChildren', () => {
             isBelowMinimum: true,
             isLoading: false,
             minQueryLength: DEFAULT_MIN_QUERY_LENGTH,
+            resolvedQuery: '',
         });
     });
 

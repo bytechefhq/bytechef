@@ -54,6 +54,7 @@ import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.tool.ToolCallLoggingToolCallback;
+import com.bytechef.component.ai.llm.util.InterruptUtils;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
@@ -100,6 +101,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -868,11 +870,23 @@ public abstract class AbstractAiAgentChatAction {
 
             approvedResult.put("result", result);
         } catch (Exception exception) {
+            throwIfInterrupted(exception, "The agent was stopped while it was running an approved tool.");
+
             approvedResult.put(
                 "error", Objects.toString(exception.getMessage(), "Tool execution failed after approval"));
         }
 
         return JsonUtils.write(approvedResult);
+    }
+
+    private static void throwIfInterrupted(Exception exception, String message) {
+        InterruptUtils.restoreInterrupt(exception);
+
+        Thread thread = Thread.currentThread();
+
+        if (thread.isInterrupted()) {
+            throw new CancellationException(message);
+        }
     }
 
     private static @Nullable String getRuleApprovalRejectionReason(
@@ -1326,6 +1340,8 @@ public abstract class AbstractAiAgentChatAction {
 
             return generatedResponse != null ? generatedResponse : TOOL_SIMULATION_UNAVAILABLE;
         } catch (Exception exception) {
+            throwIfInterrupted(exception, "The agent was stopped while it was simulating a tool.");
+
             context.log(log -> log.warn("Failed to generate simulated response", exception));
 
             return TOOL_SIMULATION_UNAVAILABLE;

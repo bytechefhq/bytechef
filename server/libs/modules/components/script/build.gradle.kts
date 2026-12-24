@@ -19,7 +19,11 @@ dependencies {
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     testImplementation(project(":server:libs:atlas:atlas-worker:atlas-worker-api"))
     testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-api"))
+    testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
+    testImplementation(project(":server:libs:modules:components:ai:agent"))
+    testImplementation(project(":server:libs:modules:components:ai:llm"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-runner:platform-component-runner-docker"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
+    testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:test:test-support"))
 }

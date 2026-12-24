@@ -1,4 +1,5 @@
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
+import AiHubFirstPageMessage from '@/ee/pages/automation/ai-hub/AiHubFirstPageMessage';
 import AiHubHomeSkeleton from '@/ee/pages/automation/ai-hub/AiHubHomeSkeleton';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
@@ -57,6 +58,12 @@ const AiHubHomePanel = () => {
             <div className="flex items-center justify-between p-4">
                 <AiHubChatsSidebarToggle className="self-start" />
             </div>
+
+            {!isProviderStatePending && !showNoProvidersEnabled && (
+                <div className="px-4">
+                    <AiHubFirstPageMessage />
+                </div>
+            )}
 
             <div className="flex flex-1 items-center justify-center px-4">
                 {isProviderStatePending && <AiHubHomeSkeleton />}

@@ -1,7 +1,11 @@
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {afterEach, describe, expect, it} from 'vitest';
 
-import useAiAgentTestingChatStore from './useAiAgentTestingChatStore';
+import useAiAgentTestingChatStore from '../useAiAgentTestingChatStore';
+
+const APPROVAL_CONTENT: ThreadMessageLike['content'] = [
+    {data: {kind: 'approval-request', resumeId: 'resume-1'}, type: 'data-approval-request'},
+];
 
 function resetStore() {
     useAiAgentTestingChatStore.getState().resetMessages();
@@ -75,6 +79,73 @@ describe('useAiAgentTestingChatStore', () => {
 
             expect(messages).toHaveLength(1);
             expect((messages[0] as {content: string}).content).toBe('complete response');
+        });
+
+        it('should accept content parts', () => {
+            const store = useAiAgentTestingChatStore.getState();
+
+            store.setMessage({content: '', role: 'assistant'});
+            store.setLastAssistantMessageContent(APPROVAL_CONTENT);
+
+            expect(useAiAgentTestingChatStore.getState().messages[0].content).toEqual(APPROVAL_CONTENT);
+        });
+
+        it('should keep the tool cards when the text is replaced', () => {
+            const store = useAiAgentTestingChatStore.getState();
+
+            store.setMessage({content: [], role: 'assistant'});
+            store.addToolExecution({
+                confidence: null,
+                inputs: {to: 'a@example.com'},
+                output: 'sent',
+                reasoning: null,
+                toolName: 'GMAIL_SEND',
+            });
+            store.setLastAssistantMessageContent('Sent it.');
+
+            expect(useAiAgentTestingChatStore.getState().messages[0].content).toMatchObject([
+                {result: {confidence: null, output: 'sent', reasoning: null}, toolName: 'GMAIL_SEND'},
+                {text: 'Sent it.', type: 'text'},
+            ]);
+        });
+    });
+
+    describe('placeAssistantContent', () => {
+        it('should add the content after an assistant message with text', () => {
+            const store = useAiAgentTestingChatStore.getState();
+
+            store.setMessage({content: 'Let me check.', role: 'assistant'});
+            store.placeAssistantContent(APPROVAL_CONTENT);
+
+            expect(useAiAgentTestingChatStore.getState().messages.map(({content}) => content)).toEqual([
+                'Let me check.',
+                APPROVAL_CONTENT,
+            ]);
+        });
+    });
+
+    describe('removeLastAssistantMessage', () => {
+        it('should remove only the last assistant message', () => {
+            const store = useAiAgentTestingChatStore.getState();
+
+            store.setMessage({content: 'first', role: 'assistant'});
+            store.setMessage({content: 'second', role: 'assistant'});
+            store.removeLastAssistantMessage();
+
+            expect(useAiAgentTestingChatStore.getState().messages).toEqual([{content: 'first', role: 'assistant'}]);
+        });
+    });
+
+    describe('setApprovalRequestDecision', () => {
+        it('should record the decision in the card', () => {
+            const store = useAiAgentTestingChatStore.getState();
+
+            store.setMessage({content: APPROVAL_CONTENT, role: 'assistant'});
+            store.setApprovalRequestDecision('resume-1', false);
+
+            expect(useAiAgentTestingChatStore.getState().messages[0].content).toMatchObject([
+                {data: {approved: false, resumeId: 'resume-1'}},
+            ]);
         });
     });
 

@@ -134,8 +134,19 @@ class WorkflowEditorAgentConfigurationTest {
             .contains("`updateWorkflow(workflowId, version, operations)`")
             .contains("Do not read or send the definition for that")
             .contains("{\"op\": \"REMOVE_NODE\", \"node\": \"slack_1\"}")
-            .contains("Adding, moving or renaming nodes")
+            .contains("{\"op\": \"PUT_TASK\", \"task\": {")
+            .contains("{\"op\": \"PUT_CLUSTER_ELEMENT\", \"node\": \"aiAgent_1\"")
+            .contains("Renaming a node and every change to a trigger other than its parameters")
             .contains("still needs the complete definition");
+    }
+
+    @Test
+    void testWorkflowEditorAskPromptReadsNodesInsteadOfTheWholeDefinition() throws IOException {
+        Resource resource = new ClassPathResource("prompt_workflow_editor_ask.txt");
+
+        assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
+            .contains("The outline in your context", "getWorkflow(workflowId, nodeNames=[...])")
+            .doesNotContain("Mandatory Tools");
     }
 
     @Test
@@ -143,7 +154,9 @@ class WorkflowEditorAgentConfigurationTest {
         String prompt = newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true);
 
         assertThat(prompt.substring(prompt.indexOf("## Brand-new workflows")))
-            .contains("exist or removes nodes, call `getWorkflow(workflowId, view=OUTLINE)`")
+            .contains(
+                "exist, or adds, replaces or removes tasks or cluster elements of an existing workflow, call\n" +
+                    "`getWorkflow(workflowId, view=OUTLINE)`")
             .contains("`updateWorkflow(workflowId, version, operations)`");
     }
 

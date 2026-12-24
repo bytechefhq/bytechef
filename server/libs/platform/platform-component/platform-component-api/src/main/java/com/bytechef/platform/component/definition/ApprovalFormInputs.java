@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.component.definition;
 
+import com.bytechef.commons.util.EncodingUtils;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -25,11 +27,13 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -45,6 +49,11 @@ import org.jspecify.annotations.Nullable;
 public final class ApprovalFormInputs {
 
     public static final String INPUTS = "inputs";
+
+    private static final String CONTENT = "content";
+    private static final int MAX_FILE_SIZE = 10 * 1024 * 1024;
+    private static final int MAX_ENCODED_FILE_LENGTH = (MAX_FILE_SIZE + 2) / 3 * 4;
+    private static final String NAME = "name";
 
     private static final int CHECKBOX = 1;
     private static final int CUSTOM_HTML = 12;
@@ -96,6 +105,89 @@ public final class ApprovalFormInputs {
         }
 
         return new Resolution(resolvedData, errors);
+    }
+
+    public static Resolution resolve(
+        @Nullable Object inputs, Map<String, ?> data, boolean approved, BiFunction<String, byte[], ?> fileStorer) {
+
+        Map<String, Object> submittedData = new HashMap<>(data);
+        List<String> fileErrors = new ArrayList<>();
+
+        Map<String, UploadedFile> uploadedFiles = getUploadedFiles(inputs, submittedData, approved, fileErrors);
+
+        Resolution resolution = resolve(inputs, submittedData, approved);
+
+        List<String> errors = new ArrayList<>(resolution.errors());
+
+        errors.addAll(fileErrors);
+
+        Map<String, Object> resolvedData = resolution.data();
+
+        if (errors.isEmpty()) {
+            uploadedFiles.forEach(
+                (fieldName, uploadedFile) -> resolvedData.put(
+                    fieldName, fileStorer.apply(uploadedFile.name(), uploadedFile.content())));
+        }
+
+        return new Resolution(resolvedData, errors);
+    }
+
+    private static Map<String, UploadedFile> getUploadedFiles(
+        @Nullable Object inputs, Map<String, Object> submittedData, boolean approved, List<String> fileErrors) {
+
+        Map<String, UploadedFile> uploadedFiles = new LinkedHashMap<>();
+
+        if (!(inputs instanceof Collection<?> inputCollection)) {
+            return uploadedFiles;
+        }
+
+        for (Object input : inputCollection) {
+            if (!(input instanceof Map<?, ?> inputMap) || toFieldType(inputMap.get("fieldType")) != FILE_INPUT) {
+                continue;
+            }
+
+            String fieldName = toOptionalString(inputMap.get("fieldName"));
+
+            if (fieldName == null || fieldName.isBlank() || RESERVED_FIELD_NAMES.contains(fieldName)) {
+                continue;
+            }
+
+            Object value = submittedData.get(fieldName);
+
+            if (isBlank(value) || value instanceof String) {
+                continue;
+            }
+
+            try {
+                uploadedFiles.put(fieldName, toUploadedFile(value));
+            } catch (IllegalArgumentException illegalArgumentException) {
+                if (approved) {
+                    fileErrors.add("'" + getLabel(inputMap, fieldName) + "' " + illegalArgumentException.getMessage());
+                } else {
+                    submittedData.remove(fieldName);
+                }
+            }
+        }
+
+        return uploadedFiles;
+    }
+
+    private static UploadedFile toUploadedFile(@Nullable Object value) {
+        if (!(value instanceof Map<?, ?> valueMap) || !(valueMap.get(NAME) instanceof String name) || name.isBlank() ||
+            !(valueMap.get(CONTENT) instanceof String content)) {
+
+            throw new IllegalArgumentException("must be a file");
+        }
+
+        if (content.length() > MAX_ENCODED_FILE_LENGTH) {
+            throw new IllegalArgumentException("must be a file of at most 10 MB");
+        }
+
+        try {
+            return new UploadedFile(name, EncodingUtils.base64Decode(content));
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new IllegalArgumentException("must be a file", illegalArgumentException);
+        }
     }
 
     private static void resolveInput(
@@ -385,5 +477,9 @@ public final class ApprovalFormInputs {
         public boolean isValid() {
             return errors.isEmpty();
         }
+    }
+
+    @SuppressFBWarnings("EI")
+    private record UploadedFile(String name, byte[] content) {
     }
 }

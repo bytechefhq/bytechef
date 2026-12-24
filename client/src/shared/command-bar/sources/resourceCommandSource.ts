@@ -5,6 +5,7 @@ import {
 } from '@/shared/command-bar/resourceCommandRoutes';
 import {whenInAutomation} from '@/shared/command-bar/sources/whenInAutomation';
 import {type ActionCommandI, type CommandContextI, type CommandSourceI} from '@/shared/command-bar/types';
+import {ROOT_SEARCH_RESULT_LIMIT} from '@/shared/command-bar/useRootSearch';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     AutomationSearchDocument,
@@ -15,19 +16,23 @@ import {
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {
+    BotIcon,
+    FileIcon,
+    FileTextIcon,
     FolderIcon,
     Layers3Icon,
     LayoutTemplateIcon,
     Link2Icon,
     type LucideIcon,
     NetworkIcon,
+    RefreshCwIcon,
     ServerIcon,
     Table2Icon,
     VectorSquareIcon,
     ZapIcon,
 } from 'lucide-react';
 
-export const RESOURCE_RESULT_LIMIT = 20;
+export const RESOURCE_RESULT_LIMIT = 100;
 
 interface ResourceCommandDescriptorI {
     available?: (context: CommandContextI) => boolean;
@@ -54,6 +59,20 @@ export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[]
         placeholder: 'Search by project name...',
         title: 'Open project',
         type: SearchAssetType.Project,
+    },
+    {
+        group: 'Agents',
+        icon: BotIcon,
+        placeholder: 'Search by agent name...',
+        title: 'Open agent',
+        type: SearchAssetType.AiAgent,
+    },
+    {
+        group: 'Data Syncs',
+        icon: RefreshCwIcon,
+        placeholder: 'Search by data sync name...',
+        title: 'Open data sync',
+        type: SearchAssetType.DataSync,
     },
     {
         group: 'Connections',
@@ -107,6 +126,22 @@ export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[]
         title: 'Open knowledge base',
         type: SearchAssetType.KnowledgeBase,
     },
+    {
+        available: (context) => context.knowledgeBaseEnabled,
+        group: 'Knowledge Base',
+        icon: FileTextIcon,
+        placeholder: 'Search by document name...',
+        title: 'Open knowledge base document',
+        type: SearchAssetType.KnowledgeBaseDocument,
+    },
+    {
+        available: (context) => context.assetFileEnabled === true,
+        group: 'Files',
+        icon: FileIcon,
+        placeholder: 'Search by file name...',
+        title: 'Open file',
+        type: SearchAssetType.AssetFile,
+    },
 ];
 
 type AutomationSearchResultType = AutomationSearchQuery['automationSearch'][number];
@@ -133,17 +168,23 @@ function toResultCommand(
         return undefined;
     }
 
+    const descriptor = RESOURCE_COMMAND_DESCRIPTORS.find(({type}) => type === result.type);
+    const projectName = 'projectName' in result ? result.projectName : undefined;
+
     return {
         actions,
+        group: descriptor?.group,
+        icon: descriptor?.icon,
         id: `resource.${result.type}.${result.id}`,
-        subtitle: result.description ?? undefined,
+        subtitle: [projectName, result.description].filter(Boolean).join(' · ') || undefined,
         title: 'label' in result && result.label ? result.label : result.name,
     };
 }
 
-async function searchByType(
+async function searchByTypes(
     query: string,
-    type: SearchAssetType,
+    types: SearchAssetType[],
+    limit: number,
     signal: AbortSignal,
     context: CommandContextI
 ): Promise<ActionCommandI[]> {
@@ -151,9 +192,9 @@ async function searchByType(
         AutomationSearchDocument,
         {
             environmentId: context.environmentId?.toString(),
-            limit: RESOURCE_RESULT_LIMIT,
+            limit,
             query,
-            types: [type],
+            types,
             workspaceId: context.workspaceId?.toString(),
         },
         {signal}
@@ -172,7 +213,8 @@ export const resourceCommandSource: CommandSourceI = {
             children: {
                 minQueryLength: 0,
                 placeholder: descriptor.placeholder,
-                resolve: (query: string, signal: AbortSignal) => searchByType(query, descriptor.type, signal, context),
+                resolve: (query: string, signal: AbortSignal) =>
+                    searchByTypes(query, [descriptor.type], RESOURCE_RESULT_LIMIT, signal, context),
             },
             group: descriptor.group,
             icon: descriptor.icon,
@@ -181,4 +223,11 @@ export const resourceCommandSource: CommandSourceI = {
             when: whenInAutomation(descriptor.available),
         })),
     id: 'resource',
+    search: async (query, signal, context) => {
+        const types = RESOURCE_COMMAND_DESCRIPTORS.filter(({available}) => whenInAutomation(available)(context)).map(
+            ({type}) => type
+        );
+
+        return types.length > 0 ? searchByTypes(query, types, ROOT_SEARCH_RESULT_LIMIT, signal, context) : [];
+    },
 };

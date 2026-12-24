@@ -51,9 +51,9 @@ describe('createClusterElementsEdges', () => {
 
     it('connects the empty slot of a nested root among multiple elements that has no elements of its own', () => {
         const edgeIds = createEdgeIds({
-            tools: [{name: 'approvalGate_1', type: 'aiAgentUtils/v1/approvalGate'}],
+            tools: [{name: 'approvalToolGate_1', type: 'aiAgentUtils/v1/approvalToolGate'}],
         });
 
-        expect(edgeIds).toContain('approvalGate_1=>approvalGate_1-tools-placeholder-0');
+        expect(edgeIds).toContain('approvalToolGate_1=>approvalToolGate_1-tools-placeholder-0');
     });
 });

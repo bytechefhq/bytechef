@@ -2,7 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AiAgentTestingPanel from './AiAgentTestingPanel';
+import AiAgentTestingPanel from '../AiAgentTestingPanel';
 
 const {hookState} = vi.hoisted(() => ({
     hookState: {
@@ -13,8 +13,8 @@ const {hookState} = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('./hooks/useAiAgentTestingPanel', () => ({default: () => hookState}));
-vi.mock('./AiAgentTestingPanelThread', () => ({Thread: () => <div data-testid="thread" />}));
+vi.mock('../hooks/useAiAgentTestingPanel', () => ({default: () => hookState}));
+vi.mock('../AiAgentTestingPanelThread', () => ({Thread: () => <div data-testid="thread" />}));
 vi.mock(
     '@/pages/platform/cluster-element-editor/ai-agent-editor/components/ai-agent-testing-panel/runtime-providers/AiAgentTestRuntimeProvider',
     () => ({default: ({children}: {children: React.ReactNode}) => <div>{children}</div>})
@@ -35,6 +35,25 @@ describe('AiAgentTestingPanel', () => {
 
         expect(screen.getByText('Test this Agent')).toBeInTheDocument();
         expect(hookState.handleTestAgent).not.toHaveBeenCalled();
+    });
+
+    it('is titled Agent Playground before and after Test Agent is clicked', () => {
+        const toPanel = () => (
+            <TooltipProvider>
+                <AiAgentTestingPanel />
+            </TooltipProvider>
+        );
+
+        const {rerender} = render(toPanel());
+
+        expect(screen.getByRole('heading', {name: 'Agent Playground'})).toBeInTheDocument();
+
+        hookState.isTestingAgent = true;
+
+        rerender(toPanel());
+
+        expect(screen.getByTestId('thread')).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Agent Playground'})).toBeInTheDocument();
     });
 
     it('enters testing on mount and never paints the landing when skipIntro is set', () => {

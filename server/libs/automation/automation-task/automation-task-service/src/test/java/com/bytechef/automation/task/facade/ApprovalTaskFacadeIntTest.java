@@ -58,6 +58,7 @@ import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -625,7 +626,8 @@ class ApprovalTaskFacadeIntTest {
         void beforeEach() {
             resumingJobResumeFacade = new JobResumeFacadeImpl(
                 applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryProvider,
-                platformTransactionManager, taskExecutionService, mock(TaskStateFacade.class));
+                platformTransactionManager, taskExecutionService, mock(TaskStateFacade.class),
+                mock(TempFileStorage.class));
 
             resumingApprovalTaskFacade = new ApprovalTaskFacadeImpl(
                 new ApprovalTaskRuleApprovalResolver(

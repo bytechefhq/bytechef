@@ -55,7 +55,7 @@ const TURN_START_TIMEOUT = 15000;
 
 const HUB_CONFIG = process.env.PLAYWRIGHT_HUB_CONFIG ?? '';
 
-const READ_ONLY_TOOL_NAME_PATTERN = /^(list|get|search|read|find|openWorkflowTab$|select|ask)/;
+const READ_ONLY_TOOL_NAME_PATTERN = /^(list|get|search|read|find|openWorkflowTab$|select|ask|MemoryView$)/;
 
 const ANTHROPIC_API_KEY = process.env.PLAYWRIGHT_ANTHROPIC_API_KEY ?? '';
 
@@ -1072,7 +1072,7 @@ test.describe('@live AI Hub configuration', () => {
         await test.step('Assert the navigation and the routes', async () => {
             await page.goto('/automation');
 
-            await page.waitForURL((url) => url.pathname === (hubOn ? AI_HUB_PATH : '/automation/projects'));
+            await page.waitForURL((url) => url.pathname === '/automation/projects');
 
             const aiHubLinks = page
                 .getByRole('navigation', {name: 'Main navigation'})

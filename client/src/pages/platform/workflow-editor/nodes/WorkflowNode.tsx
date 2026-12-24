@@ -529,6 +529,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                                 effectiveDirection === 'LR'
                                     ? '-left-px rounded-l-xs rounded-r-none'
                                     : 'rounded-t-xs rounded-b-none',
+                                isClusterElement && styles.handleEdgeWidth,
                                 data.trigger && 'hidden'
                             )}
                             isConnectable={false}

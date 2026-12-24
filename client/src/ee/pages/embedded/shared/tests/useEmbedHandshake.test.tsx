@@ -4,6 +4,7 @@ import {
     setEmbedCredentials,
 } from '@/ee/pages/embedded/shared/embedCredentials';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {clearTestRunStops} from '@/shared/util/createTestRunStop';
 import {QueryClient, QueryClientProvider, useQuery} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -11,11 +12,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {getEmbedParentOrigin, useEmbedHandshake} from '../useEmbedHandshake';
 
-const dispatchEmbedInit = (origin: string, source: Window) =>
+const dispatchEmbedInit = (origin: string, source: Window, jwtToken: string | undefined = 'jwt-1') =>
     act(() => {
         window.dispatchEvent(
             new MessageEvent('message', {
-                data: {params: {jwtToken: 'jwt-1'}, type: 'EMBED_INIT'},
+                data: {params: {jwtToken}, type: 'EMBED_INIT'},
                 origin,
                 source,
             })
@@ -47,6 +48,43 @@ describe('useEmbedHandshake', () => {
         delete import.meta.env.VITE_EMBEDDED_PARENT_ORIGINS;
 
         applicationInfoStore.setState({embedded: null});
+    });
+
+    describe('with a recorded stop of a test run', () => {
+        const fetchMock = vi.fn(async () => new Response(null, {status: 200}));
+
+        beforeEach(() => {
+            fetchMock.mockClear();
+            clearTestRunStops();
+            localStorage.setItem('bytechef.test-run-stop.workflow:1', String(Date.now()));
+
+            vi.stubGlobal('fetch', fetchMock);
+        });
+
+        afterEach(() => {
+            clearTestRunStops();
+
+            vi.unstubAllGlobals();
+        });
+
+        it('sends the stop again once the parent has passed a token', async () => {
+            renderHook(() => useEmbedHandshake(vi.fn()), {wrapper});
+
+            vi.spyOn(window, 'parent', 'get').mockReturnValue({postMessage: vi.fn()} as unknown as Window);
+
+            dispatchEmbedInit('https://a.example', window.parent, '');
+
+            expect(fetchMock).not.toHaveBeenCalled();
+
+            dispatchEmbedInit('https://a.example', window.parent);
+
+            await waitFor(() =>
+                expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+                    expect.stringContaining('/workflow-tests/1/stop'),
+                    expect.objectContaining({method: 'POST'})
+                )
+            );
+        });
     });
 
     describe('with server-configured allowed parent origins', () => {

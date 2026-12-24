@@ -24,6 +24,8 @@ export const buildSearchResultRoute = (
     const type = result.type;
 
     switch (type) {
+        case SearchAssetType.AiAgent:
+            return result.projectId ? `/automation/projects/${result.projectId}/agents/${result.id}` : undefined;
         case SearchAssetType.ApiCollection:
             return `${listPath('/automation/api-platform/api-collections')}?apiCollectionId=${result.id}`;
         case SearchAssetType.A2AServer:
@@ -34,6 +36,8 @@ export const buildSearchResultRoute = (
             return `/automation/asset-files/${result.id}`;
         case SearchAssetType.Connection:
             return `${listPath('/automation/connections')}?connectionId=${result.id}`;
+        case SearchAssetType.DataSync:
+            return result.projectId ? `/automation/projects/${result.projectId}/data-syncs/${result.id}` : undefined;
         case SearchAssetType.DataTable:
             return `/automation/datatables/${result.id}`;
         case SearchAssetType.Deployment:

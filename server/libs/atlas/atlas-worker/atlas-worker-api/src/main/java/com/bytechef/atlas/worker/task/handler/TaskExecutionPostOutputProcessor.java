@@ -32,4 +32,7 @@ public interface TaskExecutionPostOutputProcessor {
      */
     default void onTaskExecutionFinished(TaskExecution taskExecution) {
     }
+
+    default void onTaskExecutionCancelled(TaskExecution taskExecution) {
+    }
 }

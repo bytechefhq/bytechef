@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.utils.cluster;
 
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.platform.component.ApprovalChannel;
@@ -37,6 +38,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 public class ApprovalGateToolCallback implements GatedToolCallback {
 
+    private final @Nullable AgentStopSignal agentStopSignal;
     private final ToolCallback delegate;
     private final @Nullable String gateName;
     private final ClusterElement gatedClusterElement;
@@ -55,6 +57,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext,
         @Nullable Duration approvalExpiry) {
 
+        this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;
         this.gateName = gateName;
         this.gatedClusterElement = gatedClusterElement;
@@ -92,6 +95,8 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
+        AgentStopSignal.throwIfStopped(agentStopSignal);
+
         String toolName = getName();
 
         Instant expiresAt = Instant.now()

@@ -28,9 +28,12 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.TypeReference;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +52,8 @@ class DaytonaUtilsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void beforeEach() throws Exception {
+        when(mockedHttp.delete(any()))
+            .thenAnswer(invocation -> recordUrl("DELETE " + invocation.getArgument(0)));
         when(mockedHttp.get(any()))
             .thenAnswer(invocation -> recordUrl("GET " + invocation.getArgument(0)));
         when(mockedHttp.post(any()))
@@ -99,6 +104,74 @@ class DaytonaUtilsTest {
         assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("no capacity");
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxDeletesASandboxThatDoesNotStartInTime() {
+        Duration elapsedPerRead = Duration.ofSeconds(61);
+        AtomicLong nanoTime = new AtomicLong();
+
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        assertThatThrownBy(
+            () -> DaytonaUtils.createSandbox(
+                mockedActionContext, "python", () -> nanoTime.getAndAdd(elapsedPerRead.toNanos())))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Daytona sandbox sandbox-1 did not start within 60 seconds (state: creating)");
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxDeletesTheSandboxWhenTheWaitIsInterrupted() {
+        AtomicBoolean lastRequestInterrupted = new AtomicBoolean();
+
+        when(mockedExecutor.execute())
+            .thenAnswer(invocation -> {
+                Thread thread = Thread.currentThread();
+
+                lastRequestInterrupted.set(thread.isInterrupted());
+
+                return mockedResponse;
+            });
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
+                .hasRootCauseInstanceOf(InterruptedException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+        assertThat(lastRequestInterrupted).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxKeepsTheOriginalErrorWhenTheDeleteFails() {
+        when(mockedExecutor.execute())
+            .thenReturn(mockedResponse)
+            .thenThrow(new IllegalStateException("status failed"))
+            .thenThrow(new IllegalStateException("delete failed"));
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
+            .hasMessage("status failed");
+
+        assertThat(requestedUrls).containsExactly(
+            "POST /sandbox", "GET /sandbox/sandbox-1", "DELETE /sandbox/sandbox-1");
     }
 
     @Test
@@ -113,6 +186,32 @@ class DaytonaUtilsTest {
         assertThat(requestedUrls).containsExactly("GET /sandbox/sandbox-1/toolbox-proxy-url");
 
         verify(mockedActionContext, times(1)).http(any());
+    }
+
+    @Test
+    void testDeleteSandboxKeepsTheInterruptForTheRequest() {
+        AtomicBoolean requestInterrupted = new AtomicBoolean();
+
+        when(mockedExecutor.execute())
+            .thenAnswer(invocation -> {
+                Thread thread = Thread.currentThread();
+
+                requestInterrupted.set(thread.isInterrupted());
+
+                return mockedResponse;
+            });
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            DaytonaUtils.deleteSandbox(mockedActionContext, "sandbox-1");
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(requestInterrupted).isTrue();
     }
 
     private Http.Executor recordUrl(String url) {

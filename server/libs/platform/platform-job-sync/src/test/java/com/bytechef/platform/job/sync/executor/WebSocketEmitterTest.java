@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -301,5 +304,53 @@ class WebSocketEmitterTest {
         webSocketEmitter.triggerTimeout();
 
         assertThat(timeoutCount.get()).isZero();
+    }
+
+    @Test
+    void testTimeoutListenerAddedAfterTheTimeoutIsCalledOnce() {
+        WebSocketEmitter webSocketEmitter = new WebSocketEmitter();
+
+        AtomicInteger timeoutCount = new AtomicInteger();
+
+        webSocketEmitter.triggerTimeout();
+        webSocketEmitter.complete();
+
+        webSocketEmitter.addTimeoutListener(timeoutCount::incrementAndGet);
+
+        webSocketEmitter.triggerTimeout();
+
+        assertThat(timeoutCount).hasValue(1);
+    }
+
+    @Test
+    void testTimeoutListenerAddedDuringTheTimeoutIsCalledOnce() throws Exception {
+        for (int round = 0; round < 5000; round++) {
+            WebSocketEmitter webSocketEmitter = new WebSocketEmitter();
+
+            AtomicInteger timeoutCount = new AtomicInteger();
+            CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+
+            CompletableFuture<Void> timeoutFuture = CompletableFuture.runAsync(() -> {
+                awaitBarrier(cyclicBarrier);
+
+                webSocketEmitter.triggerTimeout();
+            });
+
+            awaitBarrier(cyclicBarrier);
+
+            webSocketEmitter.addTimeoutListener(timeoutCount::incrementAndGet);
+
+            timeoutFuture.get(10, TimeUnit.SECONDS);
+
+            assertThat(timeoutCount).hasValue(1);
+        }
+    }
+
+    private static void awaitBarrier(CyclicBarrier cyclicBarrier) {
+        try {
+            cyclicBarrier.await(10, TimeUnit.SECONDS);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }

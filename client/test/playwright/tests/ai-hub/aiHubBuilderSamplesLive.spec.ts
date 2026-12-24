@@ -149,7 +149,7 @@ const SAMPLES: SampleI[] = [
     {
         expectedNodeTypes: [
             /^aiAgent\/v1\//,
-            /^aiAgentUtils\/v1\/approvalGate$/,
+            /^aiAgentUtils\/v1\/approvalToolGate$/,
             /^slack\/v1\/sendChannelMessage$/,
             /^chat\/v1\/chat$/,
         ],
@@ -272,7 +272,7 @@ test.describe('@live Builder samples', () => {
                 await answerInteractiveCards(page, {
                     chooseOption: chooseSampleAnswer,
                     readLastMessage: () => aiHubPage.assistantMessages.last(),
-                    waitForTurnEnd: () => aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT),
+                    waitForTurnEnd: () => aiHubPage.waitForContinuedTurnEnd(LIVE_TURN_TIMEOUT),
                 });
 
                 await expect(aiHubPage.runErrors).toHaveCount(0);

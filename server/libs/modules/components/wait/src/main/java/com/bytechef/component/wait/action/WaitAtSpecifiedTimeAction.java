@@ -17,9 +17,7 @@
 package com.bytechef.component.wait.action;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
-import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.dateTime;
-import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.wait.constant.WaitConstants.DATE_TIME;
 import static com.bytechef.component.wait.constant.WaitConstants.TIMEZONE;
@@ -46,19 +44,15 @@ public class WaitAtSpecifiedTimeAction {
         .title("At Specified Time")
         .description("Pauses the workflow execution until a specified date and time.")
         .properties(
-            object(ResumeResponse.DATA)
-                .properties(
-                    dateTime(DATE_TIME)
-                        .label("Date and Time")
-                        .description("The date and time to wait until before resuming workflow execution.")
-                        .required(true),
-                    string(TIMEZONE)
-                        .label("Timezone")
-                        .description("The timezone in which the specified date and time should be interpreted.")
-                        .options(WaitUtils.getTimeZoneOptions())
-                        .required(true)),
-            bool(ResumeResponse.RESUMED)
-                .description("Whether the workflow was resumed by a webhook call."))
+            dateTime(DATE_TIME)
+                .label("Date and Time")
+                .description("The date and time to wait until before resuming workflow execution.")
+                .required(true),
+            string(TIMEZONE)
+                .label("Timezone")
+                .description("The timezone in which the specified date and time should be interpreted.")
+                .options(WaitUtils.getTimeZoneOptions())
+                .required(true))
         .output(WaitAtSpecifiedTimeAction::output)
         .perform(WaitAtSpecifiedTimeAction::perform)
         .resumePerform(WaitAtSpecifiedTimeAction::resumePerform);

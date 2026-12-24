@@ -8,17 +8,14 @@ import {
     useAutomationProjectsQuery,
     usePublishAutomationProjectMutation,
 } from '@/shared/middleware/graphql';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
+import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
-import {RefObject, useCallback, useEffect, useRef, useState} from 'react';
+import {RefObject, useCallback, useEffect, useRef} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 interface UseAutomationEditorHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -26,8 +23,6 @@ interface UseAutomationEditorHeaderProps {
 }
 
 export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: UseAutomationEditorHeaderProps) => {
-    const [jobId, setJobId] = useState<string | null>(null);
-
     const previousMutatingCountRef = useRef(0);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -63,22 +58,13 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
 
     const queryClient = useQueryClient();
 
-    const {
-        close: closeWorkflowTestStream,
-        error: workflowTestStreamError,
-        getPersistedJobId,
-        persistJobId,
-        setStreamRequest,
-    } = useWorkflowTestStream({
-        onError: () => setJobId(null),
+    const {attachToRun, getPersistedJobId, startRun, stopRun} = useWorkflowTestStream({
         onResult: () => {
             if (bottomResizablePanelRef.current && bottomResizablePanelRef.current.getSize().asPercentage === 0) {
                 bottomResizablePanelRef.current.resize(350);
             }
-
-            setJobId(null);
         },
-        onStart: (startedJobId) => setJobId(startedJobId),
+        onRunRestored: () => setWorkflowIsRunning(true),
         workflowId: workflow.id!,
     });
 
@@ -173,25 +159,22 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
             captureProjectWorkflowTested();
 
             setWorkflowIsRunning(true);
-            setJobId(null);
-            persistJobId(null);
 
             const request = getTestWorkflowStreamPostRequest({
                 environmentId: currentEnvironmentId,
                 id: workflow.id,
             });
 
-            setStreamRequest(request);
+            startRun(request);
         }
     }, [
         bottomResizablePanelRef,
         captureProjectWorkflowTested,
         currentEnvironmentId,
-        persistJobId,
         setShowBottomPanelOpen,
-        setStreamRequest,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
+        startRun,
         workflow.id,
     ]);
 
@@ -205,17 +188,8 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
 
     const handleStopClick = useCallback(() => {
         setWorkflowIsRunning(false);
-        closeWorkflowTestStream();
-        setStreamRequest(null);
+        stopRun();
 
-        const currentJobId = jobId || getPersistedJobId();
-
-        if (currentJobId) {
-            void workflowTestApi.stopWorkflowTest({jobId: currentJobId}, {keepalive: true}).finally(() => {
-                persistJobId(null);
-                setJobId(null);
-            });
-        }
         if (!useWorkflowEditorStore.getState().workflowTestExecution) {
             setShowBottomPanelOpen(false);
 
@@ -223,16 +197,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
                 bottomResizablePanelRef.current.resize(0);
             }
         }
-    }, [
-        bottomResizablePanelRef,
-        closeWorkflowTestStream,
-        getPersistedJobId,
-        jobId,
-        persistJobId,
-        setShowBottomPanelOpen,
-        setStreamRequest,
-        setWorkflowIsRunning,
-    ]);
+    }, [bottomResizablePanelRef, setShowBottomPanelOpen, setWorkflowIsRunning, stopRun]);
 
     // On mount: try to restore an ongoing workflow execution using jobId persisted in localStorage by calling
     // attach endpoint.
@@ -248,19 +213,9 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         }
 
         setWorkflowIsRunning(true);
-        setJobId(persistedJobId);
 
-        setStreamRequest(getTestWorkflowAttachRequest({jobId: persistedJobId}));
-    }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
-
-    useEffect(() => {
-        if (workflowTestStreamError) {
-            setWorkflowIsRunning(false);
-            setStreamRequest(null);
-            persistJobId(null);
-            setJobId(null);
-        }
-    }, [workflowTestStreamError, persistJobId, setWorkflowIsRunning, setStreamRequest]);
+        attachToRun(persistedJobId);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning]);
 
     useEffect(() => {
         if (previousMutatingCountRef.current > 0 && mutatingCount === 0 && project?.published) {

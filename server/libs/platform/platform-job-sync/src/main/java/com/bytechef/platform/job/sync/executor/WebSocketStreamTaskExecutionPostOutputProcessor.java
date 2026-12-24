@@ -70,6 +70,7 @@ class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExecutionPo
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean streamCompleted = new AtomicBoolean();
         AtomicBoolean streamFailed = new AtomicBoolean();
+        AtomicBoolean streamInterrupted = new AtomicBoolean();
 
         emitter.addCompletionListener(() -> {
             streamCompleted.set(true);
@@ -80,16 +81,20 @@ class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExecutionPo
         emitter.addErrorListener(throwable -> {
             streamFailed.set(true);
 
-            notifySseStreamBridges(key, sseStreamBridge -> sseStreamBridge.onError(throwable));
+            if (!streamInterrupted.get()) {
+                notifySseStreamBridges(key, sseStreamBridge -> sseStreamBridge.onError(throwable));
+            }
         });
 
         emitter.addTimeoutListener(() -> {
             streamFailed.set(true);
 
-            notifySseStreamBridges(
-                key,
-                sseStreamBridge -> sseStreamBridge.onError(
-                    new TimeoutException("WebSocket stream timed out for job " + jobId)));
+            if (!streamInterrupted.get()) {
+                notifySseStreamBridges(
+                    key,
+                    sseStreamBridge -> sseStreamBridge.onError(
+                        new TimeoutException("WebSocket stream timed out for job " + jobId)));
+            }
 
             latch.countDown();
         });
@@ -109,6 +114,12 @@ class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExecutionPo
                 }
             }
         } catch (InterruptedException ignored) {
+            if (latch.getCount() > 0) {
+                streamInterrupted.set(true);
+
+                emitter.triggerTimeout();
+            }
+
             Thread thread = Thread.currentThread();
 
             thread.interrupt();

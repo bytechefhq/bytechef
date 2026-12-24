@@ -38,12 +38,12 @@ The workflow editor shows cluster elements in one of two views. The toolbar butt
 
 In the dialog view the agent opens in one of two editors:
 
-- **AI Agent Editor** (the simple editor, the default). The left column, **Configuration**, has the **Model** selector, the **Stream response** switch, the **Instructions to follow**, **User input** and **Attachments** fields, and the **Tools this agent can use** section. The right column, **Agent Playbook**, has a **Test Agent** button for sending test prompts without leaving the editor.
+- **AI Agent Editor** (the simple editor, the default). The left column, **Configuration**, has the **Model** selector, the **Stream response** switch, the **Instructions to follow**, **User input** and **Attachments** fields, and the **Tools this agent can use** section. The right column, **Agent Playground**, has a **Test Agent** button for sending test prompts without leaving the editor.
 - **Advanced editor.** Click **Advanced** in the editor header. The agent and its cluster elements are drawn on a canvas, with one handle for each slot (**Model**, **Memory**, **RAG**, **Guardrails**, **Tools**). This is the only dialog editor that reaches the Memory, RAG and Guardrails slots.
 
 Both editors change the same configuration, so switching loses nothing. The editor you used last is remembered in your browser for every AI Agent node.
 
-![The AI Agent Editor: Configuration on the left, Agent Playbook on the right](agent/agent-editor-two-column.png)
+![The AI Agent Editor: Configuration on the left, Agent Playground on the right](agent/agent-editor-two-column.png)
 
 ![The advanced editor: the Model, Memory, RAG, Guardrails and Tools slots, with a model and two tools attached](agent/agent-advanced-editor.png)
 
@@ -85,13 +85,13 @@ In **Tools this agent can use**, click **Add Tool** to expose a component action
 
 Every tool has optional **Tool Name** and **Tool Description** fields above its own properties. When left blank, the underlying operation's name and description are used. Set them when the default reads poorly to a model or when two tools are hard to tell apart. A tool name can have up to 64 characters: letters, digits, `_` and `-`. Any other character, including a space, is rejected as you type.
 
-A tool placed inside an **Approval Gate Tool** appears in a group marked **requires approval**, with its own **Add Tool** and **Add Channel** buttons. See [Agent Utils Tools](agent-utils#approval-gate-tool).
+A tool placed inside an **Approval Tool Gate** appears in a group marked **requires approval**, with its own **Add Tool** and **Add Channel** buttons. See [Agent Utils Tools](agent-utils#approval-tool-gate).
 
 {/* TODO screenshot: - agent/agent-create-tools.png showing the Tools section with two tools attached. */}
 
 ### Step 9: Test the agent
 
-In the **Agent Playbook** column (or with **Test agent** on the inline frame), click **Test Agent** and send sample prompts. Tool calls appear in the conversation, so you can check the wiring before you deploy the workflow.
+In the **Agent Playground** column (or with **Test agent** on the inline frame), click **Test Agent** and send sample prompts. Tool calls appear in the conversation, so you can check the wiring before you deploy the workflow.
 
 {/* TODO screenshot: - agent/agent-create-test.png showing a test prompt + the assistant's response with tool-call traces. */}
 
@@ -419,7 +419,7 @@ Agent Utils provides built-in tools you attach one by one. See [Agent Utils Tool
 | **Todo Write Tool** | Keep a task list with state tracking during the run. |
 | **Task Tool** | Delegate work to **Subagent** elements you define, each with its own instructions, model and tools. |
 | **Ask User Question Tool** | Pause and ask the user clarifying questions; the run resumes with the answers. Requires the **Chat (stream)** action and a run started from a chat; in other runs, such as scheduled ones, the agent carries on without asking. |
-| **Approval Gate Tool** | Require a human approval before any tool placed inside it runs. |
+| **Approval Tool Gate** | Require a human approval before any tool placed inside it runs. |
 | **Auto Memory Tool** | Keep durable facts across conversations of the same deployment. See [Chat memory vs Auto Memory](#chat-memory-vs-auto-memory). |
 | **Smart Web Fetch Tool** | Fetch a web page and return a summary written by an attached **Model**, with caching. |
 | **Brave Web Search Tool** | Search the web through the Brave Search API. Offered only when the server enables Brave. |

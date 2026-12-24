@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -42,7 +43,10 @@ class WorkflowSearchAssetProviderTest {
         ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
         WorkflowService workflowService = mock(WorkflowService.class);
 
+        List<Project> projects = List.of(createProject(200L, "Shop"));
+
         when(projectService.getWorkspaceProjectIds(10L)).thenReturn(List.of(200L));
+        when(projectService.getProjects(List.of(200L))).thenReturn(projects);
 
         List<ProjectWorkflow> projectWorkflows = List.of(
             createProjectWorkflow(1L, 100L, "w1"), createProjectWorkflow(2L, 100L, "w2"),
@@ -61,6 +65,75 @@ class WorkflowSearchAssetProviderTest {
 
         assertThat(results).extracting(WorkflowSearchResult::id)
             .containsExactly(3L);
+    }
+
+    @Test
+    void testSearchReturnsWorkflowsOfMatchingProjectAfterOwnMatches() {
+        ProjectService projectService = mock(ProjectService.class);
+        ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
+        WorkflowService workflowService = mock(WorkflowService.class);
+
+        List<Project> projects = List.of(createProject(100L, "Orders"), createProject(200L, "Shop"));
+        List<ProjectWorkflow> projectWorkflows = List.of(
+            createProjectWorkflow(1L, 100L, "w1"), createProjectWorkflow(2L, 200L, "w2"),
+            createProjectWorkflow(3L, 200L, "w3"));
+        List<Workflow> workflows = List.of(
+            createWorkflow("w1", "Send invoice"), createWorkflow("w2", "Import order"),
+            createWorkflow("w3", "Clean up"));
+
+        when(projectService.getWorkspaceProjectIds(10L)).thenReturn(List.of(100L, 200L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+        when(projectWorkflowService.getLatestProjectWorkflows()).thenReturn(projectWorkflows);
+        when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
+
+        WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
+            projectService, projectWorkflowService, workflowService);
+
+        List<WorkflowSearchResult> results = workflowSearchAssetProvider.search("order", 10, Set.of(10L));
+
+        assertThat(results).containsExactly(
+            new WorkflowSearchResult(2L, 200L, "Shop", "Import order", null),
+            new WorkflowSearchResult(1L, 100L, "Orders", "Send invoice", null));
+    }
+
+    @Test
+    void testSearchSortsSameNamedWorkflowsByProjectNameBeforeLimit() {
+        ProjectService projectService = mock(ProjectService.class);
+        ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
+        WorkflowService workflowService = mock(WorkflowService.class);
+
+        List<Project> projects = List.of(
+            createProject(100L, "Webhook"), createProject(200L, "array error bug"), createProject(300L, "Slack"));
+        List<ProjectWorkflow> projectWorkflows = List.of(
+            createProjectWorkflow(1L, 100L, "w1"), createProjectWorkflow(2L, 200L, "w2"),
+            createProjectWorkflow(3L, 300L, "w3"), createProjectWorkflow(4L, 200L, "w4"));
+        List<Workflow> workflows = List.of(
+            createWorkflow("w1", "workflow1"), createWorkflow("w2", "workflow1 (2)"),
+            createWorkflow("w3", "workflow1"), createWorkflow("w4", "workflow1"));
+
+        when(projectService.getWorkspaceProjectIds(10L)).thenReturn(List.of(100L, 200L, 300L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+        when(projectWorkflowService.getLatestProjectWorkflows()).thenReturn(projectWorkflows);
+        when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
+
+        WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
+            projectService, projectWorkflowService, workflowService);
+
+        assertThat(workflowSearchAssetProvider.search("workflow1", 10, Set.of(10L)))
+            .extracting(WorkflowSearchResult::id)
+            .containsExactly(4L, 3L, 1L, 2L);
+        assertThat(workflowSearchAssetProvider.search("workflow1", 2, Set.of(10L)))
+            .extracting(WorkflowSearchResult::id)
+            .containsExactly(4L, 3L);
+    }
+
+    private static Project createProject(long id, String name) {
+        Project project = mock(Project.class);
+
+        when(project.getId()).thenReturn(id);
+        when(project.getName()).thenReturn(name);
+
+        return project;
     }
 
     private static ProjectWorkflow createProjectWorkflow(long id, long projectId, String workflowId) {

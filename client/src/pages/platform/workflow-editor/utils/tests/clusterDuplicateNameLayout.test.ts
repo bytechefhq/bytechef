@@ -5,14 +5,14 @@ import {getClusterElementsLayoutElements} from '../layoutUtils';
 
 const nodes: Node[] = [
     {
-        data: {clusterElementTypesCount: 5, clusterElements: {tools: [{name: 'approvalGate_1'}]}},
+        data: {clusterElementTypesCount: 5, clusterElements: {tools: [{name: 'approvalToolGate_1'}]}},
         id: 'chat_1',
         position: {x: 0, y: 0},
         type: 'clusterRoot',
     },
     {
         data: {clusterElementType: 'tools', clusterElementTypeIndex: 4, isNestedClusterRoot: true},
-        id: 'approvalGate_1',
+        id: 'approvalToolGate_1',
         parentId: 'chat_1',
         position: {x: 0, y: 0},
         type: 'workflow',
@@ -20,7 +20,7 @@ const nodes: Node[] = [
     {
         data: {clusterElementType: 'approvalChannels', clusterElementTypeIndex: 1},
         id: 'chat_1',
-        parentId: 'approvalGate_1',
+        parentId: 'approvalToolGate_1',
         position: {x: 0, y: 0},
         type: 'workflow',
     },
@@ -35,6 +35,6 @@ describe('getClusterElementsLayoutElements with a cluster element named like its
             nodes,
         });
 
-        expect(layoutNodes.map((node) => node.id)).toContain('approvalGate_1');
+        expect(layoutNodes.map((node) => node.id)).toContain('approvalToolGate_1');
     });
 });

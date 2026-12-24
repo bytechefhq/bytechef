@@ -116,11 +116,11 @@ describe('getScriptCompletions for a script', () => {
         });
     });
 
-    it('does not offer cluster elements in a script', async () => {
+    it('adds the cluster elements stop in a script', async () => {
         const source = base + 'context.component.aiAgent.';
         const items = await getScriptCompletions({context, cursorOffset: source.length, source});
 
-        expect(items[0].insertText).toBe('chat({$1})');
+        expect(items[0].insertText).toBe('chat({$1}, null, {$2})');
     });
 
     it('offers input keys and nested keys', async () => {

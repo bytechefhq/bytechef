@@ -1,5 +1,6 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {useCommandContext} from '@/shared/command-bar/useCommandContext';
+import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -7,6 +8,7 @@ const hoisted = vi.hoisted(() => {
     return {
         storeState: {
             application: {edition: 'CE'} as {edition: string} | null,
+            assetFileEnabled: false,
             currentType: undefined as PlatformType | undefined,
             flags: {} as Record<string, boolean>,
             knowledgeBaseEnabled: false,
@@ -19,6 +21,7 @@ const hoisted = vi.hoisted(() => {
 interface ApplicationInfoStateI {
     ai: {knowledgeBase: {enabled: boolean}};
     application: {edition: string} | null;
+    assetFile: {enabled: boolean};
     featureFlags: Record<string, boolean>;
 }
 
@@ -27,6 +30,7 @@ vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
         selector({
             ai: {knowledgeBase: {enabled: hoisted.storeState.knowledgeBaseEnabled}},
             application: hoisted.storeState.application,
+            assetFile: {enabled: hoisted.storeState.assetFileEnabled},
             featureFlags: hoisted.storeState.localFeatureFlags,
         }),
 }));
@@ -56,6 +60,7 @@ const {featureFlagsStore} = await import('@/shared/stores/useFeatureFlagsStore')
 
 beforeEach(() => {
     hoisted.storeState.application = {edition: 'CE'};
+    hoisted.storeState.assetFileEnabled = false;
     hoisted.storeState.currentType = undefined;
     hoisted.storeState.flags = {};
     hoisted.storeState.knowledgeBaseEnabled = false;
@@ -63,6 +68,7 @@ beforeEach(() => {
     hoisted.storeState.pathname = '/automation';
 
     featureFlagsStore.setState({featureFlags: {}});
+    useNewLayoutStore.setState({enabled: false, optedOut: false});
 });
 
 describe('useCommandContext', () => {
@@ -101,6 +107,30 @@ describe('useCommandContext', () => {
         expect(result.current).not.toBe(first);
     });
 
+    it('reports the new layout as enabled when the user turned it on', () => {
+        featureFlagsStore.setState({featureFlags: {[NEW_LAYOUT_FEATURE_FLAG]: false}});
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(false);
+
+        act(() => useNewLayoutStore.setState({enabled: true}));
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(true);
+    });
+
+    it('reports the new layout as disabled when the user switched back to the old one', () => {
+        hoisted.storeState.localFeatureFlags = {[NEW_LAYOUT_FEATURE_FLAG]: true};
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(true);
+
+        act(() => useNewLayoutStore.getState().setEnabled(false));
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(false);
+    });
+
     it('exposes feature flags through a stable accessor that reads live state', () => {
         const {rerender, result} = renderHook(() => useCommandContext());
 
@@ -131,6 +161,14 @@ describe('useCommandContext', () => {
         const {result} = renderHook(() => useCommandContext());
 
         expect(result.current.platformMode).toBe(PlatformType.EMBEDDED);
+    });
+
+    it('exposes whether files are enabled', () => {
+        hoisted.storeState.assetFileEnabled = true;
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.assetFileEnabled).toBe(true);
     });
 
     it('exposes whether the knowledge base is enabled', () => {

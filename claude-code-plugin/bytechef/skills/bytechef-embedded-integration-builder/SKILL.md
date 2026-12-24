@@ -44,9 +44,17 @@ automation workflows. Look up every component action, trigger and task you use w
 <!-- transport: mcp uses: createIntegrationWorkflow, listIntegrationWorkflows, getIntegrationWorkflow, updateIntegrationWorkflow -->
 1. `createIntegrationWorkflow` with the integration id and a first definition. It validates the
    definition before saving: if it reports errors, nothing was saved, so fix them and call it again.
-2. To change a workflow, `getIntegrationWorkflow` (find it with `listIntegrationWorkflows`), edit the
-   whole definition, and `updateIntegrationWorkflow` with the version `getIntegrationWorkflow`
-   returned. A stale version is refused; read the workflow again and reapply the change.
+2. To change a workflow, `getIntegrationWorkflow` (find it with `listIntegrationWorkflows`,
+   which returns ids and names, not definitions), then
+   `updateIntegrationWorkflow` with the version it returned. For parameters of existing nodes, or to
+   add, replace or remove tasks or cluster elements, read only the outline (`view: "OUTLINE"`) or the
+   nodes (`nodeNames`) and pass `operations`: `SET_PARAMETERS` with `values` by parameter path,
+   `DELETE_PARAMETERS` with `paths` or `REMOVE_NODE`, each with the `node`, `PUT_TASK` with the `task`
+   and, for a new one, its `position` (`after`, `before`, or `parent` and `slot`), or
+   `PUT_CLUSTER_ELEMENT` with the `node` that holds it, its `clusterElementType` (`model`, `tools`, ...)
+   and the `element`.
+   For every other change, edit and send the whole definition. A stale version is refused; read the
+   workflow again and reapply the change.
 3. Both tools validate in an environment. An Embedded API key fixes it; when signed in, ask the user
    which environment to use and pass it as `environment`.
 <!-- /transport -->

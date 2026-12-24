@@ -21,10 +21,10 @@ import com.bytechef.message.broker.annotation.ConditionalOnMessageBrokerAmqp;
 import com.bytechef.message.route.SystemMessageRoute;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitOperations;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
@@ -47,12 +47,8 @@ public class AmqpMessageBrokerConfiguration {
     }
 
     @Bean
-    AmqpMessageBroker amqpMessageBroker(AmqpTemplate amqpTemplate) {
-        AmqpMessageBroker amqpMessageBroker = new AmqpMessageBroker();
-
-        amqpMessageBroker.setAmqpTemplate(amqpTemplate);
-
-        return amqpMessageBroker;
+    AmqpMessageBroker amqpMessageBroker(RabbitOperations rabbitOperations) {
+        return new AmqpMessageBroker(rabbitOperations);
     }
 
     @Bean

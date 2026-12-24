@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -96,6 +97,22 @@ public final class WorkflowNodes {
     }
 
     /**
+     * Returns the given node and every node nested in it, in the order of {@link #names}. Unlike {@link #locations}, it
+     * includes nodes without a name and nodes that share one.
+     */
+    public static List<WorkflowNode> nodesOf(JsonNode nodeJsonNode, WorkflowNodeKind kind) {
+        List<WorkflowNode> workflowNodes = new ArrayList<>();
+        String nodeName = text(nodeJsonNode, "name");
+
+        forEachNode(
+            new WorkflowNodeLocation(
+                new WorkflowNode(nodeName, kind, nodeName, nodeJsonNode), nodeJsonNode, null, null, null),
+            workflowNodeLocation -> workflowNodes.add(workflowNodeLocation.workflowNode()));
+
+        return workflowNodes;
+    }
+
+    /**
      * Returns every trigger, task and cluster element name, depth first: a node, its cluster elements, then the tasks
      * nested in it.
      */
@@ -159,11 +176,13 @@ public final class WorkflowNodes {
             WorkflowNode workflowNode = new WorkflowNode(
                 text(nodeJsonNode, "name"), kind, text(nodeJsonNode, "name"), nodeJsonNode);
 
-            addNode(locations, new WorkflowNodeLocation(workflowNode, nodesJsonNode, null, null, null));
+            forEachNode(
+                new WorkflowNodeLocation(workflowNode, nodesJsonNode, null, null, null),
+                workflowNodeLocation -> addLocation(locations, workflowNodeLocation));
         }
     }
 
-    private static void addNode(
+    private static void addLocation(
         Map<String, WorkflowNodeLocation> locations, WorkflowNodeLocation workflowNodeLocation) {
 
         WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
@@ -173,8 +192,16 @@ public final class WorkflowNodes {
         if (!name.isEmpty()) {
             locations.putIfAbsent(name, workflowNodeLocation);
         }
+    }
 
-        addClusterElements(locations, workflowNode);
+    private static void forEachNode(
+        WorkflowNodeLocation workflowNodeLocation, Consumer<WorkflowNodeLocation> consumer) {
+
+        consumer.accept(workflowNodeLocation);
+
+        WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
+
+        forEachClusterElement(workflowNode, consumer);
 
         JsonNode nodeJsonNode = workflowNode.jsonNode();
 
@@ -187,15 +214,16 @@ public final class WorkflowNodes {
                 WorkflowNode nestedWorkflowNode = new WorkflowNode(
                     nestedTaskName, WorkflowNodeKind.TASK, nestedTaskName, nestedTaskJsonNode);
 
-                addNode(
-                    locations, new WorkflowNodeLocation(
+                forEachNode(
+                    new WorkflowNodeLocation(
                         nestedWorkflowNode, nestedTaskGroup.containerJsonNode(), nestedTaskGroup.key(), nodeJsonNode,
-                        nestedTaskGroup.slotName()));
+                        nestedTaskGroup.slotName()),
+                    consumer);
             }
         }
     }
 
-    private static void addClusterElements(Map<String, WorkflowNodeLocation> locations, WorkflowNode ownerNode) {
+    private static void forEachClusterElement(WorkflowNode ownerNode, Consumer<WorkflowNodeLocation> consumer) {
         JsonNode ownerJsonNode = ownerNode.jsonNode();
 
         JsonNode clusterElementsJsonNode = ownerJsonNode.get("clusterElements");
@@ -209,16 +237,18 @@ public final class WorkflowNodes {
             JsonNode valueJsonNode = entry.getValue();
 
             if (valueJsonNode.isObject()) {
-                addNode(
-                    locations, new WorkflowNodeLocation(
+                forEachNode(
+                    new WorkflowNodeLocation(
                         clusterElementNode(ownerNode, valueJsonNode), clusterElementsJsonNode, slotName, ownerJsonNode,
-                        slotName));
+                        slotName),
+                    consumer);
             } else {
                 for (JsonNode elementJsonNode : elements(valueJsonNode)) {
-                    addNode(
-                        locations, new WorkflowNodeLocation(
+                    forEachNode(
+                        new WorkflowNodeLocation(
                             clusterElementNode(ownerNode, elementJsonNode), valueJsonNode, null, ownerJsonNode,
-                            slotName));
+                            slotName),
+                        consumer);
                 }
             }
         }

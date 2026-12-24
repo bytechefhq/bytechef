@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -37,17 +38,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.ExecutionErrorEventDTO;
 import com.bytechef.platform.workflow.test.dto.JobStatusEventDTO;
 import com.bytechef.platform.workflow.test.dto.TaskStatusEventDTO;
@@ -57,6 +61,7 @@ import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.web.rest.model.WorkflowTestExecutionModel;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.github.benmanes.caffeine.cache.Cache;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -74,8 +79,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
@@ -88,20 +95,23 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 @WebMvcTest(value = WorkflowTestApiController.class)
 class WorkflowTestApiControllerIntTest {
+
+    private static final String TOO_LONG_JOB_ID = "99999999999999999999";
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
-    private TempFileStorage tempFileStorage;
+    private EditorTempFileStorage editorTempFileStorage;
 
     @MockitoBean
     private TestWorkflowExecutor testWorkflowExecutor;
@@ -114,14 +124,40 @@ class WorkflowTestApiControllerIntTest {
 
     @BeforeEach
     public void beforeEach() {
-        JsonUtils.setObjectMapper(
-            JsonMapper.builder()
-                .build());
-
         Workflow workflow = mock(Workflow.class);
 
         when(workflow.getExtensions(anyString(), any(), any())).thenReturn(List.of());
         when(workflowService.getWorkflow(anyString())).thenReturn(workflow);
+    }
+
+    @Test
+    void testStartStoresTheAttachmentsWhereTheTestRunReadsThem() throws Exception {
+        FileEntry fileEntry = new FileEntry("note.txt", "base64://note");
+        Workflow workflow = mock(Workflow.class);
+
+        when(editorTempFileStorage.storeFileContent("note.txt", "Hello from a file")).thenReturn(fileEntry);
+        when(workflow.getExtensions(anyString(), any(), any()))
+            .thenReturn(List.of(new WorkflowTrigger(Map.of("name", "trigger_1", "type", "chat/v1/newChatRequest"))));
+        when(workflowService.getWorkflow("wf-attachments")).thenReturn(workflow);
+
+        mockMvc.perform(
+            post("/internal/workflows/{id}/tests", "wf-attachments")
+                .queryParam("environmentId", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content(
+                    """
+                        {"inputs": {"trigger_1": {"attachments": [{
+                            "contentType": "text/plain", "name": "note.txt",
+                            "content": [{"text": "<attachment name=note.txt>Hello from a file</attachment>"}]
+                        }]}}}
+                        """))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted());
+
+        verify(testWorkflowExecutor).executeAsync(
+            eq("wf-attachments"), eq(Map.of("trigger_1", Map.of("attachments", List.of(fileEntry)))), any(), eq(1L),
+            any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -348,6 +384,15 @@ class WorkflowTestApiControllerIntTest {
         mockMvc.perform(
             post("/internal/workflow-tests/{jobId}/stop", "undefined"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testStopRejectsAJobIdTooLongForALong() throws Exception {
+        mockMvc.perform(
+            post("/internal/workflow-tests/{jobId}/stop", TOO_LONG_JOB_ID))
+            .andExpect(status().isBadRequest());
+
+        verify(testWorkflowExecutor, never()).stop(anyLong());
     }
 
     @Test
@@ -684,10 +729,10 @@ class WorkflowTestApiControllerIntTest {
 
         @Bean
         WorkflowTestApiController workflowTestApiController(
-            TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+            EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
             WorkflowService workflowService) {
 
-            return new WorkflowTestApiController(tempFileStorage, testWorkflowExecutor, workflowService, 3);
+            return new WorkflowTestApiController(editorTempFileStorage, testWorkflowExecutor, workflowService, 3);
         }
     }
 
@@ -878,17 +923,48 @@ class WorkflowTestApiControllerIntTest {
 
     @Test
     void testResumeAnswersGone() throws Exception {
-        testResumeRefused(1002L, TestRunResumeOutcome.GONE, 410);
+        testResumeRefused(1002L, TestRunResumeOutcome.GONE, 410, content().string(""));
     }
 
     @Test
-    void testResumeAnswersForbidden() throws Exception {
-        testResumeRefused(1003L, TestRunResumeOutcome.FORBIDDEN, 403);
+    void testResumeNamesTheOwnershipRefusal() throws Exception {
+        testResumeRefused(
+            1003L, TestRunResumeOutcome.FORBIDDEN, 403, content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+            jsonPath("$.errorCode").value("TEST_RUN_OWNER_REQUIRED"),
+            jsonPath("$.title").value("Test run owner required"),
+            jsonPath("$.detail").value("Only the person who started this test run can answer it."));
+    }
+
+    @Test
+    void testResumeNamesTheMissingApprovalInput() throws Exception {
+        long jobId = 1014L;
+
+        TestStream firstStream = startRun(jobId);
+
+        doThrow(new ApprovalInputException(List.of("'Reason' is required"))).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        performResume(jobId)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("INVALID_APPROVAL_INPUT"))
+            .andExpect(jsonPath("$.detail").value("The approval form is incomplete: 'Reason' is required."))
+            .andExpect(jsonPath("$.errors[0]").value("'Reason' is required"));
+
+        assertOnlyFirstStreamRegistered(firstStream);
     }
 
     @Test
     void testResumeRejectsANonNumericJobId() throws Exception {
         performResume("undefined")
+            .andExpect(status().isBadRequest());
+
+        verify(testWorkflowExecutor, never()).resumeAsync(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testResumeRejectsAJobIdTooLongForALong() throws Exception {
+        performResume(TOO_LONG_JOB_ID)
             .andExpect(status().isBadRequest());
 
         verify(testWorkflowExecutor, never()).resumeAsync(anyLong(), any(), any(), any(), any());
@@ -1006,6 +1082,44 @@ class WorkflowTestApiControllerIntTest {
     }
 
     @Test
+    void testStopOfARunThatEndsDuringTheCancelReachesTheExecutor() throws Exception {
+        long jobId = 1012L;
+
+        TestStream testStream = startRun(jobId, new CompletableFuture<>() {
+
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                complete(null);
+
+                return super.cancel(mayInterruptIfRunning);
+            }
+        });
+
+        performStop(jobId);
+
+        verify(testWorkflowExecutor).stop(jobId);
+        assertThat(testStream.future()).isNotCancelled();
+        assertNoStreamRegistered(jobId);
+    }
+
+    @Test
+    void testStopOfARunningRunSendsOneError() throws Exception {
+        long jobId = 1013L;
+
+        TestStream testStream = startRun(jobId);
+        CompletableFuture<WorkflowTestExecutionDTO> future = testStream.future();
+        SseStreamBridge sseStreamBridge = testStream.sseStreamBridge();
+
+        future.whenComplete(
+            (result, throwable) -> sseStreamBridge.onEvent(Map.of("event", "error", "payload", "Aborted")));
+
+        performStop(jobId);
+
+        assertThat(StringUtils.countMatches(getBody(testStream.mvcResult()), "event:error")).isEqualTo(1);
+        verify(testWorkflowExecutor, never()).stop(jobId);
+    }
+
+    @Test
     void testLosingResumeLeavesTheWinningStreamRegistered() throws Exception {
         long jobId = 1009L;
 
@@ -1060,7 +1174,8 @@ class WorkflowTestApiControllerIntTest {
         resumeStream.complete();
     }
 
-    private void testResumeRefused(long jobId, TestRunResumeOutcome testRunResumeOutcome, int status)
+    private void testResumeRefused(
+        long jobId, TestRunResumeOutcome testRunResumeOutcome, int status, ResultMatcher... resultMatchers)
         throws Exception {
 
         TestStream firstStream = startRun(jobId);
@@ -1070,7 +1185,7 @@ class WorkflowTestApiControllerIntTest {
 
         performResume(jobId)
             .andExpect(status().is(status))
-            .andExpect(content().string(""));
+            .andExpectAll(resultMatchers);
 
         assertOnlyFirstStreamRegistered(firstStream);
     }
@@ -1185,9 +1300,12 @@ class WorkflowTestApiControllerIntTest {
     }
 
     private TestStream startRun(long jobId) throws Exception {
+        return startRun(jobId, new CompletableFuture<>());
+    }
+
+    private TestStream startRun(long jobId, CompletableFuture<WorkflowTestExecutionDTO> future) throws Exception {
         String key = TenantCacheKeyUtils.getKey(jobId);
         String workflowId = "wf-" + jobId;
-        CompletableFuture<WorkflowTestExecutionDTO> future = new CompletableFuture<>();
         AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
 
         doAnswer(invocation -> {

@@ -24,6 +24,7 @@ dependencies {
     testImplementation("com.zaxxer:HikariCP")
     testImplementation(project(":server:libs:core:encryption:encryption-api"))
     testImplementation(project(":server:libs:core:encryption:encryption-impl"))
+    testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jdbc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-mail-test")
     testImplementation("org.springframework.boot:spring-boot-starter-restclient-test")

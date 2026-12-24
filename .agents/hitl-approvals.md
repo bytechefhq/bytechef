@@ -29,6 +29,10 @@ Tasks inbox section). Load-bearing pieces:
 - **Pausable editor test runs.** The editor's Chat panel and the Agents page test chat start a test run with
   `pausable: true`. The run stays in memory (`PausedTestRuns`, 10 minutes after the last access) and is resumed through
   `POST /internal/workflow-tests/{jobId}/resume` by the user who started it.
+  - An AI agent Playground turn runs as a one-task pausable editor test run. It is resumed through
+    `POST /internal/ai-agent-tests/{testId}/resume`, where `testId` is the job id, under the same rules: same user, in
+    memory, 10 minutes, same bodies. A paused Playground run keeps the model, prompt and tools it paused with, so edits
+    made while the card is open apply from the next message.
   - The gate, `requestApproval` (step and tool) and `askUserQuestion` check `ActionContextAware.isPausableTestRun()` and
     suspend with a `TEST_RUN_INTERACTION` map (`TestRunInteractions`), which the engine sends to the test chat. No link
     is created, no channel runs, and `formUrl` and `APPROVAL_RESUME` are not set.
@@ -36,10 +40,35 @@ Tasks inbox section). Load-bearing pieces:
     using its saved `resumed` sample output; `approval/` and `aiAgent/` steps ignore theirs.
   - The map names the configured channels, so the card can say where a deployed run sends the request. Channels marked
     `fallback` are left out unless every channel is one.
+  - The map also carries the form `inputs`, so the card renders `ApprovalForm` from it instead of fetching the form.
+    `TestWorkflowExecutorImpl` checks an answer with `ApprovalFormInputs`, as a deployed run does. An approval with a
+    missing or invalid input answers 400 (`INVALID_APPROVAL_INPUT`) and the run stays paused.
+  - A File input is submitted as `{name, content}` with base64 content, on every card and on the hosted form
+    (`encodeApprovalFiles`), because AI Hub sends the answer through GraphQL. `ApprovalFormInputs` accepts at most 10 MB
+    and stores the file only once the whole answer is valid. A map without `content`, such as a reference to a stored
+    file, is refused.
   - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
     after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
-  - The tools of a subagent or of an agent called as a tool do not pause. Neither do the steps and tools of a workflow
-    or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
+  - A workflow or agent that a `subflow` or `callAiAgent` step calls pauses the whole run, at any depth.
+    `SubflowChildJobLauncher` keeps the flag on the child job and adds `TEST_RUN_ROOT_JOB_ID`. The root job stays
+    STARTED: `JobSyncExecutor` ends its wait with `AwaitedJob.pausedChildJob`, which it looks up in the job tree.
+    The events and endpoints use the root's job id, `resumeId` is the child's, and `workflowLabel` names the called
+    workflow. Several paused jobs are answered one after the other. The other branches keep working while a card
+    waits. When the run ends meanwhile, answering the card returns 410.
+  - A workflow or agent that an agent calls through the `callWorkflow` or `callAiAgent` tool pauses the run too. The
+    agent suspends for the child job (`SUBFLOW_RESUME`), as in a deployed run, and `AgentJobResumer` resumes it when the
+    child ends. `TestRunChildJobPrincipalFactory` starts the child: it sets the agent's suspended task as the parent
+    task, so the run finds the child in its job tree, and passes on the flags of the run.
+    `SubflowJobStatusEventListener` skips a job with an `AgentSubflowLink`, because its result goes to the agent.
+  - An agent that waits for a child is neither ended nor paused for the user, so no card is shown for the wait itself.
+    An approval that the agent asks for in the same turn, or that another branch of its job asks for, is shown after
+    the agent resumes. A child that fails gives the agent an error outcome. If the child fails while its card is open,
+    the run is stopped instead and answering the card returns 410.
+  - The tools of a subagent and of an `aiAgent` element used as a tool do not pause. `buildNonSuspending` builds a
+    subagent's tools with `ActionContextAware.withoutTestRunPause()`, so `callWorkflow` and `callAiAgent` run in place.
+    An `aiAgent` element passes its tools a context that is not `ActionContextAware`, with the same result.
+  - A stop of an editor test run also stops the called workflows that still work and the other branches of a paused
+    job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
@@ -103,9 +132,12 @@ Tasks inbox section). Load-bearing pieces:
   A run waits on one suspend at a time, so a second approval raised in parallel waits in `QUEUED_SUSPENDS`. A decision
   on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
   that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
-  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
-  never edits a message, so there only the reply differs. The hosted form of a queued approval answers 409 instead of 404
-  (`ApprovalFormFacade.isQueued`), and the page says it is still open instead of no longer available.
+  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler never edits a message, so there
+  only the reply differs. The hosted form of a queued approval answers 409 instead of 404, and so does the form of an
+  approval whose run still works (`ApprovalFormFacade.isNotYetPaused`): the channels deliver before the suspend is
+  stored, so a chat card can load first. The client keeps asking on 409 and shows the form once the run pauses. A 404 is
+  final. The job keeps only its last decided resume id, so an older decided approval also answers 409 while the run
+  works.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.
@@ -169,7 +201,7 @@ Tasks inbox section). Load-bearing pieces:
   the `WEBHOOK_RESPONSE`-tagged task) before the terminal status event.
 - **Sync callers cannot pause.**
   - `SuspendingTasks` (`platform-workflow-execution-api`) tells the steps that can pause a run: `approval/`, `wait/`
-    and `waitForApproval/` tasks, and AI agents with an `approvalGate` or an `approval/v<n>/requestApproval` tool
+    and `waitForApproval/` tasks, and AI agents with an `approvalToolGate` or an `approval/v<n>/requestApproval` tool
     element anywhere in their cluster elements. Subflow tools and Ask User Question are left out on purpose: in a sync
     run the first runs its child inline and the second answers without pausing.
   - Chats stream a workflow that can pause, whether or not one of its actions streams: `hasSseStreamResponse` is true
@@ -178,6 +210,9 @@ Tasks inbox section). Load-bearing pieces:
   - `WebhookWorkflowExecutorImpl.executeSync` rejects a workflow with such a task anywhere in it, nested ones
     included, before the run starts (`ConfigurationException`, `SUSPENDING_TASK_IN_SYNC_EXECUTION`, unwrapped by
     `WebhookTriggerController` rather than surfacing as a 500).
+  - A workflow that a sync run calls must be created on the run's own broker: `SyncChildJobPrincipalFactory`
+    (`WebhookConfiguration`, `WorkflowSubflowSyncExecutorConfiguration`). The global `ChildJobPrincipalFactory` starts it
+    on the main engine, whose completion event never reaches the waiting `JobSyncExecutor`.
   - `SyncExecutionSuspendRejectingTaskDispatcher` (registered in `WebhookConfiguration` and
     `WorkflowSubflowSyncExecutorConfiguration`) fails a sync run before such a step is dispatched, so the step never
     delivers anything. `SyncExecutionSuspendRejectingTaskCompletionHandler`, which must sit ahead of the suspend
@@ -234,8 +269,8 @@ Tasks inbox section). Load-bearing pieces:
 
 ## AI-agent approval gate
 
-- **The gate is a cluster element.** `aiAgentUtils/v1/approvalGate` (`AiAgentUtilsApprovalGate`, TOOLS type, titled
-  "Approval Gate Tool") is registered in `AiAgentUtilsComponentHandler` with two child types: `TOOLS` (what it gates)
+- **The gate is a cluster element.** `aiAgentUtils/v1/approvalToolGate` (`AiAgentUtilsApprovalToolGate`, TOOLS type, titled
+  "Approval Tool Gate") is registered in `AiAgentUtilsComponentHandler` with two child types: `TOOLS` (what it gates)
   and `APPROVAL_CHANNELS` (where requests go). Its properties are `name` (required) and
   `approvalExpiresIn`/`approvalExpiresInUnit` (`ToolConstants`; blank means 60 days). It builds its children through
   `ClusterElementToolCallbacks` and returns them already wrapped in `ApprovalGateToolCallback`, so the agent action
@@ -281,7 +316,7 @@ Tasks inbox section). Load-bearing pieces:
   - `WorkflowValidator.validateMcpToolPermissions` warns when Ask first has no gate, or when a gate has nothing to ask.
   - A tool is read-only only when the server says so and its name is in `knownReadOnlyTools`, stored when a person saves.
 - **Placement rules, enforced twice.** `WorkflowValidator.validateApprovalGatePlacement` reports these as save-time
-  errors, attributed to a node. `AiAgentUtilsApprovalGate.checkGatableChild` and `AiAgentUtilsTaskTool.checkSubagentTools`
+  errors, attributed to a node. `AiAgentUtilsApprovalToolGate.checkGatableChild` and `AiAgentUtilsTaskTool.checkSubagentTools`
   reject the same cases at run time, before the agent runs. The rules apply recursively through nested task tools:
   - no `requestApproval` under a gate (it already raises its own approval);
   - no gate under a gate;
@@ -291,5 +326,5 @@ Tasks inbox section). Load-bearing pieces:
     ChatClient and the suspend orphaned.
 - **Chat-only gate warning.** `validateChatOnlyApprovalChannels` also warns, attributed to the gate node, when a
   workflow with no `chat/` trigger has a gate whose channels are chat-only or **absent** (absent defaults to chat).
-- **Client.** `useAiAgentTools` groups tools nested in an `approvalGate` into `toolGroups` with the gate's label and
+- **Client.** `useAiAgentTools` groups tools nested in an `approvalToolGate` into `toolGroups` with the gate's label and
   channel labels. Ungated tools stay in `tools`.
