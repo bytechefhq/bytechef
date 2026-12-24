@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
@@ -44,6 +45,7 @@ import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -78,6 +80,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.graphql.ResponseError;
@@ -378,10 +381,27 @@ class AppGraphQlControllerIntTest {
             }
             """;
 
+        App app = appService.getApp(APP);
+
+        app.setKind(AppKind.BYTECHEF);
+
+        ArgumentCaptor<AppNeeds> needsCaptor = ArgumentCaptor.forClass(AppNeeds.class);
+
+        when(appService.updateNeeds(eq(APP), needsCaptor.capture())).thenReturn(app);
+        when(appService.acceptNeeds(APP)).thenReturn(app);
+
         execute(WORKSPACE_ADMIN, document)
             .errors()
-            .satisfy(errors -> assertThat(errors).extracting(ResponseError::getErrorType)
-                .doesNotContain(graphql.ErrorType.ValidationError));
+            .verify();
+
+        AppNeeds needs = needsCaptor.getValue();
+
+        TableNeed tableNeed = needs.tables()
+            .get("orders");
+
+        assertThat(tableNeed.links())
+            .containsExactly(
+                Map.entry("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
     }
 
     @Test

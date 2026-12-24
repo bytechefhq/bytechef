@@ -8,7 +8,6 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -35,6 +34,7 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -258,13 +258,13 @@ class AppDraftApiControllerIntTest {
     }
 
     @Test
-    void testGetAppDraftOfANeedWithoutLinksHasNullLinks() throws Exception {
+    void testGetAppDraftOfANeedWithoutLinksHasEmptyLinks() throws Exception {
         when(appDraftFacade.getDraft(1L)).thenReturn(draftDto());
 
         mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.needs.tables.orders.tableName").value("orders"))
-            .andExpect(jsonPath("$.needs.tables.orders.links").value(nullValue()));
+            .andExpect(jsonPath("$.needs.tables.orders.links").value(new LinkedHashMap<>()));
     }
 
     @Test

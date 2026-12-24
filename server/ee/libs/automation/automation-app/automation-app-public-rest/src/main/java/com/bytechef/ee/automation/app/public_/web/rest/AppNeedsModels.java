@@ -217,7 +217,7 @@ final class AppNeedsModels {
             .ownerColumn(need.ownerColumn())
             .writableColumns(List.copyOf(need.writableColumns()))
             .serverSetValues(serverSetValues)
-            .links(links.isEmpty() ? null : toModels(links, AppNeedsModels::toModel));
+            .links(toModels(links, AppNeedsModels::toModel));
     }
 
     private static AppLinkNeedModel toModel(LinkNeed link) {

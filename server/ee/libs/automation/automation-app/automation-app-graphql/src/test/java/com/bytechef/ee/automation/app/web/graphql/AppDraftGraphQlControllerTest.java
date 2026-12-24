@@ -206,6 +206,20 @@ class AppDraftGraphQlControllerTest {
         verifyNoInteractions(appDraftFacade);
     }
 
+    @Test
+    void testUpdateAppNeedsRefusesALinkColumnListedTwice() {
+        AppDataTableNeedLink customerLink = new AppDataTableNeedLink(
+            "customer", "customers", List.of(new AppDataTableNeedColumn("name", ColumnType.STRING)), "name");
+        AppNeedsInput needs = newLinkedNeedsInput(List.of(customerLink, customerLink));
+
+        assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs)).isInstanceOfSatisfying(
+            ConfigurationException.class,
+            configurationException -> assertThat(configurationException.getErrorKey())
+                .isEqualTo(AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey()));
+
+        verifyNoInteractions(appDraftFacade);
+    }
+
     private static AppNeedsInput newLinkedNeedsInput(List<AppDataTableNeedLink> links) {
         return new AppNeedsInput(
             List.of(),
