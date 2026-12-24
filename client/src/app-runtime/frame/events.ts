@@ -1,5 +1,5 @@
 import {type EventMessageI, type EventTypeType, PROTOCOL_VERSION} from '../worker/protocol';
-import {CHOICE_TYPES} from './allowlist';
+import {CHOICE_TYPES, FIELD_TAGS} from './allowlist';
 import {captureDomFunctions} from './domFunctions';
 import {type ElementNodeI, findPart} from './nodes';
 import {isPersonEvent} from './personEvents';
@@ -8,6 +8,7 @@ import type {RendererType} from './renderer';
 
 type KeyFieldsType = Pick<EventMessageI, 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>;
 
+const CONTROL_TAGS = [...FIELD_TAGS, 'button', 'label'];
 const MAXIMUM_KEY_LENGTH = 32;
 
 export function listenToEvents(
@@ -74,14 +75,28 @@ export function listenToEvents(
 
     dom.addEventListener(root, 'submit', (event) => event.preventDefault(), {capture: true});
 
+    function findLink(elementNode: ElementNodeI) {
+        for (
+            let node: ElementNodeI | null = elementNode;
+            node && !CONTROL_TAGS.includes(node.tag);
+            node = node.parent
+        ) {
+            if (node.tag === 'a') {
+                return node;
+            }
+        }
+
+        return undefined;
+    }
+
     function followLink(elementNode: ElementNodeI, event: Event) {
-        const link = findPart(elementNode, 'a');
+        const link = findLink(elementNode);
 
         if (
             link?.linkAddress &&
             isPersonEvent(event) &&
-            !renderer.wasFocusedByApp(elementNode) &&
-            !renderer.wasFocusedByApp(link)
+            !renderer.wasFocusedByApp(elementNode, event.timeStamp) &&
+            !renderer.wasFocusedByApp(link, event.timeStamp)
         ) {
             openLink(link.linkAddress);
         }

@@ -1123,22 +1123,20 @@ describe('renderer', () => {
 
             frame.draw([['focus', 1]]);
 
-            expect(frame.renderer.wasFocusedByApp(input)).toBe(false);
+            const focusedAt = performance.now();
+
+            expect(frame.renderer.wasFocusedByApp(input, focusedAt)).toBe(false);
 
             hasFocusMock.mockReturnValue(true);
 
             frame.draw([['focus', 1]]);
 
-            expect(frame.renderer.wasFocusedByApp(input)).toBe(true);
-            expect(frame.renderer.wasFocusedByApp(button)).toBe(false);
+            vi.advanceTimersByTime(4000);
 
-            vi.advanceTimersByTime(499);
-
-            expect(frame.renderer.wasFocusedByApp(input)).toBe(true);
-
-            vi.advanceTimersByTime(1);
-
-            expect(frame.renderer.wasFocusedByApp(input)).toBe(false);
+            expect(frame.renderer.wasFocusedByApp(input, focusedAt - 100)).toBe(true);
+            expect(frame.renderer.wasFocusedByApp(input, focusedAt + 499)).toBe(true);
+            expect(frame.renderer.wasFocusedByApp(input, focusedAt + 500)).toBe(false);
+            expect(frame.renderer.wasFocusedByApp(button, focusedAt)).toBe(false);
         });
 
         it('still knows it after the app tried to focus another element', () => {
@@ -1151,7 +1149,7 @@ describe('renderer', () => {
             frame.draw([['focus', 2]]);
 
             expect(input).toHaveFocus();
-            expect(frame.renderer.wasFocusedByApp(frame.renderer.findElement(input)!)).toBe(true);
+            expect(frame.renderer.wasFocusedByApp(frame.renderer.findElement(input)!, performance.now())).toBe(true);
         });
 
         it('scrolls only while the document has the focus, and only inside the frame', () => {
