@@ -196,6 +196,23 @@ class AppProjectH2IntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testFindProjectIdsOfAWorkspace() {
+        createAcceptedStandaloneApp("Portal");
+
+        long firstProjectId = projectId;
+        long firstWorkspaceId = workspaceId;
+
+        workspaceId = createWorkspace();
+        projectId = createProject("Support");
+
+        createAcceptedStandaloneApp("Desk");
+
+        assertThat(appRepository.findProjectIds(firstWorkspaceId)).containsExactly(firstProjectId);
+        assertThat(appRepository.findProjectIds(workspaceId)).containsExactly(projectId);
+        assertThat(appRepository.findProjectIds(null)).containsExactlyInAnyOrder(firstProjectId, projectId);
+    }
+
+    @Test
     void testInstanceVersionAndDeploymentQueries() {
         long appId = createAcceptedStandaloneApp("Portal");
 

@@ -773,6 +773,23 @@ class AppProjectDeploymentIntTest extends AbstractAppDeploymentIntTest {
             .doesNotContain(otherProjectId);
     }
 
+    @Test
+    void testProjectsWithAppsAreFoundPerWorkspace() {
+        createAcceptedStandaloneApp("Portal");
+
+        long firstProjectId = projectId;
+        long firstWorkspaceId = workspaceId;
+
+        workspaceId = createWorkspace();
+        projectId = createProject("Support");
+
+        createAcceptedStandaloneApp("Desk");
+
+        assertThat(appService.getProjectIds(firstWorkspaceId)).containsExactly(firstProjectId);
+        assertThat(appService.getProjectIds(workspaceId)).containsExactly(projectId);
+        assertThat(appService.getProjectIds(null)).containsExactlyInAnyOrder(firstProjectId, projectId);
+    }
+
     private void addApiEndpointWorkflow(long workflowProjectId) {
         projectWorkflowFacade.addWorkflow(workflowProjectId, API_ENDPOINT_DEFINITION);
     }
