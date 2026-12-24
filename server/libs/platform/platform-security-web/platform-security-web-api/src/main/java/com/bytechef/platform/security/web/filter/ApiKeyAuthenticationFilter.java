@@ -40,6 +40,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.AuthenticationConverter;
 import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
@@ -68,14 +69,13 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         .getContextHolderStrategy();
     private final SecurityContextRepository securityContextRepository = new RequestAttributeSecurityContextRepository();
     private final AuthenticationSuccessHandler successHandler = new PassthroughSuccessHandler();
-    private final AuthenticationFailureHandler failureHandler = new AuthenticationEntryPointFailureHandler(
-        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED));
     private final AuthenticationFailureHandler serviceUnavailableFailureHandler =
         createServiceUnavailableFailureHandler();
 
     private final AuthenticationConverter authenticationConverter;
     private final @Nullable AuthenticationEventPublisher authenticationEventPublisher;
     private final AuthenticationManager authenticationManager;
+    private final AuthenticationFailureHandler failureHandler;
     private final RequestMatcher requestMatcher;
 
     public ApiKeyAuthenticationFilter(
@@ -90,9 +90,24 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         AuthenticationManager authenticationManager,
         @Nullable AuthenticationEventPublisher authenticationEventPublisher) {
 
+        this(
+            requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher,
+            new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED));
+    }
+
+    /**
+     * @param authenticationEntryPoint answers a request whose credential is missing or not valid
+     */
+    public ApiKeyAuthenticationFilter(
+        RequestMatcher requestMatcher, AuthenticationConverter authenticationConverter,
+        AuthenticationManager authenticationManager,
+        @Nullable AuthenticationEventPublisher authenticationEventPublisher,
+        AuthenticationEntryPoint authenticationEntryPoint) {
+
         this.authenticationConverter = authenticationConverter;
         this.authenticationEventPublisher = authenticationEventPublisher;
         this.authenticationManager = authenticationManager;
+        this.failureHandler = new AuthenticationEntryPointFailureHandler(authenticationEntryPoint);
         this.requestMatcher = new NegatedRequestMatcher(requestMatcher);
     }
 
