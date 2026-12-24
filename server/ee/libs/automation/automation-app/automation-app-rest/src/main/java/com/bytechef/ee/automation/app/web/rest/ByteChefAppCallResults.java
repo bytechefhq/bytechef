@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.web.rest;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Time;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -33,6 +34,7 @@ final class ByteChefAppCallResults {
             case Map<?, ?> map -> toJsonObject(map);
             case Collection<?> collection -> toJsonArray(collection);
             case java.sql.Date date -> String.valueOf(date.toLocalDate());
+            case LocalDate localDate -> String.valueOf(localDate);
             case Time time -> String.valueOf(time.toLocalTime());
             case Date date -> String.valueOf(date.toInstant());
             case BigDecimal number -> toJsonNumber(number);

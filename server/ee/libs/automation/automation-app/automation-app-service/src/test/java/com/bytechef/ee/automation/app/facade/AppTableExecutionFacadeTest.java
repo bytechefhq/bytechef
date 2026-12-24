@@ -7,18 +7,31 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.reach.AppReach;
@@ -30,17 +43,41 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
+import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -53,20 +90,29 @@ import org.springframework.transaction.PlatformTransactionManager;
  */
 class AppTableExecutionFacadeTest {
 
+    private static final long APP_INSTANCE_ID = 2L;
+    private static final long DATA_TABLE_ID = 5L;
+    private static final DataTableRowGroups GROUPS = new DataTableRowGroups(
+        List.of(new Group(Map.of("status", "Waiting"), Map.of("rows", 3L))), true);
+    private static final long WORKSPACE_ID = 3L;
+
+    private final ApplicationProperties applicationProperties = new ApplicationProperties();
+    private final AppReachResolver appReachResolver = mock(AppReachResolver.class);
+    private AppTableExecutionFacade appTableExecutionFacade;
+    private final AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(Duration.ofMillis(50));
     private final StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+    private final DataTableRowService dataTableRowService = mock(DataTableRowService.class);
+    private final DataTableService dataTableService = mock(DataTableService.class);
+    private final ExternalInvocationRecorder externalInvocationRecorder = mock(ExternalInvocationRecorder.class);
 
-    @AfterEach
-    void afterEach() {
-        SecurityContextHolder.clearContext();
-    }
-
-    @Test
-    void testCallIsRefusedWithoutTheDataTableModule() {
+    @BeforeEach
+    void beforeEach() {
         AppInstance appInstance = mock(AppInstance.class);
 
         when(appInstance.getAppId()).thenReturn(1L);
-        when(appInstance.getId()).thenReturn(2L);
+        when(appInstance.getId()).thenReturn(APP_INSTANCE_ID);
         when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.BYTECHEF);
+        when(appInstance.getWorkspaceId()).thenReturn(WORKSPACE_ID);
         when(appInstance.isEnabled()).thenReturn(true);
         when(appInstance.isInVersion()).thenReturn(true);
         when(appInstance.isProjectDeploymentEnabled()).thenReturn(true);
@@ -75,45 +121,278 @@ class AppTableExecutionFacadeTest {
 
         when(app.getStatus()).thenReturn(AppStatus.ACTIVE);
 
-        TableNeed tableNeed = new TableNeed(
-            "requests", Map.of(), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of());
-
-        AppReach appReach = new AppReach(
-            List.of(), List.of(), List.of(new TableReach(1L, "requests", tableNeed, 5L)), List.of());
-
         AppInstanceService appInstanceService = mock(AppInstanceService.class);
-        AppReachResolver appReachResolver = mock(AppReachResolver.class);
         AppService appService = mock(AppService.class);
-        ExternalInvocationRecorder externalInvocationRecorder = mock(ExternalInvocationRecorder.class);
 
-        when(appReachResolver.getReach(appInstance)).thenReturn(appReach);
-        when(appInstanceService.getAppInstance(2L)).thenReturn(appInstance);
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
         when(appService.getApp(1L)).thenReturn(app);
 
-        ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider = beanFactory.getBeanProvider(
-            DataTableRowFacade.class);
-        ObjectProvider<DataTableRowService> dataTableRowServiceProvider = beanFactory.getBeanProvider(
-            DataTableRowService.class);
-        ObjectProvider<DataTableService> dataTableServiceProvider = beanFactory.getBeanProvider(
-            DataTableService.class);
+        allow(AppDataTableOperation.READ);
 
-        AppTableExecutionFacade appTableExecutionFacade = new AppTableExecutionFacadeImpl(
-            appInstanceService, appReachResolver, appService, dataTableRowFacadeProvider,
-            dataTableRowServiceProvider, dataTableServiceProvider, externalInvocationRecorder,
+        appTableExecutionFacade = new AppTableExecutionFacadeImpl(
+            appInstanceService, applicationProperties, appReachResolver, appService, appTableSummaryPlaces,
+            beanFactory.getBeanProvider(DataTableRowFacade.class),
+            beanFactory.getBeanProvider(DataTableRowService.class),
+            beanFactory.getBeanProvider(DataTableService.class), externalInvocationRecorder,
             mock(PlatformTransactionManager.class));
 
         SecurityContext securityContext = SecurityContextHolder.getContext();
 
         securityContext.setAuthentication(
             new TestingAuthenticationToken(
-                new AppPrincipal("public", 1L, 2L, 3L, Environment.PRODUCTION, new AppUser(4L, "user")), null));
+                new AppPrincipal(
+                    "public", 1L, APP_INSTANCE_ID, WORKSPACE_ID, Environment.PRODUCTION, new AppUser(4L, "user")),
+                null));
+    }
 
-        assertThatThrownBy(
-            () -> appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0)))
-                .isInstanceOf(ConfigurationException.class)
-                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                .isEqualTo(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey());
+    @AfterEach
+    void afterEach() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void testCallIsRefusedWithoutTheDataTableModule() {
+        assertRefused(
+            () -> appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0)),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         verify(externalInvocationRecorder).record(any());
+    }
+
+    @Test
+    void testSummaryIsRecordedAsSummarize() {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize("requests", newQuery("status", null));
+
+        assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+        assertRecorded(ExternalInvocationStatus.SUCCESS);
+    }
+
+    @Test
+    void testRefusedSummaryIsRecordedAsSummarize() {
+        addDataTableModule();
+        allow(AppDataTableOperation.CREATE);
+
+        assertRefused(
+            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertRecorded(ExternalInvocationStatus.ERROR);
+    }
+
+    @Test
+    void testSummaryOverTheTimeoutIsRefused() {
+        addDataTableModule();
+
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenThrow(new QueryTimeoutException("SELECT secret"));
+
+        assertRefused(
+            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            AppErrorType.APP_DATA_TABLE_TIMEOUT, "The summary took too long. Narrow the filter.");
+        assertRecorded(ExternalInvocationStatus.ERROR);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+        "null, PT10S", "PT3S, PT3S"
+    }, nullValues = "null")
+    void testSummaryTimeout(Duration summaryTimeout, Duration expectedTimeout) {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.DataTable dataTable = app.getDataTable();
+
+        dataTable.setSummaryTimeout(summaryTimeout);
+
+        appTableExecutionFacade.summarize("requests", newQuery("status", null));
+
+        verify(dataTableRowService).summarizeRows(
+            eq(DATA_TABLE_ID), any(), any(), eq(expectedTimeout), anyLong());
+    }
+
+    @Test
+    void testTimeZoneThatTheDatabaseDoesNotKnowIsReplacedByUtc() {
+        addDataTableModule();
+
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenThrow(new DataTableUnknownTimeZoneException(ZoneId.of("Europe/Zagreb")))
+            .thenReturn(GROUPS);
+
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
+            "requests", newQuery("status", "Europe/Zagreb"));
+
+        assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+
+        ArgumentCaptor<DataTableRowSummary> summaryCaptor = ArgumentCaptor.forClass(DataTableRowSummary.class);
+
+        verify(dataTableRowService, times(2)).summarizeRows(
+            anyLong(), any(), summaryCaptor.capture(), any(), anyLong());
+
+        assertThat(summaryCaptor.getAllValues()).extracting(DataTableRowSummary::timeZone)
+            .containsExactly(ZoneId.of("Europe/Zagreb"), ZoneId.of("UTC"));
+        assertRecorded(ExternalInvocationStatus.SUCCESS);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2, 4, app", "3, 10, server"
+    })
+    void testSummaryWithoutAFreePlaceLeavesOnlyALogLine(
+        long firstAppInstanceId, int placeCount, String limitName) throws InterruptedException {
+
+        addDataTableModule();
+
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        Logger logger = (Logger) LoggerFactory.getLogger(AppTableSummaryPlaces.class);
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        CountDownLatch finishLatch = new CountDownLatch(1);
+
+        List<Thread> threads = occupyPlaces(firstAppInstanceId, placeCount, finishLatch);
+
+        try {
+            assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
+                .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)));
+
+            verify(externalInvocationRecorder, never()).record(any());
+
+            assertThat(listAppender.list).singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                    assertThat(event.getFormattedMessage()).isEqualTo(
+                        "A summary of app instance 2 found no free place, the limit of the %s is full", limitName);
+                });
+
+            assertRefused(
+                () -> appTableExecutionFacade.summarize("requests", newQuery("salary", null)),
+                AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'salary' is not a column of the data table");
+        } finally {
+            finishLatch.countDown();
+            logger.detachAppender(listAppender);
+
+            for (Thread thread : threads) {
+                thread.join();
+            }
+        }
+    }
+
+    @Test
+    void testColumnDroppedDuringTheSummaryNamesNoOtherColumn() {
+        addDataTableModule();
+
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenAnswer(invocation -> {
+                whenDataTableHas(new ColumnSpec("salary", ColumnType.NUMBER));
+
+                throw new IllegalArgumentException("Unknown column: status; available columns: salary");
+            });
+
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+            .withMessageNotContaining("salary")
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey());
+    }
+
+    private void addDataTableModule() {
+        beanFactory.addBean("dataTableRowService", dataTableRowService);
+        beanFactory.addBean("dataTableService", dataTableService);
+
+        whenDataTableHas(new ColumnSpec("status", ColumnType.STRING), new ColumnSpec("salary", ColumnType.NUMBER));
+    }
+
+    private void allow(AppDataTableOperation operation) {
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING), Set.of(operation), null, List.of(), Map.of());
+
+        AppReach appReach = new AppReach(
+            List.of(), List.of(), List.of(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID)), List.of());
+
+        when(appReachResolver.getReach(any())).thenReturn(appReach);
+    }
+
+    private void assertRecorded(ExternalInvocationStatus status) {
+        ArgumentCaptor<ExternalInvocationEvent> eventCaptor = ArgumentCaptor.forClass(ExternalInvocationEvent.class);
+
+        verify(externalInvocationRecorder).record(eventCaptor.capture());
+
+        ExternalInvocationEvent event = eventCaptor.getValue();
+
+        assertThat(event.operationName()).isEqualTo("SUMMARIZE");
+        assertThat(event.status()).isEqualTo(status);
+    }
+
+    private static void assertRefused(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(throwingCallable)
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(appErrorType.getErrorKey());
+    }
+
+    private static void assertRefused(ThrowingCallable throwingCallable, AppErrorType appErrorType, String message) {
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(throwingCallable)
+            .withMessage(message)
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(appErrorType.getErrorKey());
+    }
+
+    private static AppTableSummaryQueryDTO newQuery(String columnName, String timeZone) {
+        return new AppTableSummaryQueryDTO(
+            null, List.of(new GroupColumn(columnName, null)), List.of(new Measure("rows", Function.COUNT, null)),
+            List.of(), 100, timeZone);
+    }
+
+    private List<Thread> occupyPlaces(long firstAppInstanceId, int placeCount, CountDownLatch finishLatch)
+        throws InterruptedException {
+
+        CountDownLatch runningLatch = new CountDownLatch(placeCount);
+        List<Thread> threads = new ArrayList<>();
+
+        for (int index = 0; index < placeCount; index++) {
+            long appInstanceId = firstAppInstanceId + index / 4;
+
+            Thread thread = new Thread(
+                () -> appTableSummaryPlaces.runWithPlace(
+                    "public", appInstanceId,
+                    () -> {
+                        runningLatch.countDown();
+
+                        try {
+                            finishLatch.await();
+                        } catch (InterruptedException interruptedException) {
+                            throw new IllegalStateException(interruptedException);
+                        }
+
+                        return "ran";
+                    }));
+
+            thread.start();
+
+            threads.add(thread);
+        }
+
+        runningLatch.await();
+
+        return threads;
+    }
+
+    private void whenDataTableHas(ColumnSpec... columnSpecs) {
+        when(dataTableService.fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong()))
+            .thenReturn(
+                Optional.of(
+                    new DataTableInfo(
+                        DATA_TABLE_ID, "requests", WORKSPACE_ID, null, List.of(columnSpecs), Instant.EPOCH)));
+    }
+
+    private void whenSummarized(DataTableRowGroups dataTableRowGroups) {
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenReturn(dataTableRowGroups);
     }
 }

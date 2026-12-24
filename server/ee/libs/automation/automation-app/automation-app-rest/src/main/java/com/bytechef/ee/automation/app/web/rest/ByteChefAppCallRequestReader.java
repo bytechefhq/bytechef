@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
@@ -17,6 +18,10 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -43,11 +48,15 @@ import tools.jackson.databind.ObjectReader;
 class ByteChefAppCallRequestReader {
 
     private static final int DEFAULT_LIMIT = 50;
+    private static final int DEFAULT_SUMMARY_LIMIT = 100;
     private static final int MAX_CONDITION_GROUPS = 20;
     private static final int MAX_FILTER_VALUES = 500;
     private static final int MAX_FILTERS = 100;
+    private static final int MAX_GROUP_COLUMNS = 2;
+    private static final int MAX_MEASURES = 5;
     private static final int MAX_PREVIEW_REPORT_BYTES = 65_536;
     private static final int MAX_SORTS = 10;
+    private static final int MAX_SUMMARY_SORTS = 7;
     private static final TypeReference<Map<String, Object>> MAP_TYPE_REFERENCE = new TypeReference<>() {};
     private static final Pattern ROW_ID_PATTERN = Pattern.compile("-?[0-9]{1,19}");
 
@@ -102,6 +111,12 @@ class ByteChefAppCallRequestReader {
                 yield new ByteChefAppCallRequest.RunWorkflow(
                     readText(bodyJsonNode, "key"),
                     bodyJsonNode.has("input") ? readMap(bodyJsonNode, "input") : Map.of());
+            }
+            case "summarize" -> {
+                requireFields(bodyJsonNode, Set.of("method", "key", "query"));
+
+                yield new ByteChefAppCallRequest.SummarizeRows(
+                    readText(bodyJsonNode, "key"), readSummaryQuery(bodyJsonNode));
             }
             case "update" -> {
                 requireFields(bodyJsonNode, Set.of("method", "key", "rowId", "values"));
@@ -246,6 +261,28 @@ class ByteChefAppCallRequestReader {
         throw invalid("'%s' has an unknown value".formatted(name));
     }
 
+    private static List<GroupColumn> readGroupColumns(JsonNode queryJsonNode) {
+        List<GroupColumn> groupColumns = new ArrayList<>();
+
+        Collection<JsonNode> groupColumnJsonNodes = readElements(queryJsonNode.get("groupBy"), "groupBy");
+
+        if (groupColumnJsonNodes.size() > MAX_GROUP_COLUMNS) {
+            throw invalid("'groupBy' must have at most %d entries".formatted(MAX_GROUP_COLUMNS));
+        }
+
+        for (JsonNode groupColumnJsonNode : groupColumnJsonNodes) {
+            requireObject(groupColumnJsonNode, "group");
+            requireFields(groupColumnJsonNode, Set.of("column", "unit"));
+
+            groupColumns.add(
+                new GroupColumn(
+                    readText(groupColumnJsonNode, "column"),
+                    groupColumnJsonNode.hasNonNull("unit") ? readEnum(groupColumnJsonNode, "unit", Unit.class) : null));
+        }
+
+        return groupColumns;
+    }
+
     private static int readInt(JsonNode jsonNode, String name, int defaultValue) {
         JsonNode valueJsonNode = jsonNode.get(name);
 
@@ -266,6 +303,38 @@ class ByteChefAppCallRequestReader {
         requireObject(valueJsonNode, name);
 
         return objectMapper.convertValue(valueJsonNode, MAP_TYPE_REFERENCE);
+    }
+
+    private static Measure readMeasure(JsonNode measureJsonNode) {
+        requireObject(measureJsonNode, "measure");
+        requireFields(measureJsonNode, Set.of("name", "function", "column"));
+
+        String name = readText(measureJsonNode, "name");
+        Function function = readEnum(measureJsonNode, "function", Function.class);
+        String column = readOptionalText(measureJsonNode, "column");
+
+        try {
+            return new Measure(name, function, column);
+        } catch (IllegalArgumentException exception) {
+            throw invalid(
+                "A measure needs a name of at most 100 characters, and a column unless its function is COUNT");
+        }
+    }
+
+    private static List<Measure> readMeasures(JsonNode queryJsonNode) {
+        List<Measure> measures = new ArrayList<>();
+
+        Collection<JsonNode> measureJsonNodes = readElements(queryJsonNode.get("measures"), "measures");
+
+        if (measureJsonNodes.isEmpty() || measureJsonNodes.size() > MAX_MEASURES) {
+            throw invalid("'measures' must have 1 to %d entries".formatted(MAX_MEASURES));
+        }
+
+        for (JsonNode measureJsonNode : measureJsonNodes) {
+            measures.add(readMeasure(measureJsonNode));
+        }
+
+        return measures;
     }
 
     private static @Nullable String readOptionalText(JsonNode jsonNode, String name) {
@@ -317,8 +386,8 @@ class ByteChefAppCallRequestReader {
         requireFields(queryJsonNode, Set.of("conditions", "limit", "offset", "sorts"));
 
         return new AppTableQueryDTO(
-            readConditions(queryJsonNode), readSorts(queryJsonNode), readInt(queryJsonNode, "limit", DEFAULT_LIMIT),
-            readInt(queryJsonNode, "offset", 0));
+            readConditions(queryJsonNode), readSorts(queryJsonNode, MAX_SORTS),
+            readInt(queryJsonNode, "limit", DEFAULT_LIMIT), readInt(queryJsonNode, "offset", 0));
     }
 
     private static long readRowId(JsonNode bodyJsonNode) {
@@ -345,13 +414,13 @@ class ByteChefAppCallRequestReader {
         throw invalid("'rowId' must be a row id");
     }
 
-    private static List<DataTableRowSort> readSorts(JsonNode queryJsonNode) {
+    private static List<DataTableRowSort> readSorts(JsonNode queryJsonNode, int maxSorts) {
         List<DataTableRowSort> sorts = new ArrayList<>();
 
         Collection<JsonNode> sortJsonNodes = readElements(queryJsonNode.get("sorts"), "sorts");
 
-        if (sortJsonNodes.size() > MAX_SORTS) {
-            throw invalid("'sorts' must have at most %d entries".formatted(MAX_SORTS));
+        if (sortJsonNodes.size() > maxSorts) {
+            throw invalid("'sorts' must have at most %d entries".formatted(maxSorts));
         }
 
         for (JsonNode sortJsonNode : sortJsonNodes) {
@@ -365,6 +434,19 @@ class ByteChefAppCallRequestReader {
         }
 
         return sorts;
+    }
+
+    private AppTableSummaryQueryDTO readSummaryQuery(JsonNode bodyJsonNode) {
+        JsonNode queryJsonNode = bodyJsonNode.get("query");
+
+        requireObject(queryJsonNode, "query");
+        requireFields(
+            queryJsonNode, Set.of("conditions", "groupBy", "limit", "measures", "sorts", "timeZone"));
+
+        return new AppTableSummaryQueryDTO(
+            readConditions(queryJsonNode), readGroupColumns(queryJsonNode), readMeasures(queryJsonNode),
+            readSorts(queryJsonNode, MAX_SUMMARY_SORTS), readInt(queryJsonNode, "limit", DEFAULT_SUMMARY_LIMIT),
+            readOptionalText(queryJsonNode, "timeZone"));
     }
 
     private static String readText(JsonNode jsonNode, String name) {

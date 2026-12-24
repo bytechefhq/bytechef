@@ -35,6 +35,8 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
@@ -43,6 +45,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewErr
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -60,7 +63,10 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
@@ -74,6 +80,7 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -158,6 +165,8 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
+    private static final String SUMMARIZE_BODY = summarizeBody(
+        "{\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}");
 
     private final String appKey = String.valueOf(TenantKey.of());
 
@@ -346,6 +355,83 @@ class ByteChefAppCallApiControllerIntTest {
         call(session("viewer"), body).andExpect(status().isOk());
 
         assertThat(captureQuery()).isEqualTo(new AppTableQueryDTO(List.of(), List.of(), 50, 0));
+    }
+
+    @Test
+    void testSummarize() throws Exception {
+        Map<String, Object> keys = new LinkedHashMap<>();
+
+        keys.put("created", LocalDate.of(2026, 12, 1));
+        keys.put("status", null);
+
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("rows", 3L);
+        values.put("total", new BigDecimal("9007199254740993.000000000"));
+        values.put("average", new BigDecimal("10000000.6666667"));
+        values.put("firstDay", Date.valueOf("2026-12-02"));
+        values.put("lastTime", Timestamp.from(Instant.parse("2026-12-16T23:30:00Z")));
+
+        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+            .thenReturn(new AppTableSummaryDTO(List.of(new Group(keys, values)), true, "Europe/Zagreb"));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(
+                content().string(
+                    "{\"groups\":[{\"keys\":{\"created\":\"2026-12-01\",\"status\":null}," +
+                        "\"values\":{\"rows\":3,\"total\":\"9007199254740993\",\"average\":10000000.6666667," +
+                        "\"firstDay\":\"2026-12-02\",\"lastTime\":\"2026-12-16T23:30:00Z\"}}]," +
+                        "\"isTruncated\":true,\"timeZone\":\"Europe/Zagreb\"}"));
+
+        verify(appTableExecutionFacade).summarize(
+            "requests",
+            new AppTableSummaryQueryDTO(
+                List.of(), List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, null));
+    }
+
+    @Test
+    void testSummarizeOverTheTimeoutIs504() throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+            new ConfigurationException("Told to the viewer", AppErrorType.APP_DATA_TABLE_TIMEOUT));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isGatewayTimeout())
+            .andExpect(jsonPath("$.detail").value("Told to the viewer"))
+            .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_TIMEOUT"))
+            .andExpect(jsonPath("$.errorKey").value(193));
+    }
+
+    @Test
+    void testSummarizeWithoutAFreePlaceIs429() throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+            new ByteChefAppCallLimitExceededException(2));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "2"))
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_LIMIT_EXCEEDED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("summariesAtTheLimits")
+    void testSummaryAtItsLimitsIsTaken(String query) throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any()))
+            .thenReturn(new AppTableSummaryDTO(List.of(), false, "UTC"));
+
+        call(session("viewer"), summarizeBody(query)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedSummaries")
+    void testMalformedSummaryIs400(String query) throws Exception {
+        assertMalformed(summarizeBody(query));
+    }
+
+    @Test
+    void testSummarizeWithoutAQueryIs400() throws Exception {
+        assertMalformed("{\"method\":\"summarize\",\"key\":\"requests\"}");
     }
 
     @Test
@@ -1171,7 +1257,8 @@ class ByteChefAppCallApiControllerIntTest {
             Arguments.of(AppErrorType.APP_DATA_TABLE_UNAVAILABLE, 409),
             Arguments.of(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, 400),
             Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND, 404),
-            Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507));
+            Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504));
     }
 
     static Stream<String> queriesAtTheLimits() {
@@ -1183,6 +1270,37 @@ class ByteChefAppCallApiControllerIntTest {
         return Stream.of(
             conditionsQuery(21, 1), conditionsQuery(21, 0), conditionsQuery(1, 101), conditionsQuery(17, 6),
             sortsQuery(11), inQuery(501));
+    }
+
+    static Stream<String> malformedSummaries() {
+        String measures = "\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]";
+
+        return Stream.of(
+            summaryQuery(3, 1, 0), summaryQuery(0, 6, 0), summaryQuery(0, 0, 0), summaryQuery(0, 1, 8), "{}", "null",
+            "[]", "{\"measures\":{}}", "{\"measures\":[\"leakedMarker\"]}",
+            "{\"leakedMarker\":1," + measures + "}", "{\"offset\":0," + measures + "}",
+            "{\"limit\":\"leakedMarker\"," + measures + "}", "{\"timeZone\":1," + measures + "}",
+            "{\"groupBy\":{\"column\":\"leakedMarker\"}," + measures + "}",
+            "{\"groupBy\":[\"leakedMarker\"]," + measures + "}", "{\"groupBy\":[{}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"unit\":\"month\"}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"unit\":1}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"leakedMarker\":1}]," + measures + "}",
+            "{\"sorts\":[{\"column\":\"rows\",\"direction\":\"desc\"}]," + measures + "}",
+            measureQuery("\"name\":\"leakedMarker\""), measureQuery("\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"count\""),
+            measureQuery("\"name\":\" \",\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"" + "a".repeat(101) + "\",\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"COUNT\",\"column\":\"amount\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"SUM\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"SUM\",\"column\":\" \""),
+            measureQuery("\"name\":\"rows\",\"function\":\"COUNT\",\"leakedMarker\":1"));
+    }
+
+    static Stream<String> summariesAtTheLimits() {
+        return Stream.of(
+            summaryQuery(2, 5, 7), measureQuery("\"name\":\"" + "a".repeat(100) + "\",\"function\":\"COUNT\""),
+            "{\"groupBy\":[{\"column\":\"status\",\"unit\":null}],\"timeZone\":null,\"measures\":[" +
+                "{\"name\":\"rows\",\"function\":\"COUNT\",\"column\":null}]}");
     }
 
     static Stream<Arguments> publishedSourceErrors() {
@@ -1306,6 +1424,24 @@ class ByteChefAppCallApiControllerIntTest {
 
     private static String listBody(String query) {
         return "{\"method\":\"list\",\"key\":\"requests\",\"query\":" + query + "}";
+    }
+
+    private static String measureQuery(String fields) {
+        return "{\"measures\":[{" + fields + "}]}";
+    }
+
+    private static String summarizeBody(String query) {
+        return "{\"method\":\"summarize\",\"key\":\"requests\",\"query\":" + query + "}";
+    }
+
+    private static String summaryQuery(int groupCount, int measureCount, int sortCount) {
+        String group = "{\"column\":\"note\"}";
+        String measure = "{\"name\":\"total\",\"function\":\"SUM\",\"column\":\"amount\"}";
+        String sort = "{\"column\":\"note\",\"direction\":\"ASC\"}";
+
+        return "{\"groupBy\":[" + String.join(",", Collections.nCopies(groupCount, group)) +
+            "],\"measures\":[" + String.join(",", Collections.nCopies(measureCount, measure)) +
+            "],\"sorts\":[" + String.join(",", Collections.nCopies(sortCount, sort)) + "]}";
     }
 
     private static String sortsQuery(int sortCount) {
