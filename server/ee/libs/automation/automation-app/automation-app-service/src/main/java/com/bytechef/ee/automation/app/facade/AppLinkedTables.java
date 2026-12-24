@@ -64,10 +64,6 @@ public class AppLinkedTables {
             String linkColumn = entry.getKey();
             LinkNeed link = entry.getValue();
 
-            if (link == null) {
-                throw newInvalidException("The link column '%s' needs an entry in links".formatted(linkColumn));
-            }
-
             Long targetDataTableId = getTargetDataTableId(dataTableInfo, linkColumn);
 
             if (targetDataTableId == null) {
