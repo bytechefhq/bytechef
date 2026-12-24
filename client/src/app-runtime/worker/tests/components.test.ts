@@ -353,13 +353,18 @@ describe('components', () => {
             }
         );
 
-        it('shows an address it cannot open as text', async () => {
-            const {root} = await renderView(`<p><Link href="www.acme.com" /></p>`);
+        it.each(['www.acme.com', '?', '.', '..', '...', '/', '//', '/ ', '#', '# 5', '? yes', '.5'])(
+            'shows the address "%s" as text and reports nothing',
+            async (address) => {
+                const {getErrors, root} = await renderView(`<p><Link href="${address}" /></p>`);
 
-            expect(root.querySelector('p')).toHaveTextContent('www.acme.com');
-        });
+                expect(root.querySelector('p')?.textContent).toBe(address);
+                expect(root.querySelector('a')).toBeNull();
+                expect(getErrors()).toEqual([]);
+            }
+        );
 
-        it.each(['/requests', '#top', './a', '?page=2'])(
+        it.each(['/requests', '#top', './a', '../a', '?page=2'])(
             'draws the text and reports the address %s once',
             async (address) => {
                 const {getErrors, output, root, screen} = await startView(
@@ -427,9 +432,10 @@ describe('components', () => {
             fireEvent.click(button);
             fireEvent.click(button);
 
-            await waitFor(() => expect(button).toBeDisabled());
+            await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
 
             expect(button).toHaveAttribute('aria-busy', 'true');
+            expect(button).toBeEnabled();
 
             await waitFor(() => expect(getDownloads()).toHaveLength(1));
 
@@ -442,7 +448,7 @@ describe('components', () => {
 
             answerDownload();
 
-            await waitFor(() => expect(button).toBeEnabled());
+            await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
 
             expect(button).not.toHaveAttribute('aria-busy');
             expect(getDownloads()).toHaveLength(1);
@@ -454,6 +460,30 @@ describe('components', () => {
             expect(output).toHaveTextContent('2');
             expect(screen.queryByRole('alert')).toBeNull();
             expect(getErrors()).toEqual([]);
+        });
+
+        it('keeps the focus and ignores clicks while it prepares', async () => {
+            const {answerDownload, getDownloads, output, screen} = await renderView(DOWNLOAD_VIEW, '0');
+
+            const button = screen.getByRole('button', {name: 'Export'});
+
+            button.focus();
+
+            fireEvent.click(button);
+
+            await waitFor(() => expect(getDownloads()).toHaveLength(1));
+
+            expect(button).toHaveFocus();
+
+            fireEvent.click(button);
+
+            answerDownload();
+
+            await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+
+            expect(button).toHaveFocus();
+            expect(getDownloads()).toHaveLength(1);
+            expect(output).toHaveTextContent('1');
         });
 
         it('takes a variant and stays disabled', async () => {

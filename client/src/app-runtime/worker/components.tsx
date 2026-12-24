@@ -40,7 +40,7 @@ interface LabelValueI {
     value: number | string;
 }
 
-const MISTAKEN_ADDRESS_PATTERN = /^[#./?]/;
+const MISTAKEN_ADDRESS_PATTERN = /^(\/[^/\s]|\.{1,2}\/|#\w|\?\w+=)/;
 
 const FieldFrame = ({children, error, hint, id, label}: FieldFrameProps) => (
     <div className="app-field">
@@ -208,6 +208,10 @@ export const DownloadButton = ({
     };
 
     const handleClick = async () => {
+        if (isPreparing) {
+            return;
+        }
+
         setErrorMessage('');
         setIsPreparing(true);
 
@@ -224,7 +228,8 @@ export const DownloadButton = ({
         <>
             <Button
                 aria-busy={isPreparing || undefined}
-                disabled={disabled || isPreparing}
+                aria-disabled={isPreparing || undefined}
+                disabled={disabled}
                 onClick={() => void handleClick()}
                 variant={variant}
             >
