@@ -930,7 +930,8 @@ Where each check lives:
 | Series | 8 | "This chart has too many series to show", or "Other" |
 | All charts of an app | 50 charts, 10,000 marks | "The app shows too many charts at once" |
 
-- A mark is one value: categories times series. A title, note or sentence is cut to 200 characters, a label to 100.
+- A mark is one place for a value: categories times series, also for a gap or a 0. A title, note or sentence is cut to
+  200 characters, a label to 100.
 - Every chart takes one of the 50 places, also one that shows a sentence of its own, such as "Nothing to show yet". A
   chart refused with "The app shows too many charts at once" takes none and is drawn when a place becomes free. So 50
   is no limit for elements: hundreds of refused charts can stand on a page, up to the 5,000 elements of an app.
@@ -942,14 +943,18 @@ Where each check lives:
 
 **What the worker decides**
 
-- Months, days and other periods without rows are added. For a count or a sum they are 0, otherwise a gap. A value
-  that may be one of the groups that were cut off is a gap too, never 0.
+- Months, days and other periods without rows are added to a `summary`, unless it is sorted by a measure. `data` is
+  never filled. For a count or a sum they are 0, otherwise a gap. A value that may be one of the groups that were cut
+  off is a gap too, never 0. This rests on the server, which leaves out a first group that was cut in the middle
+  unless it is the only one (`DataTableSummaryQuery.dropCutValue`).
 - With more periods than fit, the newest are drawn, with "Not all groups are shown" and the range of all groups. So
   one row with a day in the year 202 leaves a chart per day working.
-- A split into more than 8 values becomes the 7 largest and "Other", but only for a count or a sum: eight averages
-  can't be made into one. "Other" is a gap when one of its parts may be missing.
-- A pie shows the 7 largest slices and "Other". It leaves out rows without a number and says "Rows without a number
-  are not shown". A pie of a summary that was cut off shows only a sentence, because its shares would be wrong.
+- A split of a `summary` into more than 8 values becomes the 7 largest and "Other", but only for a count or a sum:
+  eight averages can't be made into one. "Other" is a gap when one of its parts may be missing. A split of `data` into
+  more than 8 values shows a sentence.
+- A pie with more than 8 slices shows the 7 largest and "Other". It leaves out rows without a number and says "Rows
+  without a number are not shown". A pie of a summary that was cut off shows only a sentence, because its shares would
+  be wrong. It is reported as a mistake that says what to do, since the app can raise `limit` or use bars.
 - A line leaves out the group without a date and says "Rows without a date are not shown".
 - While a changed filter loads, the old chart stays with the note "Loading…", so the focus isn't lost. This works only
   with `summary`: `data` doesn't know that it is loading.
@@ -958,12 +963,16 @@ Where each check lives:
 
 **Colors.** 0 to 7 are given out in order, 8 is grey and only for "Other". `chartColors.ts` remembers the color of a
 value per column for the whole app, so "Open" has the same color in every chart, unless another value of that chart
-already has it. Only the shapes and the small squares beside the names have these colors, never a text.
+already has it. It remembers 1,000 values and forgets the ones that were away the longest, but never one of a chart on
+the page (`holdColors`). Only the shapes and the small squares beside the names have these colors, never a text.
 
 **Drawing.** The plot is 240 px high, and every scale contains 0, for lines too. Ticks are short from 1,000 on (`1K`,
 `9.5K`), because a tick doesn't know the others; the box and the table have the whole number. Numbers and dates follow
-the language of the browser, the texts of the runtime are English. Labels are HTML above the `svg`, at most 120 px
-wide.
+the language of the browser, the texts of the runtime are English. Labels are HTML above the `svg`, at most 144 px
+wide, so that "Week of Oct 12, 2026" fits.
+
+In a bar chart a value that isn't 0 is at least 2 px high, also below 0. A gap is a short grey dashed line at 0, and a
+0 leaves its place empty. A gap in a line breaks the line.
 
 **Width.** `Chart` puts the class `app-chart` around the element. It fills a row, and `frame.css` gives it a smallest
 width in a table cell. Charts belong in cards, stacks and columns. A cell beside a long text is only about 38 px wide
