@@ -1,8 +1,10 @@
+import {DOWNLOAD_TOO_LARGE_MESSAGE, readDownload} from '../shared/download';
 import {
     type CallMessageI,
     type ErrorMessageI,
     type ErrorPlaceType,
     PROTOCOL_VERSION,
+    type ResultMessageI,
     type UiMessageI,
     isResultMessage,
 } from '../worker/protocol';
@@ -14,13 +16,16 @@ import {type FrameMessageType, type RendererMessageType, isPingMessage, isStartM
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
 
+const DOWNLOAD_WINDOW_LENGTH = 10_000;
 const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
+const MAXIMUM_DOWNLOADS = 5;
 const MAXIMUM_ERROR_LENGTH = 2000;
 const MAXIMUM_ERRORS = 20;
 const MAXIMUM_MESSAGES = 400;
 const REFUSED_CALL_MESSAGE =
     'A call may hold only plain data, no object or list more than once, and at most 100,000 values ' +
     'and 5,000,000 characters.';
+const TOO_MANY_DOWNLOADS_MESSAGE = 'The app prepares too many files at once. Wait a moment.';
 
 const viewer = window.parent;
 
@@ -31,6 +36,7 @@ const renderer = createRenderer(root, postFromRenderer);
 const checkCall = createCallCheck();
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
+const takeDownload = createRateLimit(MAXIMUM_DOWNLOADS, DOWNLOAD_WINDOW_LENGTH);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
 
 let hasRefusedCall = false;
@@ -111,18 +117,29 @@ function receiveCall(message: CallMessageI) {
     } else if (result === 'exceeded') {
         postFromRenderer({budget: 'callData', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
     } else {
-        worker?.postMessage({
-            error: REFUSED_CALL_MESSAGE,
-            id: message.id,
-            kind: 'result',
-            version: PROTOCOL_VERSION,
-        });
+        refuse(message.id, REFUSED_CALL_MESSAGE);
 
         if (!hasRefusedCall) {
             hasRefusedCall = true;
 
             post({kind: 'error', message: REFUSED_CALL_MESSAGE, version: PROTOCOL_VERSION, where: 'call'});
         }
+    }
+}
+
+function receiveDownload(message: Record<string, unknown>, id: number) {
+    if (!takeDownload()) {
+        refuse(id, TOO_MANY_DOWNLOADS_MESSAGE);
+
+        return;
+    }
+
+    const content = readDownload(message);
+
+    if (content) {
+        post({...content, id, kind: 'download', version: PROTOCOL_VERSION});
+    } else {
+        refuse(id, DOWNLOAD_TOO_LARGE_MESSAGE);
     }
 }
 
@@ -151,9 +168,17 @@ function receiveFromWorker(event: MessageEvent) {
         }
     } else if (message.kind === 'call' && Number.isSafeInteger(message.id)) {
         receiveCall(message as unknown as CallMessageI);
+    } else if (message.kind === 'download' && Number.isSafeInteger(message.id)) {
+        receiveDownload(message, message.id as number);
     } else if (message.kind === 'error' && typeof message.message === 'string') {
         postError(message.message, message.where, message.line);
     }
+}
+
+function refuse(id: number, error: string) {
+    const result: ResultMessageI = {error, id, kind: 'result', version: PROTOCOL_VERSION};
+
+    worker?.postMessage(result);
 }
 
 function startWorker(code: string) {

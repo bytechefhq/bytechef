@@ -1,4 +1,10 @@
-import {type CallMessageI, type ErrorMessageI, PROTOCOL_VERSION, type ResultMessageI} from '../worker/protocol';
+import {
+    type CallMessageI,
+    type DownloadMessageType,
+    type ErrorMessageI,
+    PROTOCOL_VERSION,
+    type ResultMessageI,
+} from '../worker/protocol';
 
 export type BudgetType =
     'callData' | 'calls' | 'elements' | 'layout' | 'messages' | 'operations' | 'text' | 'textNodes' | 'time' | 'work';
@@ -62,6 +68,7 @@ export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 export type FrameMessageType =
     | CallErrorMessageI
     | CallMessageI
+    | DownloadMessageType
     | ErrorMessageI
     | OpenLinkMessageI
     | PongMessageI

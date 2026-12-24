@@ -1,3 +1,5 @@
+import type {DownloadContentType} from '../shared/download';
+
 export const PROTOCOL_VERSION = 1;
 
 export type StyleType = Record<string, number | string>;
@@ -66,6 +68,8 @@ export interface CallMessageI extends CallRequestI {
     version: number;
 }
 
+export type DownloadMessageType = DownloadContentType & {id: number; kind: 'download'; version: number};
+
 export type ErrorPlaceType = 'event' | 'promise' | 'render' | 'script';
 
 export interface ErrorMessageI {
@@ -118,7 +122,7 @@ export interface EventMessageI {
     version: number;
 }
 
-export type WorkerMessageType = CallMessageI | ErrorMessageI | UiMessageI;
+export type WorkerMessageType = CallMessageI | DownloadMessageType | ErrorMessageI | UiMessageI;
 
 function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
