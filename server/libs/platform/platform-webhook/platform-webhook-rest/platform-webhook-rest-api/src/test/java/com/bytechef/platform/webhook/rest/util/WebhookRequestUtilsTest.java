@@ -24,7 +24,9 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -99,6 +101,78 @@ class WebhookRequestUtilsTest {
 
         assertThatThrownBy(() -> getMultipartWebhookRequest(mockPart))
             .isInstanceOf(MaxUploadSizeExceededException.class);
+    }
+
+    @Test
+    void testFormUrlEncodedQueryParametersAreDecoded() throws Exception {
+        MockHttpServletRequest mockHttpServletRequest = getFormHttpServletRequest(
+            "note=a%20b&user%20id=1&full+name=Ana+B");
+
+        mockHttpServletRequest.addParameter("note", "a b");
+        mockHttpServletRequest.addParameter("user id", "1");
+        mockHttpServletRequest.addParameter("full name", "Ana B");
+        mockHttpServletRequest.addParameter("city", "Novi Sad");
+
+        WebhookRequest webhookRequest = WebhookRequestUtils.getWebhookRequest(mockHttpServletRequest, tempFileStorage);
+
+        assertThat(webhookRequest.parameters()).isEqualTo(
+            Map.of("note", List.of("a b"), "user id", List.of("1"), "full name", List.of("Ana B")));
+        assertThat(webhookRequest.body()
+            .getContent()).isEqualTo(Map.of("city", "Novi Sad"));
+    }
+
+    @Test
+    void testFormUrlEncodedFieldAlsoInQueryStaysInBody() throws Exception {
+        MockHttpServletRequest mockHttpServletRequest = getFormHttpServletRequest("source=query");
+
+        mockHttpServletRequest.addParameter("source", "query", "body");
+
+        WebhookRequest webhookRequest = WebhookRequestUtils.getWebhookRequest(mockHttpServletRequest, tempFileStorage);
+
+        assertThat(webhookRequest.parameters()).isEqualTo(Map.of("source", List.of("query")));
+        assertThat(webhookRequest.body()
+            .getContent()).isEqualTo(Map.of("source", "body"));
+    }
+
+    @Test
+    void testFormUrlEncodedRepeatedAndEmptyQueryParametersAreKept() throws Exception {
+        MockHttpServletRequest mockHttpServletRequest = getFormHttpServletRequest("tag=a&tag=b&empty=&flag");
+
+        mockHttpServletRequest.addParameter("tag", "a", "b", "c", "d");
+        mockHttpServletRequest.addParameter("empty", "");
+        mockHttpServletRequest.addParameter("flag", "");
+
+        WebhookRequest webhookRequest = WebhookRequestUtils.getWebhookRequest(mockHttpServletRequest, tempFileStorage);
+
+        assertThat(webhookRequest.parameters()).isEqualTo(
+            Map.of("tag", List.of("a", "b"), "empty", List.of(""), "flag", List.of("")));
+        assertThat(webhookRequest.body()
+            .getContent()).isEqualTo(Map.of("tag", List.of("c", "d")));
+    }
+
+    @Test
+    void testFormUrlEncodedWithoutQueryHasNoParameters() throws Exception {
+        MockHttpServletRequest mockHttpServletRequest = getFormHttpServletRequest(null);
+
+        mockHttpServletRequest.addParameter("city", "Novi Sad");
+
+        WebhookRequest webhookRequest = WebhookRequestUtils.getWebhookRequest(mockHttpServletRequest, tempFileStorage);
+
+        assertThat(webhookRequest.parameters()).isEmpty();
+        assertThat(webhookRequest.body()
+            .getContent()).isEqualTo(Map.of("city", "Novi Sad"));
+    }
+
+    /**
+     * The caller adds the parameters as the servlet container does: decoded, query string values first.
+     */
+    private static MockHttpServletRequest getFormHttpServletRequest(@Nullable String queryString) {
+        MockHttpServletRequest mockHttpServletRequest = new MockHttpServletRequest("POST", "/webhooks/id");
+
+        mockHttpServletRequest.setContentType("application/x-www-form-urlencoded");
+        mockHttpServletRequest.setQueryString(queryString);
+
+        return mockHttpServletRequest;
     }
 
     private WebhookRequest getMultipartWebhookRequest(MockPart mockPart) throws Exception {
