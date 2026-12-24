@@ -432,6 +432,33 @@ class WaitAskAndWaitActionTest {
     }
 
     @Test
+    void testPausableTestRunShowsTheFormInTheChat() throws Exception {
+        when(context().isPausableTestRun()).thenReturn(true);
+
+        perform(Map.of("title", "Delivery", "question", "Why is it late?"), SLACK_EXTENSIONS, true);
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            anyString(), anyInt(), anyString(), any(), anyString(), any(), any());
+        verify(context(), never()).getApprovalLinks(any());
+
+        Suspend suspend = captureSuspend();
+
+        Map<String, Object> continueParameters = getContinueParameters(suspend);
+
+        assertThat(continueParameters).containsOnlyKeys(MetadataConstants.TEST_RUN_INTERACTION);
+
+        Map<?, ?> interaction = (Map<?, ?>) continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION);
+
+        assertThat(interaction.get("type")).isEqualTo("approval_request");
+        assertThat(interaction.get("requestKind")).isEqualTo("FORM");
+        assertThat(interaction.get("formTitle")).isEqualTo("Delivery");
+        assertThat(interaction.get("formDescription")).isEqualTo("Why is it late?");
+        assertThat(interaction.get("inputs")).isEqualTo(List.of(ANSWER_FIELD));
+        assertThat(interaction.get("expiresAt")).isEqualTo(String.valueOf(suspend.expiresAt()));
+        assertThat((List<?>) interaction.get("channels")).hasSize(1);
+    }
+
+    @Test
     void testDefaultWaitIsOneDay() throws Exception {
         perform(Map.of("question", "Ready?"), SLACK_EXTENSIONS, false);
 

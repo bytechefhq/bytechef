@@ -48,6 +48,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
+import com.bytechef.platform.ai.approval.ApprovalChannelDescriptions;
+import com.bytechef.platform.ai.tool.TestRunInteractions;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils;
@@ -180,6 +182,12 @@ public class WaitAskAndWaitAction {
 
         ActionContextAware actionContextAware = (ActionContextAware) context;
 
+        if (actionContextAware.isPausableTestRun()) {
+            suspendTestRun(inputParameters, inputs, approvalChannels, expiresAt, actionContextAware);
+
+            return null;
+        }
+
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
         if (approvalLinks == null) {
@@ -220,6 +228,18 @@ public class WaitAskAndWaitAction {
         context.suspend(new Suspend(continueParameters, expiresAt));
 
         return null;
+    }
+
+    private void suspendTestRun(
+        Parameters inputParameters, List<Map<String, Object>> inputs, List<ApprovalChannel> approvalChannels,
+        Instant expiresAt, ActionContextAware actionContextAware) {
+
+        Map<String, Object> interaction = TestRunInteractions.form(
+            getFormTitle(inputParameters), inputParameters.getRequiredString(QUESTION), expiresAt,
+            ApprovalChannelDescriptions.describeChannels(approvalChannels, clusterElementDefinitionService), inputs);
+
+        actionContextAware.suspend(
+            new Suspend(Map.of(MetadataConstants.TEST_RUN_INTERACTION, interaction), expiresAt));
     }
 
     private void ask(
