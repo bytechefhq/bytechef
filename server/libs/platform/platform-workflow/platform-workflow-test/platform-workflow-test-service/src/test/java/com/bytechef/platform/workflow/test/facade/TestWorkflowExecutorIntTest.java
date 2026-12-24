@@ -1830,6 +1830,61 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testStepStartedWhileACalledWorkflowPausesTheRunSendsNoLateEvent() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getApprovalTaskDefinition("own"),
+                getBlockTaskDefinition("beforeCall") + ", " + getCallTaskDefinition("call", childWorkflowId)));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        TaskGate taskGate = taskGates.get("beforeCall");
+
+        taskGate.release();
+
+        JobService jobService = getJobService();
+
+        assertThat(waitUntil(() -> !jobService.getChildJobIds(jobId)
+            .isEmpty())).isTrue();
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        CountDownLatch taskStartedLatch = new CountDownLatch(1);
+        CountDownLatch taskStartedReleasedLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge firstResumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("answered", "own"),
+            key -> {
+                getJobSyncExecutor().addTaskStartedListener(
+                    jobId,
+                    event -> {
+                        taskStartedLatch.countDown();
+
+                        awaitLatch(whenCompleteLatch);
+
+                        taskStartedReleasedLatch.countDown();
+                    });
+
+                return payload -> {
+                    if (isEvent("approval_request").test(payload)) {
+                        awaitLatch(taskStartedLatch);
+                    }
+
+                    firstResumeSseStreamBridge.onEvent(payload);
+                };
+            },
+            (key, future) -> {}, key -> whenCompleteLatch.countDown());
+
+        assertThat(taskStartedReleasedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("answered", "child"));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertPaused(firstResumeSseStreamBridge);
+    }
+
+    @Test
     void testWorkflowCalledWhileTheRunIsPausedPausesAfterTheResume() throws InterruptedException {
         String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
         String workflowId = createWorkflow(
@@ -2696,6 +2751,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
         assertThat(getResult(sseStreamBridge).job()
             .status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatuses(sseStreamBridge)).doesNotContain(Job.Status.STOPPED.name());
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 
@@ -3105,6 +3161,30 @@ class TestWorkflowExecutorIntTest {
 
         assertThat(suspendTestCalls.get()).isEqualTo(1);
         assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
+    void testStopOfAResumeThatEndsBeforeItsStreamOpensSendsNoResult() throws InterruptedException {
+        String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+
+        testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("approved", true), key -> resumeSseStreamBridge,
+            (key, future) -> {
+                future.join();
+
+                testWorkflowExecutor.stop(jobId);
+            },
+            key -> whenCompleteLatch.countDown());
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(resumeSseStreamBridge.getEventNames()).endsWith("error")
+            .doesNotContain("result", "suspended");
         assertThat(getJobService().fetchJob(jobId)).isEmpty();
     }
 
