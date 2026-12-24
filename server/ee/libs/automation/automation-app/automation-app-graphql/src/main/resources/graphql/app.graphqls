@@ -350,6 +350,14 @@ type AppDataTableNeed {
     ownerColumn: String
     writableColumns: [String!]!
     serverSetValues: [AppServerSetValue!]!
+    links: [AppDataTableNeedLink!]!
+}
+
+type AppDataTableNeedLink {
+    column: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumn!]!
+    labelColumn: String!
 }
 
 type AppDataTableNeedColumn {
@@ -543,6 +551,14 @@ input AppDataTableNeedInput {
     ownerColumn: String
     writableColumns: [String!]!
     serverSetValues: [AppServerSetValueInput!]!
+    links: [AppDataTableNeedLinkInput!]
+}
+
+input AppDataTableNeedLinkInput {
+    column: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumnInput!]!
+    labelColumn: String!
 }
 
 input AppDataTableNeedColumnInput {
@@ -582,6 +598,7 @@ type AppMissingNeed {
     needHash: String!
     need: Map!
     label: String!
+    linkColumn: String
 }
 
 type AppConfirmedNeeds {

@@ -88,6 +88,21 @@ class AppNeedApiControllerIntTest {
     }
 
     @Test
+    void testGetAppMissingNeedsNamesTheLinkColumnThatPointsElsewhere() throws Exception {
+        when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
+            List.of(
+                new MissingNeedDTO(
+                    "table", "orders", "hash-4", Map.of("tableName", "orders"), "Table orders", "customer")));
+
+        mockMvc
+            .perform(
+                get("/v1/app-instances/30/missing-needs").header("X-Environment", "PRODUCTION")
+                    .param("projectVersion", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].linkColumn").value("customer"));
+    }
+
+    @Test
     void testGetAppConfirmedNeedsReturnsTheConfirmedNeeds() throws Exception {
         when(appConfirmedNeedsFacade.getConfirmedNeeds(30L)).thenReturn(confirmedNeedsDto());
 

@@ -9,7 +9,10 @@ package com.bytechef.ee.automation.app.web.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,9 +23,11 @@ import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -33,6 +38,7 @@ import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppA
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppConnectionNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedInput;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedLink;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDraftResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsInput;
@@ -40,6 +46,7 @@ import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppN
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppWorkflowNeed;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +55,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -55,6 +64,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AppDraftGraphQlControllerTest {
 
     private static final AppApiCollectionNeed API_COLLECTION_NEED = new AppApiCollectionNeed(
@@ -106,7 +116,8 @@ class AppDraftGraphQlControllerTest {
                 new AppDataTableNeedResponse(
                     "stock", "stock", COLUMNS, List.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null,
                     List.of("item"),
-                    List.of(new AppServerSetValueResponse("status", AppServerSetValueType.CONSTANT, "Waiting")))),
+                    List.of(new AppServerSetValueResponse("status", AppServerSetValueType.CONSTANT, "Waiting")),
+                    List.of())),
             List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED));
 
         assertThat(controller.appDraft(APP_ID)).isEqualTo(
@@ -147,10 +158,39 @@ class AppDraftGraphQlControllerTest {
                     new AppDataTableNeedInput(
                         "stock", "stock", COLUMNS, List.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ),
                         null, List.of("item"),
-                        List.of(new AppServerSetValueInput("status", AppServerSetValueType.CONSTANT, "Waiting")))),
+                        List.of(new AppServerSetValueInput("status", AppServerSetValueType.CONSTANT, "Waiting")),
+                        null)),
                 List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED)));
 
         verify(appDraftFacade).updateNeeds(APP_ID, NEEDS);
+    }
+
+    @Test
+    void testUpdateAppNeedsKeepsTheHashWhateverTheOrderOfTheLinks() {
+        AppDataTableNeedLink customerLink = new AppDataTableNeedLink(
+            "customer", "customers", List.of(new AppDataTableNeedColumn("name", ColumnType.STRING)), "name");
+        AppDataTableNeedLink productLink = new AppDataTableNeedLink(
+            "product", "products", List.of(new AppDataTableNeedColumn("title", ColumnType.STRING)), "title");
+        ArgumentCaptor<AppNeeds> needsCaptor = ArgumentCaptor.forClass(AppNeeds.class);
+
+        when(appDraftFacade.updateNeeds(eq(APP_ID), any())).thenReturn(newAppDraft());
+
+        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(customerLink, productLink)));
+        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(productLink, customerLink)));
+
+        verify(appDraftFacade, times(2)).updateNeeds(eq(APP_ID), needsCaptor.capture());
+
+        List<AppNeeds> capturedNeeds = needsCaptor.getAllValues();
+
+        AppNeeds needs = capturedNeeds.getFirst();
+
+        TableNeed tableNeed = needs.tables()
+            .get("orders");
+
+        assertThat(tableNeed.links()).containsOnly(
+            Map.entry("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")),
+            Map.entry("product", new LinkNeed("products", Map.of("title", ColumnType.STRING), "title")));
+        assertThat(AppNeedRules.hash(capturedNeeds.getLast())).isEqualTo(AppNeedRules.hash(needs));
     }
 
     @Test
@@ -164,6 +204,19 @@ class AppDraftGraphQlControllerTest {
                 .isEqualTo(AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey()));
 
         verifyNoInteractions(appDraftFacade);
+    }
+
+    private static AppNeedsInput newLinkedNeedsInput(List<AppDataTableNeedLink> links) {
+        return new AppNeedsInput(
+            List.of(),
+            List.of(
+                new AppDataTableNeedInput(
+                    "orders", "orders",
+                    List.of(
+                        new AppDataTableNeedColumn("customer", ColumnType.LINK),
+                        new AppDataTableNeedColumn("product", ColumnType.LINK)),
+                    List.of(AppDataTableOperation.READ), null, List.of(), List.of(), links)),
+            List.of(), List.of());
     }
 
     private static AppDraftDTO newAppDraft() {

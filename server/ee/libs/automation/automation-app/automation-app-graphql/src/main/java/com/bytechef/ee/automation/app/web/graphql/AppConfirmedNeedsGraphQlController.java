@@ -112,7 +112,7 @@ class AppConfirmedNeedsGraphQlController {
     private static AppMissingNeedResponse toResponse(MissingNeedDTO missingNeed) {
         return new AppMissingNeedResponse(
             AppNeedKind.of(missingNeed.kind()), missingNeed.key(), missingNeed.needHash(), missingNeed.need(),
-            missingNeed.label());
+            missingNeed.label(), missingNeed.linkColumn());
     }
 
     @SuppressFBWarnings("EI")
@@ -127,7 +127,8 @@ class AppConfirmedNeedsGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record AppMissingNeedResponse(
-        AppNeedKind kind, String key, String needHash, Map<String, ?> need, String label) {
+        AppNeedKind kind, String key, String needHash, Map<String, ?> need, String label,
+        @Nullable String linkColumn) {
     }
 
     public record AppNeedChoiceInput(String key, long id) {

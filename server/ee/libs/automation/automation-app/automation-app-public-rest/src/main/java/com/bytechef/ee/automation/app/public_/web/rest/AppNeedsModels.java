@@ -21,6 +21,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -33,6 +34,7 @@ import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppConne
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppDataTableOperationModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppDraftModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppKindModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppLinkNeedModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppMissingNeedModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppNeedChoicesModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppNeedKindModel;
@@ -56,7 +58,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
 
@@ -135,7 +139,8 @@ final class AppNeedsModels {
             .key(missingNeed.key())
             .needHash(missingNeed.needHash())
             .need(new HashMap<>(missingNeed.need()))
-            .label(missingNeed.label());
+            .label(missingNeed.label())
+            .linkColumn(missingNeed.linkColumn());
     }
 
     static AppPreviewModel toModel(AppPreviewDTO appPreview) {
@@ -192,10 +197,9 @@ final class AppNeedsModels {
     }
 
     private static AppTableNeedModel toModel(TableNeed need) {
-        Map<String, String> columns = new TreeMap<>();
+        Map<String, String> columns = toColumnModels(need.columns());
 
-        need.columns()
-            .forEach((name, columnType) -> columns.put(name, columnType.name()));
+        Map<String, LinkNeed> links = need.links();
 
         Map<String, AppServerSetValueModel> serverSetValues = new TreeMap<>();
 
@@ -212,7 +216,23 @@ final class AppNeedsModels {
                     .toList())
             .ownerColumn(need.ownerColumn())
             .writableColumns(List.copyOf(need.writableColumns()))
-            .serverSetValues(serverSetValues);
+            .serverSetValues(serverSetValues)
+            .links(links.isEmpty() ? null : toModels(links, AppNeedsModels::toModel));
+    }
+
+    private static AppLinkNeedModel toModel(LinkNeed link) {
+        return new AppLinkNeedModel()
+            .tableName(link.tableName())
+            .columns(toColumnModels(link.columns()))
+            .labelColumn(link.labelColumn());
+    }
+
+    private static Map<String, String> toColumnModels(Map<String, ColumnType> columns) {
+        Map<String, String> columnModels = new TreeMap<>();
+
+        columns.forEach((name, columnType) -> columnModels.put(name, columnType.name()));
+
+        return columnModels;
     }
 
     private static AppServerSetValueModel toModel(AppServerSetValue serverSetValue) {
@@ -276,17 +296,53 @@ final class AppNeedsModels {
         return new ConfigurationException(message, AppErrorType.APP_NEEDS_INVALID);
     }
 
-    private static ColumnType toColumnType(String tableName, String column, @Nullable String type) {
-        if (type == null) {
-            throw newInvalidNeedsException("Column '%s' of table '%s' has no type".formatted(column, tableName));
+    private static Map<String, ColumnType> toColumnTypes(
+        @Nullable Map<String, String> columnModels, UnaryOperator<String> toMissingTypeMessage,
+        BinaryOperator<String> toUnknownTypeMessage) {
+
+        Map<String, ColumnType> columns = new LinkedHashMap<>();
+
+        if (columnModels != null) {
+            columnModels.forEach((column, type) -> {
+                if (type == null) {
+                    throw newInvalidNeedsException(toMissingTypeMessage.apply(column));
+                }
+
+                try {
+                    columns.put(column, ColumnType.valueOf(type.toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException illegalArgumentException) {
+                    throw newInvalidNeedsException(toUnknownTypeMessage.apply(column, type));
+                }
+            });
         }
 
-        try {
-            return ColumnType.valueOf(type.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException illegalArgumentException) {
-            throw newInvalidNeedsException(
-                "Column '%s' of table '%s' has the unknown type '%s'".formatted(column, tableName, type));
+        return columns;
+    }
+
+    private static Map<String, LinkNeed> toLinkNeeds(
+        String tableName, @Nullable Map<String, AppLinkNeedModel> linkModels) {
+
+        Map<String, LinkNeed> links = new LinkedHashMap<>();
+
+        if (linkModels != null) {
+            linkModels.forEach((linkColumn, link) -> {
+                if (link == null) {
+                    throw newInvalidNeedsException(
+                        "The link column '%s' of table '%s' has an empty entry in links".formatted(
+                            linkColumn, tableName));
+                }
+
+                Map<String, ColumnType> columns = toColumnTypes(
+                    link.getColumns(),
+                    column -> "The link column '%s' lists '%s' without a type".formatted(linkColumn, column),
+                    (column, type) -> "The link column '%s' lists '%s' with the unknown type '%s'".formatted(
+                        linkColumn, column, type));
+
+                links.put(linkColumn, new LinkNeed(link.getTableName(), columns, link.getLabelColumn()));
+            });
         }
+
+        return links;
     }
 
     private static ConnectionNeed toConnectionNeed(AppConnectionNeedModel need) {
@@ -334,13 +390,9 @@ final class AppNeedsModels {
 
     private static TableNeed toTableNeed(AppTableNeedModel need) {
         String tableName = need.getTableName();
-        Map<String, ColumnType> columns = new LinkedHashMap<>();
-
-        Map<String, String> columnTypes = need.getColumns();
-
-        if (columnTypes != null) {
-            columnTypes.forEach((column, type) -> columns.put(column, toColumnType(tableName, column, type)));
-        }
+        Map<String, ColumnType> columns = toColumnTypes(
+            need.getColumns(), column -> "Column '%s' of table '%s' has no type".formatted(column, tableName),
+            (column, type) -> "Column '%s' of table '%s' has the unknown type '%s'".formatted(column, tableName, type));
 
         Set<AppDataTableOperation> operations = new LinkedHashSet<>();
 
@@ -364,7 +416,7 @@ final class AppNeedsModels {
 
         return new TableNeed(
             tableName, columns, operations, need.getOwnerColumn(), toList("writableColumns", need.getWritableColumns()),
-            serverSetValues);
+            serverSetValues, toLinkNeeds(tableName, need.getLinks()));
     }
 
     private static WorkflowNeed toWorkflowNeed(AppWorkflowNeedModel need) {

@@ -25,12 +25,14 @@ import com.bytechef.cli.client.automationapp.model.AppConnectionNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppDraftModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceUserAuthUpdateModel;
+import com.bytechef.cli.client.automationapp.model.AppLinkNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppNeedChoicesModel;
 import com.bytechef.cli.client.automationapp.model.AppNeedsConfirmationModel;
 import com.bytechef.cli.client.automationapp.model.AppNeedsModel;
 import com.bytechef.cli.client.automationapp.model.AppNeedsUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppPreviewChoicesUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppPreviewModel;
+import com.bytechef.cli.client.automationapp.model.AppTableNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.error.CliException;
@@ -93,6 +95,8 @@ public class AutomationAppNeedsCommand {
         long resolvedAppId = AppCommandSupport.locateApp(workingDirectory, appId, config)
             .appId();
         AppNeedsModel appNeedsModel = file == null ? new AppNeedsModel() : readNeeds(config, file);
+
+        leaveOutEmptyLinks(appNeedsModel);
 
         for (Map.Entry<String, String> entry : parsePairs("--connection", connection).entrySet()) {
             appNeedsModel.putConnectionsItem(entry.getKey(), toConnectionNeed(entry.getKey(), entry.getValue()));
@@ -385,6 +389,26 @@ public class AutomationAppNeedsCommand {
             }
 
             throw new CliException(1, "Invalid --file: " + exception.getMessage());
+        }
+    }
+
+    private static void leaveOutEmptyLinks(AppNeedsModel appNeedsModel) {
+        Map<String, AppTableNeedModel> tables = appNeedsModel.getTables();
+
+        if (tables == null) {
+            return;
+        }
+
+        for (AppTableNeedModel table : tables.values()) {
+            if (table == null) {
+                continue;
+            }
+
+            Map<String, AppLinkNeedModel> links = table.getLinks();
+
+            if (links != null && links.isEmpty()) {
+                table.setLinks(null);
+            }
         }
     }
 
