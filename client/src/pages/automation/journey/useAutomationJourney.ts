@@ -6,6 +6,10 @@ import {useMemo} from 'react';
 
 import {type AutomationJourneyI, getAutomationJourney} from './getAutomationJourney';
 
+interface UseAutomationJourneyOptionsI {
+    countApps?: boolean;
+}
+
 interface UseAutomationJourneyI {
     error: Error | null;
     isLoading: boolean;
@@ -16,7 +20,7 @@ interface UseAutomationJourneyI {
  * Call it only from an empty state that mounts when the page's own list is empty, so a page with items makes no
  * extra requests. Both query keys match the Projects and Deployments pages' unfiltered lists, so they are often cached.
  */
-export const useAutomationJourney = (): UseAutomationJourneyI => {
+export const useAutomationJourney = ({countApps = false}: UseAutomationJourneyOptionsI = {}): UseAutomationJourneyI => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -37,8 +41,9 @@ export const useAutomationJourney = (): UseAutomationJourneyI => {
     });
 
     const journey = useMemo(
-        () => (projects && projectDeployments ? getAutomationJourney(projects, projectDeployments) : undefined),
-        [projectDeployments, projects]
+        () =>
+            projects && projectDeployments ? getAutomationJourney(projects, projectDeployments, countApps) : undefined,
+        [countApps, projectDeployments, projects]
     );
 
     return {

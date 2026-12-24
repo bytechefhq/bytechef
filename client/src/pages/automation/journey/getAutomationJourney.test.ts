@@ -63,8 +63,8 @@ describe('getAutomationJourney stage', () => {
         {
             deployments: [],
             projects: [draftProject, draftProjectWithApp],
-            stage: 'publish',
-            title: 'an app but no workflow and nothing published',
+            stage: 'buildWorkflow',
+            title: 'an app but no workflow',
         },
         {deployments: [], projects: [publishedProject], stage: 'deploy', title: 'published but not deployed'},
         {
@@ -93,6 +93,36 @@ describe('getAutomationJourney stage', () => {
         const publishedWithEmptyDraft: Project = {...publishedProject, projectWorkflowIds: []};
 
         expect(getAutomationJourney([publishedWithEmptyDraft], []).stage).toBe('deploy');
+    });
+});
+
+describe('getAutomationJourney with projects that contain only apps', () => {
+    const publishedProjectWithApp: Project = {...draftProjectWithApp, lastPublishedDate: new Date('2026-10-01')};
+
+    const deploymentWithoutWorkflows: ProjectDeployment = {
+        enabled: true,
+        id: 10,
+        name: 'Customer portal',
+        projectDeploymentWorkflows: [],
+        projectId: 5,
+    };
+
+    it('is publish and then deploy when apps are counted', () => {
+        expect(getAutomationJourney([draftProjectWithApp], [], true).stage).toBe('publish');
+        expect(getAutomationJourney([publishedProjectWithApp], [], true).stage).toBe('deploy');
+    });
+
+    it('stays at the workflow step when apps are not counted', () => {
+        expect(getAutomationJourney([publishedProjectWithApp], []).stage).toBe('buildWorkflow');
+        expect(getAutomationJourney([publishedProjectWithApp], [deploymentWithoutWorkflows]).stage).toBe(
+            'buildWorkflow'
+        );
+    });
+
+    it('counts a deployment that still has a workflow', () => {
+        expect(getAutomationJourney([publishedProjectWithApp], [{...enabledDeployment, projectId: 5}]).stage).toBe(
+            'live'
+        );
     });
 });
 
@@ -133,11 +163,21 @@ describe('getAutomationJourney next project', () => {
     });
 
     it('names the only project that can be published when it contains only apps', () => {
-        expect(getAutomationJourney([draftProject, draftProjectWithApp], []).nextProject).toBe(draftProjectWithApp);
+        expect(getAutomationJourney([draftProject, draftProjectWithApp], [], true).nextProject).toBe(
+            draftProjectWithApp
+        );
     });
 
     it('names no project when a project with an app and one with a workflow could be published', () => {
-        expect(getAutomationJourney([draftProjectWithWorkflow, draftProjectWithApp], []).nextProject).toBeUndefined();
+        expect(
+            getAutomationJourney([draftProjectWithWorkflow, draftProjectWithApp], [], true).nextProject
+        ).toBeUndefined();
+    });
+
+    it('names the project with a workflow when apps are not counted', () => {
+        expect(getAutomationJourney([draftProjectWithWorkflow, draftProjectWithApp], []).nextProject).toBe(
+            draftProjectWithWorkflow
+        );
     });
 
     it('names no project when more than one could be published', () => {

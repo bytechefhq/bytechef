@@ -36,8 +36,9 @@ const getStepStatus = (stepIndex: number, currentStepIndex: number): JourneyStep
     return stepIndex === currentStepIndex ? 'current' : 'upcoming';
 };
 
-const hasContentToPublish = (project: Project) =>
-    !!project.publishable || (project.projectWorkflowIds?.length ?? 0) > 0;
+const hasWorkflows = (project: Project) => (project.projectWorkflowIds?.length ?? 0) > 0;
+
+const hasOnlyApps = (project: Project) => !!project.publishable && !hasWorkflows(project);
 
 // Triggers fire only for a workflow that is enabled inside an enabled deployment.
 const canRun = (projectDeployment: ProjectDeployment) =>
@@ -50,20 +51,36 @@ const canRun = (projectDeployment: ProjectDeployment) =>
  * Each signal implies the ones before it, so the stage follows the furthest signal that holds. A published project
  * whose current draft has no workflows has still been through the workflow step.
  */
-const getStage = (projects: Project[], projectDeployments: ProjectDeployment[]): AutomationJourneyStageType => {
+const getStage = (
+    projects: Project[],
+    projectDeployments: ProjectDeployment[],
+    countApps: boolean
+): AutomationJourneyStageType => {
+    const ignoredProjects = countApps ? [] : projects.filter(hasOnlyApps);
+
+    const countedProjects = projects.filter((project) => !ignoredProjects.includes(project));
+
+    const ignoredProjectIds = new Set(ignoredProjects.map((project) => project.id));
+
+    const countedProjectDeployments = projectDeployments.filter(
+        (projectDeployment) =>
+            !!projectDeployment.projectDeploymentWorkflows?.length ||
+            !ignoredProjectIds.has(projectDeployment.projectId)
+    );
+
     if (projectDeployments.some(canRun)) {
         return 'live';
     }
 
-    if (projectDeployments.length > 0) {
+    if (countedProjectDeployments.length > 0) {
         return 'enable';
     }
 
-    if (projects.some((project) => project.lastPublishedDate != null)) {
+    if (countedProjects.some((project) => project.lastPublishedDate != null)) {
         return 'deploy';
     }
 
-    if (projects.some(hasContentToPublish)) {
+    if (countedProjects.some((project) => hasWorkflows(project) || hasOnlyApps(project))) {
         return 'publish';
     }
 
@@ -114,11 +131,15 @@ const toJourney = (stage: AutomationJourneyStageType, nextProject?: Project): Au
 
 export const getAutomationJourney = (
     projects: Project[],
-    projectDeployments: ProjectDeployment[]
+    projectDeployments: ProjectDeployment[],
+    countApps = false
 ): AutomationJourneyI => {
-    const stage = getStage(projects, projectDeployments);
+    const stage = getStage(projects, projectDeployments, countApps);
 
-    const publishableProjects = stage === 'publish' ? projects.filter(hasContentToPublish) : [];
+    const publishableProjects =
+        stage === 'publish'
+            ? projects.filter((project) => hasWorkflows(project) || (countApps && hasOnlyApps(project)))
+            : [];
 
     return toJourney(stage, publishableProjects.length === 1 ? publishableProjects[0] : undefined);
 };
