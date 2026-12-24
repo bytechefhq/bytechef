@@ -22,8 +22,12 @@ import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTabl
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkSpec;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -39,8 +43,9 @@ public class ListDataTablesToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         List all data tables in the current workspace. Returns a JSON array of table summaries
-        including id, name, and columns (each column has name and type). Use the returned id values
-        when calling queryDataTable. Call this first when the user asks about their data tables.""";
+        including id, name, and columns (each column has name and type, a LINK column
+        also the table it links to as linksTo). Use the returned id values when calling
+        queryDataTable. Call this first when the user asks about their data tables.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -86,11 +91,15 @@ public class ListDataTablesToolCallback implements ToolCallback {
 
             List<DataTableInfo> dataTableInfos = workspaceDataTableFacade.listTables(workspaceId, environmentId);
 
+            Map<Long, String> tableNames = dataTableInfos.stream()
+                .collect(Collectors.toMap(DataTableInfo::id, DataTableInfo::name));
+
             List<DataTableSummary> summaries = dataTableInfos.stream()
                 .map(info -> {
                     List<ColumnSummary> columnSummaries = info.columns()
                         .stream()
-                        .map(columnSpec -> new ColumnSummary(columnSpec.name(), columnSpec.type()))
+                        .map(columnSpec -> new ColumnSummary(
+                            columnSpec.name(), columnSpec.type(), getLinkedTable(columnSpec.link(), tableNames)))
                         .toList();
 
                     return new DataTableSummary(info.id(), info.name(), columnSummaries);
@@ -105,11 +114,25 @@ public class ListDataTablesToolCallback implements ToolCallback {
         }
     }
 
+    private static @Nullable LinkedTable getLinkedTable(@Nullable LinkSpec link, Map<Long, String> tableNames) {
+        if (link == null) {
+            return null;
+        }
+
+        String tableName = tableNames.get(link.targetDataTableId());
+
+        return tableName == null ? null : new LinkedTable(link.targetDataTableId(), tableName);
+    }
+
     private String toolError(String message) {
         return ToolErrors.toolError(message);
     }
 
-    public record ColumnSummary(String name, ColumnType type) {
+    public record ColumnSummary(
+        String name, ColumnType type, @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable LinkedTable linksTo) {
+    }
+
+    public record LinkedTable(long id, String name) {
     }
 
     @SuppressFBWarnings({

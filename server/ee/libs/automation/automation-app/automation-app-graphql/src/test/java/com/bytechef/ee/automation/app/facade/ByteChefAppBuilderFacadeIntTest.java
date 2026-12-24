@@ -61,9 +61,12 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
@@ -73,6 +76,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -99,6 +103,7 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
@@ -117,6 +122,7 @@ import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
+import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
@@ -291,7 +297,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(state.tables()).containsExactly(
             new NeededTable(
                 "requests", "equipment_requests", tableNeed.columns(), READ_AND_CREATE, "requester",
-                List.of("item", "reason"), List.of("status", "createdat")));
+                List.of("item", "reason"), List.of("status", "createdat"), Map.of()));
         assertThat(state.workflows()).isEmpty();
         assertThat(state.missingNeeds()).isEmpty();
         assertThat(state.draftAccepted()).isFalse();
@@ -399,7 +405,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(state.tables()).containsExactly(
             new NeededTable(
-                "requests", "requests", Map.of("item", ColumnType.STRING), READ, null, List.of(), List.of()));
+                "requests", "requests", Map.of("item", ColumnType.STRING), READ, null, List.of(), List.of(), Map.of()));
         assertThat(getCount("data_table")).isEqualTo(1);
     }
 
@@ -481,7 +487,126 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertProblem(
             newPlan(
                 projectId, List.of(newExistingTable(linkedDataTableId, List.of("item", "Target"), READ)), List.of()),
-            "Data table 'linked' has the link column 'target' and cannot be bound");
+            "Data table 'requests': the column 'target' links to the table 'targets'. List in links which of its " +
+                "columns the app may show. It has the columns name");
+    }
+
+    @Test
+    void testCreateAppCreatesALinkedTableFirst() {
+        ByteChefAppPlanDTO plan = newPlan(null, List.of(newLinkedOrders(), newLinkedCustomers()), List.of());
+
+        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.links()).containsExactly(
+            new PlanLink("orders", "customer", "customers", List.of("name", "city"), "name", true, false));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        DataTable customers = getDataTable("customers");
+        DataTable orders = getDataTable("orders");
+
+        assertThat(customers.getId()).isLessThan(orders.getId());
+
+        DataTableInfo ordersInfo = dataTableService.fetchDataTableInfo(orders.getId(), DEVELOPMENT)
+            .orElseThrow();
+
+        assertThat(ordersInfo.columns()).contains(
+            new ColumnSpec(
+                "customer", ColumnType.LINK, new LinkSpec(customers.getId(), LinkDeleteRule.BLOCK, "name")));
+
+        LinkNeed link = new LinkNeed(
+            "customers", Map.of("name", ColumnType.STRING, "city", ColumnType.STRING), "name");
+
+        assertThat(state.missingNeeds()).isEmpty();
+        assertThat(state.tables()).extracting(NeededTable::links)
+            .containsExactlyInAnyOrder(Map.of("customer", link), Map.of());
+        assertThat(state.plan()
+            .tables()).extracting(PlannedTable::links)
+                .containsExactly(newLinkedOrders().links(), Map.of());
+
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
+    @Test
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    void testCreateAppRemovesTheLinkedTableWhenTheLinkingOneFails() {
+        long lastDataTableId = createDataTable("last", new ColumnSpec("name", ColumnType.STRING));
+
+        String takenName = DataTablePhysicalNameUtils.getPhysicalName(DEVELOPMENT, lastDataTableId + 2);
+
+        jdbcTemplate.execute("CREATE TABLE " + takenName + " (id INT)");
+
+        try {
+            Map<String, Long> counts = getCounts();
+
+            assertThatThrownBy(
+                () -> byteChefAppBuilderFacade.createApp(
+                    workspaceId, newPlan(null, List.of(newLinkedOrders(), newLinkedCustomers()), List.of())))
+                        .hasMessageContaining("'orders' already exists");
+
+            assertThat(getCounts()).isEqualTo(counts);
+            assertThat(dataTableService.fetchDataTable(workspaceId, "customers")).isEmpty();
+        } finally {
+            jdbcTemplate.execute("DROP TABLE " + takenName);
+        }
+    }
+
+    @Test
+    void testReviewSaysThatALinkMovedAndTheUnchangedPlanChoosesItsRowAgain() {
+        long clientsId = createDataTable(
+            "clients", new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("city", ColumnType.STRING));
+
+        ByteChefAppBuilderStateDTO state = createAppWithLinks();
+
+        DataTable orders = getDataTable("orders");
+
+        dataTableService.changeLinkColumn(
+            orders.getId(), "customer", new LinkSpec(clientsId, LinkDeleteRule.BLOCK, "name"), DEVELOPMENT);
+
+        ByteChefAppPlanDTO plan = byteChefAppBuilderFacade.getState(state.appId())
+            .plan();
+
+        assertThat(plan).isEqualTo(state.plan());
+        assertThat(getChanges(state.appId(), plan)).containsExactly(
+            "Data table 'orders': the column 'customer' now links to the table 'clients' instead of 'customers'. The " +
+                "app can show 'name', 'city' of 'clients'",
+            "Data table 'orders': everyone who can use the app can now look through all rows of 'clients' (name, city)");
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(state.appId(), plan);
+
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getTableChoices(state.appId())).containsEntry("orders", orders.getId());
+        assertThat(appNeedFillings.getConfirmedNeeds(state.previewInstanceId())
+            .tables()
+            .get("orders")).extracting(Confirmed::linkedDataTableIds)
+                .containsExactly(Map.of("customer", clientsId));
+
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
+    @Test
+    void testUpdatePlanAddsAColumnOfALinkedTable() {
+        ByteChefAppBuilderStateDTO state = createAppWithLinks();
+
+        List<PlannedTable> tables = state.plan()
+            .tables();
+
+        PlannedTable orders = tables.getFirst();
+
+        PlannedTable changedOrders = new PlannedTable(
+            orders.key(), orders.dataTableId(), null, null, orders.columns(), orders.operations(), null,
+            orders.writableColumns(), null, Map.of("customer", new PlannedLink(List.of("name"), "name")));
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
+            state.appId(), withTables(state.plan(), List.of(changedOrders, tables.get(1))));
+
+        assertThat(changedState.planSha256()).isNotEqualTo(state.planSha256());
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getChanges(state.appId(), state.plan())).containsExactly(
+            "Data table 'orders': the app can now also show 'city' of 'customers'",
+            "Data table 'orders': everyone who can use the app can now look through all rows of 'customers' (name, city)");
+        assertThat(updatePlan(state.appId(), state.plan()).planSha256()).isEqualTo(state.planSha256());
     }
 
     @Test
@@ -509,7 +634,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertProblem(
             newPlan(newTable("requests", "equipment_requests", List.of(new PlannedColumn("Item", ColumnType.STRING)))),
             "'Item'", "[a-z_][a-z0-9_]*");
-        assertProblem(newPlan(newExistingTable(linkedDataTableId, List.of("target"), READ)), "link column 'target'");
+        assertProblem(newPlan(newExistingTable(linkedDataTableId, List.of("target"), READ)), "'target' links to",
+            "'targets'");
+        assertProblem(
+            newPlan(
+                newExistingTable(
+                    targetDataTableId, List.of("name"),
+                    Set.of(AppDataTableOperation.READ, AppDataTableOperation.DELETE))),
+            "cannot delete rows of the table 'targets'", "Leave DELETE out of operations");
         assertProblem(newPlan(newExistingTable(987654L, List.of("item"), READ)), "987654", "not found");
         assertProblem(newPlan(newExistingTable(dataTableId, List.of(), READ)), "'requests'", "columns", "item");
         assertProblem(newPlan(newExistingTable(dataTableId, List.of("price"), READ)), "'requests'", "'price'");
@@ -3026,6 +3158,21 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             workspaceId, newPlan(newExistingTable(dataTableId, List.of("item", "requester"), READ)));
     }
 
+    private ByteChefAppBuilderStateDTO createAppWithLinks() {
+        return byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(null, List.of(newLinkedOrders(), newLinkedCustomers()), List.of()));
+    }
+
+    private long createAppWithARenamedLinkedTable() {
+        ByteChefAppBuilderStateDTO state = createAppWithLinks();
+
+        DataTable customers = getDataTable("customers");
+
+        dataTableService.renameTable(customers.getId(), "buyers");
+
+        return state.appId();
+    }
+
     private long createAppWithOneTableUnderTwoKeys() {
         long dataTableId = createDataTable(
             "requests", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING));
@@ -3492,6 +3639,22 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new PlannedTable("requests", dataTableId, null, null, columns, operations, null, null, null);
     }
 
+    private static PlannedTable newLinkedCustomers() {
+        return newTable(
+            "customers", "customers",
+            List.of(new PlannedColumn("name", ColumnType.STRING), new PlannedColumn("city", ColumnType.STRING)));
+    }
+
+    private static PlannedTable newLinkedOrders() {
+        return new PlannedTable(
+            "orders", null, "orders",
+            List.of(
+                new PlannedColumn("item", ColumnType.STRING),
+                new PlannedColumn("customer", ColumnType.LINK, new PlannedLinkTarget("customers", null))),
+            null, READ_AND_CREATE, null, List.of("item", "customer"), null,
+            Map.of("customer", new PlannedLink(List.of("name", "city"), "name")));
+    }
+
     private static ByteChefAppPlanDTO newPlan() {
         return newPlan(null, List.of(), List.of());
     }
@@ -3640,6 +3803,10 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         OUTPUT_SCHEMA(intTest -> intTest.createChangedStudioApp(intTest::needOutputSchemas)),
         CALLER_ID(ByteChefAppBuilderFacadeIntTest::createAppWithTheCallerId),
         ONE_TABLE_UNDER_TWO_KEYS(ByteChefAppBuilderFacadeIntTest::createAppWithOneTableUnderTwoKeys),
+        LINKS(
+            intTest -> intTest.createAppWithLinks()
+                .appId()),
+        RENAMED_LINKED_TABLE(ByteChefAppBuilderFacadeIntTest::createAppWithARenamedLinkedTable),
         UNREAD_SOURCE(
             intTest -> intTest.createChangedStudioApp(
                 studioApp -> intTest.saveSource(studioApp.appId(), OTHER_SOURCE))),

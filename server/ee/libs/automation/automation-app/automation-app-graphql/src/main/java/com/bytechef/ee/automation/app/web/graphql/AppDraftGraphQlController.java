@@ -101,6 +101,11 @@ class AppDraftGraphQlController {
         return needs;
     }
 
+    static AppDataTableNeedLink toLink(String column, LinkNeed link) {
+        return new AppDataTableNeedLink(
+            column, link.tableName(), toList(link.columns(), AppDataTableNeedColumn::new), link.labelColumn());
+    }
+
     static <E, N> List<E> toList(Map<String, N> needs, BiFunction<String, N, E> toEntry) {
         Map<String, N> sortedNeeds = new TreeMap<>(needs);
 
@@ -171,11 +176,7 @@ class AppDraftGraphQlController {
             key, need.tableName(), toList(need.columns(), AppDataTableNeedColumn::new),
             List.copyOf(new TreeSet<>(need.operations())), need.ownerColumn(), need.writableColumns(),
             AppDataTableGraphQlController.toServerSetValueResponses(need.serverSetValues()),
-            toList(
-                need.links(),
-                (column, link) -> new AppDataTableNeedLink(
-                    column, link.tableName(), toList(link.columns(), AppDataTableNeedColumn::new),
-                    link.labelColumn())));
+            toList(need.links(), AppDraftGraphQlController::toLink));
     }
 
     private static TableNeed toTableNeed(AppDataTableNeedInput need) {

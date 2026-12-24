@@ -33,8 +33,10 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContext;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextColumn;
+import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextLink;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextTable;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextWorkflow;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextWorkflow.Status;
@@ -137,21 +139,26 @@ class ByteChefAppUiSourceToolsTest {
         assertThat(appContext.tables()).containsExactly(
             new AppContextTable(
                 "audit", List.of(new AppContextColumn("note", ColumnType.STRING, false, true)),
-                List.of("insert"), null),
+                List.of("insert"), null, List.of()),
             new AppContextTable(
                 "requests",
                 List.of(
                     new AppContextColumn("createdat", ColumnType.DATE_TIME, true, false),
                     new AppContextColumn("item", ColumnType.STRING, true, true),
-                    new AppContextColumn("requester", ColumnType.STRING, true, false)),
-                List.of("rows", "insert"), "requester"));
+                    new AppContextColumn("requester", ColumnType.STRING, true, false),
+                    new AppContextColumn("customer", ColumnType.LINK, true, true)),
+                List.of("rows", "insert"), "requester",
+                List.of(
+                    new AppContextLink(
+                        "customer", "customers",
+                        Map.of("name", ColumnType.STRING, "visits", ColumnType.NUMBER), "name", true))));
     }
 
     @Test
     void testGetAppContextMarksNoColumnWritableWhenTheAppMayNotWrite() {
         NeededTable neededTable = new NeededTable(
             "requests", "requests", Map.of("item", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null,
-            List.of("item"), List.of());
+            List.of("item"), List.of(), Map.of());
 
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
@@ -171,7 +178,7 @@ class ByteChefAppUiSourceToolsTest {
     void testGetAppContextNamesOperationsAsTheGuideDoes() {
         NeededTable neededTable = new NeededTable(
             "requests", "requests", Map.of("item", ColumnType.STRING), Set.of(AppDataTableOperation.values()), null,
-            List.of("item"), List.of());
+            List.of("item"), List.of(), Map.of());
 
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
             new ByteChefAppBuilderStateDTO(
@@ -373,6 +380,7 @@ class ByteChefAppUiSourceToolsTest {
         columns.put("createdAt", ColumnType.DATE_TIME);
         columns.put("item", ColumnType.STRING);
         columns.put("Requester", ColumnType.STRING);
+        columns.put("Customer", ColumnType.LINK);
 
         ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
             "Requests", "Track requests", 7L, List.of("Request form"), List.of(),
@@ -385,11 +393,16 @@ class ByteChefAppUiSourceToolsTest {
             List.of(
                 new NeededTable(
                     "audit", "audit", Map.of("note", ColumnType.STRING), Set.of(AppDataTableOperation.CREATE), null,
-                    List.of("note"), List.of()),
+                    List.of("note"), List.of(), Map.of()),
                 new NeededTable(
                     "requests", "requests", columns,
-                    Set.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ), "Requester", List.of("Item"),
-                    List.of("createdAt"))),
+                    Set.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ), "Requester",
+                    List.of("Item", "Customer"),
+                    List.of("createdAt"),
+                    Map.of(
+                        "Customer",
+                        new LinkNeed(
+                            "customers", Map.of("Name", ColumnType.STRING, "visits", ColumnType.NUMBER), "Name")))),
             List.of(
                 new NeededWorkflow("approve", "Approve", INPUT_SCHEMA, OUTPUT_SCHEMA),
                 new NeededWorkflow("broken", null, null, null)),

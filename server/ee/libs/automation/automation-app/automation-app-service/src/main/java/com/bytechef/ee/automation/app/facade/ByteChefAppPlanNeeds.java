@@ -15,8 +15,10 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
@@ -57,7 +59,9 @@ final class ByteChefAppPlanNeeds {
             plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
     }
 
-    static TableNeed toTableNeed(PlannedTable table, DataTableInfo dataTableInfo) {
+    static TableNeed toTableNeed(
+        PlannedTable table, DataTableInfo dataTableInfo, Map<String, ResolvedLink> resolvedLinks) {
+
         Set<String> plannedColumnKeys = new HashSet<>();
 
         for (String column : table.columns()) {
@@ -76,13 +80,24 @@ final class ByteChefAppPlanNeeds {
             }
         }
 
+        Map<String, LinkNeed> links = new LinkedHashMap<>();
+
+        for (Map.Entry<String, ResolvedLink> entry : resolvedLinks.entrySet()) {
+            ResolvedLink resolvedLink = entry.getValue();
+
+            links.put(entry.getKey(), resolvedLink.need());
+        }
+
         return new TableNeed(
             dataTableInfo.name(), columns, table.operations(), table.ownerColumn(), table.writableColumns(),
-            table.serverSetValues());
+            table.serverSetValues(), links);
     }
 
-    static TableNeed toTableNeed(PlannedTable table, DataTableInfo dataTableInfo, ByteChefAppCurrentPlan currentPlan) {
-        TableNeed tableNeed = toTableNeed(table, dataTableInfo);
+    static TableNeed toTableNeed(
+        PlannedTable table, DataTableInfo dataTableInfo, Map<String, ResolvedLink> resolvedLinks,
+        ByteChefAppCurrentPlan currentPlan) {
+
+        TableNeed tableNeed = toTableNeed(table, dataTableInfo, resolvedLinks);
 
         Optional<PlannedTable> currentTable = currentPlan.fetchTable(table.key())
             .filter(plannedTable -> Objects.equals(plannedTable.dataTableId(), table.dataTableId()));
@@ -99,11 +114,19 @@ final class ByteChefAppPlanNeeds {
 
         TableNeed changedTableNeed = new TableNeed(
             acceptedTableNeed.tableName(), tableNeed.columns(), tableNeed.operations(), tableNeed.ownerColumn(),
-            tableNeed.writableColumns(), tableNeed.serverSetValues());
+            tableNeed.writableColumns(), tableNeed.serverSetValues(), tableNeed.links());
+
+        TableNeed tableNeedWithAcceptedNames = withAcceptedLinkNames(
+            changedTableNeed, acceptedTableNeed, currentPlan.getLinkedDataTableIds(table.key()), resolvedLinks);
 
         String acceptedHash = AppNeedRules.hash(acceptedTableNeed);
 
-        return Objects.equals(acceptedHash, AppNeedRules.hash(changedTableNeed)) ? acceptedTableNeed : changedTableNeed;
+        if (Objects.equals(acceptedHash, AppNeedRules.hash(tableNeedWithAcceptedNames))) {
+            return acceptedTableNeed;
+        }
+
+        return AppNeedRules.isWithin(tableNeedWithAcceptedNames, acceptedTableNeed)
+            ? tableNeedWithAcceptedNames : changedTableNeed;
     }
 
     WorkflowNeed toWorkflowNeed(@Nullable Project appProject, PlannedWorkflow workflow) {
@@ -137,6 +160,34 @@ final class ByteChefAppPlanNeeds {
 
         return new PlannedTable(
             table.key(), dataTableId, null, null, columns, table.operations(), table.ownerColumn(),
-            table.writableColumns(), table.serverSetValues());
+            table.writableColumns(), table.serverSetValues(), table.links());
+    }
+
+    private static TableNeed withAcceptedLinkNames(
+        TableNeed tableNeed, TableNeed acceptedTableNeed, Map<String, Long> linkedDataTableIds,
+        Map<String, ResolvedLink> resolvedLinks) {
+
+        Map<String, LinkNeed> links = tableNeed.links();
+        Map<String, LinkNeed> acceptedLinks = acceptedTableNeed.links();
+        Map<String, LinkNeed> linksWithAcceptedNames = new LinkedHashMap<>();
+
+        for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
+            String linkColumn = entry.getKey();
+            LinkNeed link = entry.getValue();
+            LinkNeed acceptedLink = acceptedLinks.get(linkColumn);
+            Long linkedDataTableId = linkedDataTableIds.get(linkColumn);
+            ResolvedLink resolvedLink = resolvedLinks.get(linkColumn);
+
+            boolean sameTarget = acceptedLink != null && linkedDataTableId != null &&
+                linkedDataTableId.equals(resolvedLink.dataTableId());
+
+            linksWithAcceptedNames.put(
+                linkColumn,
+                sameTarget ? new LinkNeed(acceptedLink.tableName(), link.columns(), link.labelColumn()) : link);
+        }
+
+        return new TableNeed(
+            tableNeed.tableName(), tableNeed.columns(), tableNeed.operations(), tableNeed.ownerColumn(),
+            tableNeed.writableColumns(), tableNeed.serverSetValues(), linksWithAcceptedNames);
     }
 }

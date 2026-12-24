@@ -10,9 +10,11 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -42,7 +46,8 @@ final class ByteChefAppPlanChanges {
 
     static List<String> getChanges(
         ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan, Map<String, TableNeed> tableNeeds,
-        Function<PlannedTable, String> toTableName, Function<PlannedWorkflow, String> toWorkflowName) {
+        Map<String, Map<String, ResolvedLink>> links, Function<PlannedTable, String> toTableName,
+        Function<PlannedWorkflow, String> toWorkflowName) {
 
         ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
         Set<String> changes = new LinkedHashSet<>();
@@ -54,7 +59,8 @@ final class ByteChefAppPlanChanges {
         addRemovedTables(currentPlanDTO.tables(), plan.tables(), toTableName, changes);
 
         for (PlannedTable table : plan.tables()) {
-            addTableChanges(currentPlan, table, tableNeeds.get(table.key()), changes);
+            addTableChanges(
+                currentPlan, table, tableNeeds.get(table.key()), links.getOrDefault(table.key(), Map.of()), changes);
         }
 
         addWorkflowChanges(currentPlanDTO.workflows(), plan.workflows(), toWorkflowName, changes);
@@ -86,6 +92,91 @@ final class ByteChefAppPlanChanges {
                         column, columnType, currentColumnType));
             }
         }
+    }
+
+    private static void addLinkDifferences(
+        CurrentTable currentTable, TableNeed tableNeed, Map<String, ResolvedLink> links, List<String> differences) {
+
+        TableNeed currentTableNeed = currentTable.need();
+
+        Map<String, LinkNeed> currentLinks = toColumnKeys(currentTableNeed.links());
+        Set<AppDataTableOperation> currentOperations = currentTableNeed.operations();
+        Map<String, Long> linkedDataTableIds = toColumnKeys(currentTable.linkedDataTableIds());
+
+        for (Map.Entry<String, ResolvedLink> entry : new TreeMap<>(links).entrySet()) {
+            String linkColumn = entry.getKey();
+            ResolvedLink resolvedLink = entry.getValue();
+            String linkColumnKey = AppDataTableBindingRules.toColumnKey(linkColumn);
+
+            LinkNeed link = resolvedLink.need();
+            LinkNeed currentLink = currentLinks.get(linkColumnKey);
+
+            boolean writable = ByteChefAppPlanLinks.isWritable(tableNeed, linkColumn);
+            boolean currentlyWritable = ByteChefAppPlanLinks.isWritable(currentTableNeed, linkColumn);
+            boolean shown = currentLink != null &&
+                (currentlyWritable || currentOperations.contains(AppDataTableOperation.READ));
+
+            boolean opened;
+
+            if (!shown) {
+                differences.add(
+                    "the app now follows the link '%s' and can show %s of '%s'".formatted(
+                        linkColumn, toText(link.columns()), link.tableName()));
+
+                opened = true;
+            } else if (isMoved(currentLink, linkedDataTableIds.get(linkColumnKey), resolvedLink)) {
+                differences.add(toMovedText(linkColumn, currentLink, link));
+
+                opened = true;
+            } else {
+                opened = addLinkedColumnDifferences(linkColumn, currentLink, link, differences);
+            }
+
+            if (writable && (opened || !currentlyWritable)) {
+                Map<String, ColumnType> linkedColumns = link.columns();
+
+                differences.add(
+                    "everyone who can use the app can now look through all rows of '%s' (%s)".formatted(
+                        link.tableName(), String.join(", ", linkedColumns.keySet())));
+            }
+        }
+    }
+
+    private static boolean addLinkedColumnDifferences(
+        String linkColumn, LinkNeed currentLink, LinkNeed link, List<String> differences) {
+
+        Map<String, ColumnType> currentLinkedColumns = toColumnKeys(currentLink.columns());
+        Map<String, ColumnType> linkedColumns = link.columns();
+        Map<String, ColumnType> addedColumns = new LinkedHashMap<>();
+
+        for (Map.Entry<String, ColumnType> entry : linkedColumns.entrySet()) {
+            String column = entry.getKey();
+            ColumnType columnType = entry.getValue();
+            ColumnType currentColumnType = currentLinkedColumns.get(AppDataTableBindingRules.toColumnKey(column));
+
+            if (currentColumnType == null) {
+                addedColumns.put(column, columnType);
+            } else if (currentColumnType != columnType) {
+                differences.add(
+                    "the column '%s' of '%s' is now of type %s instead of %s".formatted(
+                        column, link.tableName(), columnType, currentColumnType));
+            }
+        }
+
+        if (!addedColumns.isEmpty()) {
+            differences.add(
+                "the app can now also show %s of '%s'".formatted(toText(addedColumns), link.tableName()));
+        }
+
+        String labelColumn = link.labelColumn();
+
+        if (!labelColumn.equalsIgnoreCase(currentLink.labelColumn())) {
+            differences.add(
+                "the link '%s' now shows '%s' of '%s' as its label instead of '%s'".formatted(
+                    linkColumn, labelColumn, link.tableName(), currentLink.labelColumn()));
+        }
+
+        return !addedColumns.isEmpty();
     }
 
     private static void addOperationDifferences(
@@ -166,7 +257,8 @@ final class ByteChefAppPlanChanges {
     }
 
     private static void addTableChanges(
-        ByteChefAppCurrentPlan currentPlan, PlannedTable table, TableNeed tableNeed, Set<String> changes) {
+        ByteChefAppCurrentPlan currentPlan, PlannedTable table, TableNeed tableNeed, Map<String, ResolvedLink> links,
+        Set<String> changes) {
 
         String key = table.key();
         AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
@@ -176,14 +268,16 @@ final class ByteChefAppPlanChanges {
         List<String> differences = new ArrayList<>();
 
         if (isSameTable(table, currentTable)) {
-            differences.addAll(getDifferences(currentTableNeeds.get(key), tableNeed));
+            differences.addAll(getDifferences(
+                new CurrentTable(currentTableNeeds.get(key), currentPlan.getLinkedDataTableIds(key)), tableNeed,
+                links));
         } else {
             if (currentTable != null && tableNeed.ownerColumn() == null) {
                 addOwnerColumnDifference(currentTableNeeds.get(key), tableNeed, differences);
             }
 
             differences.addAll(
-                getClosestDifferences(getTableNeedsOfTheSameTable(currentPlan, table, tableNeed), tableNeed));
+                getClosestDifferences(getCurrentTablesOfTheSameTable(currentPlan, table, tableNeed), tableNeed, links));
         }
 
         for (String difference : differences) {
@@ -243,14 +337,19 @@ final class ByteChefAppPlanChanges {
         }
     }
 
-    private static List<String> getClosestDifferences(List<TableNeed> currentTableNeeds, TableNeed tableNeed) {
-        return currentTableNeeds.stream()
-            .map(currentTableNeed -> getDifferences(currentTableNeed, tableNeed))
+    private static List<String> getClosestDifferences(
+        List<CurrentTable> currentTables, TableNeed tableNeed, Map<String, ResolvedLink> links) {
+
+        return currentTables.stream()
+            .map(currentTable -> getDifferences(currentTable, tableNeed, links))
             .min(Comparator.comparingInt(List::size))
             .orElse(List.of());
     }
 
-    private static List<String> getDifferences(TableNeed currentTableNeed, TableNeed tableNeed) {
+    private static List<String> getDifferences(
+        CurrentTable currentTable, TableNeed tableNeed, Map<String, ResolvedLink> links) {
+
+        TableNeed currentTableNeed = currentTable.need();
         List<String> differences = new ArrayList<>();
 
         addOwnerColumnDifference(currentTableNeed, tableNeed, differences);
@@ -258,26 +357,30 @@ final class ByteChefAppPlanChanges {
         addColumnDifferences(currentTableNeed, tableNeed, differences);
         addWritableColumnDifferences(currentTableNeed, tableNeed, differences);
         addServerSetValueDifferences(currentTableNeed, tableNeed, differences);
+        addLinkDifferences(currentTable, tableNeed, links, differences);
 
         return differences;
     }
 
-    private static List<TableNeed> getTableNeedsOfTheSameTable(
+    private static List<CurrentTable> getCurrentTablesOfTheSameTable(
         ByteChefAppCurrentPlan currentPlan, PlannedTable table, TableNeed tableNeed) {
 
         ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
         AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
         Map<String, TableNeed> currentTableNeeds = acceptedNeeds.tables();
-        List<TableNeed> tableNeeds = new ArrayList<>();
+        List<CurrentTable> currentTables = new ArrayList<>();
 
         for (PlannedTable currentTable : currentPlanDTO.tables()) {
             if (isSameTable(table, currentTable)) {
-                tableNeeds.add(currentTableNeeds.get(currentTable.key()));
+                String key = currentTable.key();
+
+                currentTables.add(
+                    new CurrentTable(currentTableNeeds.get(key), currentPlan.getLinkedDataTableIds(key)));
             }
         }
 
-        if (!tableNeeds.isEmpty()) {
-            return tableNeeds;
+        if (!currentTables.isEmpty()) {
+            return currentTables;
         }
 
         Map<String, TableNeed> hiddenTableNeeds = currentPlan.hiddenTableNeeds();
@@ -286,6 +389,7 @@ final class ByteChefAppPlanChanges {
         return hiddenTableNeeds.values()
             .stream()
             .filter(hiddenTableNeed -> tableName.equalsIgnoreCase(hiddenTableNeed.tableName()))
+            .map(hiddenTableNeed -> new CurrentTable(hiddenTableNeed, Map.of()))
             .toList();
     }
 
@@ -296,6 +400,20 @@ final class ByteChefAppPlanChanges {
 
         return operations.contains(AppDataTableOperation.UPDATE) && currentWritableColumns.isEmpty() &&
             !writableColumns.isEmpty();
+    }
+
+    private static boolean isMoved(
+        LinkNeed currentLink, @Nullable Long linkedDataTableId, ResolvedLink resolvedLink) {
+
+        if (linkedDataTableId != null) {
+            return !linkedDataTableId.equals(resolvedLink.dataTableId());
+        }
+
+        LinkNeed link = resolvedLink.need();
+
+        String tableName = link.tableName();
+
+        return !tableName.equalsIgnoreCase(currentLink.tableName());
     }
 
     private static boolean isSameTable(PlannedTable table, @Nullable PlannedTable otherTable) {
@@ -322,12 +440,32 @@ final class ByteChefAppPlanChanges {
         return valuesByColumnKey;
     }
 
+    private static String toMovedText(String linkColumn, LinkNeed currentLink, LinkNeed link) {
+        String tableName = link.tableName();
+
+        if (tableName.equalsIgnoreCase(currentLink.tableName())) {
+            return "the column '%s' now links to another table, which is also named '%s'. The app can show %s of it"
+                .formatted(
+                    linkColumn, tableName, toText(link.columns()));
+        }
+
+        return "the column '%s' now links to the table '%s' instead of '%s'. The app can show %s of '%s'".formatted(
+            linkColumn, tableName, currentLink.tableName(), toText(link.columns()), tableName);
+    }
+
     private static String toRowsText(@Nullable String ownerColumn, String allPeopleText) {
         return ownerColumn == null ? allPeopleText : ", each person only in their own rows";
     }
 
     private static TableNeed toTableNeed(AppServerSetValue serverSetValue) {
         return new TableNeed("table", Map.of(), Set.of(), null, List.of(), Map.of("column", serverSetValue));
+    }
+
+    private static String toText(Map<String, ColumnType> columns) {
+        return columns.keySet()
+            .stream()
+            .map("'%s'"::formatted)
+            .collect(Collectors.joining(", "));
     }
 
     private static String toText(AppDataTableOperation operation, @Nullable String ownerColumn) {
@@ -348,5 +486,8 @@ final class ByteChefAppPlanChanges {
             case UPDATE -> "change";
             case DELETE -> "delete";
         };
+    }
+
+    private record CurrentTable(TableNeed need, Map<String, Long> linkedDataTableIds) {
     }
 }

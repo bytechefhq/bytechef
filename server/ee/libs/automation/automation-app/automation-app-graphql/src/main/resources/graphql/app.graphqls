@@ -410,6 +410,7 @@ type ByteChefAppNeededTable {
     ownerColumn: String
     writableColumns: [String!]!
     serverSetColumns: [String!]!
+    links: [AppDataTableNeedLink!]!
 }
 
 type ByteChefAppNeededWorkflow {
@@ -429,6 +430,17 @@ type ByteChefAppPlanReview {
     builtWorkflowKeys: [String!]!
     planPublishOpen: Boolean!
     planDeploymentOpen: Boolean!
+    links: [ByteChefAppPlanLink!]!
+}
+
+type ByteChefAppPlanLink {
+    key: String!
+    column: String!
+    tableName: String!
+    columns: [String!]!
+    labelColumn: String!
+    writable: Boolean!
+    blocksDeletes: Boolean!
 }
 
 type ByteChefAppPublishSource {

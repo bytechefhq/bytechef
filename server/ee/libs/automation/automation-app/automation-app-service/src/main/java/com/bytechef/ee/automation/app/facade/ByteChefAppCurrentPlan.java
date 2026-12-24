@@ -13,10 +13,12 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
@@ -52,12 +54,13 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 record ByteChefAppCurrentPlan(
     ByteChefAppPlanDTO plan, AppNeeds acceptedNeeds, Map<String, TableNeed> hiddenTableNeeds,
-    Map<String, WorkflowNeed> hiddenWorkflowNeeds, Set<String> pendingWorkflowKeys, Set<String> builtWorkflowKeys) {
+    Map<String, WorkflowNeed> hiddenWorkflowNeeds, Set<String> pendingWorkflowKeys, Set<String> builtWorkflowKeys,
+    Map<String, Map<String, Long>> linkedDataTableIds) {
 
     static ByteChefAppCurrentPlan empty() {
         return new ByteChefAppCurrentPlan(
             new ByteChefAppPlanDTO(null, null, null, null, null, null), AppNeeds.empty(), Map.of(), Map.of(), Set.of(),
-            Set.of());
+            Set.of(), Map.of());
     }
 
     static ByteChefAppCurrentPlan of(
@@ -71,7 +74,10 @@ record ByteChefAppCurrentPlan(
         Map<String, WorkflowNeed> hiddenWorkflowNeeds = new LinkedHashMap<>();
         Set<String> pendingWorkflowKeys = new LinkedHashSet<>(getPendingWorkflowKeys(app, appBuilderPlan));
 
-        List<PlannedTable> tables = getTables(acceptedNeeds, confirmedNeeds, storedPlan, hiddenTableNeeds);
+        Map<String, Map<String, Long>> linkedDataTableIds = new LinkedHashMap<>();
+
+        List<PlannedTable> tables = getTables(
+            acceptedNeeds, confirmedNeeds, storedPlan, hiddenTableNeeds, linkedDataTableIds);
         List<PlannedWorkflow> workflows = getWorkflows(
             acceptedNeeds, projectUuid, confirmedNeeds, storedPlan, pendingWorkflowKeys, hiddenWorkflowNeeds);
 
@@ -83,7 +89,7 @@ record ByteChefAppCurrentPlan(
 
         return new ByteChefAppCurrentPlan(
             plan, acceptedNeeds, hiddenTableNeeds, hiddenWorkflowNeeds, pendingWorkflowKeys,
-            getBuiltWorkflowKeys(acceptedNeeds, projectUuid, appBuilderPlan, storedPlan));
+            getBuiltWorkflowKeys(acceptedNeeds, projectUuid, appBuilderPlan, storedPlan), linkedDataTableIds);
     }
 
     static AppNeeds getAcceptedNeeds(App app) {
@@ -149,6 +155,10 @@ record ByteChefAppCurrentPlan(
             .map(PlannedWorkflow::key)
             .distinct()
             .toList();
+    }
+
+    Map<String, Long> getLinkedDataTableIds(String key) {
+        return linkedDataTableIds.getOrDefault(key, Map.of());
     }
 
     boolean hasNewWorkflows() {
@@ -247,9 +257,8 @@ record ByteChefAppCurrentPlan(
         return keys;
     }
 
-    private static List<String> getColumns(TableNeed tableNeed, @Nullable PlannedTable storedTable) {
+    private static List<String> getColumns(Map<String, ColumnType> neededColumns, List<String> storedColumns) {
         Map<String, String> columns = new LinkedHashMap<>();
-        Map<String, ColumnType> neededColumns = tableNeed.columns();
 
         for (String column : new TreeSet<>(neededColumns.keySet())) {
             columns.put(AppDataTableBindingRules.toColumnKey(column), column);
@@ -257,19 +266,36 @@ record ByteChefAppCurrentPlan(
 
         List<String> orderedColumns = new ArrayList<>();
 
-        if (storedTable != null) {
-            for (String storedColumn : storedTable.columns()) {
-                String column = columns.remove(AppDataTableBindingRules.toColumnKey(storedColumn));
+        for (String storedColumn : storedColumns) {
+            String column = columns.remove(AppDataTableBindingRules.toColumnKey(storedColumn));
 
-                if (column != null) {
-                    orderedColumns.add(column);
-                }
+            if (column != null) {
+                orderedColumns.add(column);
             }
         }
 
         orderedColumns.addAll(columns.values());
 
         return orderedColumns;
+    }
+
+    private static Map<String, PlannedLink> getLinks(TableNeed tableNeed, @Nullable PlannedTable storedTable) {
+        Map<String, LinkNeed> neededLinks = tableNeed.links();
+        Map<String, PlannedLink> storedLinks = storedTable == null ? Map.of() : storedTable.links();
+        Map<String, PlannedLink> links = new TreeMap<>();
+
+        for (Map.Entry<String, LinkNeed> entry : neededLinks.entrySet()) {
+            LinkNeed link = entry.getValue();
+            PlannedLink storedLink = storedLinks.get(entry.getKey());
+
+            links.put(
+                entry.getKey(),
+                new PlannedLink(
+                    getColumns(link.columns(), storedLink == null ? List.of() : storedLink.columns()),
+                    link.labelColumn()));
+        }
+
+        return links;
     }
 
     private static Set<String> getOrderedKeys(Collection<String> storedKeys, Collection<String> neededKeys) {
@@ -282,7 +308,7 @@ record ByteChefAppCurrentPlan(
 
     private static List<PlannedTable> getTables(
         AppNeeds acceptedNeeds, ConfirmedNeeds confirmedNeeds, ByteChefAppPlanDTO storedPlan,
-        Map<String, TableNeed> hiddenTableNeeds) {
+        Map<String, TableNeed> hiddenTableNeeds, Map<String, Map<String, Long>> linkedDataTableIds) {
 
         Map<String, TableNeed> tableNeeds = acceptedNeeds.tables();
         Map<String, List<Confirmed<TableNeed>>> confirmedTables = confirmedNeeds.tables();
@@ -312,11 +338,15 @@ record ByteChefAppCurrentPlan(
 
             Confirmed<TableNeed> confirmed = confirmedTable.get();
 
+            PlannedTable storedTable = storedTables.get(key);
+
+            linkedDataTableIds.put(key, confirmed.linkedDataTableIds());
             tables.add(
                 new PlannedTable(
-                    key, confirmed.fillingId(), null, null, getColumns(tableNeed, storedTables.get(key)),
+                    key, confirmed.fillingId(), null, null,
+                    getColumns(tableNeed.columns(), storedTable == null ? List.of() : storedTable.columns()),
                     tableNeed.operations(), tableNeed.ownerColumn(), tableNeed.writableColumns(),
-                    tableNeed.serverSetValues()));
+                    tableNeed.serverSetValues(), getLinks(tableNeed, storedTable)));
         }
 
         return tables;
@@ -396,9 +426,23 @@ record ByteChefAppCurrentPlan(
             columns.put(column, ColumnType.STRING);
         }
 
+        Map<String, LinkNeed> links = new HashMap<>();
+        Map<String, PlannedLink> plannedLinks = table.links();
+
+        for (Map.Entry<String, PlannedLink> entry : plannedLinks.entrySet()) {
+            PlannedLink plannedLink = entry.getValue();
+            Map<String, ColumnType> linkedColumns = new HashMap<>();
+
+            for (String linkedColumn : plannedLink.columns()) {
+                linkedColumns.put(linkedColumn, ColumnType.STRING);
+            }
+
+            links.put(entry.getKey(), new LinkNeed("", linkedColumns, plannedLink.labelColumn()));
+        }
+
         return new TableNeed(
             table.key(), columns, table.operations(), table.ownerColumn(), table.writableColumns(),
-            table.serverSetValues());
+            table.serverSetValues(), links);
     }
 
     private static boolean isNew(PlannedWorkflow workflow) {
