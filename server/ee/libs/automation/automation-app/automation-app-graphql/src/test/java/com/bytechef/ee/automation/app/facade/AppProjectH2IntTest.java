@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
@@ -125,6 +126,20 @@ class AppProjectH2IntTest extends AbstractAppProjectIntTest {
         projectFacade.deleteProject(projectId);
 
         assertThat(projectService.fetchProject("Billing", workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testADeployedProjectThatHasOnlyAppsIsListed() {
+        long appId = createAcceptedStandaloneApp("Portal");
+        long otherProjectId = createProject("Not deployed");
+
+        publishProject();
+        insertAppInstance(appId, Environment.PRODUCTION, AppHostingTarget.VERCEL);
+
+        assertThat(projectService.getProjects(false, null, true, null, null, workspaceId)).extracting(Project::getId)
+            .containsExactly(projectId);
+        assertThat(projectService.getProjects(false, null, false, null, null, workspaceId)).extracting(Project::getId)
+            .containsExactly(otherProjectId);
     }
 
     @Test

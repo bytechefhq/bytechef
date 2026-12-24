@@ -22,12 +22,15 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.config.TestOwnerContributors;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
@@ -38,6 +41,7 @@ import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.exception.ConfigurationException;
@@ -51,6 +55,7 @@ import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
@@ -66,7 +71,8 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
 /**
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = ProjectIntTestConfiguration.class)
+@SpringBootTest(
+    classes = ProjectIntTestConfiguration.class, properties = "bytechef.workflow.repository.jdbc.enabled=true")
 @Import({
     PostgreSQLContainerConfiguration.class, ProjectServiceIntTest.RecordingListenerConfiguration.class
 })
@@ -88,10 +94,16 @@ public class ProjectServiceIntTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectWorkflowRepository projectWorkflowRepository;
+
+    @Autowired
     private TagRepository tagRepository;
 
     @Autowired
     private TestOwnerContributors testOwnerContributors;
+
+    @Autowired
+    private WorkflowCrudRepository workflowRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -107,7 +119,13 @@ public class ProjectServiceIntTest {
     @AfterEach
     public void afterEach() {
         projectDeploymentRepository.deleteAll();
+        projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
+
+        for (Workflow workflow : workflowRepository.findAll()) {
+            workflowRepository.deleteById(workflow.getId());
+        }
+
         workspaceRepository.deleteAll();
 
         categoryRepository.deleteAll();
@@ -481,6 +499,78 @@ public class ProjectServiceIntTest {
     }
 
     @Test
+    public void testGetProjectsWithoutApiCollectionsKeepsProjectsThatHaveNoWorkflows() {
+        Project deployedProject = saveProject("Apps only");
+        Project notDeployedProject = saveProject("Apps only, not deployed");
+
+        createProjectDeployment(deployedProject);
+
+        assertThat(projectService.getProjects(false, null, true, null, null, workspace.getId()))
+            .extracting(Project::getId)
+            .containsExactly(deployedProject.getId());
+        assertThat(projectService.getProjects(false, null, false, null, null, workspace.getId()))
+            .extracting(Project::getId)
+            .containsExactly(notDeployedProject.getId());
+        assertThat(projectService.getProjects(false, null, null, null, null, workspace.getId()))
+            .extracting(Project::getId)
+            .containsExactly(deployedProject.getId(), notDeployedProject.getId());
+        assertThat(projectService.getProjects(true, null, null, null, null, workspace.getId())).isEmpty();
+    }
+
+    @Test
+    public void testGetProjectsWithoutApiCollectionsAppliesEveryFilterToProjectsThatHaveNoWorkflows() {
+        Tag tag = tagRepository.save(new Tag("tag1"));
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("other"));
+
+        Project project = getProject();
+
+        project.setTags(List.of(tag));
+
+        project = projectRepository.save(project);
+
+        createProjectDeployment(project);
+
+        assertThat(
+            projectService.getProjects(false, category.getId(), true, tag.getId(), Status.DRAFT, workspace.getId()))
+                .extracting(Project::getId)
+                .containsExactly(project.getId());
+        assertThat(projectService.getProjects(false, Long.MAX_VALUE, true, null, null, workspace.getId())).isEmpty();
+        assertThat(projectService.getProjects(false, null, true, Long.MAX_VALUE, null, workspace.getId())).isEmpty();
+        assertThat(projectService.getProjects(false, null, true, null, Status.PUBLISHED, workspace.getId())).isEmpty();
+        assertThat(projectService.getProjects(false, null, true, null, null, otherWorkspace.getId())).isEmpty();
+
+        testOwnerContributors.addAutomationProjectId(project.getId());
+
+        assertThat(projectService.getProjects(false, null, true, null, null, workspace.getId())).isEmpty();
+    }
+
+    @Test
+    public void testGetProjectsByApiCollectionsReturnsEachProjectWithWorkflowsOnce() {
+        Project apiProject = saveProject("Api");
+        Project mixedProject = saveProject("Mixed");
+        Project workflowProject = saveProject("Workflows");
+
+        addWorkflow(apiProject, "apiPlatform/v1/newApiRequest");
+        addWorkflow(apiProject, "apiPlatform/v1/newApiRequest");
+        addWorkflow(mixedProject, "apiPlatform/v1/newApiRequest");
+        addWorkflow(mixedProject, "manual/v1/manual");
+        addWorkflow(workflowProject, "manual/v1/manual");
+        addWorkflow(workflowProject, "manual/v1/manual");
+
+        for (Project project : List.of(apiProject, mixedProject, workflowProject)) {
+            createProjectDeployment(project);
+            createProjectDeployment(project);
+        }
+
+        assertThat(projectService.getProjects(false, null, true, null, null, workspace.getId()))
+            .extracting(Project::getId)
+            .containsExactly(mixedProject.getId(), workflowProject.getId());
+        assertThat(projectService.getProjects(true, null, true, null, null, workspace.getId()))
+            .extracting(Project::getId)
+            .containsExactly(apiProject.getId(), mixedProject.getId());
+    }
+
+    @Test
     public void testPublishProjectInvokesPublishPreListeners() {
         Project project = projectRepository.save(getProject());
 
@@ -543,6 +633,38 @@ public class ProjectServiceIntTest {
         assertThat(projectRepository.findById(projectId)
             .orElseThrow()
             .getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
+    }
+
+    private void addWorkflow(Project project, String triggerType) {
+        Workflow workflow = new Workflow(
+            "{\"triggers\": [{\"name\": \"trigger_1\", \"type\": \"%s\"}], \"tasks\": []}".formatted(triggerType),
+            Workflow.Format.JSON);
+
+        workflow.setNew(true);
+
+        workflow = workflowRepository.save(workflow);
+
+        projectWorkflowRepository.save(
+            new ProjectWorkflow(Validate.notNull(project.getId(), "id"), 1, workflow.getId(), UUID.randomUUID()));
+    }
+
+    private void createProjectDeployment(Project project) {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.PRODUCTION);
+        projectDeployment.setName(project.getName());
+        projectDeployment.setProjectId(project.getId());
+        projectDeployment.setProjectVersion(1);
+
+        projectDeploymentRepository.save(projectDeployment);
+    }
+
+    private Project saveProject(String name) {
+        return projectRepository.save(
+            Project.builder()
+                .name(name)
+                .workspaceId(workspace.getId())
+                .build());
     }
 
     private Project getProject() {

@@ -723,6 +723,24 @@ class AppProjectDeploymentIntTest extends AbstractAppDeploymentIntTest {
             .contains(firstConnectionId);
     }
 
+    @Test
+    void testADeploymentOfAProjectThatHasOnlyAppsIsListed() {
+        deleteWorkflows();
+        publishStandaloneApp("sendMessage");
+        createProject("Not deployed");
+
+        long projectDeploymentId = deploy(1, Environment.PRODUCTION);
+
+        assertThat(projectFacade.getWorkspaceProjects(false, null, false, true, null, null, workspaceId))
+            .extracting(ProjectDTO::id)
+            .containsExactly(projectId);
+        assertThat(
+            projectDeploymentFacade.getWorkspaceProjectDeployments(
+                workspaceId, (long) Environment.PRODUCTION.ordinal(), projectId, null, true))
+                    .extracting(ProjectDeploymentDTO::id)
+                    .containsExactly(projectDeploymentId);
+    }
+
     private void deleteWorkflows() {
         jdbcTemplate.update("DELETE FROM project_workflow WHERE project_id = ?", projectId);
     }
