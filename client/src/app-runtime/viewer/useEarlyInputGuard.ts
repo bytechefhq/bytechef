@@ -42,7 +42,8 @@ export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
             const {detail, timeStamp} = nativeEvent;
             const {pointerType} = nativeEvent as Partial<PointerEvent>;
 
-            const isUnseenPress = detail > 0 && pressTimeRef.current === Infinity;
+            const isOtherPointer = isMouseRef.current && (pointerType === 'pen' || pointerType === 'touch');
+            const isUnseenPress = detail > 0 && (pressTimeRef.current === Infinity || isOtherPointer);
             const canBeTouch =
                 navigator.maxTouchPoints > 0 ||
                 pointerType === undefined ||

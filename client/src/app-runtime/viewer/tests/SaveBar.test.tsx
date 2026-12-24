@@ -253,6 +253,30 @@ describe('SaveBar', () => {
         expect(getHandler(name)).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['Save requests.csv', 'touch'],
+        ['Save requests.csv', 'pen'],
+        ['Dismiss', 'touch'],
+        ['Dismiss', 'pen'],
+    ])('ignores a click on %s by a %s that follows a press of the mouse', (name, pointerType) => {
+        showBar();
+        wait(1000);
+
+        fireEvent.pointerDown(getButton(name), {button: 2, pointerType: 'mouse'});
+
+        release(getButton(name), pointerType);
+
+        expectNothingDone();
+
+        wait(500);
+
+        fireEvent.pointerDown(getButton(name), {pointerType});
+
+        release(getButton(name), pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledOnce();
+    });
+
     it('needs no movement of the mouse', () => {
         showBar();
         wait(600);
