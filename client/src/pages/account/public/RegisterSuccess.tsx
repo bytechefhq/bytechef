@@ -10,9 +10,10 @@ import {useShallow} from 'zustand/react/shallow';
 import {useActivateStore} from './stores/useActivateStore';
 
 const RegisterSuccess = () => {
-    const {activate, activationFailure, activationSuccess} = useActivateStore(
+    const {activate, activationErrorMessage, activationFailure, activationSuccess} = useActivateStore(
         useShallow((state) => ({
             activate: state.activate,
+            activationErrorMessage: state.activationErrorMessage,
             activationFailure: state.activationFailure,
             activationSuccess: state.activationSuccess,
         }))
@@ -34,9 +35,9 @@ const RegisterSuccess = () => {
 
     useEffect(() => {
         if (activationFailure) {
-            void navigate('/account-error', {state: {fromInternalFlow: true}});
+            void navigate('/account-error', {state: {error: activationErrorMessage, fromInternalFlow: true}});
         }
-    }, [activationFailure, navigate]);
+    }, [activationErrorMessage, activationFailure, navigate]);
 
     return (
         <PublicLayoutContainer>

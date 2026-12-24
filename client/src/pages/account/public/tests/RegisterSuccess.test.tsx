@@ -132,6 +132,21 @@ it('should navigate to error page when activationFailure is true', async () => {
     });
 });
 
+it('should show the activation error message on the error page', async () => {
+    mockActivateStore({
+        activationErrorMessage: 'This link is no longer valid.',
+        activationFailure: true,
+    });
+
+    renderRegisterSuccessPage();
+
+    await waitFor(() => {
+        expect(screen.getByText('This link is no longer valid.')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Something went wrong. Try again.')).not.toBeInTheDocument();
+});
+
 it('should navigate to login page when "Start" button is clicked', async () => {
     mockActivateStore({
         activationSuccess: true,

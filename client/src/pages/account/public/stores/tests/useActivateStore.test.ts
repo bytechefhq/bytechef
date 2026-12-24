@@ -13,7 +13,12 @@ describe('useActivateStore', () => {
     beforeEach(() => {
         document.cookie = 'XSRF-TOKEN=xsrf-token';
 
-        useActivateStore.setState({activationFailure: false, activationSuccess: false, loading: false});
+        useActivateStore.setState({
+            activationErrorMessage: '',
+            activationFailure: false,
+            activationSuccess: false,
+            loading: false,
+        });
     });
 
     afterEach(() => {
@@ -42,6 +47,43 @@ describe('useActivateStore', () => {
         expect(state.activationSuccess).toBe(false);
         expect(state.activationFailure).toBe(true);
         expect(state.loading).toBe(false);
+    });
+
+    it('explains that the link is no longer valid when no user holds the activation key', async () => {
+        stubFetch().mockResolvedValue(
+            new Response(JSON.stringify({entityClass: 'AdminUserDTO', errorKey: 100}), {status: 500})
+        );
+
+        await useActivateStore.getState().activate('used-activation-key');
+
+        const state = useActivateStore.getState();
+
+        expect(state.activationErrorMessage).toBe(
+            'This link is no longer valid. If you already activated your account, log in.'
+        );
+        expect(state.activationFailure).toBe(true);
+        expect(state.loading).toBe(false);
+    });
+
+    it('gives no explanation when the activation fails for another reason', async () => {
+        stubFetch().mockResolvedValue(new Response(JSON.stringify({title: 'Internal Server Error'}), {status: 500}));
+
+        await useActivateStore.getState().activate('activation-key');
+
+        const state = useActivateStore.getState();
+
+        expect(state.activationErrorMessage).toBe('');
+        expect(state.activationFailure).toBe(true);
+    });
+
+    it('clears the explanation when a new activation starts', async () => {
+        useActivateStore.setState({activationErrorMessage: 'An earlier error', activationFailure: true});
+
+        stubFetch().mockRejectedValue(new TypeError('Failed to fetch'));
+
+        await useActivateStore.getState().activate('activation-key');
+
+        expect(useActivateStore.getState().activationErrorMessage).toBe('');
     });
 
     it('marks the activation failed and stops loading when the request fails at the network level', async () => {
