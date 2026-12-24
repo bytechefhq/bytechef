@@ -49,6 +49,22 @@ p {
     flex-direction: column;
     gap: 12px;
 }
+.app-chart {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+.app-page > .app-chart,
+.app-card > .app-chart,
+.app-stack > .app-chart,
+.app-dialog > .app-chart {
+    flex: none;
+}
+td .app-chart {
+    min-width: min(184px, 25vw - 56px);
+}
+td .app-columns .app-chart {
+    min-width: 0;
+}
 .app-stack {
     display: flex;
     flex-direction: column;

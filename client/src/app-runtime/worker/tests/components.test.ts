@@ -362,7 +362,7 @@ describe('components', () => {
 
             expect(root.querySelectorAll('chart')).toHaveLength(1);
             expect(chart.getAttributeNames()).toEqual(['chart']);
-            expect(chart.parentElement!.localName).toBe('div');
+            expect(chart.parentElement!.outerHTML).toMatch(/^<div class="app-chart"><chart /);
             expect(chart.parentElement!.childNodes).toHaveLength(1);
             expect(readCharts()).toEqual([
                 {
@@ -373,14 +373,6 @@ describe('components', () => {
                     type: 'bar',
                 },
             ]);
-
-            const styles = getUiMessages().flatMap(({operations}) =>
-                operations.flatMap((operation) =>
-                    operation[0] === 'attributes' && operation[2].style ? [operation[2].style] : []
-                )
-            );
-
-            expect(styles).toEqual([{flex: '1 1 280px', minWidth: 'min(184px, 25vw - 56px)'}]);
 
             click('Again');
 
@@ -398,7 +390,7 @@ describe('components', () => {
             expect(getErrors()).toEqual([]);
         });
 
-        it('reads the rows again only for other rows or options', async () => {
+        it('describes the rows again only for other rows or options', async () => {
             const {click, readCharts, screen} = await startChartApp(`
                 window.readCount = 0;
 
@@ -406,6 +398,7 @@ describe('components', () => {
                     cost: 7,
                     day: 'Monday',
                     get month() { window.readCount++; return 'Oct'; },
+                    toJSON: () => ({total}),
                     total,
                 }];
 
@@ -470,6 +463,117 @@ describe('components', () => {
 
                 await waitFor(() => expect(readCharts()).toEqual([chart]));
             }
+        });
+
+        it.each([
+            ['plain rows', '{}'],
+            ['rows that refer to themselves', '{self: ROWS}'],
+        ])('draws %s that were changed in place', async (name, extra) => {
+            const {click, getUiMessages, readCharts, screen} = await startChartApp(`
+                const ROWS = [];
+
+                ROWS.push({month: 'Oct', total: 3, ...${extra}});
+
+                export default function App() {
+                    const [count, setCount] = useState(0);
+
+                    const change = (changeRows) => {
+                        changeRows();
+                        setCount(count + 1);
+                    };
+
+                    return (
+                        <section>
+                            <button onClick={() => change(() => ROWS.push({month: 'Nov', total: 5}))}>Add</button>
+                            <button onClick={() => change(() => { ROWS[0].total = 9; })}>Change</button>
+                            <button onClick={() => change(() => undefined)}>Again</button>
+                            <output>{count}</output>
+                            <Chart data={ROWS} ${GOOD_PROPS} />
+                        </section>
+                    );
+                }
+            `);
+
+            click('Add');
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Oct', 'Nov']}));
+
+            click('Change');
+
+            await waitFor(() => expect(readCharts()[0].series[0].values).toEqual([9, 5]));
+
+            click('Again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'));
+
+            const sentCharts = getUiMessages().flatMap(({operations}) =>
+                operations.filter((operation) => operation[0] === 'attributes' && 'chart' in operation[2])
+            );
+
+            expect(sentCharts).toHaveLength(3);
+        });
+
+        it('says that groups are missing also in place of equal rows', async () => {
+            const {click, readCharts, screen} = await startChartApp(
+                `
+                    const ROWS = [{customer: 'Ana', total: 2}];
+
+                    export default function App() {
+                        const [isOwn, setIsOwn] = useState(true);
+
+                        const {groups} = useSummary('requests', {groupBy: 'customer', measures: {total: 'count'}});
+
+                        const isEqual = JSON.stringify(groups) === JSON.stringify(ROWS);
+
+                        return (
+                            <section>
+                                <button onClick={() => setIsOwn(false)}>Groups</button>
+                                <output>{String(isEqual)}</output>
+                                <Chart
+                                    data={isOwn ? ROWS : groups}
+                                    series={[{key: 'total'}]}
+                                    title="Costs"
+                                    type="bar"
+                                    x="customer"
+                                />
+                            </section>
+                        );
+                    }
+                `,
+                () => toAnswer([{customer: 'Ana', total: 2}], true)
+            );
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('true'));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+
+            click('Groups');
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('note'));
+        });
+
+        it('waits for rows before an empty list of series is a mistake', async () => {
+            const {click, getErrors, readCharts} = await startChartApp(`
+                export default function App() {
+                    const [rows, setRows] = useState([]);
+
+                    return (
+                        <section>
+                            <button onClick={() => setRows(${DATA})}>Load</button>
+                            <Chart data={rows} series={[]} title="Costs" type="bar" x="month" />
+                        </section>
+                    );
+                }
+            `);
+
+            expect(readCharts()).toEqual([{message: 'Nothing to show yet', title: 'Costs'}]);
+            expect(getErrors()).toEqual([]);
+
+            click('Load');
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: SENTENCE, title: 'Costs'}]));
+
+            expect(getErrors()).toHaveLength(1);
         });
 
         it('draws a series with a label that is no text', async () => {
@@ -684,6 +788,63 @@ describe('components', () => {
             await answerNext(toAnswer([{customer: 'Bo', total: 4}]));
 
             await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Bo'], title}));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('says that a summary loads in place of rows, and shows rows at once in place of a summary', async () => {
+            const waitingAnswers: ((answer: unknown) => void)[] = [];
+
+            const {click, getErrors, readCharts} = await startChartApp(
+                `
+                    export default function App() {
+                        const [name, setName] = useState('');
+
+                        const summary = useSummary(name || 'none', {groupBy: 'customer', measures: {total: 'count'}});
+
+                        const props = name ? {summary, x: 'customer'} : {data: ${DATA}, x: 'month'};
+
+                        return (
+                            <section>
+                                <button onClick={() => setName('requests')}>Requests</button>
+                                <button onClick={() => setName('orders')}>Orders</button>
+                                <button onClick={() => setName('')}>Rows</button>
+                                <Chart {...props} series={[{key: 'total'}]} title={name || 'rows'} type="bar" />
+                            </section>
+                        );
+                    }
+                `,
+                ({key}) => (key === 'none' ? toAnswer([]) : new Promise((resolve) => void waitingAnswers.push(resolve)))
+            );
+
+            const drawnRows = expect.objectContaining({categories: ['Oct', 'Nov'], title: 'rows'});
+
+            expect(readCharts()).toEqual([drawnRows]);
+
+            click('Requests');
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: 'Loading\u2026', title: 'requests'}]));
+
+            await waitFor(() => expect(waitingAnswers).toHaveLength(1));
+
+            waitingAnswers[0](toAnswer([{customer: 'Ana', total: 2}]));
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Ana'], title: 'requests'}));
+
+            click('Orders');
+
+            await waitFor(() =>
+                expect(readCharts()[0]).toMatchObject({
+                    categories: ['Ana'],
+                    note: 'Loading\u2026',
+                    title: 'requests',
+                })
+            );
+
+            click('Rows');
+
+            await waitFor(() => expect(readCharts()).toEqual([drawnRows]));
 
             expect(readCharts()[0]).not.toHaveProperty('note');
             expect(getErrors()).toEqual([]);

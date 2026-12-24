@@ -985,7 +985,7 @@ describe('createChartDescription', () => {
         });
 
         it('keeps what is drawn while a summary without groups loads', () => {
-            const summary = rememberStatus();
+            const summary = {...rememberStatus(), error: ERROR};
 
             const summaryOptions: ChartOptionsI = {series: TOTAL, summary, title: 'Old', type: 'bar', x: 'status'};
             const dataOptions: ChartOptionsI = {data: GROUPS, series: TOTAL, title: 'Old', type: 'bar', x: 'status'};
@@ -1003,12 +1003,12 @@ describe('createChartDescription', () => {
                 ...summaryOptions,
                 summary: {error: null, groups: summary.groups, isLoading: true},
             });
-            expect(getOptions(loadingOptions, dataOptions)).toEqual(dataOptions);
+            expect(getOptions(loadingOptions, dataOptions)).toBe(loadingOptions);
             expect(getOptions(loadingOptions)).toBe(loadingOptions);
 
             const brokenOptions = {...NEW_OPTIONS, summary: {isLoading: true}} as unknown as ChartOptionsI;
 
-            expect(chartDescription.getShownOptions(brokenOptions, dataOptions, dataOptions)).toEqual(dataOptions);
+            expect(chartDescription.getShownOptions(brokenOptions, dataOptions, dataOptions)).toBe(brokenOptions);
 
             for (const otherSummary of [
                 {error: ERROR, groups: []},
@@ -1018,6 +1018,26 @@ describe('createChartDescription', () => {
 
                 expect(getOptions(otherOptions, summaryOptions)).toBe(otherOptions);
             }
+        });
+
+        it('takes an empty list of series only beside no rows', () => {
+            const message = 'Write the numbers to show as a list';
+            const options: Partial<ChartOptionsI> = {series: [], x: 'status'};
+
+            const emptySummary = remember([], createQuery({groupBy: [STATUS]}));
+
+            expect(describeChart({...options, data: []})).toEqual({message: NOTHING, title: 'Requests'});
+            expect(describeChart({...options, data: [], type: 'pie'})).toEqual({message: NOTHING, title: 'Requests'});
+            expect(describeChart({...options, summary: emptySummary})).toEqual({message: NOTHING, title: 'Requests'});
+            expect(describeChart({...options, summary: {groups: [], isLoading: true}})).toEqual({
+                message: 'Loading\u2026',
+                title: 'Requests',
+            });
+
+            expectMistake({...options, data: GROUPS}, message);
+            expectMistake({...options, summary: rememberStatus()}, message);
+            expectMistake({...options, data: [], series: undefined}, message);
+            expectMistake({...options, data: [], series: [{key: ''}]}, message);
         });
 
         it('reports no mistake for options that do not fit the old groups', () => {
@@ -1123,7 +1143,6 @@ describe('createChartDescription', () => {
             ['format', 'euro', "'number', 'percent' or a currency code"],
             ['format', 'E1R', "'number', 'percent' or a currency code"],
             ['series', undefined, "series: [{key: 'total', label: 'Total'}]"],
-            ['series', [], "series: [{key: 'total', label: 'Total'}]"],
             ['series', [{label: 'Total'}], "series: [{key: 'total', label: 'Total'}]"],
             ['series', Array.from({length: 9}, () => ({key: 'total'})), 'at most 8'],
         ])('refuses the %s %j, also while loading', (name, value, message) => {

@@ -102,10 +102,8 @@ export function getShownOptions(
         return {...answeredOptions, summary};
     }
 
-    if (drawnOptions && summary.isLoading && !summary.groups?.length) {
-        const {summary: drawnSummary} = drawnOptions;
-
-        return {...drawnOptions, summary: drawnSummary && {...drawnSummary, error: null, isLoading: true}};
+    if (drawnOptions?.summary && summary.isLoading && !summary.groups?.length) {
+        return {...drawnOptions, summary: {...drawnOptions.summary, error: null, isLoading: true}};
     }
 
     return options;

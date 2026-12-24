@@ -67,7 +67,15 @@ export function checkOptions({data, format, series, splitBy, summary, title, typ
         );
     }
 
-    if (!Array.isArray(series) || series.length === 0 || !series.every((entry) => isName(entry?.key))) {
+    const rows = data || summary?.groups;
+
+    const isWithoutRows = !rows || rows.length === 0;
+
+    if (
+        !Array.isArray(series) ||
+        (series.length === 0 && !isWithoutRows) ||
+        !series.every((entry) => isName(entry?.key))
+    ) {
         throw new ChartMistakeError(SERIES_MESSAGE);
     }
 

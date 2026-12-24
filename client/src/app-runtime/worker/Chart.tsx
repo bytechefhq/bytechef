@@ -20,7 +20,6 @@ interface ShownChartI {
     mistake?: string;
 }
 
-const BOX_STYLE = {flex: '1 1 280px', minWidth: 'min(184px, 25vw - 56px)'};
 const MISTAKE_MESSAGE = "This chart can't be shown";
 const REPORTED_MESSAGES = [TOO_MANY_POINTS_MESSAGE, TOO_MANY_SERIES_MESSAGE];
 
@@ -32,6 +31,7 @@ export const Chart = (options: ChartOptionsI) => {
 
     const {data, format, splitBy, summary, title, type, x} = shownOptions;
 
+    const dataContent = data && (serialize(data) ?? Symbol());
     const hasSummary = Boolean(summary);
     const series = serialize(shownOptions.series) ?? shownOptions.series;
 
@@ -39,7 +39,7 @@ export const Chart = (options: ChartOptionsI) => {
 
     const {isDrawn, mistake, text} = useMemo(() => {
         const {description, mistake} = describeChart({
-            data,
+            data: dataContent ? data : undefined,
             format,
             series: typeof series === 'string' ? JSON.parse(series) : series,
             splitBy,
@@ -50,7 +50,7 @@ export const Chart = (options: ChartOptionsI) => {
         });
 
         return {isDrawn: 'type' in description, mistake, text: JSON.stringify(description)};
-    }, [data, error, format, groups, hasSummary, isLoading, series, splitBy, title, type, x]);
+    }, [data, dataContent, error, format, groups, hasSummary, isLoading, series, splitBy, title, type, x]);
 
     useEffect(() => {
         if (isAnswered(options)) {
@@ -66,7 +66,7 @@ export const Chart = (options: ChartOptionsI) => {
         }
     }, [mistake]);
 
-    return <div style={BOX_STYLE}>{createElement('chart', {chart: text})}</div>;
+    return <div className="app-chart">{createElement('chart', {chart: text})}</div>;
 };
 
 function describeChart(options: ChartOptionsI): ShownChartI {
