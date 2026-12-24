@@ -2181,6 +2181,29 @@ components:
           type: "object"
           additionalProperties:
             $ref: "#/components/schemas/AppServerSetValue"
+        links:
+          description: "What the app shows of the table each LINK column in columns points to, by column name."
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppLinkNeed"
+    AppLinkNeed:
+      description: "The linked table of a LINK column, with the columns the app shows of it."
+      type: "object"
+      required:
+        - "tableName"
+        - "columns"
+        - "labelColumn"
+      properties:
+        tableName:
+          type: "string"
+        columns:
+          description: "The type of each column of the linked table the app shows."
+          type: "object"
+          additionalProperties:
+            type: "string"
+        labelColumn:
+          description: "The STRING column among columns that names a linked row."
+          type: "string"
     AppDataTableOperation:
       type: "string"
       enum:
@@ -2388,6 +2411,9 @@ components:
           type: "object"
           additionalProperties: true
         label:
+          type: "string"
+        linkColumn:
+          description: "The link column that now points to another table than the confirmed one."
           type: "string"
     AppNeedsConfirmation:
       description: "The project version whose needs are confirmed and what fills them."
