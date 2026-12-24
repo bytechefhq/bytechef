@@ -487,7 +487,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
         try {
             appLinkedTables.resolve(
-                needContext.workspaceId(), targetEnvironment.ordinal(), dataTableInfo, need, Map.of(), false);
+                needContext.workspaceId(), targetEnvironment.ordinal(), dataTableInfo, need, null, false);
         } catch (ConfigurationException configurationException) {
             return false;
         }
