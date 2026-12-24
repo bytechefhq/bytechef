@@ -331,8 +331,9 @@ public class ByteChefAppTools {
                 "writableColumns (those the app may write) and serverSetValues? ({column: {type, value?}}, set by " +
                 "the server on a write, with type CONSTANT, which needs value, NOW or CALLER_ID). A LINK column the app "
                 +
-                "uses needs links: {column: {columns, labelColumn?}}, with only those columns of the linked table " +
-                "that the screens show. workflows: {key, " +
+                "uses needs links: {column: {dataTableId, columns, labelColumn?}}, with the id of the linked table " +
+                "(linksTo of listDataTables; not in a new table) and only those of its columns that the screens " +
+                "show. workflows: {key, " +
                 "purpose} for one to build, {key, purpose, workflowUuid} for one in the project, with " +
                 "projectDeploymentId for one in another project. Keys are lower case and unique among the tables and " +
                 "among the workflows.") Map<String, Object> plan,

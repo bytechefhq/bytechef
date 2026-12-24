@@ -486,7 +486,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertProblem(
             newPlan(
-                projectId, List.of(newExistingTable(linkedDataTableId, List.of("item", "Target"), READ)), List.of()),
+                projectId,
+                List.of(
+                    new PlannedTable(
+                        "requests", linkedDataTableId, null, null, List.of("item", "Target"), READ, null, null, null,
+                        Map.of("target", new PlannedLink(targetDataTableId, null, null)))),
+                List.of()),
             "Data table 'requests': the column 'target' links to the table 'targets'. List in links which of its " +
                 "columns the app may show. It has the columns name");
     }
@@ -523,7 +528,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .containsExactlyInAnyOrder(Map.of("customer", link), Map.of());
         assertThat(state.plan()
             .tables()).extracting(PlannedTable::links)
-                .containsExactly(newLinkedOrders().links(), Map.of());
+                .containsExactly(
+                    Map.of("customer", new PlannedLink(customers.getId(), List.of("name", "city"), "name")), Map.of());
 
         assertUnchangedPlanChangesNothing(state.appId());
     }
@@ -553,7 +559,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
-    void testReviewSaysThatALinkMovedAndTheUnchangedPlanChoosesItsRowAgain() {
+    void testReviewSaysThatALinkMovedAndThePlanWithItsTargetChoosesItsRowAgain() {
         long clientsId = createDataTable(
             "clients", new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("city", ColumnType.STRING));
 
@@ -564,10 +570,19 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         dataTableService.changeLinkColumn(
             orders.getId(), "customer", new LinkSpec(clientsId, LinkDeleteRule.BLOCK, "name"), DEVELOPMENT);
 
-        ByteChefAppPlanDTO plan = byteChefAppBuilderFacade.getState(state.appId())
-            .plan();
+        ByteChefAppBuilderStateDTO movedState = byteChefAppBuilderFacade.getState(state.appId());
 
-        assertThat(plan).isEqualTo(state.plan());
+        assertThat(movedState.plan()).isEqualTo(state.plan());
+        assertThat(reviewChangedPlan(state.appId(), state.plan()).problems()).containsExactly(
+            "Data table 'orders': the column 'customer' links to another table than the plan says. It links to " +
+                "'clients' now, so give the link dataTableId %s and columns of that table".formatted(clientsId));
+
+        List<PlannedTable> tables = state.plan()
+            .tables();
+
+        ByteChefAppPlanDTO plan = withTables(
+            state.plan(), List.of(withCustomerLink(tables.getFirst(), clientsId), tables.get(1)));
+
         assertThat(getChanges(state.appId(), plan)).containsExactly(
             "Data table 'orders': the column 'customer' now links to the table 'clients' instead of 'customers'. The " +
                 "app can show 'name', 'city' of 'clients'",
@@ -585,6 +600,151 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertUnchangedPlanChangesNothing(state.appId());
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void testUpdatePlanRefusesALinkThatMovedAfterItWasReviewed(ReviewedLink reviewedLink) {
+        LinkedTables linkedTables = createLinkedTables();
+
+        PlannedTable customers = newExistingTable(
+            "customers", linkedTables.customersId(), List.of("name", "city"));
+        PlannedTable orders = newExistingOrders(linkedTables);
+
+        PlannedTable currentTable = switch (reviewedLink) {
+            case EXISTING_KEY -> orders;
+            case NEW_COLUMN -> newExistingTable("orders", linkedTables.ordersId(), List.of("item"));
+            case NEW_KEY -> customers;
+        };
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(null, List.of(currentTable), List.of()));
+
+        ByteChefAppPlanDTO plan = withTables(state.plan(), List.of(orders, customers));
+
+        assertThat(byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan, state.planSha256())
+            .problems()).isEmpty();
+
+        Map<String, Long> counts = getCounts();
+
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.clientsId());
+
+        ByteChefAppBuilderStateDTO movedState = byteChefAppBuilderFacade.getState(state.appId());
+
+        assertLinkMoved(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan, state.planSha256()));
+
+        assertThat(byteChefAppBuilderFacade.getState(state.appId())).isEqualTo(movedState);
+        assertThat(getCounts()).isEqualTo(counts);
+        assertThat(byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan, state.planSha256())
+            .problems()).singleElement()
+                .asString()
+                .contains("'clients'", "dataTableId " + linkedTables.clientsId());
+
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.customersId());
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+            state.appId(), plan, state.planSha256());
+
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getLinkedDataTableIds(changedState)).isEqualTo(Map.of("customer", linkedTables.customersId()));
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
+    @Test
+    void testCreateAppRefusesALinkThatMovedAfterItWasReviewed() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        ByteChefAppPlanDTO plan = newPlan(newExistingOrders(linkedTables));
+
+        assertThat(byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan)
+            .problems()).isEmpty();
+
+        Map<String, Long> counts = getCounts();
+
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.clientsId());
+
+        assertLinkMoved(() -> byteChefAppBuilderFacade.createApp(workspaceId, plan));
+
+        assertThat(getCounts()).isEqualTo(counts);
+        assertThat(getProblem(plan)).contains("'clients'", "dataTableId " + linkedTables.clientsId());
+
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.customersId());
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        assertThat(state.missingNeeds()).isEmpty();
+        assertThat(getLinkedDataTableIds(state)).isEqualTo(Map.of("customer", linkedTables.customersId()));
+    }
+
+    @Test
+    void testLinkThatMovesWhileThePlanIsStoredIsRefused() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        ByteChefAppPlanDTO plan = newPlan(newExistingOrders(linkedTables));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        ByteChefAppPlanDTO otherPlan = new ByteChefAppPlanDTO(
+            "Other", null, null, plan.screens(), plan.tables(), plan.workflows());
+
+        Map<String, Long> counts = getCounts();
+
+        doAnswer(invocation -> {
+            changeCustomerLink(linkedTables.ordersId(), linkedTables.clientsId());
+
+            return invocation.callRealMethod();
+        })
+            .when(appBuilderPlanService)
+            .save(any());
+
+        assertLinkMoved(() -> byteChefAppBuilderFacade.createApp(workspaceId, otherPlan));
+        assertLinkMoved(
+            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), state.plan(), state.planSha256()));
+
+        assertThat(getCounts()).isEqualTo(counts);
+        assertThat(byteChefAppBuilderFacade.getState(state.appId())).isEqualTo(state);
+    }
+
+    @Test
+    void testPlanWithoutTheTargetOfALinkIsInvalid() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        ByteChefAppPlanDTO plan = newPlan(withCustomerLink(newExistingOrders(linkedTables), null));
+
+        assertThat(getProblem(plan)).contains("dataTableId " + linkedTables.customersId(), "'customers'");
+        assertErrorType(
+            () -> byteChefAppBuilderFacade.createApp(workspaceId, plan), AppErrorType.APP_PLAN_INVALID);
+    }
+
+    @Test
+    void testMovedLinkThatThePlanDoesNotUseIsNotRefused() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newExistingTable("orders", linkedTables.ordersId(), List.of("item"))));
+
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.clientsId());
+
+        assertThat(byteChefAppBuilderFacade.updatePlan(state.appId(), state.plan(), state.planSha256()))
+            .isEqualTo(state);
+    }
+
+    @Test
+    void testUpdatePlanCreatesLinkedTablesThatDidNotExistAtTheReview() {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(null, List.of(), List.of()));
+
+        ByteChefAppPlanDTO plan = withTables(state.plan(), List.of(newLinkedOrders(), newLinkedCustomers()));
+
+        assertThat(getChanges(state.appId(), plan)).isEmpty();
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+            state.appId(), plan, state.planSha256());
+
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getLinkedDataTableIds(changedState)).isEqualTo(
+            Map.of("customer", getDataTable("customers").getId()));
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
     @Test
     void testUpdatePlanAddsAColumnOfALinkedTable() {
         ByteChefAppBuilderStateDTO state = createAppWithLinks();
@@ -596,7 +756,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         PlannedTable changedOrders = new PlannedTable(
             orders.key(), orders.dataTableId(), null, null, orders.columns(), orders.operations(), null,
-            orders.writableColumns(), null, Map.of("customer", new PlannedLink(List.of("name"), "name")));
+            orders.writableColumns(), null,
+            Map.of("customer", new PlannedLink(getDataTable("customers").getId(), List.of("name"), "name")));
 
         ByteChefAppBuilderStateDTO changedState = updatePlan(
             state.appId(), withTables(state.plan(), List.of(changedOrders, tables.get(1))));
@@ -634,8 +795,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertProblem(
             newPlan(newTable("requests", "equipment_requests", List.of(new PlannedColumn("Item", ColumnType.STRING)))),
             "'Item'", "[a-z_][a-z0-9_]*");
-        assertProblem(newPlan(newExistingTable(linkedDataTableId, List.of("target"), READ)), "'target' links to",
-            "'targets'");
+        assertProblem(
+            newPlan(
+                new PlannedTable(
+                    "requests", linkedDataTableId, null, null, List.of("target"), READ, null, null, null,
+                    Map.of("target", new PlannedLink(targetDataTableId, null, null)))),
+            "'target' links to", "'targets'");
         assertProblem(
             newPlan(
                 newExistingTable(
@@ -3045,6 +3210,13 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .hasMessageContainingAll("The app was changed since its plan was read", "getByteChefApp");
     }
 
+    private static void assertLinkMoved(ThrowingCallable throwingCallable) {
+        assertErrorType(throwingCallable, AppErrorType.APP_PLAN_CHANGED);
+        assertThatThrownBy(throwingCallable)
+            .hasMessageContainingAll("'customer'", "'orders'", "reviewByteChefAppPlan")
+            .hasMessageNotContaining("clients");
+    }
+
     private void assertSourceNotUndoable(long appId, AppErrorType appErrorType) {
         assertThat(isSourceUndoable(appId)).isFalse();
         assertErrorType(
@@ -3156,6 +3328,23 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         return byteChefAppBuilderFacade.createApp(
             workspaceId, newPlan(newExistingTable(dataTableId, List.of("item", "requester"), READ)));
+    }
+
+    private void changeCustomerLink(long ordersId, long targetDataTableId) {
+        dataTableService.changeLinkColumn(
+            ordersId, "customer", new LinkSpec(targetDataTableId, LinkDeleteRule.BLOCK, "name"), DEVELOPMENT);
+    }
+
+    private LinkedTables createLinkedTables() {
+        long customersId = createDataTable(
+            "customers", new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("city", ColumnType.STRING));
+        long clientsId = createDataTable(
+            "clients", new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("city", ColumnType.STRING));
+        long ordersId = createDataTable(
+            "orders", new ColumnSpec("item", ColumnType.STRING),
+            new ColumnSpec("customer", ColumnType.LINK, new LinkSpec(customersId, LinkDeleteRule.BLOCK, "name")));
+
+        return new LinkedTables(customersId, clientsId, ordersId);
     }
 
     private ByteChefAppBuilderStateDTO createAppWithLinks() {
@@ -3457,6 +3646,19 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return problems.getFirst();
     }
 
+    private Map<String, Long> getLinkedDataTableIds(ByteChefAppBuilderStateDTO state) {
+        ConfirmedNeeds confirmedNeeds = appNeedFillings.getConfirmedNeeds(state.previewInstanceId());
+
+        List<Confirmed<TableNeed>> confirmedOrders = confirmedNeeds.tables()
+            .get("orders");
+
+        assertThat(confirmedOrders).hasSize(1);
+
+        Confirmed<TableNeed> confirmed = confirmedOrders.getFirst();
+
+        return confirmed.linkedDataTableIds();
+    }
+
     private long getPublishedVersionCount(long publishedProjectId) {
         Project project = projectService.getProject(publishedProjectId);
 
@@ -3639,6 +3841,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new PlannedTable("requests", dataTableId, null, null, columns, operations, null, null, null);
     }
 
+    private static PlannedTable newExistingOrders(LinkedTables linkedTables) {
+        return new PlannedTable(
+            "orders", linkedTables.ordersId(), null, null, List.of("item", "customer"), READ, null, null, null,
+            Map.of("customer", new PlannedLink(linkedTables.customersId(), List.of("name", "city"), "name")));
+    }
+
     private static PlannedTable newLinkedCustomers() {
         return newTable(
             "customers", "customers",
@@ -3652,7 +3860,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 new PlannedColumn("item", ColumnType.STRING),
                 new PlannedColumn("customer", ColumnType.LINK, new PlannedLinkTarget("customers", null))),
             null, READ_AND_CREATE, null, List.of("item", "customer"), null,
-            Map.of("customer", new PlannedLink(List.of("name", "city"), "name")));
+            Map.of("customer", new PlannedLink(null, List.of("name", "city"), "name")));
     }
 
     private static ByteChefAppPlanDTO newPlan() {
@@ -3792,9 +4000,23 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             plan.name(), plan.description(), plan.projectId(), screens, plan.tables(), plan.workflows());
     }
 
+    private static PlannedTable withCustomerLink(PlannedTable orders, @Nullable Long dataTableId) {
+        return new PlannedTable(
+            orders.key(), orders.dataTableId(), null, null, orders.columns(), orders.operations(),
+            orders.ownerColumn(), orders.writableColumns(), orders.serverSetValues(),
+            Map.of("customer", new PlannedLink(dataTableId, List.of("name", "city"), "name")));
+    }
+
     private static ByteChefAppPlanDTO withTables(ByteChefAppPlanDTO plan, List<PlannedTable> tables) {
         return new ByteChefAppPlanDTO(
             plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
+    }
+
+    private enum ReviewedLink {
+        EXISTING_KEY, NEW_COLUMN, NEW_KEY
+    }
+
+    private record LinkedTables(long customersId, long clientsId, long ordersId) {
     }
 
     private enum UnchangedApp {

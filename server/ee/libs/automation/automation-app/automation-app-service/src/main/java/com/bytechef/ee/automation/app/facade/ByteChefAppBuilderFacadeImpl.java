@@ -203,6 +203,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             new AppBuilderPlan(
                 appId, JsonUtils.write(builtPlan), plannedProjectId == null, getWorkflowUuids(project)));
 
+        byteChefAppPlanLinks.checkTargets(workspaceId, builtPlan.tables());
+
         return toState(createdApp, appBuilderPlan);
     }
 
@@ -367,7 +369,11 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         App changedApp = appService.getApp(appId);
 
-        return toState(changedApp, savePlan(changedApp, appBuilderPlan));
+        AppBuilderPlan savedAppBuilderPlan = savePlan(changedApp, appBuilderPlan);
+
+        byteChefAppPlanLinks.checkTargets(app.getWorkspaceId(), builtPlan.tables());
+
+        return toState(changedApp, savedAppBuilderPlan);
     }
 
     private ByteChefAppPlanReviewDTO checkPlan(
@@ -379,8 +385,9 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         List<String> problems = review.problems();
 
         if (!problems.isEmpty()) {
-            throw new ConfigurationException(
-                "The plan cannot be built. " + String.join("; ", problems), AppErrorType.APP_PLAN_INVALID);
+            byteChefAppPlanLinks.checkTargets(workspaceId, plan.tables());
+
+            throw newPlanException("The plan cannot be built. " + String.join("; ", problems));
         }
 
         return review;
@@ -594,6 +601,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 project.getWorkspaceId(), currentPlan, plan.tables(), table, dataTableInfo, problems);
 
             if (!problems.isEmpty()) {
+                byteChefAppPlanLinks.checkTargets(project.getWorkspaceId(), plan.tables());
+
                 throw newPlanException(
                     "The plan cannot be built. Data table '%s': %s".formatted(
                         table.key(), String.join("; ", problems)));

@@ -279,7 +279,9 @@ record ByteChefAppCurrentPlan(
         return orderedColumns;
     }
 
-    private static Map<String, PlannedLink> getLinks(TableNeed tableNeed, @Nullable PlannedTable storedTable) {
+    private static Map<String, PlannedLink> getLinks(
+        TableNeed tableNeed, @Nullable PlannedTable storedTable, Map<String, Long> linkedDataTableIds) {
+
         Map<String, LinkNeed> neededLinks = tableNeed.links();
         Map<String, PlannedLink> storedLinks = storedTable == null ? Map.of() : storedTable.links();
         Map<String, PlannedLink> links = new TreeMap<>();
@@ -288,9 +290,12 @@ record ByteChefAppCurrentPlan(
             LinkNeed link = entry.getValue();
             PlannedLink storedLink = storedLinks.get(entry.getKey());
 
+            Long storedDataTableId = storedLink == null ? null : storedLink.dataTableId();
+
             links.put(
                 entry.getKey(),
                 new PlannedLink(
+                    linkedDataTableIds.getOrDefault(entry.getKey(), storedDataTableId),
                     getColumns(link.columns(), storedLink == null ? List.of() : storedLink.columns()),
                     link.labelColumn()));
         }
@@ -346,7 +351,7 @@ record ByteChefAppCurrentPlan(
                     key, confirmed.fillingId(), null, null,
                     getColumns(tableNeed.columns(), storedTable == null ? List.of() : storedTable.columns()),
                     tableNeed.operations(), tableNeed.ownerColumn(), tableNeed.writableColumns(),
-                    tableNeed.serverSetValues(), getLinks(tableNeed, storedTable)));
+                    tableNeed.serverSetValues(), getLinks(tableNeed, storedTable, confirmed.linkedDataTableIds())));
         }
 
         return tables;

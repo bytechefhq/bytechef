@@ -85,6 +85,7 @@ public final class ByteChefAppToolArgumentChecks {
                         optional(
                             mapOf(
                                 object(
+                                    new Field("dataTableId", optional(ID)),
                                     new Field("columns", list(TEXT, "a JSON array such as [\"name\"]")),
                                     new Field("labelColumn", optional(TEXT))))))),
                 "a JSON array of objects")),

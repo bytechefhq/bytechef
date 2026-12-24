@@ -70,7 +70,9 @@ public record ByteChefAppPlanDTO(
     }
 
     @SuppressFBWarnings("EI")
-    public record PlannedLink(List<String> columns, @Nullable String labelColumn) {
+    public record PlannedLink(
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Long dataTableId, List<String> columns,
+        @Nullable String labelColumn) {
 
         public PlannedLink {
             columns = columns == null ? List.of() : columns;
