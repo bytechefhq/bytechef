@@ -32,8 +32,7 @@ export class UnreachableError extends Error {}
 
 export function createCallSender(
     instanceId: string,
-    wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
-        new Promise((resolve) => setTimeout(resolve, milliseconds))
+    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void> = waitUnlessStopped
 ): (call: CallRequestI, signal?: AbortSignal) => Promise<unknown> {
     if (!isInstanceId(instanceId)) {
         throw new Error('The address of the app is not valid.');
@@ -68,7 +67,7 @@ export function createCallSender(
                 return await readAnswer(response);
             }
 
-            await waitUnlessStopped(wait(Math.min(retryTime, MAXIMUM_RETRY_TIME)), signal);
+            await wait(Math.min(retryTime, MAXIMUM_RETRY_TIME), signal);
 
             if (signal?.aborted) {
                 throw new Error(STOPPED_MESSAGE);
@@ -131,20 +130,24 @@ async function readAnswer(response: Response) {
     }
 }
 
-function waitUnlessStopped(waiting: Promise<void>, signal?: AbortSignal) {
+function waitUnlessStopped(milliseconds: number, signal?: AbortSignal) {
     return new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+            resolve();
+
+            return;
+        }
+
         const resume = () => {
+            clearTimeout(timeoutId);
+
             signal?.removeEventListener('abort', resume);
 
             resolve();
         };
 
+        const timeoutId = setTimeout(resume, milliseconds);
+
         signal?.addEventListener('abort', resume);
-
-        void waiting.then(resume);
-
-        if (signal?.aborted) {
-            resume();
-        }
     });
 }
