@@ -16,6 +16,9 @@
 
 package com.bytechef.platform.openquestion.listener;
 
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
+import com.bytechef.atlas.coordinator.event.StopJobEvent;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
@@ -24,8 +27,10 @@ import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -37,6 +42,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 public class OpenQuestionCloseListener {
+
+    private static final Set<Job.Status> END_STATUSES = EnumSet.of(
+        Job.Status.CANCELLED, Job.Status.COMPLETED, Job.Status.FAILED);
 
     private static final Logger log = LoggerFactory.getLogger(OpenQuestionCloseListener.class);
 
@@ -70,11 +78,19 @@ public class OpenQuestionCloseListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onJobApprovalClosed(JobApprovalClosedEvent event) {
-        try {
-            openQuestionService.closeJobOpenQuestions(event.jobId());
-        } catch (Exception exception) {
-            log.warn("Could not close the open questions of job {}: {}", event.jobId(), getClassName(exception));
+        closeJobOpenQuestions(event.jobId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onJobStatus(JobStatusApplicationEvent event) {
+        if (END_STATUSES.contains(event.getStatus())) {
+            closeJobOpenQuestions(event.getJobId());
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onStopJob(StopJobEvent event) {
+        closeJobOpenQuestions(event.getJobId());
     }
 
     private void close(OpenQuestion openQuestion) {
@@ -84,6 +100,20 @@ public class OpenQuestionCloseListener {
             log.warn(
                 "Could not close the open question {} of resumed job {}: {}", openQuestion.getId(),
                 openQuestion.getJobId(), getClassName(exception));
+        }
+    }
+
+    private void closeJobOpenQuestions(long jobId) {
+        List<OpenQuestion> openQuestions = getJobOpenQuestions(jobId);
+
+        if (openQuestions.isEmpty()) {
+            return;
+        }
+
+        try {
+            openQuestionService.closeJobOpenQuestions(jobId);
+        } catch (Exception exception) {
+            log.warn("Could not close the open questions of job {}: {}", jobId, getClassName(exception));
         }
     }
 
@@ -109,7 +139,7 @@ public class OpenQuestionCloseListener {
         try {
             return openQuestionService.getJobOpenQuestions(jobId);
         } catch (Exception exception) {
-            log.warn("Could not look up the open questions of resumed job {}: {}", jobId, getClassName(exception));
+            log.warn("Could not look up the open questions of job {}: {}", jobId, getClassName(exception));
 
             return List.of();
         }

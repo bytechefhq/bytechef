@@ -21,9 +21,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
+import com.bytechef.atlas.coordinator.event.StopJobEvent;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.platform.openquestion.config.OpenQuestionIntTestConfiguration;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
@@ -41,6 +46,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -240,6 +247,89 @@ public class OpenQuestionCloseListenerIntTest {
     }
 
     @Test
+    public void testCancelWithADelayInFrontClosesTheQueuedQuestion() {
+        OpenQuestion queuedOpenQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion claimedOpenQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion otherJobOpenQuestion = createOpenQuestion(
+            OTHER_JOB_ID, toSignedToken(createJobResumeId(OTHER_JOB_ID)));
+
+        openQuestionService.claim(claimedOpenQuestion.getId(), ANSWER_MESSAGE_ID);
+
+        publishAndCommit(new JobStatusApplicationEvent(JOB_ID, Job.Status.CANCELLED));
+
+        assertOpenQuestion(queuedOpenQuestion, null, true);
+        assertOpenQuestion(claimedOpenQuestion, ANSWER_MESSAGE_ID, true);
+        assertOpenQuestion(otherJobOpenQuestion, null, false);
+    }
+
+    @Test
+    public void testStopOfARunningJobClosesItsQuestions() {
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion claimedOpenQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion otherJobOpenQuestion = createOpenQuestion(
+            OTHER_JOB_ID, toSignedToken(createJobResumeId(OTHER_JOB_ID)));
+
+        openQuestionService.claim(claimedOpenQuestion.getId(), ANSWER_MESSAGE_ID);
+
+        applicationEventPublisher.publishEvent(new StopJobEvent(JOB_ID));
+
+        assertOpenQuestion(openQuestion, null, true);
+        assertOpenQuestion(claimedOpenQuestion, ANSWER_MESSAGE_ID, true);
+        assertOpenQuestion(otherJobOpenQuestion, null, false);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "FAILED"
+    })
+    public void testEndOfAJobClosesItsQuestions(Job.Status status) {
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion otherJobOpenQuestion = createOpenQuestion(
+            OTHER_JOB_ID, toSignedToken(createJobResumeId(OTHER_JOB_ID)));
+
+        applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(JOB_ID, status));
+
+        assertOpenQuestion(openQuestion, null, true);
+        assertOpenQuestion(otherJobOpenQuestion, null, false);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, mode = EnumSource.Mode.EXCLUDE, names = {
+        "CANCELLED", "COMPLETED", "FAILED"
+    })
+    public void testJobThatDidNotEndLeavesItsQuestionsOpen(Job.Status status) {
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+
+        applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(JOB_ID, status));
+
+        assertOpenQuestion(openQuestion, null, false);
+    }
+
+    @Test
+    public void testSuspendedJobLeavesItsQuestionsOpen() {
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+
+        publishAndCommit(JobStatusApplicationEvent.suspended(JOB_ID));
+
+        assertOpenQuestion(openQuestion, null, false);
+    }
+
+    @Test
+    public void testJobWithoutQuestionsClosesNothing() {
+        OpenQuestionService emptyOpenQuestionService = mock(OpenQuestionService.class);
+
+        when(emptyOpenQuestionService.getJobOpenQuestions(JOB_ID)).thenReturn(List.of());
+
+        OpenQuestionCloseListener openQuestionCloseListener = new OpenQuestionCloseListener(
+            approvalTokens, emptyOpenQuestionService);
+
+        callEndHandlers(openQuestionCloseListener);
+
+        verify(emptyOpenQuestionService, times(3)).getJobOpenQuestions(JOB_ID);
+        verify(emptyOpenQuestionService, never()).closeJobOpenQuestions(anyLong());
+    }
+
+    @Test
     public void testRolledBackAnswerAndStopCloseNothing() {
         String token = toSignedToken(createJobResumeId(JOB_ID));
 
@@ -250,6 +340,8 @@ public class OpenQuestionCloseListenerIntTest {
         transactionTemplate.executeWithoutResult(transactionStatus -> {
             applicationEventPublisher.publishEvent(new JobResumedEvent(token));
             applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(JOB_ID));
+            applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.CANCELLED));
+            applicationEventPublisher.publishEvent(new StopJobEvent(JOB_ID));
 
             transactionStatus.setRollbackOnly();
         });
@@ -284,25 +376,45 @@ public class OpenQuestionCloseListenerIntTest {
     }
 
     @Test
-    public void testFailedLookupAndFailedStopAreLoggedWithoutTheToken(CapturedOutput capturedOutput) {
+    public void testFailedLookupIsLoggedWithoutTheToken(CapturedOutput capturedOutput) {
         String token = toSignedToken(createJobResumeId(JOB_ID));
 
         OpenQuestionService failingOpenQuestionService = mock(OpenQuestionService.class);
 
         when(failingOpenQuestionService.getJobOpenQuestions(anyLong())).thenThrow(new IllegalStateException(token));
-        doThrow(new IllegalStateException(token)).when(failingOpenQuestionService)
-            .closeJobOpenQuestions(JOB_ID);
 
         OpenQuestionCloseListener openQuestionCloseListener = new OpenQuestionCloseListener(
             approvalTokens, failingOpenQuestionService);
 
         assertThatCode(() -> {
             openQuestionCloseListener.onJobResumed(new JobResumedEvent(token));
-            openQuestionCloseListener.onJobApprovalClosed(new JobApprovalClosedEvent(JOB_ID));
+            callEndHandlers(openQuestionCloseListener);
         }).doesNotThrowAnyException();
 
-        assertThat(capturedOutput).contains("Could not look up the open questions of resumed job " + JOB_ID)
-            .contains("Could not close the open questions of job " + JOB_ID)
+        assertThat(capturedOutput).contains("Could not look up the open questions of job " + JOB_ID)
+            .doesNotContain(token);
+    }
+
+    @Test
+    public void testFailedCloseOfAJobIsLoggedWithoutTheToken(CapturedOutput capturedOutput) {
+        String token = toSignedToken(createJobResumeId(JOB_ID));
+
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, token);
+
+        OpenQuestionService failingOpenQuestionService = mock(OpenQuestionService.class);
+
+        when(failingOpenQuestionService.getJobOpenQuestions(JOB_ID)).thenReturn(List.of(openQuestion));
+        doThrow(new IllegalStateException(token)).when(failingOpenQuestionService)
+            .closeJobOpenQuestions(JOB_ID);
+
+        OpenQuestionCloseListener openQuestionCloseListener = new OpenQuestionCloseListener(
+            approvalTokens, failingOpenQuestionService);
+
+        assertThatCode(() -> callEndHandlers(openQuestionCloseListener)).doesNotThrowAnyException();
+
+        verify(failingOpenQuestionService, times(3)).closeJobOpenQuestions(JOB_ID);
+
+        assertThat(capturedOutput).contains("Could not close the open questions of job " + JOB_ID)
             .doesNotContain(token);
     }
 
@@ -325,6 +437,12 @@ public class OpenQuestionCloseListenerIntTest {
 
         assertThat(storedOpenQuestion.getAnswerMessageId()).isEqualTo(answerMessageId);
         assertThat(storedOpenQuestion.isClosed()).isEqualTo(closed);
+    }
+
+    private static void callEndHandlers(OpenQuestionCloseListener openQuestionCloseListener) {
+        openQuestionCloseListener.onJobApprovalClosed(new JobApprovalClosedEvent(JOB_ID));
+        openQuestionCloseListener.onJobStatus(new JobStatusApplicationEvent(JOB_ID, Job.Status.COMPLETED));
+        openQuestionCloseListener.onStopJob(new StopJobEvent(JOB_ID));
     }
 
     private static JobResumeId createJobResumeId(long jobId) {
