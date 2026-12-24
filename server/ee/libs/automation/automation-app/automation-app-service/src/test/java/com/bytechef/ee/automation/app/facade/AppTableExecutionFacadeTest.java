@@ -578,6 +578,23 @@ class AppTableExecutionFacadeTest {
     }
 
     @Test
+    void testOnlyTheNeedsThatAllowACallAskForAPerson() {
+        useStandaloneApp(null);
+        reach(
+            newStatusReach(AppDataTableOperation.READ),
+            withCallerId(newStatusReach(AppDataTableOperation.CREATE)));
+
+        assertThat(list(AppTableRows.ALL)).isEqualTo(new AppTablePageDTO(List.of(), 0));
+        assertRefused(
+            () -> appTableExecutionFacade.insert("requests", AppTableRows.ALL, Map.of("status", "Waiting")),
+            AppErrorType.APP_USER_REQUIRED, USER_REQUIRED_MESSAGE);
+        assertRefused(
+            () -> appTableExecutionFacade.delete("requests", AppTableRows.ALL, 8L),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED,
+            "The app may not use the operation DELETE on the data table 'requests'");
+    }
+
+    @Test
     void testCallForTheOtherKindOfRowsTouchesNothing() {
         for (AppUser appUser : Arrays.asList(null, new AppUser(USER_ID, "user"))) {
             useStandaloneApp(appUser);
@@ -952,6 +969,13 @@ class AppTableExecutionFacadeTest {
             Map.of("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
 
         return new TableReach(1L, "requests", tableNeed, dataTableId, Map.of("customer", LINKED_DATA_TABLE_ID));
+    }
+
+    private static TableReach newStatusReach(AppDataTableOperation operation) {
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING), Set.of(operation), null, List.of("status"), Map.of());
+
+        return new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID);
     }
 
     private void reach(TableReach... tableReaches) {

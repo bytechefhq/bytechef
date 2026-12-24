@@ -284,7 +284,8 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
                 Map.of()));
 
         assertThat(preview(sourceProjectDeploymentId).warnings())
-            .anySatisfy(warning -> assertThat(warning).contains("Portal", "table items")
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("Portal", "table items (no table \"Items\" with its columns in Staging)")
                 .doesNotContain("suggested table"));
 
         when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))

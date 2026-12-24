@@ -4271,11 +4271,11 @@ class AppTableExecutionFacadeIntTest {
             new AppTableQueryDTO(
                 null, List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 100, 0));
 
-        assertThat(page.total()).isEqualTo(page.rows()
-            .size());
+        List<Map<String, Object>> pageRows = page.rows();
 
-        return page.rows()
-            .stream()
+        assertThat(page.total()).isEqualTo(pageRows.size());
+
+        return pageRows.stream()
             .map(row -> row.get("title"))
             .toList();
     }
