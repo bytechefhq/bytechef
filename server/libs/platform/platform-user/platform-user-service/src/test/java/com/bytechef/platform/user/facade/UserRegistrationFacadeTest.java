@@ -26,16 +26,29 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.InvalidPasswordException;
+import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -46,8 +59,12 @@ class UserRegistrationFacadeTest {
 
     private static final String ACTIVATION_KEY = "activation-key";
     private static final String EMAIL = "newuser@example.com";
+    private static final String LOGIN = "newuser";
+    private static final String PASSWORD = "Password1";
     private static final String TENANT_ID = "000001";
 
+    private ApplicationProperties applicationProperties;
+    private MailService mailService;
     private TenantService tenantService;
     private User user;
     private UserRegistrationFacade userRegistrationFacade;
@@ -55,11 +72,20 @@ class UserRegistrationFacadeTest {
 
     @BeforeEach
     void setUp() {
+        applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setActivationRequired(true);
+        signUp.setEnabled(true);
+
+        mailService = mock(MailService.class);
         tenantService = mock(TenantService.class);
         userService = mock(UserService.class);
 
         user = new User();
 
+        user.setActivationKey(ACTIVATION_KEY);
         user.setEmail(EMAIL);
 
         when(tenantService.createTenant()).thenReturn(TENANT_ID);
@@ -72,14 +98,47 @@ class UserRegistrationFacadeTest {
             return Optional.of(user);
         });
 
-        userRegistrationFacade = new UserRegistrationFacadeImpl(tenantService, userService);
+        userRegistrationFacade = new UserRegistrationFacadeImpl(
+            applicationProperties, mailService, tenantService, userService);
+    }
+
+    @Test
+    void testAcceptInvitationRunsInTheTenantOfTheInvitation() {
+        List<String> tenantIds = new ArrayList<>();
+
+        when(tenantService.getTenantIdByUserActivationKey(ACTIVATION_KEY)).thenReturn(TENANT_ID);
+        when(userService.activateInvitation(ACTIVATION_KEY, PASSWORD)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return Optional.of(user);
+        });
+
+        userRegistrationFacade.acceptInvitation(ACTIVATION_KEY, PASSWORD);
+
+        assertThat(tenantIds).containsExactly(TENANT_ID);
+    }
+
+    @Test
+    void testAcceptInvitationWithAKeyNoTenantHolds() {
+        assertAccountError(
+            () -> userRegistrationFacade.acceptInvitation(ACTIVATION_KEY, PASSWORD), AccountErrorType.USER_NOT_FOUND);
+
+        verify(userService, never()).activateInvitation(any(), any());
+    }
+
+    @Test
+    void testAcceptInvitationWithAnInvalidPasswordLooksUpNoKey() {
+        assertThatThrownBy(() -> userRegistrationFacade.acceptInvitation(ACTIVATION_KEY, "short"))
+            .isInstanceOf(InvalidPasswordException.class);
+
+        verifyNoInteractions(tenantService, userService);
     }
 
     @Test
     void testActivateRegistrationCreatesNoTenantWhenOneHoldsTheEmail() {
         when(tenantService.tenantIdsByUserEmailExist(EMAIL)).thenReturn(true);
 
-        assertThat(userRegistrationFacade.activateRegistration(ACTIVATION_KEY)).contains(user);
+        userRegistrationFacade.activateRegistration(ACTIVATION_KEY);
 
         verify(tenantService, never()).createTenant();
         verify(userService, never()).save(any(User.class));
@@ -135,5 +194,106 @@ class UserRegistrationFacadeTest {
         secondThread.join(Duration.ofSeconds(10));
 
         verify(userService, times(2)).activateRegistration(eq(ACTIVATION_KEY), any());
+    }
+
+    @Test
+    void testActivateRegistrationWithAnUnknownKey() {
+        assertAccountError(
+            () -> userRegistrationFacade.activateRegistration("unknown-key"), AccountErrorType.USER_NOT_FOUND);
+    }
+
+    @Test
+    void testRegisterUserActivatesTheUserWhenActivationIsNotRequired() {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setActivationRequired(false);
+
+        AdminUserDTO userDTO = createUserDTO();
+
+        when(userService.registerUser(userDTO, PASSWORD)).thenReturn(user);
+
+        userRegistrationFacade.registerUser(userDTO, PASSWORD);
+
+        verify(userService).activateRegistration(eq(ACTIVATION_KEY), any());
+        verifyNoInteractions(mailService);
+    }
+
+    @Test
+    void testRegisterUserMailsTheActivationLink() {
+        AdminUserDTO userDTO = createUserDTO();
+
+        when(userService.registerUser(userDTO, PASSWORD)).thenReturn(user);
+
+        userRegistrationFacade.registerUser(userDTO, PASSWORD);
+
+        verify(mailService).sendActivationEmail(user);
+        verify(userService, never()).activateRegistration(any(), any());
+    }
+
+    @Test
+    void testRegisterUserWithALoginOrEmailOfAnotherTenant() {
+        AdminUserDTO userDTO = createUserDTO();
+
+        when(tenantService.tenantIdsByUserEmailExist(EMAIL)).thenReturn(true);
+
+        assertThatThrownBy(() -> userRegistrationFacade.registerUser(userDTO, PASSWORD))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        when(tenantService.tenantIdsByUserLoginExist(LOGIN)).thenReturn(true);
+
+        assertThatThrownBy(() -> userRegistrationFacade.registerUser(userDTO, PASSWORD))
+            .isInstanceOf(LoginAlreadyUsedException.class);
+
+        verify(userService, never()).registerUser(any(), any());
+    }
+
+    @Test
+    void testRegisterUserWhenSignUpIsDisabled() {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setEnabled(false);
+
+        assertAccountError(
+            () -> userRegistrationFacade.registerUser(createUserDTO(), PASSWORD), AccountErrorType.SIGN_UP_DISABLED);
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(false);
+        when(userService.countActiveUsers()).thenReturn(1L);
+
+        assertAccountError(
+            () -> userRegistrationFacade.registerUser(createUserDTO(), PASSWORD), AccountErrorType.SIGN_UP_DISABLED);
+
+        verify(userService, never()).registerUser(any(), any());
+    }
+
+    @Test
+    void testRegisterTheFirstUserWhenSignUpIsDisabled() {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setEnabled(false);
+
+        AdminUserDTO userDTO = createUserDTO();
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(false);
+        when(userService.registerUser(userDTO, PASSWORD)).thenReturn(user);
+
+        userRegistrationFacade.registerUser(userDTO, PASSWORD);
+
+        verify(mailService).sendActivationEmail(user);
+    }
+
+    private static void assertAccountError(ThrowingCallable throwingCallable, AccountErrorType accountErrorType) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey()).isEqualTo(accountErrorType.getErrorKey()));
+    }
+
+    private static AdminUserDTO createUserDTO() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(EMAIL);
+        userDTO.setLogin(LOGIN);
+
+        return userDTO;
     }
 }
