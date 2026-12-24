@@ -8,7 +8,7 @@
 package com.bytechef.ee.automation.app.security;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -70,7 +70,7 @@ public class AppCallRateLimiterImpl implements AppCallRateLimiter {
         if (window.callCount() > bytechefHosting.getCallsPerMinute()) {
             long remainingMillis = window.startMillis() + WINDOW_MILLIS - clock.millis();
 
-            throw new ByteChefAppCallLimitExceededException(Math.clamp(Math.ceilDiv(remainingMillis, 1000L), 1L, 60L));
+            throw new AppCallLimitExceededException(Math.clamp(Math.ceilDiv(remainingMillis, 1000L), 1L, 60L));
         }
     }
 

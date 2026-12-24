@@ -11,8 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,7 +160,7 @@ class AppTableSummaryPlacesTest {
         assertThat(Duration.ofNanos(System.nanoTime() - release)).isLessThan(maxWait);
         assertThat(nextOnServerCall.ran).isTrue();
         assertThat(waitingCall.ran).isFalse();
-        assertThat(waitingCall.throwableReference.get()).isInstanceOf(ByteChefAppCallLimitExceededException.class);
+        assertThat(waitingCall.throwableReference.get()).isInstanceOf(AppCallLimitExceededException.class);
     }
 
     @Test
@@ -230,14 +230,14 @@ class AppTableSummaryPlacesTest {
         assertThat(waitingCall.interrupted).isTrue();
         assertThat(waitingCall.throwableReference.get())
             .isInstanceOfSatisfying(
-                ByteChefAppCallLimitExceededException.class,
+                AppCallLimitExceededException.class,
                 exception -> assertThat(exception.getRetryAfterSeconds()).isEqualTo(2));
     }
 
     private static void assertRefused(AppTableSummaryPlaces appTableSummaryPlaces, long appInstanceId) {
         AtomicBoolean ran = new AtomicBoolean();
 
-        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
+        assertThatExceptionOfType(AppCallLimitExceededException.class)
             .isThrownBy(
                 () -> appTableSummaryPlaces.runWithPlace(
                     TENANT_ID, appInstanceId,

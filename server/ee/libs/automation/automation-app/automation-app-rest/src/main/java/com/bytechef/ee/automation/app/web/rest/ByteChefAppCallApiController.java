@@ -13,9 +13,9 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -140,7 +140,7 @@ public class ByteChefAppCallApiController {
 
     @ExceptionHandler
     ResponseEntity<ProblemDetail>
-        handleByteChefAppCallLimitExceededException(ByteChefAppCallLimitExceededException exception) {
+        handleAppCallLimitExceededException(AppCallLimitExceededException exception) {
 
         HttpHeaders httpHeaders = new HttpHeaders();
 

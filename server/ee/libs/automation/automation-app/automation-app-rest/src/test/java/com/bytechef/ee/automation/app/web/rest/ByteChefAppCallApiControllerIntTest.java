@@ -47,8 +47,8 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -455,7 +455,7 @@ class ByteChefAppCallApiControllerIntTest {
     @Test
     void testSummarizeWithoutAFreePlaceIs429() throws Exception {
         when(appTableExecutionFacade.summarize(anyString(), isNull(), any())).thenThrow(
-            new ByteChefAppCallLimitExceededException("The server is busy, try again later", 2));
+            new AppCallLimitExceededException("The server is busy, try again later", 2));
 
         call(session("viewer"), SUMMARIZE_BODY)
             .andExpect(status().isTooManyRequests())
