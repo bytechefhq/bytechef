@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2;
 
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception.InsufficientScopeException;
 import com.bytechef.ee.embedded.connected.user.constant.ConnectedUserConstants;
 import com.bytechef.ee.embedded.security.domain.TrustedLogin;
 import com.bytechef.ee.embedded.security.service.TrustedLoginService;

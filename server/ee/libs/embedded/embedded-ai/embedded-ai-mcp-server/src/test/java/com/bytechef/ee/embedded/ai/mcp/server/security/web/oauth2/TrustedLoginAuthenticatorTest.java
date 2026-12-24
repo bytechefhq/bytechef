@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception.InsufficientScopeException;
 import com.bytechef.ee.embedded.security.domain.TrustedLogin;
 import com.bytechef.ee.embedded.security.service.TrustedLoginService;
 import com.bytechef.platform.configuration.domain.Environment;

@@ -9,12 +9,14 @@ package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2;
 
 import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.UrlValidatorUtils;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception.TrustedLoginUnavailableException;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -37,7 +39,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -65,16 +69,25 @@ public class TrustedLoginJwtDecoder {
 
     static final int MAX_RESPONSE_BYTES = 64 * 1024;
 
+    private static final Duration FAILURE_TIME_TO_LIVE = Duration.ofSeconds(30);
     private static final int MAX_JWT_DECODERS = 1000;
     private static final Duration METADATA_TIME_TO_LIVE = Duration.ofHours(1);
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     private final Set<String> allowedHosts;
+    /**
+     * Anyone can name a trusted issuer in a token, so an unreachable login must not cost a request thread and a new
+     * connection each time.
+     */
+    private final Cache<String, String> failureMessages = Caffeine.newBuilder()
+        .expireAfterWrite(FAILURE_TIME_TO_LIVE)
+        .maximumSize(MAX_JWT_DECODERS)
+        .build();
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER)
         .build();
-    private final Cache<String, JwtDecoder> jwtDecoders = Caffeine.newBuilder()
+    private final Cache<String, IssuerJwtDecoder> jwtDecoders = Caffeine.newBuilder()
         .expireAfterWrite(METADATA_TIME_TO_LIVE)
         .maximumSize(MAX_JWT_DECODERS)
         .build();
@@ -88,20 +101,50 @@ public class TrustedLoginJwtDecoder {
      * @throws TrustedLoginUnavailableException if the token can't be checked now
      */
     public Jwt decode(String token, String issuerUri) {
-        JwtDecoder jwtDecoder = jwtDecoders.get(issuerUri, this::createJwtDecoder);
+        IssuerJwtDecoder issuerJwtDecoder = jwtDecoders.get(issuerUri, this::createJwtDecoderUnlessFailed);
+
+        JwtDecoder jwtDecoder = issuerJwtDecoder.jwtDecoder();
 
         try {
             return jwtDecoder.decode(token);
         } catch (BadJwtException badJwtException) {
             throw badJwtException;
         } catch (JwtException jwtException) {
+            AtomicBoolean keysRead = issuerJwtDecoder.keysRead();
+
+            // The keys were read moments ago and none of them signed this token.
+            if (keysRead.get() && ExceptionUtils.indexOfType(jwtException, RateLimitReachedException.class) >= 0) {
+                throw new BadJwtException("The token is signed with an unknown key", jwtException);
+            }
+
             throw new TrustedLoginUnavailableException(
                 "The keys of the trusted login " + issuerUri + " can't be read", jwtException);
         }
     }
 
-    private JwtDecoder createJwtDecoder(String issuerUri) {
-        JWKSource<SecurityContext> jwkSource = JWKSourceBuilder.create(getJwkSetUrl(issuerUri), this::retrieveResource)
+    /**
+     * Runs under the lock of the issuer, so the requests that waited for a failed attempt end here too.
+     */
+    private IssuerJwtDecoder createJwtDecoderUnlessFailed(String issuerUri) {
+        String failureMessage = failureMessages.getIfPresent(issuerUri);
+
+        if (failureMessage != null) {
+            throw new TrustedLoginUnavailableException(failureMessage);
+        }
+
+        try {
+            return createJwtDecoder(issuerUri);
+        } catch (TrustedLoginUnavailableException trustedLoginUnavailableException) {
+            failureMessages.put(issuerUri, String.valueOf(trustedLoginUnavailableException.getMessage()));
+
+            throw trustedLoginUnavailableException;
+        }
+    }
+
+    private IssuerJwtDecoder createJwtDecoder(String issuerUri) {
+        AtomicBoolean keysRead = new AtomicBoolean();
+        JWKSource<SecurityContext> jwkSource = JWKSourceBuilder
+            .create(getJwkSetUrl(issuerUri), url -> retrieveKeys(url, keysRead))
             .build();
         DefaultJWTProcessor<SecurityContext> jwtProcessor = new DefaultJWTProcessor<>();
 
@@ -120,7 +163,7 @@ public class TrustedLoginJwtDecoder {
                 new JwtTimestampValidator(), new JwtIssuerValidator(issuerUri),
                 TrustedLoginJwtDecoder::validateExpiry));
 
-        return nimbusJwtDecoder;
+        return new IssuerJwtDecoder(nimbusJwtDecoder, keysRead);
     }
 
     private Resource get(String url) throws IOException {
@@ -142,7 +185,7 @@ public class TrustedLoginJwtDecoder {
             HttpResponse<String> httpResponse = httpResponseFuture.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 
             if (httpResponse.statusCode() != HttpStatus.OK.value()) {
-                throw new UnexpectedStatusException(url + " answered with status " + httpResponse.statusCode());
+                throw new UnexpectedStatus(url + " answered with status " + httpResponse.statusCode());
             }
 
             return new Resource(httpResponse.body(), "application/json");
@@ -167,7 +210,7 @@ public class TrustedLoginJwtDecoder {
                 Resource resource = get(metadataUrl);
 
                 metadata = JSONObjectUtils.parse(resource.getContent());
-            } catch (UnexpectedStatusException unexpectedStatusException) {
+            } catch (UnexpectedStatus unexpectedStatus) {
                 continue;
             } catch (IOException | ParseException exception) {
                 throw new TrustedLoginUnavailableException(
@@ -204,8 +247,14 @@ public class TrustedLoginJwtDecoder {
             origin + path + "/.well-known/openid-configuration");
     }
 
-    private Resource retrieveResource(URL url) throws IOException {
-        return get(url.toString());
+    private Resource retrieveKeys(URL url, AtomicBoolean keysRead) throws IOException {
+        keysRead.set(false);
+
+        Resource resource = get(url.toString());
+
+        keysRead.set(true);
+
+        return resource;
     }
 
     private static OAuth2TokenValidatorResult validateExpiry(Jwt jwt) {
@@ -217,9 +266,12 @@ public class TrustedLoginJwtDecoder {
         return OAuth2TokenValidatorResult.success();
     }
 
-    private static class UnexpectedStatusException extends IOException {
+    private record IssuerJwtDecoder(JwtDecoder jwtDecoder, AtomicBoolean keysRead) {
+    }
 
-        private UnexpectedStatusException(String message) {
+    private static class UnexpectedStatus extends IOException {
+
+        private UnexpectedStatus(String message) {
             super(message);
         }
     }
