@@ -21,8 +21,7 @@ import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.definition.ActionContextAware;
 
 /**
- * A component action that is called from code cannot pause the run, because the code that called it cannot be continued
- * later. Without this check such a pause gets lost: people are asked, and nothing waits for their answer.
+ * Code that called an action cannot be continued later, so a pause in that action would be lost silently.
  *
  * @author Ivica Cardic
  */
@@ -35,10 +34,6 @@ public final class CodeCallSuspension {
     private CodeCallSuspension() {
     }
 
-    /**
-     * Returns the context for the call. A tool of an agent that wants to pause the run fails the call before it asks
-     * anybody anything.
-     */
     public static ActionContext rejectSuspend(ActionContext actionContext) {
         if (actionContext instanceof ActionContextAware actionContextAware) {
             return actionContextAware.createMemberContext(() -> {
@@ -49,9 +44,6 @@ public final class CodeCallSuspension {
         return actionContext;
     }
 
-    /**
-     * Fails when the called action itself has paused the run, as the actions of the Wait component do.
-     */
     public static void checkNotSuspended(ActionContext actionContext) {
         if (actionContext instanceof ActionContextAware actionContextAware && actionContextAware.getSuspend() != null) {
             throw new IllegalStateException(MESSAGE);

@@ -127,9 +127,6 @@ public class WorkflowDsl {
             clusterElement.put(TYPE, type);
         }
 
-        /**
-         * The elements of this element, such as the model and the tools of one agent of a Spring Agent.
-         */
         public ModifiableClusterElement clusterElements(ModifiableClusterElements clusterElements) {
             clusterElement.put(CLUSTER_ELEMENTS, clusterElements);
 
