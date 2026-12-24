@@ -289,6 +289,54 @@ th {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+.chart-box-place {
+    position: absolute;
+    top: 0;
+    display: flex;
+    padding: 4px;
+    pointer-events: none;
+}
+.chart-box {
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid #c9ced6;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 16px;
+    background: #fff;
+    box-shadow: 0 2px 8px #0002;
+}
+.chart-box-title {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    unicode-bidi: isolate;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+}
+.chart-box-item {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+}
+.chart-box-item .chart-swatch {
+    margin-top: 3px;
+}
+.chart-box-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: #59636e;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-box-value {
+    flex: none;
+    font-weight: 500;
+    unicode-bidi: isolate;
+}
 .chart-legend {
     contain: inline-size;
     display: flex;

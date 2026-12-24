@@ -299,8 +299,6 @@ describe('createChart', () => {
 
         const plot = parts[1] as HTMLElement;
 
-        plot.tabIndex = 0;
-
         plot.focus();
 
         show(
@@ -490,9 +488,9 @@ describe('createChart', () => {
         show(createTestPie([3, 1]));
 
         expect(readRows()).toEqual([
-            ['', 'Total'],
-            ['Slice 0', '3'],
-            ['Slice 1', '1'],
+            ['', 'Total', 'Share'],
+            ['Slice 0', '3', '75%'],
+            ['Slice 1', '1', '25%'],
         ]);
     });
 
@@ -501,7 +499,7 @@ describe('createChart', () => {
 
         const texts = [
             ...container.querySelectorAll(
-                '.chart-title, .chart-note, .chart-label, .chart-tick, .chart-legend-item, th:not(:empty), td'
+                '.chart-title, .chart-note, .chart-label, .chart-tick, .chart-legend-item, th, td:not(:empty)'
             ),
         ];
 

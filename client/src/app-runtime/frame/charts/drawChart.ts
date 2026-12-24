@@ -7,6 +7,7 @@ import {
     type DrawnChartType,
     PLOT_HEIGHT,
     TICK_GAP,
+    getShares,
     isDrawnChart,
 } from './chartLayout';
 import {type ChartFormatsI, createFormats} from './chartScale';
@@ -42,10 +43,22 @@ const SMALL_SLICE_BORDER = 1;
 const SURFACE_COLOR = '#fff';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
+let titleCount = 0;
+
 export function createChartParts(dom: DomFunctionsType): ChartPartsI {
     const drawing = createElement(dom, 'div', 'chart-drawing');
     const plot = createElement(dom, 'div', 'chart-plot');
     const table = createElement(dom, 'table');
+    const title = createTextElement(dom, 'div', '', 'chart-title');
+
+    const titleId = `chart-title-${++titleCount}`;
+
+    dom.setAttribute(drawing, 'aria-hidden', 'true');
+    dom.setAttribute(plot, 'aria-labelledby', titleId);
+    dom.setAttribute(plot, 'aria-roledescription', 'chart');
+    dom.setAttribute(plot, 'role', 'group');
+    dom.setAttribute(plot, 'tabindex', '0');
+    dom.setAttribute(title.element, 'id', titleId);
 
     replaceContent(dom, plot, [drawing, createElement(dom, 'div', 'chart-values', [table])]);
 
@@ -57,8 +70,38 @@ export function createChartParts(dom: DomFunctionsType): ChartPartsI {
         plot,
         shownElements: new Set(),
         table,
-        title: createTextElement(dom, 'div', '', 'chart-title'),
+        title,
     };
+}
+
+export function createElement(dom: DomFunctionsType, tag: string, className = '', children: Node[] = []) {
+    const element = dom.createElement(document, tag);
+
+    if (className) {
+        dom.setAttribute(element, 'class', className);
+    }
+
+    children.forEach((child) => dom.insertBefore(element, child, null));
+
+    return element;
+}
+
+export function createSwatch(dom: DomFunctionsType, color: number) {
+    const swatch = createElement(dom, 'span', 'chart-swatch');
+
+    writeStyle(dom, swatch, {'background-color': COLORS[color]});
+
+    return swatch;
+}
+
+export function createTextElement(dom: DomFunctionsType, tag: string, content: string, className = ''): ChartTextI {
+    const text = dom.createTextNode(document, content);
+
+    const element = createElement(dom, tag, className, [text]);
+
+    dom.setAttribute(element, 'dir', 'auto');
+
+    return {element, text};
 }
 
 export function drawLayout(dom: DomFunctionsType, {drawing}: ChartPartsI, layout: ChartLayoutI) {
@@ -153,27 +196,31 @@ export function drawTexts(
     ]);
 }
 
-function createElement(dom: DomFunctionsType, tag: string, className = '', children: Node[] = []) {
-    const element = dom.createElement(document, tag);
+export function formatValue(value: number | null, formats: ChartFormatsI) {
+    return value === null ? NO_VALUE : formats.value(value);
+}
 
-    if (className) {
-        dom.setAttribute(element, 'class', className);
+export function replaceContent(dom: DomFunctionsType, parent: Element, children: Node[]) {
+    for (let child = dom.firstChild.read(parent); child; child = dom.firstChild.read(parent)) {
+        dom.removeChild(parent, child);
     }
 
-    children.forEach((child) => dom.insertBefore(element, child, null));
+    children.forEach((child) => dom.insertBefore(parent, child, null));
+}
 
-    return element;
+export function writeStyle(dom: DomFunctionsType, element: HTMLElement, properties: Record<string, string>) {
+    const style = dom.style.read(element);
+
+    for (const [name, value] of Object.entries(properties)) {
+        dom.setProperty(style, name, value);
+    }
 }
 
 function createLegendItems(dom: DomFunctionsType, {series}: DrawnChartType) {
     return series.map(({color, label}) => {
-        const swatch = createElement(dom, 'span', 'chart-swatch');
-
-        writeStyle(dom, swatch, {'background-color': COLORS[color]});
-
         const {element} = createTextElement(dom, 'span', label, 'chart-legend-label');
 
-        return createElement(dom, 'div', 'chart-legend-item', [swatch, element]);
+        return createElement(dom, 'div', 'chart-legend-item', [createSwatch(dom, color), element]);
     });
 }
 
@@ -217,6 +264,22 @@ function createSlice(
     });
 }
 
+function createSliceRows(
+    description: DrawnChartType,
+    formats: ChartFormatsI,
+    createRow: (label: string, texts: string[]) => HTMLElement
+) {
+    const shareFormats = createFormats('percent');
+    const shares = getShares(description);
+
+    return description.series.map(({label, values: [value]}, index) =>
+        createRow(label, [
+            formatValue(value, formats),
+            formatValue(value === null ? null : shares[index], shareFormats),
+        ])
+    );
+}
+
 function createSlices(dom: DomFunctionsType, slices: ChartSliceI[], pie: ChartPieI) {
     const {radius, x, y} = pie;
 
@@ -236,52 +299,42 @@ function createSlices(dom: DomFunctionsType, slices: ChartSliceI[], pie: ChartPi
     ];
 }
 
-function createTableContent(dom: DomFunctionsType, {categories, series, type}: DrawnChartType, formats: ChartFormatsI) {
-    const createCell = (tag: string, text: string) => createTextElement(dom, tag, text).element;
+function createTableContent(dom: DomFunctionsType, description: DrawnChartType, formats: ChartFormatsI) {
+    const {categories, series, type} = description;
 
-    const createRow = (label: string, values: (number | null)[]) =>
+    const createHeader = (text: string, scope: string) => {
+        const {element} = createTextElement(dom, 'th', text);
+
+        dom.setAttribute(element, 'scope', scope);
+
+        return element;
+    };
+
+    const createRow = (label: string, texts: string[]) =>
         createElement(dom, 'tr', '', [
-            createCell('th', label),
-            ...values.map((value) => createCell('td', value === null ? NO_VALUE : formats.value(value))),
+            createHeader(label, 'row'),
+            ...texts.map((text) => createTextElement(dom, 'td', text).element),
         ]);
 
     const isPie = type === 'pie';
 
-    const columnLabels = isPie ? categories : series.map(({label}) => label);
+    const columnLabels = isPie ? [...categories, 'Share'] : series.map(({label}) => label);
+
+    const headerRow = createElement(dom, 'tr', '', [
+        createElement(dom, 'td'),
+        ...columnLabels.map((label) => createHeader(label, 'col')),
+    ]);
 
     const rows = isPie
-        ? series.map(({label, values}) => createRow(label, values))
+        ? createSliceRows(description, formats, createRow)
         : categories.map((category, index) =>
               createRow(
                   category,
-                  series.map(({values}) => values[index])
+                  series.map(({values}) => formatValue(values[index], formats))
               )
           );
 
-    const headerCells = ['', ...columnLabels].map((label) => createCell('th', label));
-
-    return [
-        createElement(dom, 'thead', '', [createElement(dom, 'tr', '', headerCells)]),
-        createElement(dom, 'tbody', '', rows),
-    ];
-}
-
-function createTextElement(dom: DomFunctionsType, tag: string, content: string, className = ''): ChartTextI {
-    const text = dom.createTextNode(document, content);
-
-    const element = createElement(dom, tag, className, [text]);
-
-    dom.setAttribute(element, 'dir', 'auto');
-
-    return {element, text};
-}
-
-function replaceContent(dom: DomFunctionsType, parent: Element, children: Node[]) {
-    for (let child = dom.firstChild.read(parent); child; child = dom.firstChild.read(parent)) {
-        dom.removeChild(parent, child);
-    }
-
-    children.forEach((child) => dom.insertBefore(parent, child, null));
+    return [createElement(dom, 'thead', '', [headerRow]), createElement(dom, 'tbody', '', rows)];
 }
 
 function showElements(
@@ -333,12 +386,4 @@ function toPoint(x: number, y: number) {
 
 function toText(value: number) {
     return String(Math.round(value * 100) / 100);
-}
-
-function writeStyle(dom: DomFunctionsType, element: HTMLElement, properties: Record<string, string>) {
-    const style = dom.style.read(element);
-
-    for (const [name, value] of Object.entries(properties)) {
-        dom.setProperty(style, name, value);
-    }
 }

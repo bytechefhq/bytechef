@@ -2,6 +2,8 @@ import {createEvent, fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type EventMessageI, isEventMessage} from '../../worker/protocol';
+import {createTestChart} from '../charts/tests/testCharts';
+import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
 import {isPersonEvent} from '../personEvents';
 import {createTestRenderer} from './testRenderer';
@@ -308,6 +310,73 @@ describe('events', () => {
             ['dblclick', 1],
             ['focusout', 1],
         ]);
+    });
+
+    describe('charts', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        const drawChart = () => {
+            installTestResizeObserver(600);
+
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'div'],
+                ['create', 2, 'chart'],
+                ['attributes', 2, {chart: JSON.stringify(createTestChart({categoryCount: 4}))}],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            return {...frame, plot: frame.root.querySelector<HTMLElement>('.chart-plot')!};
+        };
+
+        it('sends a click on a bar as a click on the chart, without saying which bar', () => {
+            const {events, root} = drawChart();
+
+            const bars = [...root.querySelectorAll('svg path')];
+
+            bars.forEach((bar, index) => fireEvent.click(bar, {clientX: 100 + index * 150, clientY: 200}));
+
+            expect(events).toHaveLength(4);
+            expect(events.map((event) => ({...event, sequence: 0}))).toEqual(
+                Array(4).fill({
+                    kind: 'event',
+                    nodeId: 2,
+                    sequence: 0,
+                    target: {id: '', name: '', type: '', value: undefined},
+                    type: 'click',
+                    version: 1,
+                })
+            );
+        });
+
+        it('sends nothing about the pointer and the keys that move between the values', () => {
+            const {events, getTypes, plot, root} = drawChart();
+
+            plot.focus();
+
+            expect(root.querySelector('.chart-box')).not.toBeNull();
+
+            events.length = 0;
+
+            fireEvent.pointerMove(plot, {clientX: 300, clientY: 100});
+            fireEvent.pointerLeave(plot);
+
+            for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowLeft', 'End', 'Home']) {
+                fireEvent.keyDown(plot, {key});
+            }
+
+            expect(getTypes()).toEqual([]);
+
+            fireEvent.keyDown(plot, {key: 'Escape'});
+
+            expect(root.querySelector('.chart-box')).toBeNull();
+            expect(getTypes()).toEqual([['keydown', 2]]);
+            expect(events[0].key).toBe('Escape');
+        });
     });
 
     describe('links', () => {

@@ -1222,11 +1222,14 @@ describe('renderer', () => {
                 type,
             });
 
+            container.querySelector<HTMLElement>('.chart-plot')!.focus();
+
             for (const selector of [
                 '.chart-title',
                 '.chart-legend-item',
                 '.chart-note',
-                'th[scope=row], tbody > tr > *',
+                '.chart-box [dir=auto]',
+                'th[scope=row]',
             ]) {
                 expect(readShownText(container.querySelector(selector))).toBe(HOSTILE_LABEL);
             }
