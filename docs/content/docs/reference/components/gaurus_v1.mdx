@@ -31,6 +31,42 @@ Version: 1
 
 
 
+## Connection Setup
+
+BankConnect is a SaaS product of GAURUS. Every request is signed with a client secret, so a connection needs the
+credentials GAURUS issued for one environment and the address of that same environment.
+
+1. Ask GAURUS for a **Client ID** and a **Client Secret**. Credentials are issued per environment: the ones for the
+   test environment do not work against production, and the other way round.
+2. In ByteChef, create a new Bank Connect connection and enter the **Client ID** and the **Client Secret**.
+3. Leave **Base URI** as it is to use production (`https://bankconnect.gaurus.hr/api/client`). To use another
+   environment, enter its address up to and including `/api/client`, for example
+   `https://<test-host>:<port>/api/client`.
+4. Turn on **Allow Self-Signed Certificates** only for an environment whose certificate is not issued by a public
+   authority, such as a test environment reached over VPN.
+
+### How requests are signed
+
+The component sends the headers `clientId`, `requestId`, `timestamp` and `signature`. The signature is the Base64
+encoded HmacSHA256, keyed with the client secret, of:
+
+```
+{clientId};{requestId};{timestamp};{uri};{body}
+```
+
+- `{uri}` starts at `/api/client` and includes the query string exactly as it is sent, for example
+  `/api/client/accounts/HR1210010051863000160/transactions?dateFrom=2026-01-01`.
+- `{body}` is the JSON body exactly as it is sent, or an empty string when the request has no body.
+
+### Troubleshooting
+
+- **An HTML page `403 Forbidden - Request forbidden by administrative rules.`** This page comes from the gateway in
+  front of BankConnect, not from the API, so GAURUS sees nothing in the API logs. Check that **Base URI** points to
+  the environment the credentials belong to and that the environment is reachable from the ByteChef server (VPN,
+  allowed IP addresses).
+- **A JSON error from the API about the signature.** The request reached BankConnect. Check the **Client ID** and the
+  **Client Secret**, and that the clock of the ByteChef server is correct, because the timestamp is part of the
+  signature.
 
 
 
@@ -208,7 +244,7 @@ Name: getExternalUsers
 
 ___Sample Output:___
 
-```{errors=[], data=[{oib=1.2345678901E10, mail=pero@example.com, name=Pero Perić d.o.o., bankEntries=[{consentJobStatus=PENDING, ibans=[HR1210010051863000160], bankSlug=erste}], id=42}]}```
+```{errors=[], data=[{mail=pero@example.com, name=Pero Perić d.o.o., bankEntries=[{consentJobStatus=PENDING, ibans=[HR1210010051863000160], bankSlug=erste}], id=42, oib=1.2345678901E10}]}```
 
 
 
@@ -276,7 +312,7 @@ Name: postExternalUsers
 
 ___Sample Output:___
 
-```{errors=[], data=[{existingMails=[existing@example.com], newMails=[new@example.com]}]}```
+```{errors=[], data=[{newMails=[new@example.com], existingMails=[existing@example.com]}]}```
 
 
 
