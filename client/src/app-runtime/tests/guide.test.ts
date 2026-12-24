@@ -35,4 +35,12 @@ describe('guide', () => {
         );
         expect(words).toContain('`{text}`, a string such as `JSON.stringify(rows)`, for `.txt` and `.json`');
     });
+
+    it('says how totals differ from rows', () => {
+        const words = guide.replace(/\s+/g, ' ');
+
+        expect(words).toContain('Use it for totals; never add up `rows`, which hold one page.');
+        expect(words).toContain('`filter` values on a date and time are UTC');
+        expect(words).toContain('Totals follow a moment after a write.');
+    });
 });

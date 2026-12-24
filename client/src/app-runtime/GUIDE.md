@@ -77,6 +77,24 @@ update(id, values), remove(id), loadAll()}`.
 - A number, in a row or in a workflow's output, is a number, or text when JavaScript can't hold it exactly, such as
   `'1234567890.123456789'`. One column can hold both, and an `id` can be either. Use `Number(row.amount)` to calculate.
 
+`useSummary(key, {filter, groupBy, measures, sort, limit})` returns `{groups, isTruncated, isLoading, error, reload,
+timeZone}`. Use it for totals; never add up `rows`, which hold one page.
+
+    const perMonth = useSummary('requests', {
+        groupBy: [{column: 'created', unit: 'month'}, 'status'],
+        measures: {total: 'count', cost: {sum: 'amount'}},
+    });  // groups: [{created: '2026-12-01', status: 'open', total: 12, cost: 12.5}]
+
+- `filter` works as in `useTable`. `groupBy`: at most two. `unit`: `day`, `week`, `month`, `quarter`, `year`. A measure is
+  `'count'` or `{average | max | min | sum: column}`. `sort.column` is a group column or a measure.
+- Dates are the first day of the period in the person's zone, but `filter` values on a date and time are UTC. Periods
+  without rows are missing. `null` is the group without a value. `count` and `sum` are 0 without rows. An average has at
+  most 15 significant digits.
+- `limit` is 100 by default, at most 500. `isTruncated`: groups are missing, the oldest ones when the first grouping is a
+  date and there is no `sort`.
+- Totals follow a moment after a write.
+- Show `timeZone` only when it differs from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+
 `useWorkflow(key)` returns `{run(input), data, error, isRunning}`. `input` is an object. `run` resolves with the workflow's
 output, however long it takes, or with `{status: 'WAITING', runId}` when a person has to decide first; the app can't
 follow the run after that. It rejects with an `Error` when the run fails or is cancelled. `data` and `error` (`null` or

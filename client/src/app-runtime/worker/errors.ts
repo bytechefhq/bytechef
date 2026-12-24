@@ -1,5 +1,7 @@
 import {type ErrorMessageI, type ErrorPlaceType, PROTOCOL_VERSION} from './protocol';
 
+export const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
+
 const MAXIMUM_ERRORS_PER_WINDOW = 10;
 const MAXIMUM_MESSAGE_LENGTH = 2000;
 const STACK_FRAME_PATTERN = /([^\s(@]+):(\d+):\d+\)?$/;

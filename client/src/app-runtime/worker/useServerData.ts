@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 
 import {reportError} from './errors';
 import {getAcknowledgedSequence} from './operationQueue';
@@ -12,9 +12,16 @@ interface ServerStateI {
 interface ServerDataPropsI<OptionsType extends object, StateType extends ServerStateI> {
     hookName: string;
     initialState: StateType;
+    isOneAtATime?: boolean;
     key: string;
     load: (key: string, options: OptionsType) => Promise<Omit<StateType, keyof ServerStateI>>;
     options: OptionsType;
+}
+
+interface SelectedLoadI {
+    key: string;
+    selection: string | undefined;
+    send: (isWanted: () => boolean) => Promise<void>;
 }
 
 const MAXIMUM_QUICK_RELOADS = 10;
@@ -24,89 +31,194 @@ const SLOW_RELOAD_INTERVAL = 2000;
 export function useServerData<OptionsType extends object, StateType extends ServerStateI>({
     hookName,
     initialState,
+    isOneAtATime = false,
     key,
     load,
     options,
 }: ServerDataPropsI<OptionsType, StateType>) {
     const [keyedState, setKeyedState] = useState({key, state: initialState});
+    const [loader] = useState(() => createLoader(hookName, isOneAtATime));
 
-    const lastLoadRef = useRef({quickReloads: 0, selection: '', sequence: 0, startedAt: -Infinity});
-    const latestRequestRef = useRef(0);
-    const loadRef = useRef<(() => Promise<void>) | null>(null);
+    const selection = serialize([key, {...options, limit: undefined, offset: undefined}]);
+    const serializedOptions = serialize(options);
 
-    const selection = JSON.stringify([key, {...options, limit: undefined, offset: undefined}]);
-    const serializedOptions = JSON.stringify(options);
+    const send = useCallback(
+        async (isWanted: () => boolean) => {
+            const updateState = (getNextState: (previousState: StateType) => StateType) => {
+                if (isWanted()) {
+                    setKeyedState((previous) => ({
+                        key,
+                        state: getNextState(previous.key === key ? previous.state : initialState),
+                    }));
+                }
+            };
 
-    const loadState = useCallback(async () => {
-        const request = ++latestRequestRef.current;
+            try {
+                if (serializedOptions === undefined) {
+                    throw new Error(
+                        `The options of ${hookName}('${key}') cannot be read. They take text, numbers, true, false, ` +
+                            'null and dates.'
+                    );
+                }
 
-        lastLoadRef.current.startedAt = performance.now();
+                const data = await load(key, JSON.parse(serializedOptions));
 
-        const updateState = (getNextState: (previousState: StateType) => StateType) => {
-            if (request === latestRequestRef.current) {
-                setKeyedState((previous) => ({
-                    key,
-                    state: getNextState(previous.key === key ? previous.state : initialState),
-                }));
+                updateState((previousState) => ({...previousState, ...data, error: null, isLoading: false}));
+            } catch (error) {
+                updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
             }
-        };
-
-        try {
-            const data = await load(key, JSON.parse(serializedOptions));
-
-            updateState((previousState) => ({...previousState, ...data, error: null, isLoading: false}));
-        } catch (error) {
-            updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
-        }
-    }, [initialState, key, load, serializedOptions]);
-
-    const reload = useCallback(async () => {
-        await loadRef.current?.();
-    }, []);
-
-    useEffect(() => registerTableLoad(key, reload), [key, reload]);
+        },
+        [hookName, initialState, key, load, serializedOptions]
+    );
 
     useEffect(() => {
-        const lastLoad = lastLoadRef.current;
-
-        const sequence = getAcknowledgedSequence();
-        const passedTime = performance.now() - lastLoad.startedAt;
-
-        const isSlowedDown = lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS;
-
-        const isQuickReload =
-            selection !== lastLoad.selection &&
-            sequence === lastLoad.sequence &&
-            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
-
-        lastLoad.quickReloads = isQuickReload ? lastLoad.quickReloads + 1 : 0;
-        lastLoad.selection = selection;
-        lastLoad.sequence = sequence;
-
-        loadRef.current = loadState;
-
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-        if (lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS) {
-            reportError(
-                new Error(
-                    `${hookName}('${key}') gets different options on every render, so it loads its rows again and again. ` +
-                        'Keep values such as new Date() in state or useMemo.'
-                ),
-                'render'
-            );
-
-            timeoutId = setTimeout(() => void loadState(), SLOW_RELOAD_INTERVAL - passedTime);
-        } else {
-            void loadState();
-        }
+        const unregister = registerTableLoad(key, loader.reload, {isAwaited: !isOneAtATime});
 
         return () => {
-            clearTimeout(timeoutId);
+            unregister();
 
-            loadRef.current = null;
+            loader.forget();
         };
-    }, [hookName, key, loadState, selection]);
+    }, [isOneAtATime, key, loader]);
 
-    return {reload, state: keyedState.key === key ? keyedState.state : initialState};
+    useEffect(() => loader.select({key, selection, send}), [key, loader, selection, send]);
+
+    return {reload: loader.reload, state: keyedState.key === key ? keyedState.state : initialState};
+}
+
+function createLoader(hookName: string, isOneAtATime: boolean) {
+    let endReloads: (() => void)[] = [];
+    let isOpen = false;
+    let isRemembered = false;
+    let lastSelection: string | undefined = '';
+    let lastSequence = 0;
+    let lastTime = -Infinity;
+    let latestRequest = 0;
+    let quickReloads = 0;
+    let selectedLoad: SelectedLoadI | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let waitingReloads: (() => void)[] = [];
+
+    const send = async () => {
+        const load = selectedLoad;
+
+        if (!load) {
+            return;
+        }
+
+        const request = ++latestRequest;
+
+        lastTime = performance.now();
+
+        if (!isOneAtATime) {
+            await load.send(() => request === latestRequest);
+
+            return;
+        }
+
+        clearTimeout(timeoutId);
+
+        endReloads = waitingReloads;
+        isOpen = true;
+        waitingReloads = [];
+
+        await load.send(
+            () => request === latestRequest && (load === selectedLoad || quickReloads > MAXIMUM_QUICK_RELOADS)
+        );
+
+        isOpen = false;
+        lastTime = performance.now();
+
+        endReloads.splice(0).forEach((endReload) => endReload());
+
+        if (isRemembered) {
+            isRemembered = false;
+
+            start();
+        }
+    };
+
+    const start = () => {
+        if (!selectedLoad) {
+            return;
+        }
+
+        const {key, selection} = selectedLoad;
+
+        const sequence = getAcknowledgedSequence();
+        const passedTime = performance.now() - lastTime;
+
+        const isSlowedDown = quickReloads > MAXIMUM_QUICK_RELOADS;
+
+        const isQuickReload =
+            selection !== lastSelection &&
+            sequence === lastSequence &&
+            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
+
+        lastSelection = selection;
+        lastSequence = sequence;
+        quickReloads = isQuickReload ? quickReloads + 1 : 0;
+
+        if (quickReloads <= MAXIMUM_QUICK_RELOADS) {
+            void send();
+
+            return;
+        }
+
+        reportError(
+            new Error(
+                `${hookName}('${key}') gets different options on every render, so it loads its rows again and again. ` +
+                    'Keep values such as new Date() in state or useMemo.'
+            ),
+            'render'
+        );
+
+        timeoutId = setTimeout(() => void send(), SLOW_RELOAD_INTERVAL - passedTime);
+    };
+
+    return {
+        forget: () => {
+            latestRequest++;
+
+            [...endReloads.splice(0), ...waitingReloads.splice(0)].forEach((endReload) => endReload());
+        },
+        reload: async () => {
+            if (!selectedLoad || !isOneAtATime) {
+                return await send();
+            }
+
+            const reloaded = new Promise<void>((resolve) => waitingReloads.push(resolve));
+
+            if (isOpen) {
+                isRemembered = true;
+            } else {
+                void send();
+            }
+
+            await reloaded;
+        },
+        select: (load: SelectedLoadI) => {
+            selectedLoad = load;
+
+            if (isOpen) {
+                isRemembered = true;
+            } else {
+                start();
+            }
+
+            return () => {
+                clearTimeout(timeoutId);
+
+                selectedLoad = null;
+            };
+        },
+    };
+}
+
+function serialize(value: unknown) {
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return undefined;
+    }
 }
