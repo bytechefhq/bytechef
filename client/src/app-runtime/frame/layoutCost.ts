@@ -9,6 +9,7 @@ const GRID_FACTOR = 6;
 const SIZED_GRID_FACTOR = 8;
 
 const CHARACTERS_PER_PART = 50;
+const CHART_MARKS_PER_PART = 20;
 
 const FLEXIBLE_CLASSES = [
     'app-card',
@@ -34,7 +35,7 @@ const STICKY_PATTERN = /sticky/i;
 
 export function getLayoutCost(node: NodeType) {
     return 'children' in node
-        ? 1 + node.layoutFactor * node.childrenCost
+        ? 1 + Math.floor(node.chartMarks / CHART_MARKS_PER_PART) + node.layoutFactor * node.childrenCost
         : 1 + Math.floor(node.textLength / CHARACTERS_PER_PART);
 }
 

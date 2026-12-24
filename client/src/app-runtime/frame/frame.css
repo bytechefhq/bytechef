@@ -228,3 +228,97 @@ th {
 .app-stat strong {
     font-size: 22px;
 }
+.chart {
+    contain: layout;
+    min-width: 0;
+}
+.chart-title,
+.chart-message,
+.chart-note {
+    overflow-wrap: anywhere;
+    text-align: left;
+    unicode-bidi: isolate;
+}
+.chart-title {
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+.chart-message {
+    padding: 16px 0;
+    color: #59636e;
+}
+.chart-plot {
+    position: relative;
+    height: 240px;
+    overflow: hidden;
+    outline-offset: -2px;
+}
+.chart-drawing,
+.chart-drawing svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+.chart-tick,
+.chart-label {
+    position: absolute;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    color: #59636e;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-tick {
+    left: 0;
+    margin-top: -8px;
+    text-align: right;
+}
+.chart-label {
+    top: 218px;
+    text-align: center;
+}
+.chart-values {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+.chart-legend-centered {
+    justify-content: center;
+}
+.chart-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.chart-legend-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+.chart-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #59636e;
+}

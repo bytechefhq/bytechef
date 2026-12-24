@@ -2,10 +2,11 @@ import {isRecord} from '../attributes';
 
 import type {ChartDescriptionType, ChartSeriesI, ChartTypeType} from '../../worker/protocol';
 
+export const MAXIMUM_CHARACTERS = 200_000;
+
 const CHART_TYPES: ChartTypeType[] = ['bar', 'line', 'pie'];
 const FORMAT_PATTERN = /^(number|percent|[A-Z]{3})$/;
 const MAXIMUM_CATEGORIES = 500;
-const MAXIMUM_CHARACTERS = 200_000;
 const MAXIMUM_COLOR = 8;
 const MAXIMUM_LABEL_LENGTH = 100;
 const MAXIMUM_MARKS = 2000;
@@ -137,5 +138,9 @@ function readSeries(series: unknown, length: number): ChartSeriesI | undefined {
         return undefined;
     }
 
-    return {color, label: cutText(label, MAXIMUM_LABEL_LENGTH), values: values.map((value) => (value === 0 ? 0 : value))};
+    return {
+        color,
+        label: cutText(label, MAXIMUM_LABEL_LENGTH),
+        values: values.map((value) => (value === 0 ? 0 : value)),
+    };
 }
