@@ -14,10 +14,12 @@ import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,10 +43,18 @@ class ApiEndpointSearchAssetProvider implements SearchAssetProvider {
 
     @Override
     public List<ApiEndpointSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
+        return search(query, limit, workspaceIds, null);
+    }
+
+    @Override
+    public List<ApiEndpointSearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
         String queryLower = query.toLowerCase(Locale.ROOT);
+        Environment environment = environmentId == null ? null : Environment.values()[environmentId.intValue()];
 
         List<ApiCollection> apiCollections = workspaceIds.stream()
-            .flatMap(workspaceId -> apiCollectionService.getApiCollections(workspaceId, null, null, null)
+            .flatMap(workspaceId -> apiCollectionService.getApiCollections(workspaceId, environment, null, null)
                 .stream())
             .toList();
 

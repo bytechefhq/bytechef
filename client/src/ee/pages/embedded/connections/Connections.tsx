@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
+import EmptyList from '@/components/EmptyList';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
@@ -18,9 +19,11 @@ import {
     useGetConnectionTagsQuery,
     useGetConnectionsQuery,
 } from '@/ee/shared/queries/embedded/connections.queries';
+import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -48,6 +51,8 @@ export const Connections = () => {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const environmentScopeNote = useEnvironmentScopeNote();
+
+    const canCreateConnection = useHasEmbeddedScope('CONNECTION_CREATE');
 
     const componentName = searchParams.get('componentName');
     const tagId = searchParams.get('tagId');
@@ -186,6 +191,43 @@ export const Connections = () => {
         setSearchParams(nextSearchParams, {replace: true});
     }, [dropConnectedUserParam, searchParams, setSearchParams]);
 
+    const emptyState = !canCreateConnection ? (
+        <EmptyList
+            icon={<Link2Icon className="size-24 text-stroke-neutral-tertiary" />}
+            message="There are no connections yet."
+            title="No Connections"
+        />
+    ) : (
+        <EmptyState
+            actions={
+                componentDefinitions && (
+                    <ConnectionDialog
+                        componentDefinitions={componentDefinitions}
+                        connection={
+                            {
+                                environmentId: currentEnvironmentId,
+                            } as Connection
+                        }
+                        connectionTagsQueryKey={ConnectionKeys.connectionTags}
+                        connectionsQueryKey={ConnectionKeys.connections}
+                        platformType={PlatformType.EMBEDDED}
+                        showSharedOption
+                        triggerNode={<Button label="Create Connection" />}
+                        useCreateConnectionMutation={useCreateConnectionMutation}
+                        useGetConnectionTagsQuery={useGetConnectionTagsQuery}
+                    />
+                )
+            }
+            description="A connection stores the credentials an app needs, like an API key or an OAuth sign-in, so integration workflows can act in that app. Mark a connection as shared and every connected user in the environment can use it."
+            docsLink={{href: EMBEDDED_CONNECTIONS_DOCUMENTATION_URL, label: 'How connections work'}}
+            icon={<Link2Icon />}
+            note={environmentScopeNote}
+            title="Create your first connection"
+        >
+            <JourneySteps aria-label="Getting started" steps={CONNECTION_STEPS} />
+        </EmptyState>
+    );
+
     return (
         <LayoutContainer
             header={
@@ -194,6 +236,7 @@ export const Connections = () => {
                     position="main"
                     right={
                         !connectedUserView &&
+                        canCreateConnection &&
                         connections &&
                         connections.length > 0 &&
                         componentDefinitions && (
@@ -206,6 +249,7 @@ export const Connections = () => {
                                 }
                                 connectionTagsQueryKey={ConnectionKeys.connectionTags}
                                 connectionsQueryKey={ConnectionKeys.connections}
+                                platformType={PlatformType.EMBEDDED}
                                 showSharedOption
                                 triggerNode={<Button label="New Connection" />}
                                 useCreateConnectionMutation={useCreateConnectionMutation}
@@ -281,33 +325,7 @@ export const Connections = () => {
                 ) : hasActiveFilter ? (
                     <EmptyFilterResult entityName="connections" entityTitle="Connections" />
                 ) : (
-                    <EmptyState
-                        actions={
-                            componentDefinitions && (
-                                <ConnectionDialog
-                                    componentDefinitions={componentDefinitions}
-                                    connection={
-                                        {
-                                            environmentId: currentEnvironmentId,
-                                        } as Connection
-                                    }
-                                    connectionTagsQueryKey={ConnectionKeys.connectionTags}
-                                    connectionsQueryKey={ConnectionKeys.connections}
-                                    showSharedOption
-                                    triggerNode={<Button label="Create Connection" />}
-                                    useCreateConnectionMutation={useCreateConnectionMutation}
-                                    useGetConnectionTagsQuery={useGetConnectionTagsQuery}
-                                />
-                            )
-                        }
-                        description="A connection stores the credentials an app needs, like an API key or an OAuth sign-in, so integration workflows can act in that app. Mark a connection as shared and every connected user in the environment can use it."
-                        docsLink={{href: EMBEDDED_CONNECTIONS_DOCUMENTATION_URL, label: 'How connections work'}}
-                        icon={<Link2Icon />}
-                        note={environmentScopeNote}
-                        title="Create your first connection"
-                    >
-                        <JourneySteps aria-label="Getting started" steps={CONNECTION_STEPS} />
-                    </EmptyState>
+                    emptyState
                 )}
             </PageLoader>
         </LayoutContainer>

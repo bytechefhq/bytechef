@@ -83,7 +83,7 @@ class WorkflowTestConfigurationFacadeClusterElementConnectionTest {
     @BeforeEach
     void beforeEach() {
         workflowTestConfigurationFacade = new WorkflowTestConfigurationFacadeImpl(
-            connectionService, componentConnectionFacade, createGrantingWorkflowConnectionAccessResolvers(),
+            connectionService, componentConnectionFacade, createGrantingWorkflowConnectionAccessResolvers(), List.of(),
             workflowService, workflowTestConfigurationService);
 
         when(workflowService.getWorkflow("workflow1")).thenReturn(AGENT_WORKFLOW);

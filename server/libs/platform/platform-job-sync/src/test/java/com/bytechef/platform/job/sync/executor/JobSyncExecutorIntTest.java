@@ -35,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.CancelControlTask;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -58,6 +59,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.atlas.worker.event.CancelControlTaskEvent;
 import com.bytechef.atlas.worker.event.TaskExecutionEvent;
 import com.bytechef.atlas.worker.exception.TaskExecutionException;
 import com.bytechef.atlas.worker.message.route.TaskWorkerMessageRoute;
@@ -1038,7 +1040,7 @@ class JobSyncExecutorIntTest {
     void testCalledWorkflowDoesNotStartAfterItsCallerEnded() {
         long callerJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
 
-        long jobId = startCalledJob(getTaskExecutionId(callerJobId, "greeting"));
+        long jobId = startCalledJob(OUTPUT_WORKFLOW_ID, getTaskExecutionId(callerJobId, "greeting"));
 
         observedMessageBroker.awaitQuiescence();
 
@@ -1055,17 +1057,48 @@ class JobSyncExecutorIntTest {
         doReturn(Optional.empty()).when(recordingTaskExecutionService)
             .fetchTaskExecution(taskExecutionId);
 
-        long jobId = startCalledJob(taskExecutionId);
+        long jobId = startCalledJob(OUTPUT_WORKFLOW_ID, taskExecutionId);
 
         observedMessageBroker.awaitQuiescence();
 
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 
-    private long startCalledJob(long parentTaskExecutionId) {
+    @Test
+    void testDeleteJobCancelsTheRunningTasksOfACalledWorkflow() {
+        long callerJobId = jobSyncExecutor.startJob(
+            new JobParametersDTO(
+                GATE_WORKFLOW_ID, Map.of(), Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+
+        taskGates.awaitStarted(callerJobId);
+
+        TaskExecution callerTaskExecution = taskExecutionService.getJobTaskExecutions(callerJobId)
+            .getFirst();
+
+        long jobId = startCalledJob(GATE_WORKFLOW_ID, Objects.requireNonNull(callerTaskExecution.getId()));
+
+        taskGates.awaitStarted(jobId);
+        taskGates.release(callerJobId);
+
+        jobSyncExecutor.awaitJob(callerJobId, true);
+
+        jobSyncExecutor.deleteJob(callerJobId);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(observedMessageBroker.getSentMessages())
+            .filteredOn(CancelControlTaskEvent.class::isInstance)
+            .extracting(message -> ((CancelControlTaskEvent) message).getControlTask())
+            .extracting(CancelControlTask::getJobId)
+            .containsExactly(jobId);
+        assertThat(jobService.fetchJob(callerJobId)).isEmpty();
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+    }
+
+    private long startCalledJob(String workflowId, long parentTaskExecutionId) {
         return jobSyncExecutor.startJob(
             new JobParametersDTO(
-                OUTPUT_WORKFLOW_ID, parentTaskExecutionId, Map.of(), null, null, List.of(),
+                workflowId, parentTaskExecutionId, Map.of(), null, null, List.of(),
                 Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
     }
 

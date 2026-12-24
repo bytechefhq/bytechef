@@ -2,7 +2,9 @@ import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {ProjectDeployment, ProjectStatus, Tag} from '@/shared/middleware/automation/configuration';
 import {useGetProjectVersionsQuery} from '@/shared/queries/automation/projectVersions.queries';
 import {useCallback, useRef} from 'react';
@@ -23,6 +25,8 @@ const ProjectDeploymentListItem = ({
 }: ProjectDeploymentListItemProps) => {
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
     const {dialogs, enabledSwitch, menu, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment);
 
@@ -30,6 +34,8 @@ const ProjectDeploymentListItem = ({
         projectDeployment.projectId!,
         projectDeployment.projectId != null
     );
+
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
 
     const handleProjectDeploymentListItemClick = useCallback((event: React.MouseEvent) => {
         const target = event.target as HTMLElement;
@@ -115,6 +121,7 @@ const ProjectDeploymentListItem = ({
                                                 updateTagsRequest: {tags: tags || []},
                                             })}
                                             id={projectDeployment.id!}
+                                            readOnly={!canEditDeployment}
                                             remainingTags={remainingTags}
                                             tags={projectDeployment.tags}
                                             updateTagsMutation={updateProjectDeploymentTagsMutation}

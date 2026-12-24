@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
-import com.bytechef.platform.ai.skill.facade.AiSkillApiFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import java.util.List;
 import java.util.function.Supplier;
@@ -32,20 +32,20 @@ import org.springframework.security.access.AccessDeniedException;
  */
 class AiHubAppliedSkillResolverTest {
 
-    private AiSkillApiFacade aiSkillApiFacade;
+    private AiSkillFacade aiSkillFacade;
     private SecurityContextRehydrator securityContextRehydrator;
     private AiHubAppliedSkillResolver aiHubAppliedSkillResolver;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
     void beforeEach() {
-        aiSkillApiFacade = mock(AiSkillApiFacade.class);
+        aiSkillFacade = mock(AiSkillFacade.class);
         securityContextRehydrator = mock(SecurityContextRehydrator.class);
 
         when(securityContextRehydrator.withUserSecurityContext(any(), any(Supplier.class)))
             .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
 
-        aiHubAppliedSkillResolver = new AiHubAppliedSkillResolver(aiSkillApiFacade, securityContextRehydrator);
+        aiHubAppliedSkillResolver = new AiHubAppliedSkillResolver(aiSkillFacade, securityContextRehydrator);
     }
 
     @Test
@@ -61,7 +61,7 @@ class AiHubAppliedSkillResolverTest {
     void testResolveSkipsSkillTheFacadeDenies() {
         stubSkill(1L, "alpha", "Do X.");
 
-        when(aiSkillApiFacade.getAiSkill(2L)).thenThrow(new AccessDeniedException("denied"));
+        when(aiSkillFacade.getAiSkill(2L)).thenThrow(new AccessDeniedException("denied"));
 
         List<AiHubAppliedSkill> appliedSkills = aiHubAppliedSkillResolver.resolve(List.of(1L, 2L), 7L);
 
@@ -73,7 +73,7 @@ class AiHubAppliedSkillResolverTest {
     void testResolveSkipsSkillWithoutSkillMd() {
         stubSkill(1L, "alpha", "Do X.");
 
-        when(aiSkillApiFacade.getAiSkillFileContent(1L, "SKILL.md")).thenThrow(new IllegalArgumentException("none"));
+        when(aiSkillFacade.getAiSkillFileContent(1L, "SKILL.md")).thenThrow(new IllegalArgumentException("none"));
 
         assertThat(aiHubAppliedSkillResolver.resolve(List.of(1L), 7L)).isEmpty();
     }
@@ -119,7 +119,7 @@ class AiHubAppliedSkillResolverTest {
 
     @Test
     void testReadFileReadsUnderTheUsersSecurityContext() {
-        when(aiSkillApiFacade.getAiSkillFileContent(1L, "refs/a.md")).thenReturn("content");
+        when(aiSkillFacade.getAiSkillFileContent(1L, "refs/a.md")).thenReturn("content");
 
         assertThat(aiHubAppliedSkillResolver.readFile(1L, "refs/a.md", 7L)).isEqualTo("content");
     }
@@ -130,7 +130,7 @@ class AiHubAppliedSkillResolverTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("No user to read the skill as");
 
-        verifyNoInteractions(aiSkillApiFacade);
+        verifyNoInteractions(aiSkillFacade);
     }
 
     @Test
@@ -142,7 +142,7 @@ class AiHubAppliedSkillResolverTest {
         AiSkill aiSkill = mock(AiSkill.class);
 
         when(aiSkill.getName()).thenReturn(name);
-        when(aiSkillApiFacade.getAiSkill(id)).thenReturn(aiSkill);
-        when(aiSkillApiFacade.getAiSkillFileContent(id, "SKILL.md")).thenReturn(skillMd);
+        when(aiSkillFacade.getAiSkill(id)).thenReturn(aiSkill);
+        when(aiSkillFacade.getAiSkillFileContent(id, "SKILL.md")).thenReturn(skillMd);
     }
 }

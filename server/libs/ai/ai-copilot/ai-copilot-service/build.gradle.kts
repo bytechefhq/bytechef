@@ -165,6 +165,8 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
     testImplementation(project(":server:libs:test:test-support"))
+    testImplementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
+    testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core")

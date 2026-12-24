@@ -463,6 +463,49 @@ class ManagementMcpServerConfigurationIntTest {
     }
 
     @Test
+    void testListsScopeCheckedEmbeddedToolsToNonAdminsButKeepsAdminOnlyToolsHidden() {
+        McpServerToolCallbackContributor embeddedContributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(
+                    createToolCallback("listIntegrations"), createToolCallback("createIntegrationCodeWorkflow"));
+            }
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                return Set.of(PlatformType.EMBEDDED);
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return toolName.equals("createIntegrationCodeWorkflow");
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> embeddedContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                    context.getBean(ManagementMcpServerConfiguration.class)
+                        .toolSpecificationsResolver();
+
+                TestingAuthenticationToken signedInUser = new TestingAuthenticationToken(
+                    "user@localhost.com", null, "ROLE_USER");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(signedInUser)))
+                    .contains("listProjects", "listIntegrations")
+                    .doesNotContain("createIntegrationCodeWorkflow");
+                assertThat(getToolNames(toolSpecificationsResolver.apply(
+                    TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 3L))))
+                        .contains("listProjects")
+                        .doesNotContain("listIntegrations", "createIntegrationCodeWorkflow");
+            });
+    }
+
+    @Test
     void testListsOnlyTheToolsOfTheCallingKeyType() {
         applicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();

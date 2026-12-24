@@ -19,9 +19,10 @@ Embedded automations are not workspace projects: the automation project tools do
 and these tools do not reach workspace projects. Embedded integrations, which wrap one component,
 have their own skill.
 
-The Embedded automation tools need an Enterprise Edition server and a tenant admin: a signed-in
-admin, an Embedded API key an admin created, or an admin API key. An Embedded API key fixes the
-environment and reaches only the Embedded integration and automation tools and the component, task
+The Embedded automation tools need an Enterprise Edition server and an Embedded role that permits the
+action. Listing and creating automation workflows need a tenant admin, so those tools are missing for
+anyone else. Connect as a signed-in user, with an Embedded API key or with an admin API key. An
+Embedded API key fixes the environment and reaches only the Embedded integration and automation tools and the component, task
 and documentation lookups.
 <!-- /transport -->
 

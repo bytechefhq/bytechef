@@ -72,6 +72,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -535,6 +536,20 @@ class AiAgentTestApiControllerIntTest {
             createStartSseEvent(), new SseEvent("stream", "partial"), new SseEvent("error", "Aborted"));
 
         verify(testWorkflowExecutor, never()).stop(JOB_ID);
+    }
+
+    @Test
+    void testRefusedStopLeavesTheRunRunning() throws Exception {
+        TestStream testStream = startRun();
+
+        doThrow(new AccessDeniedException("Access denied")).when(testWorkflowExecutor)
+            .attach(JOB_ID);
+
+        assertThatThrownBy(() -> performStop(TEST_ID)).isNotNull();
+
+        assertThat(testStream.future()).isNotCancelled();
+
+        testStream.complete();
     }
 
     @Test

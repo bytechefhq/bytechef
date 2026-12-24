@@ -95,7 +95,7 @@ abstract class AbstractEmbeddedMcpServerToolCallback implements ToolCallback {
         } catch (UnknownEnvironmentException exception) {
             return ToolErrors.toolError(StringUtils.defaultString(exception.getMessage()));
         } catch (AccessDeniedException exception) {
-            return ToolErrors.toolError("Embedded MCP servers can be read and changed only by a tenant admin.");
+            return ToolErrors.toolError("You do not have permission to do this with Embedded MCP servers.");
         } catch (IllegalArgumentException | NoSuchElementException exception) {
             String message = exception.getMessage();
 

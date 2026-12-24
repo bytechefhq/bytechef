@@ -49,10 +49,15 @@ const setCurrentNodeParameters = (elementName: string, parameters: McpToolParame
 
 interface McpToolPermissionsTabProps {
     connectionId?: number;
+    readOnly?: boolean;
     updateWorkflowMutation: UpdateWorkflowMutationType;
 }
 
-const McpToolPermissionsTab = ({connectionId, updateWorkflowMutation}: McpToolPermissionsTabProps) => {
+const McpToolPermissionsTab = ({
+    connectionId,
+    readOnly = false,
+    updateWorkflowMutation,
+}: McpToolPermissionsTabProps) => {
     const [addingGate, setAddingGate] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -75,7 +80,7 @@ const McpToolPermissionsTab = ({connectionId, updateWorkflowMutation}: McpToolPe
     };
 
     const {data, error, isLoading} = useWorkflowNodeMcpClientToolsQuery(variables, {
-        enabled: connectionId != null && !!workflowId && !!clusterRootName && !!elementName,
+        enabled: !readOnly && connectionId != null && !!workflowId && !!clusterRootName && !!elementName,
         queryKey: ['workflowNodeMcpClientTools', variables, connectionId],
         retry: false,
     });

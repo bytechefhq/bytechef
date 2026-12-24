@@ -89,7 +89,7 @@ public class ProjectTools {
             description = "Optional text to match against project names and descriptions, case-insensitively. Omit it to list every project.") @Nullable String query,
         ToolContext toolContext) {
 
-        Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext);
+        Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext, ProjectErrorType.LIST_PROJECTS);
         Long resolvedWorkspaceId = scopedProjectId == null
             ? requireWorkspaceId(workspaceId, toolContext, ProjectErrorType.LIST_PROJECTS) : null;
 

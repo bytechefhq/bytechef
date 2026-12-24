@@ -1,3 +1,4 @@
+import {useWorkflowEditorCopilotAllowed} from '@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
@@ -96,7 +97,9 @@ const useWorkflowCodeEditorSheet = ({
         }))
     );
 
-    const copilotEnabled = ai.copilot.enabled;
+    const copilotAllowed = useWorkflowEditorCopilotAllowed();
+
+    const copilotEnabled = ai.copilot.enabled && copilotAllowed;
 
     const {getPersistedJobId} = usePersistJobId(workflow.id, currentEnvironmentId);
     const {attachToRun, startRun, stopRun} = useWorkflowTestStream({

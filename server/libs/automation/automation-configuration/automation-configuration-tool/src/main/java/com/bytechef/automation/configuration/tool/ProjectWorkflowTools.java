@@ -276,7 +276,8 @@ public class ProjectWorkflowTools {
                 ProjectWorkflowErrorType.SEARCH_WORKFLOWS);
         }
 
-        Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext);
+        Long scopedProjectId =
+            scopedProjectGuard.fetchScopedProjectId(toolContext, ProjectWorkflowErrorType.SEARCH_WORKFLOWS);
 
         if (scopedProjectId != null) {
             projectId = scopedProjectId;
@@ -616,7 +617,8 @@ public class ProjectWorkflowTools {
                     ProjectWorkflowErrorType.SAVE_TEST_CONNECTION);
             }
 
-            if (scopedProjectGuard.fetchScopedProjectId(toolContext) == null) {
+            if (scopedProjectGuard.fetchScopedProjectId(toolContext,
+                ProjectWorkflowErrorType.SAVE_TEST_CONNECTION) == null) {
                 checkConnectionAccessible(connectionId, getWorkflowWorkspaceId(workflowId), environmentId);
 
                 projectWorkflowFacade.saveWorkflowTestConnection(
@@ -866,7 +868,9 @@ public class ProjectWorkflowTools {
         ToolContext toolContext) {
 
         try {
-            if (scopedProjectGuard.fetchScopedProjectId(toolContext) == null) {
+            if (scopedProjectGuard.fetchScopedProjectId(
+                toolContext, ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT) == null) {
+
                 return projectWorkflowFacade.saveWorkflowNodeSampleOutput(
                     workflowId, workflowNodeName, sampleOutput, environmentId);
             }

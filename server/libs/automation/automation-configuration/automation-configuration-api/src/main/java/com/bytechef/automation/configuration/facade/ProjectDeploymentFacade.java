@@ -70,7 +70,19 @@ public interface ProjectDeploymentFacade {
 
     ProjectDeploymentDTO getProjectDeployment(long id);
 
-    List<Tag> getProjectDeploymentTags(long workspaceId);
+    /**
+     * Returns the project deployments of a workspace in one environment, optionally narrowed to a project or a tag, as
+     * stored: system projects included and no related data joined.
+     */
+    List<ProjectDeployment> getProjectDeployments(
+        long workspaceId, Environment environment, @Nullable Long projectId, @Nullable Long tagId);
+
+    /**
+     * Returns the deployment workflow of the given project deployment that runs the workflow identified by its UUID.
+     */
+    ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentId, String workflowUuid);
+
+    List<Tag> getProjectDeploymentTags(long id, Long environmentId);
 
     List<ProjectDeploymentWorkflowSettingsDTO> getProjectDeploymentWorkflowSettings(long id);
 

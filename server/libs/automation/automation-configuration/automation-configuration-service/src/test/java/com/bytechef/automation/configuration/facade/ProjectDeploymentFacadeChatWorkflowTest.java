@@ -347,7 +347,7 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             null, null, null, environmentService, null, null, null, null, projectDeploymentService,
             projectDeploymentWorkflowService, null, projectService, projectWorkflowService, null,
             triggerDefinitionService,
-            null, null, applicationProperties, null, workflowService, null, List.of(),
+            null, null, applicationProperties, null, null, workflowService, null, List.of(),
             new StaticListableBeanFactory().getBeanProvider(SubflowAiAgentDataSource.class),
             new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class));
     }

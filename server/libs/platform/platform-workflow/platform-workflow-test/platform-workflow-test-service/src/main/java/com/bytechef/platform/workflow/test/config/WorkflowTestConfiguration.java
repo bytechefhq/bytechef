@@ -70,6 +70,8 @@ import com.bytechef.platform.workflow.test.facade.AiAgentTestFacadeImpl;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
+import com.bytechef.platform.workflow.test.service.TestJobRegistry;
+import com.bytechef.platform.workflow.test.service.TestJobRegistryImpl;
 import com.bytechef.platform.workflow.test.service.TransientTestWorkflowService;
 import com.bytechef.platform.workflow.test.subflow.TestRunChildJobPrincipalFactory;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
@@ -136,6 +138,11 @@ public class WorkflowTestConfiguration {
     }
 
     @Bean
+    TestJobRegistry testJobRegistry() {
+        return new TestJobRegistryImpl();
+    }
+
+    @Bean
     TestWorkflowExecutor testWorkflowExecutor(
         ApplicationProperties applicationProperties, SubflowAiAgentDataSource subflowAiAgentDataSource,
         ComponentDefinitionService componentDefinitionService, EditorTempFileStorage editorTempFileStorage,
@@ -145,8 +152,8 @@ public class WorkflowTestConfiguration {
         SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
-        TaskHandlerRegistry taskHandlerRegistry, @Qualifier("testRunExecutor") TaskExecutor testRunExecutor,
-        TransientTestWorkflows transientTestWorkflows,
+        TaskHandlerRegistry taskHandlerRegistry, TestJobRegistry testJobRegistry,
+        @Qualifier("testRunExecutor") TaskExecutor testRunExecutor, TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
@@ -194,9 +201,9 @@ public class WorkflowTestConfiguration {
                     coordinatorEventPublisher, jobService, subflowResolver, taskExecutionService, taskFileStorage),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300,
                 testWorkflowService),
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
-            transientTestWorkflows);
+            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testJobRegistry,
+            testWorkflowService, workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade,
+            testRunExecutor, transientTestWorkflows);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

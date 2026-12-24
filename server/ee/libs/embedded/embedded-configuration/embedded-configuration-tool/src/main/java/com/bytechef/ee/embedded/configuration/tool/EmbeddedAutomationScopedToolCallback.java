@@ -112,7 +112,7 @@ public final class EmbeddedAutomationScopedToolCallback implements ToolCallback 
         } catch (IllegalArgumentException exception) {
             return ToolErrors.toolError(exception.getMessage());
         } catch (AccessDeniedException accessDeniedException) {
-            return ToolErrors.toolError("Embedded automations can be changed only by a tenant admin.");
+            return ToolErrors.toolError("You do not have permission to work with Embedded automations.");
         }
 
         if (projectIdParameterAdded) {

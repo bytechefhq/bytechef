@@ -37,6 +37,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class ProjectWorkflowTestFacadeImpl implements ProjectWorkflowTestFacade {
 
+    private static final String DEVELOPMENT = "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT";
+
     private final ProjectWorkflowService projectWorkflowService;
     private final ObjectProvider<TestWorkflowExecutor> testWorkflowExecutorProvider;
 
@@ -50,7 +52,7 @@ public class ProjectWorkflowTestFacadeImpl implements ProjectWorkflowTestFacade 
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
     public WorkflowTestRunDTO testWorkflow(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName) {
 

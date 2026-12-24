@@ -47,6 +47,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -153,10 +154,16 @@ class McpComponentConnectionSecurityIntTest {
 
         when(connectionService.getConnection(SAME_ENVIRONMENT_CONNECTION_ID))
             .thenReturn(createConnection(Environment.DEVELOPMENT));
+        when(connectionService.fetchConnection(SAME_ENVIRONMENT_CONNECTION_ID))
+            .thenReturn(Optional.of(createConnection(Environment.DEVELOPMENT)));
         when(connectionService.getConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
             .thenReturn(createConnection(Environment.PRODUCTION));
+        when(connectionService.fetchConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
+            .thenReturn(Optional.of(createConnection(Environment.PRODUCTION)));
         when(connectionService.getConnection(FOREIGN_WORKSPACE_CONNECTION_ID))
             .thenReturn(createConnection(Environment.DEVELOPMENT));
+        when(connectionService.fetchConnection(FOREIGN_WORKSPACE_CONNECTION_ID))
+            .thenReturn(Optional.of(createConnection(Environment.DEVELOPMENT)));
 
         SecurityContextHolder.clearContext();
     }
@@ -452,6 +459,7 @@ class McpComponentConnectionSecurityIntTest {
 
         connection.setComponentName("slack");
         connection.setEnvironmentId(environment.ordinal());
+        connection.setType(PlatformType.AUTOMATION);
 
         return connection;
     }

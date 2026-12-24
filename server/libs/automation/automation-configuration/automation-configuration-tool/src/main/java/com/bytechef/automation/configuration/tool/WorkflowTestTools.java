@@ -86,7 +86,9 @@ public class WorkflowTestTools {
 
             WorkflowTestRunDTO workflowTestRunDTO;
 
-            if (scopedProjectGuard.fetchScopedProjectId(toolContext) == null) {
+            if (scopedProjectGuard.fetchScopedProjectId(
+                toolContext, ProjectWorkflowErrorType.TEST_WORKFLOW) == null) {
+
                 workflowTestRunDTO = projectWorkflowTestFacade.testWorkflow(workflowId, testInputs, triggerName);
             } else {
                 workflowTestRunDTO = testWorkflowSkippingAutomationChecks(workflowId, testInputs, triggerName);

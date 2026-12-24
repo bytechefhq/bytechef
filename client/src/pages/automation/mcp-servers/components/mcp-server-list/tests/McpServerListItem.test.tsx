@@ -47,6 +47,10 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: Record<string, unknown>) => unknown) => selector({currentWorkspaceId: 1}),
 }));
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
     useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
         selector({application: {edition: hoisted.edition}}),

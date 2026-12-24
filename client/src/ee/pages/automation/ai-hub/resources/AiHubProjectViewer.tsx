@@ -48,7 +48,7 @@ const AiHubProjectViewer = ({resourceId}: AiHubResourceViewerProps) => {
         workspaceId != null
     );
 
-    const {data: tags} = useGetProjectTagsQuery();
+    const {data: tags} = useGetProjectTagsQuery(workspaceId!);
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 

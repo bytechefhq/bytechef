@@ -79,7 +79,8 @@ public class WorkflowExecutionTools {
         @ToolParam(description = "The workflow execution id") long workflowExecutionId, ToolContext toolContext) {
 
         try {
-            Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext);
+            Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext,
+                ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
 
             if (scopedProjectId != null) {
                 WorkflowExecutionDTO execution = projectWorkflowExecutionFacade.getWorkflowExecution(
@@ -162,7 +163,8 @@ public class WorkflowExecutionTools {
         ToolContext toolContext) {
 
         try {
-            Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext);
+            Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext,
+                ProjectWorkflowExecutionErrorType.LIST_WORKFLOW_EXECUTIONS);
 
             if (scopedProjectId != null) {
                 if (workflowId != null) {

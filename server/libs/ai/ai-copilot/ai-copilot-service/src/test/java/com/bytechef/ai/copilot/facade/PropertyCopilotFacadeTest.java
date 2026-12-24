@@ -19,13 +19,13 @@ package com.bytechef.ai.copilot.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.copilot.facade.WorkflowScopeExpressionHandler.WorkflowScopeExpressions;
 import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotGenerator;
 import com.bytechef.ai.copilot.property.PropertyCopilotMode;
@@ -39,12 +39,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.PermissionEvaluator;
-import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
@@ -55,7 +52,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 class PropertyCopilotFacadeTest {
 
     @Autowired
-    private PermissionEvaluator permissionEvaluator;
+    private WorkflowScopeExpressions workflowScopeExpressions;
 
     @Autowired
     private PropertyCopilotFacade propertyCopilotFacade;
@@ -65,7 +62,7 @@ class PropertyCopilotFacadeTest {
 
     @BeforeEach
     void setUp() {
-        reset(permissionEvaluator, propertyCopilotGenerator);
+        reset(workflowScopeExpressions, propertyCopilotGenerator);
 
         SecurityContextHolder.getContext()
             .setAuthentication(new TestingAuthenticationToken("user", "password", "ROLE_USER"));
@@ -85,8 +82,7 @@ class PropertyCopilotFacadeTest {
         PropertyCopilotResult result = propertyCopilotFacade.generatePropertyValue(request("wf1"));
 
         assertThat(result.value()).isEqualTo("Hello");
-        verify(permissionEvaluator).hasPermission(any(Authentication.class), eq("wf1"), eq("Workflow"),
-            eq("WORKFLOW_VIEW"));
+        verify(workflowScopeExpressions).hasWorkflowScopeIfProjectWorkflowInEnvironmentId("wf1", "WORKFLOW_VIEW", 0L);
     }
 
     @Test
@@ -127,8 +123,7 @@ class PropertyCopilotFacadeTest {
         PropertyCopilotExplanation explanation = propertyCopilotFacade.explainPropertyValue(request("wf1"));
 
         assertThat(explanation.explanation()).isEqualTo("Adds VAT.");
-        verify(permissionEvaluator).hasPermission(any(Authentication.class), eq("wf1"), eq("Workflow"),
-            eq("WORKFLOW_VIEW"));
+        verify(workflowScopeExpressions).hasWorkflowScopeIfProjectWorkflowInEnvironmentId("wf1", "WORKFLOW_VIEW", 0L);
     }
 
     @Test
@@ -151,8 +146,8 @@ class PropertyCopilotFacadeTest {
     }
 
     private void givenPermission(String workflowId, boolean granted) {
-        when(permissionEvaluator.hasPermission(
-            any(Authentication.class), eq(workflowId), eq("Workflow"), eq("WORKFLOW_VIEW")))
+        when(
+            workflowScopeExpressions.hasWorkflowScopeIfProjectWorkflowInEnvironmentId(workflowId, "WORKFLOW_VIEW", 0L))
                 .thenReturn(granted);
     }
 
@@ -166,19 +161,15 @@ class PropertyCopilotFacadeTest {
     static class PropertyCopilotFacadeTestConfiguration {
 
         @Bean
-        PermissionEvaluator permissionEvaluator() {
-            return mock(PermissionEvaluator.class);
+        WorkflowScopeExpressions workflowScopeExpressions() {
+            return mock(WorkflowScopeExpressions.class);
         }
 
         @Bean
         static MethodSecurityExpressionHandler methodSecurityExpressionHandler(
-            PermissionEvaluator permissionEvaluator) {
+            WorkflowScopeExpressions workflowScopeExpressions) {
 
-            DefaultMethodSecurityExpressionHandler expressionHandler = new DefaultMethodSecurityExpressionHandler();
-
-            expressionHandler.setPermissionEvaluator(permissionEvaluator);
-
-            return expressionHandler;
+            return new WorkflowScopeExpressionHandler(workflowScopeExpressions);
         }
 
         @Bean

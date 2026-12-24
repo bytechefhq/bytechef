@@ -101,7 +101,8 @@ import tools.jackson.databind.ObjectMapper;
     basePackages = "com.bytechef.ee.embedded.ai.mcp.facade", useDefaultFilters = false,
     includeFilters = @Filter(
         type = FilterType.REGEX,
-        pattern = ".*\\.(EmbeddedMcpServerFacadeImpl|McpIntegrationInstanceConfigurationWorkflowFacadeImpl|McpServerMembership)"))
+        pattern = ".*\\.(EmbeddedMcpReader|EmbeddedMcpServerFacadeImpl|"
+            + "McpIntegrationInstanceConfigurationWorkflowFacadeImpl|McpServerMembership)"))
 @EnableAutoConfiguration
 @EnableMethodSecurity
 @Import({

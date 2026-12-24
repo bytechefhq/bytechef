@@ -333,7 +333,8 @@ class WorkflowTestToolsTest {
 
     @Test
     void testTestWorkflowScopedChatOtherProjectRefused() {
-        when(scopedProjectGuard.fetchScopedProjectId(toolContext)).thenReturn(5L);
+        when(scopedProjectGuard.fetchScopedProjectId(toolContext, ProjectWorkflowErrorType.TEST_WORKFLOW))
+            .thenReturn(5L);
 
         doThrow(new ExecutionException("not accessible", ProjectWorkflowErrorType.TEST_WORKFLOW))
             .when(scopedProjectGuard)
@@ -350,7 +351,8 @@ class WorkflowTestToolsTest {
     void testTestWorkflowScopedChatSkipsAutomationChecks() {
         AtomicBoolean skippedChecks = new AtomicBoolean();
 
-        when(scopedProjectGuard.fetchScopedProjectId(toolContext)).thenReturn(5L);
+        when(scopedProjectGuard.fetchScopedProjectId(toolContext, ProjectWorkflowErrorType.TEST_WORKFLOW))
+            .thenReturn(5L);
         when(projectWorkflowTestFacade.testWorkflow(eq(WORKFLOW_ID), any(), any())).thenAnswer(invocation -> {
             skippedChecks.set(AutomationAuthorizationContext.isSkipChecks());
 

@@ -87,6 +87,7 @@ export const CopilotPanelContent = ({
     );
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const buildModeDisabled = useCopilotPanelStore((state) => state.buildModeDisabled);
     const compactHeader = useCopilotPanelStore((state) => state.compactHeader);
     const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
     const location = useLocation();
@@ -254,7 +255,7 @@ export const CopilotPanelContent = ({
                                 )
                             }
                             composerActions={
-                                !source ? (
+                                !source && !buildModeDisabled ? (
                                     <ModeSwitch
                                         build={context?.mode === MODE.BUILD}
                                         onBuildChange={(build) =>

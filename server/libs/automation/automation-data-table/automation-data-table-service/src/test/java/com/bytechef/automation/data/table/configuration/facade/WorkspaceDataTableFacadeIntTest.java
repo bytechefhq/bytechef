@@ -263,7 +263,8 @@ class WorkspaceDataTableFacadeIntTest {
 
         workspaceDataTableFacade.createTable("copy", null, COLUMN_SPECS, SECOND_WORKSPACE_ID, DEV_ENVIRONMENT_ID);
 
-        Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(WORKSPACE_ID);
+        Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(
+            WORKSPACE_ID, DEV_ENVIRONMENT_ID);
 
         assertThat(tagsByTableId).containsOnlyKeys(eventsDataTableId, originalDataTableId);
     }
@@ -281,7 +282,7 @@ class WorkspaceDataTableFacadeIntTest {
         workspaceDataTableFacade.updateTags(ordersDataTableId, List.of(new Tag("dt-tag-b")));
         workspaceDataTableFacade.updateTags(copyDataTableId, List.of(new Tag("dt-tag-c")));
 
-        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID))
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID, DEV_ENVIRONMENT_ID))
             .extracting(Tag::getName)
             .containsExactlyInAnyOrder("dt-tag-a", "dt-tag-b");
     }
@@ -292,7 +293,7 @@ class WorkspaceDataTableFacadeIntTest {
 
         clearInvocations(tagService);
 
-        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID)).isEmpty();
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID, DEV_ENVIRONMENT_ID)).isEmpty();
 
         verify(tagService, never()).getTags(anyList());
     }
@@ -309,7 +310,8 @@ class WorkspaceDataTableFacadeIntTest {
         workspaceDataTableFacade.updateTags(eventsDataTableId, List.of(new Tag("dt-tag-a"), new Tag("dt-tag-b")));
         workspaceDataTableFacade.updateTags(copyDataTableId, List.of(new Tag("dt-tag-c")));
 
-        Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(WORKSPACE_ID);
+        Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(
+            WORKSPACE_ID, DEV_ENVIRONMENT_ID);
 
         assertThat(tagsByTableId).containsOnlyKeys(eventsDataTableId, ordersDataTableId);
         assertThat(tagsByTableId.get(eventsDataTableId))
@@ -329,7 +331,7 @@ class WorkspaceDataTableFacadeIntTest {
 
         workspaceDataTableFacade.updateTags(dataTableId, List.of(existingTag, new Tag("dt-tag-new")));
 
-        List<Tag> tags = workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID);
+        List<Tag> tags = workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID, DEV_ENVIRONMENT_ID);
 
         assertThat(tags).extracting(Tag::getName)
             .containsExactlyInAnyOrder("dt-tag-existing", "dt-tag-new");
@@ -349,7 +351,7 @@ class WorkspaceDataTableFacadeIntTest {
 
         workspaceDataTableFacade.updateTags(dataTableId, List.of());
 
-        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID)).isEmpty();
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID, DEV_ENVIRONMENT_ID)).isEmpty();
 
         verify(tagService, never()).save(anyList());
     }

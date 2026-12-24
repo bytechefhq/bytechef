@@ -21,18 +21,34 @@ package com.bytechef.automation.search;
  */
 public enum SearchAssetType {
 
-    AI_AGENT,
-    API_COLLECTION,
-    API_ENDPOINT,
-    CONNECTION,
-    DATA_SYNC,
-    DATA_TABLE,
-    DEPLOYMENT,
-    KNOWLEDGE_BASE,
-    KNOWLEDGE_BASE_DOCUMENT,
-    A2A_SERVER,
-    MCP_SERVER,
-    PROJECT,
-    WORKFLOW,
-    ASSET_FILE
+    AI_AGENT("AGENT_VIEW", false),
+    API_COLLECTION("API_PLATFORM_VIEW", true),
+    API_ENDPOINT("API_PLATFORM_VIEW", true),
+    CONNECTION("CONNECTION_VIEW", true),
+    DATA_SYNC("DATA_SYNC_VIEW", false),
+    DATA_TABLE("DATA_TABLE_VIEW", true),
+    DEPLOYMENT("DEPLOYMENT_VIEW", true),
+    KNOWLEDGE_BASE("KNOWLEDGE_BASE_VIEW", true),
+    KNOWLEDGE_BASE_DOCUMENT("KNOWLEDGE_BASE_VIEW", true),
+    A2A_SERVER("A2A_VIEW", true),
+    MCP_SERVER("MCP_VIEW", true),
+    PROJECT("WORKFLOW_VIEW", false),
+    WORKFLOW("WORKFLOW_VIEW", false),
+    ASSET_FILE("ASSET_FILE_VIEW", true);
+
+    private final boolean environmentBound;
+    private final String viewScope;
+
+    SearchAssetType(String viewScope, boolean environmentBound) {
+        this.viewScope = viewScope;
+        this.environmentBound = environmentBound;
+    }
+
+    public String getViewScope() {
+        return viewScope;
+    }
+
+    public boolean isEnvironmentBound() {
+        return environmentBound;
+    }
 }

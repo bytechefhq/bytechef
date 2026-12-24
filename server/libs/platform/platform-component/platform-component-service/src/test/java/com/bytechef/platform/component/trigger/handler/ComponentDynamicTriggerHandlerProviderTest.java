@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
+import com.bytechef.platform.workflow.worker.security.JobPrincipalAuthenticationRunner;
 import com.bytechef.platform.workflow.worker.trigger.handler.TriggerHandler;
 import org.junit.jupiter.api.Test;
 
@@ -29,10 +30,12 @@ import org.junit.jupiter.api.Test;
  */
 class ComponentDynamicTriggerHandlerProviderTest {
 
+    private final JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner =
+        mock(JobPrincipalAuthenticationRunner.class);
     private final TriggerDefinitionFacade triggerDefinitionFacade = mock(TriggerDefinitionFacade.class);
 
     private final ComponentDynamicTriggerHandlerProvider componentDynamicTriggerHandlerProvider =
-        new ComponentDynamicTriggerHandlerProvider(triggerDefinitionFacade);
+        new ComponentDynamicTriggerHandlerProvider(triggerDefinitionFacade, jobPrincipalAuthenticationRunner);
 
     @Test
     void testGetTriggerHandler() {

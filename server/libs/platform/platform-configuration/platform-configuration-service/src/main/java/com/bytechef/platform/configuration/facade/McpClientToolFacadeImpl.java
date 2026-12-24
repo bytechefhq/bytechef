@@ -86,7 +86,7 @@ public class McpClientToolFacadeImpl implements McpClientToolFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public List<McpClientToolDTO> getWorkflowNodeMcpClientTools(
         String workflowId, String workflowNodeName, String clusterElementWorkflowNodeName, long environmentId) {
 

@@ -71,7 +71,7 @@ const ProjectDialog = ({claimsCreateIntent = false, onClose, onSuccess, project,
         isLoading: categoriesLoading,
     } = useGetProjectCategoriesQuery(currentWorkspaceId!);
 
-    const {data: tags, error: tagsError, isLoading: tagsLoading} = useGetProjectTagsQuery();
+    const {data: tags, error: tagsError, isLoading: tagsLoading} = useGetProjectTagsQuery(currentWorkspaceId!);
 
     const queryClient = useQueryClient();
 

@@ -12,6 +12,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import StorageUsageBanner from '@/shared/components/StorageUsageBanner';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {KnowledgeBase, Tag, useKnowledgeBaseStorageUsageQuery} from '@/shared/middleware/graphql';
@@ -28,12 +29,16 @@ interface KnowledgeBaseEntryI extends ServerListEntryI {
 }
 
 const KnowledgeBases2 = () => {
-    const currentWorkspaceId = String(useWorkspaceStore((state) => state.currentWorkspaceId));
+    const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const currentWorkspaceId = String(workspaceId);
 
     const {allTags, error, filteredKnowledgeBases, isLoading, knowledgeBases, tagId, tagsByKnowledgeBaseData} =
         useKnowledgeBases();
 
     const {embeddingActive, isLoading: embeddingActiveLoading} = useKnowledgeBaseEmbeddingActive();
+
+    const canCreateKnowledgeBase = useHasWorkspaceScope(workspaceId, 'KNOWLEDGE_BASE_CREATE');
 
     const {data: storageUsageData} = useKnowledgeBaseStorageUsageQuery();
 
@@ -115,11 +120,13 @@ const KnowledgeBases2 = () => {
                         />
                     )}
 
-                    <CreateKnowledgeBaseDialog
-                        claimsCreateIntent={true}
-                        trigger={<Button>New Knowledge Base</Button>}
-                        workspaceId={currentWorkspaceId}
-                    />
+                    {canCreateKnowledgeBase && (
+                        <CreateKnowledgeBaseDialog
+                            claimsCreateIntent={true}
+                            trigger={<Button>New Knowledge Base</Button>}
+                            workspaceId={currentWorkspaceId}
+                        />
+                    )}
                 </div>
             }
             title={
@@ -150,7 +157,13 @@ const KnowledgeBases2 = () => {
     if (loading) {
         content = <KnowledgeBaseListSkeleton />;
     } else if (isFirstRun) {
-        content = <KnowledgeBasesEmptyState embeddingActive={embeddingActive} workspaceId={currentWorkspaceId} />;
+        content = (
+            <KnowledgeBasesEmptyState
+                canCreateKnowledgeBase={canCreateKnowledgeBase}
+                embeddingActive={embeddingActive}
+                workspaceId={currentWorkspaceId}
+            />
+        );
     } else if (embeddingMissing) {
         content = <KnowledgeBaseEmbeddingInactiveEmptyState />;
     } else if (showList) {

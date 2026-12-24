@@ -9,12 +9,32 @@ interface GraphQLResponseErrorBodyI {
     message?: string;
 }
 
-export class GraphQLResponseError extends Error {
+interface GraphQlRequestErrorOptionsI {
+    classification?: string;
+    status?: number;
+}
+
+export class GraphQlRequestError extends Error {
+    classification?: string;
+    status?: number;
+
+    constructor(message: string, {classification, status}: GraphQlRequestErrorOptionsI = {}) {
+        super(message);
+
+        this.classification = classification;
+        this.name = 'GraphQlRequestError';
+        this.status = status;
+    }
+}
+
+export class GraphQLResponseError extends GraphQlRequestError {
     readonly errorCode: string | undefined;
     readonly extensions?: GraphQLErrorExtensionsType;
 
-    constructor(message: string, extensions?: GraphQLErrorExtensionsType) {
-        super(message);
+    constructor(message: string, extensions?: GraphQLErrorExtensionsType, status?: number) {
+        const classification = extensions?.classification;
+
+        super(message, {classification: typeof classification === 'string' ? classification : undefined, status});
 
         const errorCode = extensions?.errorCode;
 
@@ -24,19 +44,16 @@ export class GraphQLResponseError extends Error {
     }
 }
 
-export class GraphQLHttpError extends Error {
-    readonly status: number;
-
+export class GraphQLHttpError extends GraphQlRequestError {
     constructor(status: number) {
-        super(`GraphQL request failed with status ${status}`);
+        super(`GraphQL request failed with status ${status}`, {status});
 
         this.name = 'GraphQLHttpError';
-        this.status = status;
     }
 }
 
-const toGraphQLResponseError = (error: GraphQLResponseErrorBodyI) =>
-    new GraphQLResponseError(error.message ?? '', error.extensions);
+const toGraphQLResponseError = (error: GraphQLResponseErrorBodyI, status?: number) =>
+    new GraphQLResponseError(error.message ?? '', error.extensions, status);
 
 interface FetcherOptionsI {
     signal?: AbortSignal;
@@ -64,7 +81,7 @@ export function fetcher<TData, TVariables>(
             const serverError: GraphQLResponseErrorBodyI | undefined = errorJson?.errors?.[0];
 
             if (serverError?.message) {
-                throw toGraphQLResponseError(serverError);
+                throw toGraphQLResponseError(serverError, res.status);
             }
 
             throw new GraphQLHttpError(res.status);

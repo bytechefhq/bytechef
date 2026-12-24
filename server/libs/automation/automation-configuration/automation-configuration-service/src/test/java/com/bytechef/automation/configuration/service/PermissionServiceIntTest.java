@@ -24,6 +24,8 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.WorkspaceApiKeyIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
+import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -142,6 +144,11 @@ class PermissionServiceIntTest {
         assertThat(permissionService.hasWorkspaceScope(1L, "WORKFLOW_VIEW")).isFalse();
         assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW")).isFalse();
         assertThat(permissionService.hasWorkflowScope("workflow-1", "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkflowScope("workflow-1", "WORKFLOW_EDIT", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(
+            permissionService.hasWorkflowScopeIfProjectWorkflow("workflow-1", "WORKFLOW_EDIT", Environment.DEVELOPMENT))
+                .isFalse();
         assertThat(permissionService.hasResourceRole(1L, "project", "ADMIN")).isFalse();
         assertThat(permissionService.isResourceOwner("project", 1L)).isFalse();
     }
@@ -157,6 +164,11 @@ class PermissionServiceIntTest {
     @Test
     void testGetMyWorkspaceScopesReturnsEmpty() {
         assertThat(permissionService.getMyWorkspaceScopes(1L)).isEmpty();
+    }
+
+    @Test
+    void testGetMyWorkspaceScopesForAnEnvironmentReturnsEmpty() {
+        assertThat(permissionService.getMyWorkspaceScopes(1L, Environment.PRODUCTION)).isEmpty();
     }
 
     @Test
@@ -205,6 +217,16 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testCePermissionServiceAcceptsTwoResolversForOneType() {
+        PermissionService twoResolverPermissionService = new PermissionServiceImpl(
+            new CurrentUserResolverImpl(userService),
+            List.of(resolver("Connection", ResourceOwner.unknown()),
+                resolver("Connection", ResourceOwner.ofWorkspace(42L))));
+
+        assertThat(twoResolverPermissionService.hasResourceScope(1L, "Connection", "CONNECTION_VIEW")).isTrue();
+    }
+
+    @Test
     void testHasResourceScopeUnregisteredTypeFailsClosed() {
         assertThat(permissionService.hasResourceScope(1L, "Nope", "X")).isFalse();
     }
@@ -238,6 +260,10 @@ class PermissionServiceIntTest {
         authenticateApiKeyBoundTo(workspaceId);
 
         assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_VIEW"))
+            .isTrue();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo("ADMIN");
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isTrue();
@@ -249,6 +275,13 @@ class PermissionServiceIntTest {
         authenticateApiKeyBoundTo(workspaceId + 1);
 
         assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_VIEW"))
+            .isFalse();
+        assertThat(permissionService.hasResourceScopeInEnvironment(workspaceId, "Workspace", "WORKSPACE_VIEW",
+            Environment.DEVELOPMENT))
+                .isFalse();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isFalse();
@@ -263,6 +296,13 @@ class PermissionServiceIntTest {
         assertThat(permissionService.hasResourceScope(apiKeyId, "ApiKey", "API_KEY_DELETE")).isFalse();
         assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW")).isFalse();
         assertThat(permissionService.hasWorkflowScope("wf-uuid", "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(permissionService.hasWorkflowScope("wf-uuid", "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(
+            permissionService.hasWorkflowScopeIfProjectWorkflow("wf-uuid", "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+                .isFalse();
     }
 
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
@@ -290,5 +330,20 @@ class PermissionServiceIntTest {
                 List.of(new SimpleGrantedAuthority(authority))));
 
         SecurityContextHolder.setContext(securityContext);
+    }
+
+    private static ResourceOwnershipResolver resolver(String resourceType, ResourceOwner resourceOwner) {
+        return new ResourceOwnershipResolver() {
+
+            @Override
+            public String resourceType() {
+                return resourceType;
+            }
+
+            @Override
+            public ResourceOwner resolveOwner(long id) {
+                return resourceOwner;
+            }
+        };
     }
 }
