@@ -26,7 +26,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppMissingNeed", description = "A need of a project version that is not confirmed for an app instance.")
 @JsonTypeName("AppMissingNeed")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T18:30:35.640166+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppMissingNeedModel {
 
   private @Nullable AppNeedKindModel kind;
@@ -38,6 +38,8 @@ public class AppMissingNeedModel {
   private Map<String, Object> need = new HashMap<>();
 
   private @Nullable String label;
+
+  private @Nullable String linkColumn;
 
   public AppMissingNeedModel kind(@Nullable AppNeedKindModel kind) {
     this.kind = kind;
@@ -152,6 +154,27 @@ public class AppMissingNeedModel {
     this.label = label;
   }
 
+  public AppMissingNeedModel linkColumn(@Nullable String linkColumn) {
+    this.linkColumn = linkColumn;
+    return this;
+  }
+
+  /**
+   * The link column that now points to another table than the confirmed one.
+   * @return linkColumn
+   */
+  
+  @Schema(name = "linkColumn", description = "The link column that now points to another table than the confirmed one.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("linkColumn")
+  public @Nullable String getLinkColumn() {
+    return linkColumn;
+  }
+
+  @JsonProperty("linkColumn")
+  public void setLinkColumn(@Nullable String linkColumn) {
+    this.linkColumn = linkColumn;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -165,12 +188,13 @@ public class AppMissingNeedModel {
         Objects.equals(this.key, appMissingNeed.key) &&
         Objects.equals(this.needHash, appMissingNeed.needHash) &&
         Objects.equals(this.need, appMissingNeed.need) &&
-        Objects.equals(this.label, appMissingNeed.label);
+        Objects.equals(this.label, appMissingNeed.label) &&
+        Objects.equals(this.linkColumn, appMissingNeed.linkColumn);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, key, needHash, need, label);
+    return Objects.hash(kind, key, needHash, need, label, linkColumn);
   }
 
   @Override
@@ -182,6 +206,7 @@ public class AppMissingNeedModel {
     sb.append("    needHash: ").append(toIndentedString(needHash)).append("\n");
     sb.append("    need: ").append(toIndentedString(need)).append("\n");
     sb.append("    label: ").append(toIndentedString(label)).append("\n");
+    sb.append("    linkColumn: ").append(toIndentedString(linkColumn)).append("\n");
     sb.append("}");
     return sb.toString();
   }

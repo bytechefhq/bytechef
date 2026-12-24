@@ -3,6 +3,7 @@ package com.bytechef.ee.automation.app.public_.web.rest.management.model;
 import java.net.URI;
 import java.util.Objects;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppDataTableOperationModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppLinkNeedModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppServerSetValueModel;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -29,7 +30,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppTableNeed", description = "A data table the app reads or writes, with the columns and operations it uses.")
 @JsonTypeName("AppTableNeed")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T18:30:35.640166+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableNeedModel {
 
   private String tableName;
@@ -43,6 +44,8 @@ public class AppTableNeedModel {
   private List<String> writableColumns = new ArrayList<>();
 
   private Map<String, @Valid AppServerSetValueModel> serverSetValues = new HashMap<>();
+
+  private Map<String, @Valid AppLinkNeedModel> links = new HashMap<>();
 
   public AppTableNeedModel() {
     super();
@@ -213,6 +216,35 @@ public class AppTableNeedModel {
     this.serverSetValues = serverSetValues;
   }
 
+  public AppTableNeedModel links(Map<String, @Valid AppLinkNeedModel> links) {
+    this.links = links;
+    return this;
+  }
+
+  public AppTableNeedModel putLinksItem(String key, AppLinkNeedModel linksItem) {
+    if (this.links == null) {
+      this.links = new HashMap<>();
+    }
+    this.links.put(key, linksItem);
+    return this;
+  }
+
+  /**
+   * What the app shows of the table each LINK column in columns points to, by column name.
+   * @return links
+   */
+  
+  @Schema(name = "links", description = "What the app shows of the table each LINK column in columns points to, by column name.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("links")
+  public Map<String, @Valid AppLinkNeedModel> getLinks() {
+    return links;
+  }
+
+  @JsonProperty("links")
+  public void setLinks(Map<String, @Valid AppLinkNeedModel> links) {
+    this.links = links;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -227,12 +259,13 @@ public class AppTableNeedModel {
         Objects.equals(this.operations, appTableNeed.operations) &&
         Objects.equals(this.ownerColumn, appTableNeed.ownerColumn) &&
         Objects.equals(this.writableColumns, appTableNeed.writableColumns) &&
-        Objects.equals(this.serverSetValues, appTableNeed.serverSetValues);
+        Objects.equals(this.serverSetValues, appTableNeed.serverSetValues) &&
+        Objects.equals(this.links, appTableNeed.links);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(tableName, columns, operations, ownerColumn, writableColumns, serverSetValues);
+    return Objects.hash(tableName, columns, operations, ownerColumn, writableColumns, serverSetValues, links);
   }
 
   @Override
@@ -245,6 +278,7 @@ public class AppTableNeedModel {
     sb.append("    ownerColumn: ").append(toIndentedString(ownerColumn)).append("\n");
     sb.append("    writableColumns: ").append(toIndentedString(writableColumns)).append("\n");
     sb.append("    serverSetValues: ").append(toIndentedString(serverSetValues)).append("\n");
+    sb.append("    links: ").append(toIndentedString(links)).append("\n");
     sb.append("}");
     return sb.toString();
   }
