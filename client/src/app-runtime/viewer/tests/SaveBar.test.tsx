@@ -30,6 +30,9 @@ describe('SaveBar', () => {
                 : new PointerEvent('click', {bubbles: true, cancelable: true, detail: 1, pointerType})
         );
 
+    const setTouchPoints = (maxTouchPoints: number) =>
+        Object.defineProperty(navigator, 'maxTouchPoints', {configurable: true, value: maxTouchPoints});
+
     const getHandler = (name: string) => (name === 'Dismiss' ? onDismiss : onSave);
 
     const expectNothingDone = () => {
@@ -47,6 +50,8 @@ describe('SaveBar', () => {
     });
 
     afterEach(() => {
+        Reflect.deleteProperty(navigator, 'maxTouchPoints');
+
         vi.restoreAllMocks();
         vi.useRealTimers();
     });
@@ -129,6 +134,7 @@ describe('SaveBar', () => {
         ['', 'Save requests.csv'],
         ['', 'Dismiss'],
     ])('takes a first late click by "%s" on %s without a press', (pointerType, name) => {
+        setTouchPoints(0);
         showBar();
         wait(5000);
 
@@ -136,6 +142,64 @@ describe('SaveBar', () => {
 
         expect(getHandler(name)).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+        ['mouse', 'Save requests.csv'],
+        ['mouse', 'Dismiss'],
+        ['', 'Save requests.csv'],
+        ['', 'Dismiss'],
+    ])('refuses the first click by "%s" on %s without a press on a touch screen', (pointerType, name) => {
+        showBar();
+        wait(5000);
+        setTouchPoints(5);
+
+        release(getButton(name), pointerType);
+
+        expectNothingDone();
+
+        wait(490);
+
+        release(getButton(name), pointerType);
+
+        expectNothingDone();
+
+        wait(500);
+
+        release(getButton(name), pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['mouse', 'Save requests.csv'],
+        ['mouse', 'Dismiss'],
+        ['touch', 'Save requests.csv'],
+        ['touch', 'Dismiss'],
+    ])('takes a first press by %s on %s on a touch screen', (pointerType, name) => {
+        setTouchPoints(5);
+        showBar();
+        wait(500);
+
+        const button = getButton(name);
+
+        fireEvent.pointerDown(button, {pointerType});
+        release(button, pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['Save requests.csv', 'Dismiss'])(
+        'takes a first click on %s without a pointer on a touch screen',
+        (name) => {
+            setTouchPoints(5);
+            showBar();
+            wait(500);
+
+            fireEvent.click(getButton(name), {detail: 0});
+
+            expect(getHandler(name)).toHaveBeenCalledTimes(1);
+        }
+    );
 
     it.each([
         ['touch', 'Save requests.csv'],

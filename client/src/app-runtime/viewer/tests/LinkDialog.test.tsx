@@ -76,6 +76,9 @@ describe('LinkDialog', () => {
         return fireEvent(document.activeElement!, keyDown);
     };
 
+    const setTouchPoints = (maxTouchPoints: number) =>
+        Object.defineProperty(navigator, 'maxTouchPoints', {configurable: true, value: maxTouchPoints});
+
     const getMessage = () => screen.getByRole('status').textContent;
 
     const expectOpenDialog = () => {
@@ -94,6 +97,8 @@ describe('LinkDialog', () => {
     });
 
     afterEach(() => {
+        Reflect.deleteProperty(navigator, 'maxTouchPoints');
+
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
         vi.useRealTimers();
@@ -338,10 +343,64 @@ describe('LinkDialog', () => {
             ['', 'Cancel'],
             ['', 'Open'],
         ])('takes a first late click by "%s" on %s without a press', (pointerType, name) => {
+            setTouchPoints(0);
             showDialog();
             wait(5000);
 
             release(screen.getByRole('button', {name}), pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['mouse', 'Cancel'],
+            ['mouse', 'Open'],
+            ['', 'Cancel'],
+            ['', 'Open'],
+        ])('refuses the first click by "%s" on %s without a press on a touch screen', (pointerType, name) => {
+            showDialog();
+            wait(5000);
+            setTouchPoints(5);
+
+            const button = screen.getByRole('button', {name});
+
+            release(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(490);
+            release(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(500);
+            release(button, pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['mouse', 'Cancel'],
+            ['mouse', 'Open'],
+            ['touch', 'Cancel'],
+            ['touch', 'Open'],
+        ])('takes a first press by %s on %s on a touch screen', (pointerType, name) => {
+            setTouchPoints(5);
+            showDialog();
+            moveMouse(50);
+            wait(700);
+
+            clickWithPointer(screen.getByRole('button', {name}), pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['Cancel', 'Open'])('takes a first click on %s without a pointer on a touch screen', (name) => {
+            setTouchPoints(5);
+            showDialog();
+            wait(700);
+
+            fireEvent.click(screen.getByRole('button', {name}), {detail: 0});
 
             expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
         });
