@@ -6,12 +6,25 @@ import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
 export interface ActivateI {
+    activationErrorMessage: string;
     activationSuccess: boolean;
     activationFailure: boolean;
     loading: boolean;
 
     activate: (key: string | null) => void;
 }
+
+const ACTIVATION_KEY_NOT_FOUND_MESSAGE = 'This link is no longer valid. If you already activated your account, log in.';
+
+const USER_NOT_FOUND_ERROR_KEY = 100;
+
+const getActivationErrorMessage = async (response: Response): Promise<string> => {
+    const data = await response.json().catch(() => undefined);
+
+    return data?.entityClass === 'AdminUserDTO' && data?.errorKey === USER_NOT_FOUND_ERROR_KEY
+        ? ACTIVATION_KEY_NOT_FOUND_MESSAGE
+        : '';
+};
 
 const fetchActivate = async (key: string | null) => {
     return await fetch(`/api/activate?key=${key}`, {
@@ -26,6 +39,7 @@ const fetchActivate = async (key: string | null) => {
 export const useActivateStore = create<ActivateI>()(
     devtools(
         (set, get) => ({
+            activationErrorMessage: '',
             activationSuccess: false,
             activationFailure: false,
             loading: false,
@@ -37,9 +51,12 @@ export const useActivateStore = create<ActivateI>()(
 
                 set((state) => ({
                     ...state,
+                    activationErrorMessage: '',
                     activationFailure: false,
                     loading: true,
                 }));
+
+                let activationErrorMessage = '';
 
                 try {
                     const response = await fetchActivate(key);
@@ -52,11 +69,14 @@ export const useActivateStore = create<ActivateI>()(
 
                         return;
                     }
+
+                    activationErrorMessage = await getActivationErrorMessage(response);
                 } catch {
                     // A network failure rejects the fetch; fall through so the page leaves the loading state.
                 }
 
                 set(() => ({
+                    activationErrorMessage,
                     activationFailure: true,
                     loading: false,
                 }));
