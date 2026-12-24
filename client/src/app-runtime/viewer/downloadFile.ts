@@ -16,6 +16,7 @@ const ADDRESS_LIFETIME = 60_000;
 const BYTE_ORDER_MARK = '\ufeff';
 const DEFAULT_NAME = 'download';
 const FORMULA_START = /^[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/;
+const FORMULA_PART = /([;\t\r\n] *)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;
 const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cs}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const MAXIMUM_NAME_LENGTH = 100;
 const NAME_END = /[. \p{Cs}]+$/u;
@@ -90,7 +91,11 @@ function toField(cell: CellType) {
         return cell === null ? '' : String(cell);
     }
 
-    const text = FORMULA_START.test(cell) && !NUMBER.test(cell) ? `'${cell}` : cell;
+    const guardedParts = cell.replace(FORMULA_PART, (match, start: string, part: string) =>
+        NUMBER.test(part) ? match : `${start}'${part}`
+    );
+
+    const text = FORMULA_START.test(cell) && !NUMBER.test(cell) ? `'${guardedParts}` : guardedParts;
 
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
