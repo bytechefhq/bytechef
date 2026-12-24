@@ -60,7 +60,7 @@ subscription overrides it; otherwise there is no secret and no event is sent.
   multicast address, is rejected, unless the host is listed in `bytechef.webhook-delivery.allowed-hosts`
   (comma-separated, matched exactly and ignoring case).
 - The rules apply when you save the environment URL, when you create or update a subscription, and again at delivery
-  time.
+  time. At delivery time, a host that does not resolve counts as a network error, so the delivery is retried.
 
 ---
 

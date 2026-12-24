@@ -45,6 +45,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -777,6 +778,36 @@ class WebhookDeliveryServiceIntTest {
     }
 
     @Test
+    void testPrivateHostsAreBlockedUnlessListed() throws Exception {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.WebhookDelivery webhookDeliveryProperties = applicationProperties.getWebhookDelivery();
+
+        webhookDeliveryProperties.setAllowedHosts(List.of("alerts.internal"));
+        webhookDeliveryProperties.setConcurrencyLimit(2);
+        webhookDeliveryProperties.setMaxPendingDeliveries(2);
+
+        WebhookDeliveryService otherHostWebhookDeliveryService = new WebhookDeliveryService(
+            webhookNotificationClient, webhookDeliveryExecutor, applicationProperties,
+            meterRegistryProvider(meterRegistry));
+        WebhookDeliveryService defaultWebhookDeliveryService = createService(
+            2, 2, meterRegistryProvider(meterRegistry));
+
+        WebhookDelivery validatedWebhookDelivery = WebhookDelivery.builder(SOURCE, url("/private-default"))
+            .description("test delivery")
+            .tenantId(TENANT_ID)
+            .validateUrl(true)
+            .payload("payload-0", "{\"index\":0}")
+            .build();
+
+        assertThat(statuses(await(defaultWebhookDeliveryService.submit(validatedWebhookDelivery))))
+            .containsExactly(Status.DROPPED);
+        assertThat(statuses(await(otherHostWebhookDeliveryService.submit(validatedWebhookDelivery))))
+            .containsExactly(Status.DROPPED);
+        assertThat(requestCount).hasValue(0);
+    }
+
+    @Test
     void testUrlIsValidatedOnTheDeliveryThreadBeforeEveryAttempt() throws Exception {
         AtomicInteger validationCount = new AtomicInteger();
         List<Thread> validationThreads = new CopyOnWriteArrayList<>();
@@ -807,6 +838,30 @@ class WebhookDeliveryServiceIntTest {
             .doesNotContain(Thread.currentThread());
         assertThat(receivedBodies.get("/rebinding")).hasSize(1);
         assertThat(unsentCount("dropped")).isEqualTo(1.0);
+    }
+
+    @Test
+    void testRetriesWhenTheHostCannotBeResolved() throws Exception {
+        AtomicInteger validationCount = new AtomicInteger();
+
+        webhookDeliveryService.setUrlValidator(url -> {
+            if (validationCount.incrementAndGet() == 1) {
+                throw new UrlValidationException("Cannot resolve URL host: " + url, new UnknownHostException(url));
+            }
+        });
+
+        WebhookDelivery validatedWebhookDelivery = WebhookDelivery.builder(SOURCE, url("/unresolved"))
+            .description("test delivery")
+            .tenantId(TENANT_ID)
+            .retry(new WebhookRetry(3, Duration.ofMillis(1), 1.0))
+            .payload("payload-0", "{\"index\":0}")
+            .build();
+
+        WebhookDeliveryOutcome outcome = await(webhookDeliveryService.submit(validatedWebhookDelivery));
+
+        assertThat(statuses(outcome)).containsExactly(Status.SENT);
+        assertThat(validationCount).hasValue(2);
+        assertThat(receivedBodies.get("/unresolved")).hasSize(1);
     }
 
     @Test

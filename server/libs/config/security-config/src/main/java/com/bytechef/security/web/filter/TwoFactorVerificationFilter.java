@@ -16,15 +16,25 @@
 
 package com.bytechef.security.web.filter;
 
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
+import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.constant.TenantConstants;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -37,7 +47,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Handles {@code POST /api/mfa/verify} requests. Reads the TOTP code from the request body, verifies it against the
- * user's stored secret, and either restores the primary authentication or returns 401.
+ * user's stored secret, and restores the primary authentication, returns 400 when the code is wrong, or returns 429
+ * when verification is locked. The persistent login requested at sign-in is issued only after the code is verified.
  *
  * @author Ivica Cardic
  */
@@ -45,11 +56,19 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(prefix = "bytechef.security.two-factor-authentication", name = "enabled", havingValue = "true")
 public class TwoFactorVerificationFilter extends OncePerRequestFilter {
 
+    private static final Logger log = LoggerFactory.getLogger(TwoFactorVerificationFilter.class);
+
     private final ObjectMapper objectMapper;
+    private final TwoFactorSuccessHandler twoFactorSuccessHandler;
     private final UserService userService;
 
-    TwoFactorVerificationFilter(ObjectMapper objectMapper, UserService userService) {
+    @SuppressFBWarnings("EI")
+    TwoFactorVerificationFilter(
+        ObjectMapper objectMapper, TwoFactorSuccessHandler twoFactorSuccessHandler,
+        UserService userService) {
+
         this.objectMapper = objectMapper;
+        this.twoFactorSuccessHandler = twoFactorSuccessHandler;
         this.userService = userService;
     }
 
@@ -91,16 +110,38 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
             return;
         }
 
-        boolean valid = userService.verifyTotpCode(userDetails.getUsername(), code);
+        boolean valid;
+
+        try {
+            valid = verifyTotpCode(request, userDetails.getUsername(), code);
+        } catch (TotpLockedException totpLockedException) {
+            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+
+            objectMapper.writeValue(
+                response.getOutputStream(),
+                Map.of(
+                    "title", "Verification locked", "detail", totpLockedException.getMessage(), "status",
+                    HttpStatus.TOO_MANY_REQUESTS.value()));
+
+            return;
+        }
 
         if (valid) {
             securityContext.setAuthentication(twoFactorAuthentication.getPrimary());
 
             new HttpSessionSecurityContextRepository().saveContext(securityContext, request, response);
 
+            try {
+                twoFactorSuccessHandler.onTwoFactorSuccess(
+                    request, response, twoFactorAuthentication.getPrimary());
+            } catch (RuntimeException exception) {
+                log.error("Failed to issue the persistent login of a verified two-factor sign-in", exception);
+            }
+
             response.setStatus(HttpStatus.OK.value());
         } else {
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            response.setStatus(HttpStatus.BAD_REQUEST.value());
         }
     }
 
@@ -114,6 +155,24 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
         }
 
         return null;
+    }
+
+    private boolean verifyTotpCode(HttpServletRequest request, String login, String code) {
+        HttpSession session = request.getSession(false);
+
+        if (session == null || !(session.getAttribute(TenantConstants.CURRENT_TENANT_ID) instanceof String tenantId)) {
+            return userService.verifyTotpCode(login, code);
+        }
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        try {
+            TenantContext.setCurrentTenantId(tenantId);
+
+            return userService.verifyTotpCode(login, code);
+        } finally {
+            TenantContext.setCurrentTenantId(currentTenantId);
+        }
     }
 
     private boolean isMfaVerifyRequest(HttpServletRequest request) {

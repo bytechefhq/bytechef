@@ -81,7 +81,7 @@ class ProjectFacadeImportProjectTest {
     @BeforeEach
     void setUp() {
         projectFacade = new ProjectFacadeImpl(
-            mock(ApplicationProperties.class), mock(CategoryService.class), mock(ComponentDefinitionHelper.class),
+            new ApplicationProperties(), mock(CategoryService.class), mock(ComponentDefinitionHelper.class),
             mock(PreBuiltTemplateService.class), projectCodeWorkflowInfoSupplierProvider,
             mock(ProjectWorkflowService.class), mock(ProjectDeploymentService.class),
             mock(ProjectOwnershipService.class), projectService, mock(ProjectVersionWorkflowChangeFacade.class),

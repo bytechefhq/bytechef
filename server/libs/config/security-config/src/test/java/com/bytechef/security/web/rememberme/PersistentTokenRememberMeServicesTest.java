@@ -28,6 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.PersistentTokenService;
@@ -47,6 +48,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -72,6 +74,9 @@ class PersistentTokenRememberMeServicesTest {
     private final List<String> savedTokenTenantIds = new ArrayList<>();
     private final List<PersistentToken> savedTokens = new ArrayList<>();
     private final TenantService tenantService = mock(TenantService.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider = mock(
+        ObjectProvider.class);
     private final UserDetailsService userDetailsService = mock(UserDetailsService.class);
     private final UserService userService = mock(UserService.class);
     private PersistentTokenRememberMeServices persistentTokenRememberMeServices;
@@ -83,7 +88,8 @@ class PersistentTokenRememberMeServicesTest {
         when(rememberMeKey.getKey()).thenReturn("remember-me-test-key");
 
         persistentTokenRememberMeServices = new PersistentTokenRememberMeServices(
-            rememberMeKey, userDetailsService, persistentTokenService, tenantService);
+            rememberMeKey, userDetailsService, persistentTokenService, tenantService,
+            twoFactorAuthenticationCustomizerProvider);
 
         ApplicationContext applicationContext = mock(ApplicationContext.class);
 
@@ -93,6 +99,15 @@ class PersistentTokenRememberMeServicesTest {
 
         when(userService.fetchUserByLogin(LOGIN)).thenAnswer(
             invocation -> Optional.of(createUser(TenantContext.getCurrentTenantId())));
+        when(userService.fetchUser(anyLong())).thenAnswer(
+            invocation -> Optional.of(createUser(TenantContext.getCurrentTenantId())));
+
+        when(persistentTokenService.refresh(any(PersistentToken.class))).thenAnswer(invocation -> {
+            savedTokens.add(invocation.getArgument(0));
+            savedTokenTenantIds.add(TenantContext.getCurrentTenantId());
+
+            return true;
+        });
 
         doAnswer(invocation -> {
             savedTokens.add(invocation.getArgument(0));
@@ -301,6 +316,172 @@ class PersistentTokenRememberMeServicesTest {
     }
 
     @Test
+    void testLoginSuccessOfTwoFactorUserIssuesTheTokenOnlyAfterTheCodeIsVerified() {
+        mockTwoFactorUser(true);
+
+        MockHttpServletRequest loginRequest = createRememberMeRequest();
+        MockHttpServletResponse loginResponse = new MockHttpServletResponse();
+        Authentication authentication = createAuthentication(
+            new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID));
+
+        persistentTokenRememberMeServices.loginSuccess(loginRequest, loginResponse, authentication);
+
+        assertThat(savedTokens).isEmpty();
+        assertThat(getRememberMeCookies(loginResponse)).isEmpty();
+
+        MockHttpServletResponse verifyResponse = new MockHttpServletResponse();
+
+        persistentTokenRememberMeServices.onTwoFactorSuccess(
+            createVerifyRequest(loginRequest), verifyResponse, authentication);
+
+        assertThat(savedTokenTenantIds).containsExactly(SECOND_TENANT_ID);
+        assertThat(savedTokens.getFirst()
+            .isTwoFactorVerified()).isTrue();
+        assertThat(getRememberMeCookieTenantId(verifyResponse)).isEqualTo(SECOND_TENANT_ID);
+
+        persistentTokenRememberMeServices.onTwoFactorSuccess(
+            createVerifyRequest(loginRequest), new MockHttpServletResponse(), authentication);
+
+        assertThat(savedTokens).hasSize(1);
+    }
+
+    @Test
+    void testLoginSuccessDefersTheTokenWhenTheCachedUserIsStale() {
+        mockTwoFactorUser(true);
+
+        when(userService.fetchUserByLogin(LOGIN)).thenAnswer(
+            invocation -> Optional.of(createUser(TenantContext.getCurrentTenantId())));
+
+        MockHttpServletRequest loginRequest = createRememberMeRequest();
+        Authentication authentication = createAuthentication(
+            new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID));
+
+        persistentTokenRememberMeServices.loginSuccess(loginRequest, new MockHttpServletResponse(), authentication);
+
+        assertThat(savedTokens).isEmpty();
+
+        persistentTokenRememberMeServices.onTwoFactorSuccess(
+            createVerifyRequest(loginRequest), new MockHttpServletResponse(), authentication);
+
+        assertThat(savedTokens).hasSize(1);
+        assertThat(savedTokens.getFirst()
+            .isTwoFactorVerified()).isTrue();
+    }
+
+    @Test
+    void testLoginWithoutRememberMeDropsTheChoiceOfAnEarlierLogin() {
+        mockTwoFactorUser(true);
+
+        MockHttpServletRequest rememberMeRequest = createRememberMeRequest();
+        Authentication authentication = createAuthentication(
+            new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID));
+
+        persistentTokenRememberMeServices.loginSuccess(
+            rememberMeRequest, new MockHttpServletResponse(), authentication);
+
+        MockHttpServletRequest plainRequest = new MockHttpServletRequest("POST", "/api/authentication");
+
+        plainRequest.setSession(rememberMeRequest.getSession());
+
+        persistentTokenRememberMeServices.loginSuccess(plainRequest, new MockHttpServletResponse(), authentication);
+        persistentTokenRememberMeServices.onTwoFactorSuccess(
+            createVerifyRequest(plainRequest), new MockHttpServletResponse(), authentication);
+
+        assertThat(savedTokens).isEmpty();
+    }
+
+    @Test
+    void testLoginSuccessIssuesTheTokenWhenTwoFactorAuthenticationIsDisabledOnTheServer() {
+        mockTwoFactorUser(false);
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), new MockHttpServletResponse(),
+            createAuthentication(new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID)));
+
+        assertThat(savedTokens).hasSize(1);
+    }
+
+    @Test
+    void testLoginSuccessIssuesTheTokenOfAUserWithoutTwoFactorAuthentication() {
+        when(twoFactorAuthenticationCustomizerProvider.getIfAvailable()).thenReturn(authentication -> true);
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), new MockHttpServletResponse(),
+            createAuthentication(new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID)));
+
+        assertThat(savedTokens).hasSize(1);
+        assertThat(savedTokens.getFirst()
+            .isTwoFactorVerified()).isFalse();
+    }
+
+    @Test
+    void testAutoLoginIsRefusedWhenTheTokenIsRemovedDuringTheRefresh() {
+        mockStoredToken();
+
+        when(persistentTokenService.refresh(any(PersistentToken.class))).thenReturn(false);
+
+        MockHttpServletRequest request = createAutoLoginRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> persistentTokenRememberMeServices.processAutoLoginCookie(
+            new String[] {
+                SERIES, TOKEN_VALUE, FIRST_TENANT_ID
+            }, request, response))
+                .isInstanceOf(RememberMeAuthenticationException.class);
+
+        assertThat(getRememberMeCookies(response)).isEmpty();
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void testAutoLoginRefreshDoesNotSaveTheWholeToken() {
+        mockStoredToken();
+
+        autoLogin();
+
+        verify(persistentTokenService).refresh(any(PersistentToken.class));
+        verify(persistentTokenService, never()).save(any(PersistentToken.class));
+    }
+
+    @Test
+    void testAutoLoginOfATwoFactorUserRefusesATokenIssuedWithoutTheCode() {
+        mockStoredToken();
+        mockTwoFactorUser(true);
+
+        assertThatThrownBy(() -> autoLogin())
+            .isInstanceOf(RememberMeAuthenticationException.class);
+
+        verify(persistentTokenService).delete(SERIES);
+
+        assertThat(savedTokens).isEmpty();
+    }
+
+    @Test
+    void testAutoLoginOfATwoFactorUserAcceptsATokenIssuedAfterTheCode() {
+        PersistentToken persistentToken = mockStoredToken();
+
+        persistentToken.setTwoFactorVerified(true);
+
+        mockTwoFactorUser(true);
+
+        UserDetails userDetails = autoLogin();
+
+        assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+        assertThat(savedTokens.getFirst()
+            .isTwoFactorVerified()).isTrue();
+    }
+
+    @Test
+    void testAutoLoginOfATwoFactorUserIsAcceptedWhenTwoFactorAuthenticationIsDisabledOnTheServer() {
+        mockStoredToken();
+        mockTwoFactorUser(false);
+
+        UserDetails userDetails = autoLogin();
+
+        assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+    }
+
+    @Test
     void testLoginFailWithoutIssuedTokenDeletesNothing() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/authentication");
 
@@ -309,7 +490,50 @@ class PersistentTokenRememberMeServicesTest {
         verify(persistentTokenService, never()).delete(anyString());
     }
 
-    private void mockStoredToken() {
+    private static MockHttpServletRequest createVerifyRequest(MockHttpServletRequest loginRequest) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/mfa/verify");
+
+        request.setSession(loginRequest.getSession());
+
+        return request;
+    }
+
+    private void mockTwoFactorUser(boolean twoFactorAuthenticationEnabled) {
+        if (twoFactorAuthenticationEnabled) {
+            when(twoFactorAuthenticationCustomizerProvider.getIfAvailable()).thenReturn(authentication -> true);
+        }
+
+        when(userService.fetchUserByLogin(LOGIN)).thenAnswer(invocation -> {
+            User user = createUser(TenantContext.getCurrentTenantId());
+
+            user.setTotpEnabled(true);
+
+            return Optional.of(user);
+        });
+        when(userService.fetchUser(anyLong())).thenAnswer(invocation -> {
+            User user = createUser(TenantContext.getCurrentTenantId());
+
+            user.setTotpEnabled(true);
+
+            return Optional.of(user);
+        });
+        when(userService.getUser(anyLong())).thenAnswer(invocation -> {
+            User user = createUser(TenantContext.getCurrentTenantId());
+
+            user.setTotpEnabled(true);
+
+            return user;
+        });
+    }
+
+    private UserDetails autoLogin() {
+        return persistentTokenRememberMeServices.processAutoLoginCookie(
+            new String[] {
+                SERIES, TOKEN_VALUE, FIRST_TENANT_ID
+            }, createAutoLoginRequest(), new MockHttpServletResponse());
+    }
+
+    private PersistentToken mockStoredToken() {
         PersistentToken persistentToken = new PersistentToken();
 
         persistentToken.setSeries(SERIES);
@@ -325,6 +549,8 @@ class PersistentTokenRememberMeServicesTest {
         when(userService.getUser(anyLong())).thenAnswer(
             invocation -> createUser(TenantContext.getCurrentTenantId()));
         when(userDetailsService.loadUserByUsername(LOGIN)).thenReturn(createPlainUser());
+
+        return persistentToken;
     }
 
     private static MockHttpServletRequest createAutoLoginRequest() {

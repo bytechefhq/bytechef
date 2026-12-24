@@ -234,7 +234,7 @@ by category.
 
 | Function | Purpose | Example |
 | --- | --- | --- |
-| `config` | Read a configuration property value by name | `=config('some.property')` |
+| `config` | Read a server configuration property by name. Works only for properties whose name starts with a prefix that an administrator allowed in `BYTECHEF_WORKFLOW_CONFIG_ALLOWED_PREFIXES`. None are allowed by default | `=config('some.property')` |
 | `exists` | `true` if a data pill resolves to a non-null value, for example the output of a step that may not have run. A missing value does not leave the formula unresolved. | `=exists(${judge}) ? ${judge.answers.score} : 0` |
 | `getOrDefault` | The value of a data pill, or the default value when the pill does not resolve or is null. Works for boolean, number, string, list and map values. | `=getOrDefault(${forceMistake}, false)` |
 | `uuid` | Generate a random UUID (version 4) | `=uuid()` |

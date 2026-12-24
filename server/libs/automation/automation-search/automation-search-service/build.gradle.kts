@@ -10,6 +10,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-data-jdbc-test")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))
+    testImplementation(project(":server:libs:config:app-config"))
     testImplementation(project(":server:libs:config:cache-config"))
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:platform:platform-category:platform-category-service"))

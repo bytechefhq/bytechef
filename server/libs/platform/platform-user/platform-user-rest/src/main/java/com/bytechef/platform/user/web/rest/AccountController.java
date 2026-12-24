@@ -29,7 +29,7 @@ import com.bytechef.platform.user.dto.PasswordChangeDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
-import com.bytechef.platform.user.exception.UserNotFoundException;
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.PersistentTokenService;
@@ -52,6 +52,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -158,10 +159,8 @@ public class AccountController {
     @PostMapping("/send-activation-email")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void sendActivationEmail(@RequestBody String email) {
-        User user = userService.fetchUserByEmail(email)
-            .orElseThrow(UserNotFoundException::new);
-
-        mailService.sendActivationEmail(user);
+        userService.fetchUserByEmail(email)
+            .ifPresent(mailService::sendActivationEmail);
     }
 
     /**
@@ -321,11 +320,7 @@ public class AccountController {
             .orElseThrow(() -> new AccountResourceException(
                 "User could not be found", AccountErrorType.USER_NOT_FOUND));
 
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaVerifyRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
+        verifyTotpCode(() -> userService.verifyTotpCode(user.getLogin(), mfaVerifyRequest.code()));
 
         userService.enableTotp(user.getLogin());
     }
@@ -341,11 +336,7 @@ public class AccountController {
             throw new AccountResourceException("Invalid password", AccountErrorType.INVALID_PASSWORD);
         }
 
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaDisableRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
+        verifyTotpCode(() -> userService.verifyTotpCode(user.getLogin(), mfaDisableRequest.code()));
 
         userService.disableTotp(user.getLogin());
     }
@@ -518,6 +509,20 @@ public class AccountController {
 
         if (user.isEmpty()) {
             throw new AccountResourceException("No user was found for this reset key", AccountErrorType.USER_NOT_FOUND);
+        }
+    }
+
+    private static void verifyTotpCode(BooleanSupplier totpCodeVerifier) {
+        boolean valid;
+
+        try {
+            valid = totpCodeVerifier.getAsBoolean();
+        } catch (TotpLockedException totpLockedException) {
+            throw new AccountResourceException(totpLockedException.getMessage(), AccountErrorType.TOTP_LOCKED);
+        }
+
+        if (!valid) {
+            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
         }
     }
 

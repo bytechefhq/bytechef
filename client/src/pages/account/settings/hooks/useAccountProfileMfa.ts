@@ -84,7 +84,7 @@ export function useAccountProfileMfa() {
                 setQrCodeDataUrl('');
                 setSecret('');
                 setMfaState('enabled');
-            } else {
+            } else if (response.status !== 429) {
                 toast.error('Invalid verification code. Please try again.');
             }
         } catch {
@@ -114,7 +114,7 @@ export function useAccountProfileMfa() {
                 setDisablePassword('');
                 setShowDisableDialog(false);
                 setMfaState('disabled');
-            } else {
+            } else if (response.status !== 429) {
                 toast.error('Failed to disable 2FA. Check your password and code.');
             }
         } catch {

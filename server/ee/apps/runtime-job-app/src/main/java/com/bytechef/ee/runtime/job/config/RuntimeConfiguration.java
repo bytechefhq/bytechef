@@ -19,6 +19,7 @@ import com.bytechef.platform.scheduler.TriggerScheduler;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -31,8 +32,10 @@ import tools.jackson.databind.ObjectMapper;
 public class RuntimeConfiguration {
 
     @Bean
-    Evaluator evaluator() {
-        return SpelEvaluator.create();
+    Evaluator evaluator(Environment environment) {
+        return SpelEvaluator.builder()
+            .environment(environment)
+            .build();
     }
 
     @Bean

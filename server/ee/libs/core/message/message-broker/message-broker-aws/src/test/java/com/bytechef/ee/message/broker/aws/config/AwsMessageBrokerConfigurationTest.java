@@ -14,12 +14,18 @@ import static org.mockito.Mockito.verify;
 
 import com.bytechef.message.broker.redis.control.RedisControlChannel;
 import io.awspring.cloud.sqs.operations.SqsTemplate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.MessageConverter;
+import org.springframework.messaging.support.MessageBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -34,6 +40,10 @@ class AwsMessageBrokerConfigurationTest {
         .withPropertyValues(
             "bytechef.message-broker.provider=aws", "bytechef.message-broker.aws.control-provider=redis");
 
+    private final MessageConverter messageConverter = new AwsMessageBrokerConfiguration("redis")
+        .jacksonMessageConverter(JsonMapper.builder()
+            .build());
+
     @Test
     void testRedisControlChannelIsDestroyedWhenApplicationContextCloses() {
         try (MockedConstruction<RedisControlChannel> redisControlChannelConstruction =
@@ -46,6 +56,31 @@ class AwsMessageBrokerConfigurationTest {
             verify(redisControlChannelConstruction.constructed()
                 .getFirst()).destroy();
         }
+    }
+
+    @Test
+    void testResolvesAllowlistedMessageType() {
+        Message<String> message = createMessage(TestEvent.class.getName());
+
+        assertThat(messageConverter.fromMessage(message, Object.class)).isEqualTo(new TestEvent("test"));
+    }
+
+    @Test
+    void testIgnoresMessageTypeOutsideTheAllowlist() {
+        Message<String> message = createMessage(TreeMap.class.getName());
+
+        assertThat(messageConverter.fromMessage(message, Map.class))
+            .isInstanceOf(LinkedHashMap.class)
+            .isNotInstanceOf(TreeMap.class);
+    }
+
+    private static Message<String> createMessage(String type) {
+        return MessageBuilder.withPayload("{\"name\":\"test\"}")
+            .setHeader("JavaType", type)
+            .build();
+    }
+
+    record TestEvent(String name) {
     }
 
     @Configuration

@@ -73,4 +73,29 @@ describe('AccountProfileMfa disable dialog', () => {
         expect(hoisted.toastMock).toHaveBeenCalledWith('Two-factor authentication has been disabled.');
         expect(screen.getByRole('button', {name: 'Set up 2FA'})).toBeInTheDocument();
     });
+
+    it.each([
+        {messages: [], status: 429},
+        {messages: [['Failed to disable 2FA. Check your password and code.']], status: 400},
+    ])('reports a refused code only when the interceptor does not ($status)', async ({messages, status}) => {
+        hoisted.toastErrorMock.mockClear();
+
+        render(<AccountProfileMfa />);
+
+        await openDisableDialog();
+
+        fetchMock.mockResolvedValueOnce({ok: false, status} as never);
+
+        await userEvent.type(screen.getByLabelText('Password'), 'secret');
+        await userEvent.type(screen.getByLabelText('Authentication Code'), '123456');
+
+        const disableButton = screen.getByRole('button', {name: 'Disable 2FA'});
+
+        await userEvent.click(disableButton);
+
+        await waitFor(() => expect(disableButton).toBeEnabled());
+
+        expect(hoisted.toastErrorMock.mock.calls).toEqual(messages);
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
 });

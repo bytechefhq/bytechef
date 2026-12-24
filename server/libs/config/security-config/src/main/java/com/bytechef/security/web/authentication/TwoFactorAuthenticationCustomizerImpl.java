@@ -19,6 +19,7 @@ package com.bytechef.security.web.authentication;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import java.util.Objects;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -43,6 +44,7 @@ class TwoFactorAuthenticationCustomizerImpl implements TwoFactorAuthenticationCu
 
         if (principal instanceof UserDetails userDetails) {
             return userService.fetchUserByLogin(userDetails.getUsername())
+                .flatMap(cachedUser -> userService.fetchUser(Objects.requireNonNull(cachedUser.getId())))
                 .map(User::isTotpEnabled)
                 .orElse(false);
         }

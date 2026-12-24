@@ -28,6 +28,7 @@ import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import com.bytechef.cache.config.CacheConfiguration;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.callback.UserCallback;
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -320,6 +322,7 @@ class AutomationSearchFacadeIntTest {
 
     @Configuration
     @EnableAutoConfiguration
+    @EnableConfigurationProperties(ApplicationProperties.class)
     @Import({
         AutomationSearchFacadeImpl.class, CacheConfiguration.class, CurrentUserResolverImpl.class,
         LiquibaseConfiguration.class,

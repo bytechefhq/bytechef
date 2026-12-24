@@ -283,6 +283,14 @@ bytechef:
     # principal, environment, API key and connected user) on each server instance; zero or a negative value
     # records every request (EE)
     credential-usage-interval: 1h
+  automation:
+    project-import:
+      # Maximum number of entries in an imported project or template archive
+      max-entry-count: 1000
+      # Maximum uncompressed size of a single entry in an imported project or template archive
+      max-entry-size: 10MB
+      # Maximum uncompressed size of all entries in an imported project or template archive
+      max-total-size: 50MB
   cache:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
@@ -438,6 +446,11 @@ bytechef:
       enabled: true
   security:
     content-security-policy: "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://storage.googleapis.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data:; font-src 'self' data:; script-src: https://*.command.ai; frame-src: https://*.command.ai; img-src: https://*.command.ai; media-src: https://*.command.ai; connect-src: https://*.command.ai; style-src: https://*.command.ai;"
+    two-factor-authentication:
+      # How long TOTP verification stays locked after max-failed-attempts consecutive wrong codes
+      lockout-duration: 15m
+      # Consecutive wrong TOTP codes that lock verification for lockout-duration; 0 disables the lockout
+      max-failed-attempts: 5
   sign-up:
     activation-required: false
     enabled: true
@@ -445,9 +458,9 @@ bytechef:
   tenant:
     mode: SINGLE
   webhook-delivery:
-    # Hosts that notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private
-    # or loopback address
-    # (comma-separated, matched exactly). Empty blocks every private address.
+    # Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even
+    # when they resolve to a private or loopback address (comma-separated, matched exactly). Empty blocks every
+    # private address.
     allowed-hosts:
     # Outbound webhook POSTs (job status and task started webhooks, notification webhooks, Slack)
     # in flight at once across all endpoints; each endpoint receives one delivery at a time.
@@ -473,6 +486,10 @@ bytechef:
     code-workflow:
       java:
         enabled: true
+    config:
+      # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
+      # lookup
+      allowed-prefixes:
     execution:
       agent:
         # Maximum nesting depth of sub-workflows called by AI agent tools default: 10

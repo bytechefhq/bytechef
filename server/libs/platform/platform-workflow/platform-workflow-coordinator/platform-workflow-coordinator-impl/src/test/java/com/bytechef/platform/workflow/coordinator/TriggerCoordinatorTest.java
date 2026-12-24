@@ -32,6 +32,7 @@ import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.ExpressionEvaluationException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
@@ -294,6 +295,49 @@ class TriggerCoordinatorTest {
 
         verify(triggerDispatcher).dispatch(any(TriggerExecution.class));
         verify(triggerScheduler, never()).cancelPollingTrigger(anyString());
+    }
+
+    @Test
+    void testOnTriggerPollEventRecordsFailedTriggerExecutionWithoutCancellingTriggerWhenEvaluationFails() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWorkflowTrigger(1L, "gmail/v1/newEmailPolling");
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(true);
+        when(jobPrincipalAccessor.getInputMap(1L, "workflow-uuid"))
+            .thenReturn(Map.of());
+        when(evaluator.evaluate(anyMap(), anyMap()))
+            .thenThrow(new ExpressionEvaluationException("config('app.x') is not allowed"));
+        when(triggerExecutionService.create(any(TriggerExecution.class)))
+            .thenAnswer(invocation -> {
+                TriggerExecution triggerExecution = invocation.getArgument(0);
+
+                triggerExecution.setId(10L);
+
+                return triggerExecution;
+            });
+
+        triggerCoordinator.onTriggerPollEvent(new TriggerPollEvent(workflowExecutionId));
+
+        ArgumentCaptor<TriggerExecutionErrorEvent> eventArgumentCaptor = ArgumentCaptor.forClass(
+            TriggerExecutionErrorEvent.class);
+
+        verify(eventPublisher).publishEvent(eventArgumentCaptor.capture());
+
+        TriggerExecutionErrorEvent triggerExecutionErrorEvent = eventArgumentCaptor.getValue();
+
+        TriggerExecution triggerExecution = triggerExecutionErrorEvent.getTriggerExecution();
+        ExecutionError executionError = triggerExecutionErrorEvent.getError();
+
+        assertThat(triggerExecution.getStatus()).isEqualTo(TriggerExecution.Status.FAILED);
+        assertThat(executionError.getMessage()).isEqualTo("config('app.x') is not allowed");
+
+        verify(triggerScheduler, never()).cancelPollingTrigger(anyString());
+        verifyNoInteractions(triggerDispatcher);
     }
 
     @Test

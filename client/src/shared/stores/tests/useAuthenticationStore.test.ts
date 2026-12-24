@@ -411,6 +411,33 @@ describe('authenticationStore', () => {
             expect(authenticationStore.getState().authenticated).toBe(true);
         });
 
+        it('clears the locked state when a later request fails', async () => {
+            authenticationStore.setState({mfaLocked: true, mfaRequired: true});
+
+            stubFetch().mockRejectedValueOnce(new Error('Network error'));
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().loginError).toBe(true);
+            expect(authenticationStore.getState().mfaLocked).toBe(false);
+        });
+
+        it('marks verification as locked on 429 and clears it on the next wrong code', async () => {
+            authenticationStore.setState({mfaRequired: true});
+
+            stubFetch().mockResolvedValueOnce(emptyResponse(429)).mockResolvedValueOnce(emptyResponse(401));
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().loginError).toBe(false);
+            expect(authenticationStore.getState().mfaLocked).toBe(true);
+            expect(authenticationStore.getState().mfaRequired).toBe(true);
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().mfaLocked).toBe(false);
+        });
+
         it('does not reuse an account request started before the code was verified', async () => {
             const preVerifyDeferred = createDeferred<Response>();
             const fetchMock = stubFetch()
@@ -433,23 +460,46 @@ describe('authenticationStore', () => {
             expect(authenticationStore.getState().authenticated).toBe(true);
         });
 
-        it('flags a login error when the code is rejected', async () => {
+        it('keeps the verification step without a login error when the code is rejected', async () => {
             authenticationStore.setState({mfaRequired: true});
 
-            stubFetch().mockResolvedValueOnce(emptyResponse(401));
+            stubFetch().mockResolvedValueOnce(emptyResponse(400));
 
             const account = await authenticationStore.getState().verifyMfa('000000');
 
             expect(account).toBeUndefined();
-            expect(authenticationStore.getState().loginError).toBe(true);
+            expect(authenticationStore.getState().loginError).toBe(false);
             expect(authenticationStore.getState().mfaRequired).toBe(true);
+        });
+
+        it('leaves the verification step when the pending sign-in has expired', async () => {
+            authenticationStore.setState({mfaLocked: true, mfaRequired: true});
+
+            stubFetch().mockResolvedValueOnce(emptyResponse(401));
+
+            const account = await authenticationStore.getState().verifyMfa('123456');
+
+            expect(account).toBeUndefined();
+            expect(authenticationStore.getState().loginError).toBe(false);
+            expect(authenticationStore.getState().mfaLocked).toBe(false);
+            expect(authenticationStore.getState().mfaRequired).toBe(false);
+        });
+
+        it('flags a login error when verification fails for another reason', async () => {
+            authenticationStore.setState({mfaRequired: true});
+
+            stubFetch().mockResolvedValueOnce(emptyResponse(500));
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().loginError).toBe(true);
         });
 
         it('does not let an account request started before a rejected code authenticate the user', async () => {
             const preVerifyDeferred = createDeferred<Response>();
             const fetchMock = stubFetch()
                 .mockReturnValueOnce(preVerifyDeferred.promise)
-                .mockResolvedValueOnce(emptyResponse(401));
+                .mockResolvedValueOnce(emptyResponse(400));
 
             authenticationStore.setState({mfaRequired: true});
 
@@ -466,7 +516,7 @@ describe('authenticationStore', () => {
             const state = authenticationStore.getState();
 
             expect(state.authenticated).toBe(false);
-            expect(state.loginError).toBe(true);
+            expect(state.loginError).toBe(false);
             expect(state.mfaRequired).toBe(true);
         });
 

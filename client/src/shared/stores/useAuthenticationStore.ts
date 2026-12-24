@@ -4,6 +4,7 @@ import {getCookie} from '@/shared/util/cookie-utils';
 
 /* eslint-disable sort-keys */
 
+import {toast} from 'sonner';
 import {createStore, useStore} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
@@ -14,6 +15,7 @@ export interface AuthenticationI {
     authenticated: boolean;
     loading: boolean;
     loginError: boolean;
+    mfaLocked: boolean;
     mfaRequired: boolean;
     sessionHasBeenFetched: boolean;
     showLogin: boolean;
@@ -30,6 +32,7 @@ const initialState = {
     authenticated: false,
     loading: false,
     loginError: false,
+    mfaLocked: false,
     mfaRequired: false,
     sessionHasBeenFetched: false,
     showLogin: false,
@@ -242,6 +245,7 @@ export const authenticationStore = createStore<AuthenticationI>()(
                             invalidateAccountRequest();
 
                             setAuthenticationState({
+                                mfaLocked: false,
                                 mfaRequired: false,
                             });
 
@@ -251,8 +255,20 @@ export const authenticationStore = createStore<AuthenticationI>()(
                         } else {
                             invalidateAccountRequest();
 
+                            if (response.status === 401) {
+                                setAuthenticationState({
+                                    mfaLocked: false,
+                                    mfaRequired: false,
+                                });
+
+                                toast.error('Your sign-in has expired. Please sign in again.');
+
+                                return undefined;
+                            }
+
                             setAuthenticationState({
-                                loginError: true,
+                                loginError: response.status !== 400 && response.status !== 429,
+                                mfaLocked: response.status === 429,
                             });
 
                             return undefined;
@@ -260,6 +276,7 @@ export const authenticationStore = createStore<AuthenticationI>()(
                     } catch {
                         setAuthenticationState({
                             loginError: true,
+                            mfaLocked: false,
                         });
 
                         return undefined;

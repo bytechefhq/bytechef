@@ -19,7 +19,10 @@ package com.bytechef.message.broker.jms.config;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.broker.annotation.ConditionalOnMessageBrokerJms;
 import com.bytechef.message.broker.jms.JmsMessageBroker;
+import com.bytechef.message.broker.serializer.MessageTypeResolver;
 import jakarta.jms.ConnectionFactory;
+import jakarta.jms.JMSException;
+import jakarta.jms.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.jms.autoconfigure.DefaultJmsListenerContainerFactoryConfigurer;
@@ -29,8 +32,10 @@ import org.springframework.jms.config.DefaultJmsListenerContainerFactory;
 import org.springframework.jms.config.JmsListenerContainerFactory;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.jms.support.converter.JacksonJsonMessageConverter;
+import org.springframework.jms.support.converter.MessageConversionException;
 import org.springframework.jms.support.converter.MessageConverter;
 import org.springframework.jms.support.converter.MessageType;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -42,6 +47,8 @@ public class JmsMessageBrokerConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(JmsMessageBrokerConfiguration.class);
 
+    private static final String TYPE_ID_PROPERTY_NAME = "_type";
+
     public JmsMessageBrokerConfiguration() {
         if (log.isDebugEnabled()) {
             log.debug("Message broker provider type enabled: jms");
@@ -50,10 +57,23 @@ public class JmsMessageBrokerConfiguration {
 
     @Bean
     MessageConverter jacksonJmsMessageConverter(JsonMapper objectMapper) {
-        JacksonJsonMessageConverter jacksonJsonMessageConverter = new JacksonJsonMessageConverter(objectMapper);
+        JacksonJsonMessageConverter jacksonJsonMessageConverter = new JacksonJsonMessageConverter(objectMapper) {
+
+            @Override
+            protected JavaType getJavaTypeForMessage(Message message) throws JMSException {
+                String type = message.getStringProperty(TYPE_ID_PROPERTY_NAME);
+
+                if (type != null && !MessageTypeResolver.isAllowed(type)) {
+                    throw new MessageConversionException(
+                        "Refusing to resolve a message type outside the allowlisted package: " + type);
+                }
+
+                return super.getJavaTypeForMessage(message);
+            }
+        };
 
         jacksonJsonMessageConverter.setTargetType(MessageType.TEXT);
-        jacksonJsonMessageConverter.setTypeIdPropertyName("_type");
+        jacksonJsonMessageConverter.setTypeIdPropertyName(TYPE_ID_PROPERTY_NAME);
 
         return jacksonJsonMessageConverter;
     }
