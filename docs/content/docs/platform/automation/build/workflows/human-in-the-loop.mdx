@@ -125,10 +125,10 @@ Channels that resolve in place let the person respond inside the messenger, with
 | Channel | Callback URL | Required setting |
 |---|---|---|
 | Slack | `<public-url>/slack/interactivity` | **Signing Secret** on the connection. See [the steps](/reference/components/slack_v1#answer-in-slack). |
-| WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake |
+| WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake. See [the steps](/reference/components/whatsapp_v1#answer-in-whatsapp). |
 | Telegram | `<public-url>/telegram/interactivity` | **Webhook Secret Token** on the connection. See [the steps](/reference/components/telegram_v1#answer-in-telegram). |
 | Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value. See [the steps](/reference/components/discord_v1#answer-in-discord). |
-| Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. |
+| Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. See [the steps](/reference/components/mattermost_v1#answer-in-mattermost). |
 | Microsoft Teams Bot | `<public-url>/microsoft-teams/interactivity`, or the webhook URL of the agent or workflow that the bot serves | Your own bot. See [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
 
 If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
