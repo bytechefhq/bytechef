@@ -1,4 +1,12 @@
-import {type ColumnValueI, NO_VALUE, isWithoutValue, listColumnValues, readField, toPeriodValue} from './chartColumns';
+import {
+    type ColumnValueI,
+    NO_VALUE,
+    isWithoutValue,
+    listColumnValues,
+    readField,
+    readLinkId,
+    toPeriodValue,
+} from './chartColumns';
 import {type ChartRowType, isSameName, isSortedByMeasure} from './chartOptions';
 import {countPeriods, formatPeriod, isPeriod, listPeriods, toFirstDay} from './chartPeriods';
 import {NOT_ALL_GROUPS_NOTE, type RememberedSummaryI} from './summaries';
@@ -26,7 +34,8 @@ export function findUnit(
 
     const values = groups.map((group) => readField(group, columnName)).filter((value) => !isWithoutValue(value));
 
-    const areDays = values.length > 0 && values.every(isDay);
+    const areLinks = groups.some((group) => readLinkId(group, columnName) !== undefined);
+    const areDays = !areLinks && values.length > 0 && values.every(isDay);
 
     return areDays ? 'DAY' : undefined;
 }

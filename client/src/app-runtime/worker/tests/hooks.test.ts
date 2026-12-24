@@ -156,6 +156,51 @@ describe('hooks', () => {
             expect(result.current.rows.map(({amount}) => amount)).toEqual(['1234567890.123456789', 12]);
         });
 
+        it('sends only the id of a linked row, in the form it came', async () => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            const customer = {id: '9007199254740993', label: 'ana', values: {city: 'split', name: 'ana'}};
+            const owner = {id: 7, label: 'ivo', values: {}};
+            const values = {customer, item: 'x', note: null, owner};
+
+            act(() => {
+                void result.current.insert(values);
+                void result.current.update(3, values);
+            });
+
+            const sentValues = {customer: '9007199254740993', item: 'x', note: null, owner: 7};
+
+            expect(calls.slice(1).map((call) => call.values)).toEqual([sentValues, sentValues]);
+            expect(values.customer).toBe(customer);
+        });
+
+        it.each([
+            ['another field', {externalId: 'x', id: 3, label: 'ana', values: {}}],
+            ['no values', {id: 3, label: 'ana'}],
+            ['a list as values', {id: 3, label: 'ana', values: []}],
+            ['an id that is an object', {id: {}, label: 'ana', values: {}}],
+        ])('leaves an object with %s to the server', (_, customer) => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            act(() => {
+                void result.current.insert({customer});
+            });
+
+            expect(calls[1].values).toEqual({customer});
+        });
+
+        it('filters by the id of a linked row', () => {
+            const customer = {id: 3, label: 'ana', values: {city: 'split'}};
+
+            renderHook(() => hooks.useTable('requests', {filter: {customer}}));
+            renderHook(() => hooks.useTable('requests', {filter: {customer: {ne: {...customer, id: '4'}}}}));
+
+            expect(calls.map(({query}) => query)).toEqual([
+                {conditions: [[{column: 'customer', operation: 'EQUALS', value: 3}]]},
+                {conditions: [[{column: 'customer', operation: 'NOT_EQUALS', value: '4'}]]},
+            ]);
+        });
+
         it('rejects a refused write and neither reloads nor touches the rows', async () => {
             const {result} = renderHook(() => hooks.useTable('requests'));
 
@@ -879,6 +924,18 @@ describe('hooks', () => {
             await expect(loadSorted(rows, {column: 'code', direction})).resolves.toEqual(ids);
         });
 
+        it('sorts linked rows by their labels', async () => {
+            const toLink = (id: number, label: string) => ({id, label, values: {}});
+
+            const rows = [
+                {customer: toLink(1, 'smith'), id: 1},
+                {customer: null, id: 2},
+                {customer: toLink(9, 'adams'), id: 3},
+            ];
+
+            await expect(loadSorted(rows, {column: 'customer'})).resolves.toEqual([3, 1, 2]);
+        });
+
         it('sorts ascending without a direction', async () => {
             const rows = [
                 {id: 1, item: 'Desk'},
@@ -996,6 +1053,72 @@ describe('hooks', () => {
                 reload: expect.any(Function),
                 timeZone: 'UTC',
             });
+        });
+
+        it('gives a group by a link its label and its id', async () => {
+            const {result} = renderHook(() =>
+                hooks.useSummary('requests', {
+                    groupBy: [{column: 'created', unit: 'month'}, 'customer'],
+                    measures: MEASURES,
+                })
+            );
+
+            await answer(calls[0], {
+                groups: [
+                    {keys: {created: '2026-12-01', customer: {id: 1, label: 'smith'}}, values: {total: 2}},
+                    {keys: {created: '2026-12-01', customer: {id: '3', label: 'smith'}}, values: {total: 1}},
+                    {keys: {created: null, customer: null}, values: {total: 4}},
+                ],
+                isTruncated: false,
+                timeZone: TIME_ZONE,
+            });
+
+            expect(result.current.groups).toEqual([
+                {created: '2026-12-01', customer: 'smith', customerId: 1, total: 2},
+                {created: '2026-12-01', customer: 'smith', customerId: '3', total: 1},
+                {created: null, customer: null, customerId: null, total: 4},
+            ]);
+        });
+
+        it('gives the id null when no row has a link', async () => {
+            const {result} = renderHook(() => hooks.useSummary('requests', {groupBy: 'customer', measures: MEASURES}));
+
+            await answer(calls[0], {
+                groups: [{keys: {customer: null}, values: {total: 4}}],
+                isTruncated: false,
+                timeZone: TIME_ZONE,
+            });
+
+            expect(result.current.groups).toEqual([{customer: null, customerId: null, total: 4}]);
+        });
+
+        it.each([
+            ['a measure', {groupBy: 'customer', measures: {customerId: 'count'}}],
+            ['the second grouping', {groupBy: ['customer', 'customerId'], measures: MEASURES}],
+            ['the first grouping', {groupBy: ['customerId', 'customer'], measures: MEASURES}],
+        ] as const)('refuses %s with the name of the id of a link', async (_, options) => {
+            const {result} = renderHook(() =>
+                hooks.useSummary('requests', options as unknown as Parameters<typeof hooks.useSummary>[1])
+            );
+
+            await waitFor(() =>
+                expect(result.current.error?.message).toBe(
+                    "The name 'customerId' is kept for the id of 'customer'. Use another name."
+                )
+            );
+
+            expect(calls).toEqual([]);
+        });
+
+        it('takes a measure with such a name beside a period', () => {
+            renderHook(() =>
+                hooks.useSummary('requests', {
+                    groupBy: {column: 'created', unit: 'day'},
+                    measures: {createdId: 'count'},
+                })
+            );
+
+            expect(getCalls('summarize')).toHaveLength(1);
         });
 
         it('translates every function and unit, the filter, the sort and the limit', () => {

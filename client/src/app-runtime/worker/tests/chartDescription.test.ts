@@ -353,6 +353,119 @@ describe('createChartDescription', () => {
         });
     });
 
+    describe('links', () => {
+        const CUSTOMER = {column: 'customer'};
+
+        const toGroup = (customerId: null | number | string, customer: null | string, total: number) => ({
+            customer,
+            customerId,
+            total,
+        });
+
+        const SMITHS = [toGroup(1, 'smith', 3), toGroup(3, 'smith', 2), toGroup(null, null, 1)];
+
+        const drawCustomers = (groups: GroupsType, options: Partial<ChartOptionsI> = {}) =>
+            draw({summary: remember(groups, createQuery({groupBy: [CUSTOMER]})), x: 'customer', ...options});
+
+        it('are categories of their own when their names are the same', () => {
+            const {categories, series} = drawCustomers(SMITHS);
+
+            expect(categories).toEqual(['smith', 'smith', 'No value']);
+            expect(series[0].values).toEqual([3, 2, 1]);
+        });
+
+        it('are slices with colors of their own', () => {
+            const {series} = drawCustomers(SMITHS, {type: 'pie'});
+
+            expect(series).toEqual([
+                {color: 0, label: 'smith', values: [3]},
+                {color: 1, label: 'smith', values: [2]},
+                {color: 2, label: 'No value', values: [1]},
+            ]);
+        });
+
+        it('are series that keep their colors in another chart', () => {
+            drawCustomers(SMITHS, {type: 'pie'});
+
+            const groups = [
+                {created: '2026-12-01', ...toGroup(3, 'smith', 2)},
+                {created: '2026-12-01', ...toGroup(1, 'smith', 3)},
+                {created: '2026-12-01', ...toGroup(null, null, 1)},
+            ];
+
+            const {series} = draw({
+                splitBy: 'customer',
+                summary: remember(groups, createQuery({groupBy: [MONTH, CUSTOMER]})),
+            });
+
+            expect(series.map(({color, values}) => [color, values])).toEqual([
+                [1, [2]],
+                [0, [3]],
+                [2, [1]],
+            ]);
+        });
+
+        it('are added up by size beside a customer named "Other" and none', () => {
+            const groups = [
+                toGroup(1, 'Other', 20),
+                toGroup(null, null, 19),
+                ...Array.from({length: 8}, (_, index) => toGroup(index + 2, 'smith', 10 - index)),
+            ];
+
+            const {series} = drawCustomers(groups, {type: 'pie'});
+
+            expect(series.map(({color, label, values}) => [color, label, values[0]])).toEqual([
+                [0, 'Other', 20],
+                [1, 'No value', 19],
+                [2, 'smith', 10],
+                [3, 'smith', 9],
+                [4, 'smith', 8],
+                [5, 'smith', 7],
+                [6, 'smith', 6],
+                [8, 'Other', 12],
+            ]);
+
+            const splitGroups = groups.map((group) => ({created: '2026-12-01', ...group}));
+
+            const split = draw({
+                splitBy: 'customer',
+                summary: remember(splitGroups, createQuery({groupBy: [MONTH, CUSTOMER]})),
+            });
+
+            expect(split.series.at(-1)).toEqual({color: 8, label: 'Other', values: [12]});
+            expect(split.series).toHaveLength(8);
+        });
+
+        it('are never days, whatever their names look like', () => {
+            const groups = [toGroup(1, '2026-12-01', 1), toGroup(2, '2026-12-01', 2), toGroup(3, '2026-12-09', 3)];
+
+            expect(drawCustomers(groups).categories).toEqual(['2026-12-01', '2026-12-01', '2026-12-09']);
+        });
+
+        it('have a name when their label is blank', () => {
+            expect(drawCustomers([toGroup(5, ' ', 1)]).categories).toEqual(['Entry 5']);
+        });
+
+        it('are apart in data, as groups or as linked rows', () => {
+            const rows = SMITHS.map(({customer, customerId, total}) => ({
+                created: 'Dec',
+                customer: customerId && {id: customerId, label: customer, values: {}},
+                total,
+            }));
+
+            for (const data of [rows, SMITHS.map((group) => ({created: 'Dec', ...group}))]) {
+                const {series} = draw({data, splitBy: 'customer'});
+
+                expect(series.map(({label, values}) => [label, values])).toEqual([
+                    ['smith', [3]],
+                    ['smith', [2]],
+                    ['No value', [1]],
+                ]);
+                expect(draw({data, x: 'customer'}).categories).toEqual(['smith', 'smith', 'No value']);
+            }
+        });
+    });
+
     describe('a sort in another case', () => {
         const GROUPS = [
             {created: '2026-12-01', total: 1},

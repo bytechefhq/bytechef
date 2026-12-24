@@ -13,7 +13,7 @@ import type {RendererMessageType} from '../frameProtocol';
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, Page, Row, Select,
+    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, LinkSelect, Page, Row, Select,
     Spinner, Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
 
@@ -41,6 +41,10 @@ export default function App() {
                     <Select label="Kind" options={['a', {label: 'Bee', value: 2}]} placeholder="Choose" value="2"
                         onChange={() => undefined} />
                     <Checkbox label="Agree" checked onChange={() => undefined} />
+                    <LinkSelect tableKey="requests" column="customer" label="Customer" hint="Who" error="Unknown"
+                        required value={{id: 3, label: 'smith', values: {}}} onChange={() => undefined} />
+                    <LinkSelect tableKey="requests" column="owner" label="Owner" disabled value={null}
+                        onChange={() => undefined} />
                     <Button type="submit">Send</Button>
                 </Form>
             </Card>
@@ -268,11 +272,20 @@ describe('the renderer with the runtime of the worker', () => {
             expect(COMPONENTS_APP).toContain(`<${name}`);
         }
 
-        const {getErrors, openedAddresses, refusals, root, screen} = await startRuntime(COMPONENTS_APP);
+        const {getErrors, openedAddresses, refusals, root, screen} = await startRuntime(COMPONENTS_APP, () => ({
+            isTruncated: true,
+            options: [{id: 3, label: 'smith', values: {}}],
+        }));
 
         expect(screen.getByRole('dialog', {name: 'Question'})).toHaveClass('app-dialog');
         expect(screen.getByLabelText('Kind')).toHaveValue('2');
         expect(screen.getByLabelText('Agree')).toBeChecked();
+        expect(screen.getByRole('combobox', {name: 'Customer'})).toHaveValue('3');
+
+        const searches = await screen.findAllByRole<HTMLInputElement>('searchbox', {name: 'Search'});
+
+        expect(searches.map(({form}) => form)).toEqual([null, null]);
+        expect(searches[1]).toBeDisabled();
         expect(screen.getByLabelText('Amount')).toHaveValue(4);
         expect(screen.getByLabelText('Day')).toHaveValue('2026-12-16');
         expect(screen.getByText('Total').parentElement!.parentElement).toHaveStyle({

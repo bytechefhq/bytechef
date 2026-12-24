@@ -17,7 +17,16 @@ interface RefreshI {
 
 const MAXIMUM_REFRESH_DELAY = 1000;
 
+const everyTableLoads = new Set<LoadType>();
 const tables = new Map<string, TableI>();
+
+export function registerEveryTableLoad(load: LoadType) {
+    everyTableLoads.add(load);
+
+    return () => {
+        everyTableLoads.delete(load);
+    };
+}
 
 export function registerTableLoad(key: string, load: LoadType, options: LoadOptionsI) {
     const {loads} = getTable(key);
@@ -75,6 +84,8 @@ function createRefresh(table: TableI): RefreshI {
 
                 return isAwaited ? loading : undefined;
             });
+
+            everyTableLoads.forEach((load) => void load());
 
             resolve(Promise.all(startedLoads));
         };

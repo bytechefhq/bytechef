@@ -236,6 +236,22 @@ describe('components', () => {
         await waitFor(() => expect(output).toHaveTextContent('"Paper"'));
     });
 
+    it('Table shows a linked row as its label', async () => {
+        const {screen} = await renderView(`
+            <Table
+                columns={[{key: 'customer', title: 'Customer'}]}
+                rowKey="customer"
+                rows={[
+                    {customer: {id: 1, label: 'smith', values: {}}},
+                    {customer: {id: 3, label: 'smith', values: {}}},
+                    {customer: null},
+                ]}
+            />
+        `);
+
+        expect(screen.getAllByRole('cell').map(({textContent}) => textContent)).toEqual(['smith', 'smith', '']);
+    });
+
     it('Table says when it has no rows', async () => {
         const {screen} = await renderView(
             `<Table columns={[]} rows={[]} /><Table columns={[]} empty="No requests" rows={[]} />`

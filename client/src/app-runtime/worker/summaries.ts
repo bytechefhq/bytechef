@@ -1,12 +1,15 @@
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {toIdName} from './links';
 
-import type {SummaryFunctionType, SummaryQueryI, SummaryUnitType} from './protocol';
+import type {RowIdType, SummaryFunctionType, SummaryQueryI, SummaryUnitType} from './protocol';
 
 export type SummaryGroupType = Record<string, unknown>;
 
 type GroupColumnType = string | {column: string; unit?: 'day' | 'month' | 'quarter' | 'week' | 'year'};
+
+type GroupColumnsType = NonNullable<SummaryQueryI['groupBy']>;
 
 type MeasureType = 'count' | {average: string} | {max: string} | {min: string} | {sum: string};
 
@@ -88,7 +91,7 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
 
     const {isTruncated, timeZone} = answer;
 
-    const groups = answer.groups.map(({keys, values}) => ({...keys, ...values}));
+    const groups = toGroups(answer, query);
 
     rememberSummary(groups, query, isTruncated);
 
@@ -127,6 +130,8 @@ export function toSummaryQuery(
 
     const groupColumns = toGroupColumns(groupBy);
 
+    checkIdNames(groupColumns, query);
+
     if (groupColumns.length > 0) {
         query.groupBy = groupColumns;
     }
@@ -148,6 +153,18 @@ export function toSummaryQuery(
     }
 
     return query;
+}
+
+function checkIdNames(groupColumns: GroupColumnsType, {measures}: SummaryQueryI) {
+    const usedNames = [...groupColumns.map(({column}) => column), ...measures.map(({name}) => name)];
+
+    for (const {column} of groupColumns.filter(({unit}) => !unit)) {
+        const idName = toIdName(column);
+
+        if (usedNames.includes(idName)) {
+            throw new Error(`The name '${idName}' is kept for the id of '${column}'. Use another name.`);
+        }
+    }
 }
 
 function isColumn(value: unknown): value is string {
@@ -192,6 +209,25 @@ function toGroupColumns(groupBy: SummaryOptionsI['groupBy'] | null) {
     }
 
     return groupColumns.map(toGroupColumn);
+}
+
+function toGroups({groups}: SummaryAnswerI, {groupBy = []}: SummaryQueryI) {
+    const linkColumns = groupBy.filter(
+        ({column, unit}) => !unit && groups.every(({keys}) => typeof keys[column] === 'object')
+    );
+
+    return groups.map(({keys, values}) => {
+        const group = {...keys, ...values};
+
+        for (const {column} of linkColumns) {
+            const link = keys[column] as {id: RowIdType; label: string} | null;
+
+            group[column] = link && link.label;
+            group[toIdName(column)] = link && link.id;
+        }
+
+        return group;
+    });
 }
 
 function toMeasure(name: string, measure: unknown) {
