@@ -160,6 +160,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
     const closeLinkDialog = useCallback(() => setLinkAddress(undefined), []);
 
+    const focusApp = useCallback(() => {
+        const frame = containerRef.current?.querySelector('iframe');
+
+        frame?.focus();
+    }, []);
+
     const openLink = useCallback(() => {
         if (linkAddress) {
             window.open(linkAddress.href, '_blank', 'noopener,noreferrer');
@@ -305,7 +311,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             )}
 
             {state.type === 'running' && linkAddress && (
-                <LinkDialog address={linkAddress} onClose={closeLinkDialog} onOpen={openLink} />
+                <LinkDialog
+                    address={linkAddress}
+                    onClose={closeLinkDialog}
+                    onCloseAutoFocus={focusApp}
+                    onOpen={openLink}
+                />
             )}
         </div>
     );

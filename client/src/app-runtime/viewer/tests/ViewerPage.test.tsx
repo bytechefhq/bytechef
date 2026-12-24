@@ -351,6 +351,22 @@ describe('ViewerPage', () => {
             expect(session.isStopped).toBe(false);
         });
 
+        it.each(['Cancel', 'Open'])('gives the focus back to the app after %s', async (name) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            openLink(options, 'https://example.com/a');
+
+            expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+
+            clickButton(name);
+
+            await waitFor(() => expect(frame).toHaveFocus());
+        });
+
         it('keeps the first address while the person decides', async () => {
             renderPage();
 
@@ -409,6 +425,10 @@ describe('ViewerPage', () => {
 
             const {options} = await waitForSession();
 
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            const focusFrame = vi.spyOn(frame, 'focus');
+
             openLink(options, 'https://example.com/a');
             end(options);
 
@@ -418,6 +438,7 @@ describe('ViewerPage', () => {
 
             await waitForSession(2);
 
+            expect(focusFrame).not.toHaveBeenCalled();
             expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
             expect(window.open).not.toHaveBeenCalled();
         });
