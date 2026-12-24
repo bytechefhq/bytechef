@@ -43,7 +43,7 @@ public class AmqpMessageBrokerEnvironmentPostProcessor implements EnvironmentPos
                 "spring.autoconfigure.exclude",
                 StringUtils.join(
                     environment.getProperty("spring.autoconfigure.exclude"),
-                    ", org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration"));
+                    ", org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration"));
         }
 
         MapPropertySource mapPropertySource = new MapPropertySource("Custom Rabbit Message Broker Config", source);

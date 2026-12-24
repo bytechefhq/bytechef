@@ -25,6 +25,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.compaction.CompactionRequest;
 
@@ -58,7 +59,7 @@ class EventCountTriggerTest {
     private static CompactionRequest compactionRequest(int eventCount) {
         Session session = Session.builder()
             .id("session-1")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
 

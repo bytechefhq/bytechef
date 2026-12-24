@@ -50,7 +50,6 @@ import org.springframework.util.MimeType;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import org.springframework.web.util.ForwardedHeaderUtils;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -112,13 +111,13 @@ public class WebhookRequestUtils {
         return headerMap;
     }
 
-    public static UriComponents getUriComponents(HttpServletRequest httpServletRequest) {
+    private static MultiValueMap<String, String> getQueryParams(HttpServletRequest httpServletRequest) {
         ServletServerHttpRequest servletServerHttpRequest = new ServletServerHttpRequest(httpServletRequest);
 
-        UriComponentsBuilder uriComponentsBuilder = ForwardedHeaderUtils.adaptFromForwardedHeaders(
-            servletServerHttpRequest.getURI(), servletServerHttpRequest.getHeaders());
+        UriComponents uriComponents = UriComponentsBuilder.fromUri(servletServerHttpRequest.getURI())
+            .build();
 
-        return uriComponentsBuilder.build();
+        return uriComponents.getQueryParams();
     }
 
     private static String getFilename(String mimeTypeString) {
@@ -227,9 +226,7 @@ public class WebhookRequestUtils {
         } else if (contentType.startsWith(MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
             Map<String, String[]> parameterMap = new HashMap<>(httpServletRequest.getParameterMap());
 
-            UriComponents uriComponents = getUriComponents(httpServletRequest);
-
-            MultiValueMap<String, String> queryParams = uriComponents.getQueryParams();
+            MultiValueMap<String, String> queryParams = getQueryParams(httpServletRequest);
 
             for (String queryParam : queryParams.keySet()) {
                 parameterMap.remove(queryParam);

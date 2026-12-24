@@ -12,6 +12,7 @@ dependencies {
 
     testImplementation("io.micrometer:micrometer-tracing")
     testImplementation("org.awaitility:awaitility")
+    testImplementation("org.springframework.ai:spring-ai-session-advisor")
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-impl"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))

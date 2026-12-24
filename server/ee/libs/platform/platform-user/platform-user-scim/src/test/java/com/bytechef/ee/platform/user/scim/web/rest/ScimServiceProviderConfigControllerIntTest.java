@@ -7,9 +7,11 @@
 
 package com.bytechef.ee.platform.user.scim.web.rest;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 
 import com.bytechef.ee.platform.user.scim.web.rest.config.ScimRestTestConfiguration;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,11 +104,11 @@ class ScimServiceProviderConfigControllerIntTest {
             .jsonPath("$.Resources.length()")
             .isEqualTo(2)
             .jsonPath("$.Resources[*].id")
-            .value(containsInAnyOrder("User", "Group"))
+            .value((List<String> value) -> assertThat(value, containsInAnyOrder("User", "Group")))
             .jsonPath("$.Resources[*].endpoint")
-            .value(containsInAnyOrder("/Users", "/Groups"))
+            .value((List<String> value) -> assertThat(value, containsInAnyOrder("/Users", "/Groups")))
             .jsonPath("$.Resources[*].schema")
-            .value(containsInAnyOrder(USER_SCHEMA, GROUP_SCHEMA));
+            .value((List<String> value) -> assertThat(value, containsInAnyOrder(USER_SCHEMA, GROUP_SCHEMA)));
     }
 
     @Test
@@ -123,8 +125,8 @@ class ScimServiceProviderConfigControllerIntTest {
             .jsonPath("$.totalResults")
             .isEqualTo(2)
             .jsonPath("$.Resources[*].id")
-            .value(containsInAnyOrder(USER_SCHEMA, GROUP_SCHEMA))
+            .value((List<String> value) -> assertThat(value, containsInAnyOrder(USER_SCHEMA, GROUP_SCHEMA)))
             .jsonPath("$.Resources[*].name")
-            .value(containsInAnyOrder("User", "Group"));
+            .value((List<String> value) -> assertThat(value, containsInAnyOrder("User", "Group")));
     }
 }

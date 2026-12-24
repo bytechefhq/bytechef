@@ -35,7 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,9 +47,11 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.ai.session.store.ConditionalWriteRetry;
 import org.springframework.ai.session.store.UnreadableSessionDocumentException;
 import redis.clients.jedis.UnifiedJedis;
@@ -261,7 +263,7 @@ class RedisSessionRepositoryTest {
     private Session newSession(String id) {
         return repository.save(Session.builder()
             .id(id)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
     }
@@ -280,8 +282,7 @@ class RedisSessionRepositoryTest {
         Session foundSession = repository.findById("s-find");
 
         assertNotNull(foundSession);
-        assertEquals("user-1", Objects.requireNonNull(foundSession)
-            .userId());
+        assertEquals("user-1", SessionAttributes.principalName(Objects.requireNonNull(foundSession)));
     }
 
     @Test
@@ -292,7 +293,7 @@ class RedisSessionRepositoryTest {
 
         repository.save(Session.builder()
             .id("s-resave")
-            .userId("user-2")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-2")
             .createdAt(Instant.now())
             .build());
 
@@ -301,8 +302,7 @@ class RedisSessionRepositoryTest {
         Session resavedSession = repository.findById("s-resave");
 
         assertNotNull(resavedSession);
-        assertEquals("user-2", Objects.requireNonNull(resavedSession)
-            .userId());
+        assertEquals("user-2", SessionAttributes.principalName(Objects.requireNonNull(resavedSession)));
         assertEquals(1, repository.findEvents("s-resave", EventFilter.all())
             .size());
     }
@@ -331,7 +331,7 @@ class RedisSessionRepositoryTest {
 
         afterNextGet = () -> repository.save(Session.builder()
             .id("s-race")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .metadata(Map.of("title", "saved concurrently"))
             .build());
@@ -354,7 +354,7 @@ class RedisSessionRepositoryTest {
 
         repository.save(Session.builder()
             .id("s-race-save")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .metadata(Map.of("title", "saved"))
             .build());
@@ -416,7 +416,7 @@ class RedisSessionRepositoryTest {
         IllegalStateException exception = assertThrows(
             IllegalStateException.class, () -> repository.saveIfAbsent(Session.builder()
                 .id("s-list")
-                .userId("user-1")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
                 .createdAt(Instant.now())
                 .build()));
 
@@ -477,7 +477,7 @@ class RedisSessionRepositoryTest {
         assertThrows(
             IllegalStateException.class, () -> repository.saveIfAbsent(Session.builder()
                 .id("s-unexpected")
-                .userId("user-1")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
                 .createdAt(Instant.now())
                 .build()));
         assertTrue(recordedDelays.isEmpty());
@@ -556,7 +556,7 @@ class RedisSessionRepositoryTest {
     }
 
     @Test
-    void testApplyCompactionCasSucceedsThenFailsOnStaleVersion() {
+    void testAppendEventsCasSucceedsThenFailsOnStaleVersion() {
         newSession("s-cas");
 
         SessionEvent firstEvent = event("s-cas", "v1");
@@ -565,12 +565,12 @@ class RedisSessionRepositoryTest {
 
         long version = repository.getEventVersion("s-cas");
 
-        assertTrue(repository.applyCompaction("s-cas", archiveAndAppend(firstEvent, "compacted"), version));
-        assertFalse(repository.applyCompaction("s-cas", archiveAndAppend(firstEvent, "again"), version));
+        assertTrue(repository.appendEvents("s-cas", archiveAndAppend(firstEvent, "compacted"), version));
+        assertFalse(repository.appendEvents("s-cas", archiveAndAppend(firstEvent, "again"), version));
     }
 
     @Test
-    void testApplyCompactionArchivesInPlaceAndAppendsInsertedEvents() {
+    void testAppendEventsKeepsTheArchivedEventOutOfTheActiveViewOnly() {
         newSession("s-replace");
 
         SessionEvent oldEvent = event("s-replace", "old");
@@ -579,17 +579,17 @@ class RedisSessionRepositoryTest {
 
         long currentVersion = repository.getEventVersion("s-replace");
 
-        assertTrue(repository.applyCompaction("s-replace", archiveAndAppend(oldEvent, "new"), currentVersion));
+        assertTrue(repository.appendEvents("s-replace", archiveAndAppend(oldEvent, "new"), currentVersion));
 
         List<SessionEvent> events = repository.findEvents("s-replace", EventFilter.all());
 
-        assertEquals(2, events.size());
+        assertEquals(3, events.size());
         assertEquals("old", events.get(0)
             .getMessage()
             .getText());
-        assertTrue(events.get(0)
-            .isArchived());
-        assertEquals("new", events.get(1)
+        assertEquals(EventType.COMPACTION, events.get(1)
+            .getType());
+        assertEquals("new", events.get(2)
             .getMessage()
             .getText());
 
@@ -600,18 +600,18 @@ class RedisSessionRepositoryTest {
     }
 
     @Test
-    void testApplyCompactionRejectsArchiveIdNotInLog() {
+    void testAppendEventsRejectsEventOfAnotherSession() {
         newSession("s-unknown");
 
         repository.appendEvent(event("s-unknown", "kept"));
 
         long currentVersion = repository.getEventVersion("s-unknown");
 
-        SessionEvent foreignEvent = event("s-unknown", "never appended");
+        SessionEvent foreignEvent = event("s-other", "never appended");
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> repository.applyCompaction("s-unknown", archiveAndAppend(foreignEvent, "x"), currentVersion));
+            () -> repository.appendEvents("s-unknown", List.of(foreignEvent), currentVersion));
         assertEquals(currentVersion, repository.getEventVersion("s-unknown"));
     }
 
@@ -636,7 +636,7 @@ class RedisSessionRepositoryTest {
     void testSaveIfAbsentInsertsOnlyOnce() {
         Session session = Session.builder()
             .id("s-absent")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
 
@@ -650,7 +650,7 @@ class RedisSessionRepositoryTest {
 
         repository.save(Session.builder()
             .id("s-update")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(createdAt)
             .build());
 
@@ -658,34 +658,14 @@ class RedisSessionRepositoryTest {
 
         Session savedSession = repository.save(Session.builder()
             .id("s-update")
-            .userId("user-2")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-2")
             .createdAt(Instant.now())
             .build());
 
         assertEquals(createdAt, savedSession.createdAt());
-        assertEquals("user-2", savedSession.userId());
+        assertEquals("user-2", SessionAttributes.principalName(savedSession));
         assertEquals(1, repository.findEvents("s-update", EventFilter.all())
             .size());
-    }
-
-    @Test
-    void testFindEventsByUserIdSpansSessionsAndAppliesWindow() {
-        newSession("s-user-a");
-        newSession("s-user-b");
-
-        repository.appendEvent(eventAt("s-user-a", "first", 1_000L));
-        repository.appendEvent(eventAt("s-user-b", "second", 2_000L));
-        repository.appendEvent(eventAt("s-user-a", "third", 3_000L));
-
-        List<SessionEvent> events = repository.findEventsByUserId("user-1", EventFilter.lastN(2));
-
-        assertEquals(2, events.size());
-        assertEquals("second", events.get(0)
-            .getMessage()
-            .getText());
-        assertEquals("third", events.get(1)
-            .getMessage()
-            .getText());
     }
 
     @Test
@@ -697,12 +677,10 @@ class RedisSessionRepositoryTest {
         store.put(KEY_PREFIX + "s-garbage", "not json");
         store.put(KEY_PREFIX + "s-invalid", "{\"id\":\"s-invalid\",\"version\":0,\"events\":[]}");
 
-        assertEquals(List.of("s-readable"), repository.findByUserId("user-1")
+        assertEquals(List.of("s-readable"), repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .stream()
             .map(Session::id)
             .toList());
-        assertEquals(1, repository.findEventsByUserId("user-1", EventFilter.all())
-            .size());
         assertEquals(0, repository.deleteExpiredSessions(Instant.now()));
     }
 
@@ -710,7 +688,7 @@ class RedisSessionRepositoryTest {
     void testSweepSkipsKeyOfAnotherTypeAndDeletesExpiredSessions() {
         repository.save(Session.builder()
             .id("s-expired")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now()
                 .minusSeconds(120))
             .expiresAt(Instant.now()
@@ -739,7 +717,7 @@ class RedisSessionRepositoryTest {
     void testHashWithRevisionButNoDocumentIsUnreadableAndSkippedBySweeps() {
         repository.save(Session.builder()
             .id("s-expired")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now()
                 .minusSeconds(120))
             .expiresAt(Instant.now()
@@ -761,7 +739,7 @@ class RedisSessionRepositoryTest {
         assertEquals(0, casEvalCount);
         assertTrue(recordedDelays.isEmpty());
 
-        assertEquals(List.of("s-expired"), repository.findByUserId("user-1")
+        assertEquals(List.of("s-expired"), repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .stream()
             .map(Session::id)
             .toList());
@@ -777,12 +755,17 @@ class RedisSessionRepositoryTest {
             new JedisConnectionException("Connection refused"));
 
         assertThrows(JedisConnectionException.class, () -> repository.deleteExpiredSessions(Instant.now()));
-        assertThrows(JedisConnectionException.class, () -> repository.findByUserId("user-1"));
+        assertThrows(JedisConnectionException.class,
+            () -> repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1"));
     }
 
     @Test
     void testWritesStoreTheRevisionNextToTheDocument() {
-        newSession("s-layout");
+        repository.save(Session.builder()
+            .id("s-layout")
+            .expiresAt(Instant.now()
+                .plusSeconds(3600))
+            .build());
 
         repository.appendEvent(event("s-layout", "hello"));
 
@@ -805,9 +788,9 @@ class RedisSessionRepositoryTest {
             "{\"id\":\"s-legacy\",\"userId\":\"user-1\",\"createdAtEpochMilli\":1," +
                 "\"expiresAtEpochMilli\":null,\"metadata\":{},\"version\":2,\"events\":[]}");
 
-        assertEquals("user-1", Objects.requireNonNull(repository.findById("s-legacy"))
-            .userId());
-        assertEquals(1, repository.findByUserId("user-1")
+        assertEquals("user-1",
+            SessionAttributes.principalName(Objects.requireNonNull(repository.findById("s-legacy"))));
+        assertEquals(1, repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .size());
 
         repository.appendEvent(event("s-legacy", "migrated"));
@@ -851,13 +834,14 @@ class RedisSessionRepositoryTest {
         limitedRepository.appendEvent(firstEvent);
         limitedRepository.appendEvent(secondEvent);
 
-        assertTrue(limitedRepository.applyCompaction(
+        assertTrue(limitedRepository.appendEvents(
             "s-prune", archiveAndAppend(firstEvent, "summary one"), limitedRepository.getEventVersion("s-prune")));
-        assertTrue(limitedRepository.applyCompaction(
+        assertTrue(limitedRepository.appendEvents(
             "s-prune", archiveAndAppend(secondEvent, "summary two"), limitedRepository.getEventVersion("s-prune")));
 
         List<String> texts = limitedRepository.findEvents("s-prune", EventFilter.all())
             .stream()
+            .filter(SessionEvent::hasMessage)
             .map(sessionEvent -> sessionEvent.getMessage()
                 .getText())
             .toList();
@@ -909,18 +893,18 @@ class RedisSessionRepositoryTest {
 
         Session session = Session.builder()
             .id("s-shared")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
 
         tenant1Repository.save(session);
         tenant10Repository.save(session);
 
-        assertEquals(1, tenant1Repository.findByUserId("user-1")
+        assertEquals(1, tenant1Repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .size());
         assertTrue(store.containsKey("bytechef-session:tenant1:s-shared"));
         assertTrue(store.containsKey("bytechef-session:tenant10:s-shared"));
-        assertTrue(repository.findByUserId("user-1")
+        assertTrue(repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .isEmpty());
     }
 
@@ -928,7 +912,7 @@ class RedisSessionRepositoryTest {
     void testFindByUserIdAndDelete() {
         newSession("s-del");
 
-        assertTrue(repository.findByUserId("user-1")
+        assertTrue(repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .stream()
             .map(Session::id)
             .toList()
@@ -943,7 +927,7 @@ class RedisSessionRepositoryTest {
     void testDeleteExpiredSessionsDeletesOnlyExpiredSessions() {
         repository.save(Session.builder()
             .id("s-expired")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now()
                 .minusSeconds(120))
             .expiresAt(Instant.now()
@@ -957,17 +941,25 @@ class RedisSessionRepositoryTest {
         assertNotNull(repository.findById("s-live"));
     }
 
-    private CompactionPlan archiveAndAppend(SessionEvent archivedEvent, String insertedText) {
-        return new CompactionPlan(
-            Set.of(archivedEvent.getId()),
-            List.of(CompactionPlan.Insert.atEnd(List.of(event(archivedEvent.getSessionId(), insertedText)))));
-    }
+    private List<SessionEvent> archiveAndAppend(SessionEvent archivedEvent, String insertedText) {
+        String sessionId = archivedEvent.getSessionId();
 
-    private SessionEvent eventAt(String sessionId, String text, long timestampEpochMilli) {
-        return SessionEvent.builder()
+        List<String> preservedEventIds = repository.findEvents(sessionId, EventFilter.active())
+            .stream()
+            .map(SessionEvent::getId)
+            .filter(eventId -> !eventId.equals(archivedEvent.getId()))
+            .toList();
+
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        SessionEvent compactionEvent = SessionEvent.builder()
+            .id(compactionBoundary.id())
             .sessionId(sessionId)
-            .timestamp(Instant.ofEpochMilli(timestampEpochMilli))
-            .message(new UserMessage(text))
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
             .build();
+
+        return List.of(compactionEvent, event(sessionId, insertedText));
     }
 }

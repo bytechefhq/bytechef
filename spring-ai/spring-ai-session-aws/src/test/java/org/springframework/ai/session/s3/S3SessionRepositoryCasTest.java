@@ -40,7 +40,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,16 +47,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.ai.session.store.AbstractDocumentSessionRepository;
 import org.springframework.ai.session.store.ConditionalWriteRetry;
 import org.springframework.ai.session.store.StoredSession;
 import org.springframework.ai.session.store.StoredSession.StoredEvent;
+import org.springframework.ai.session.support.SessionEventCodec;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -84,6 +84,7 @@ class S3SessionRepositoryCasTest {
     private static final String BUCKET = "b";
     private static final String ETAG = "\"etag-v5\"";
     private static final String UPDATED_ETAG = "\"etag-v6\"";
+    private static final Map<String, Object> USER_METADATA = Map.of(SessionAttributes.PRINCIPAL_NAME, "user-1");
     private static final long VERSION = 5L;
 
     private static final Logger log = (Logger) LoggerFactory.getLogger(
@@ -103,7 +104,7 @@ class S3SessionRepositoryCasTest {
         s3Client = mock(S3Client.class);
 
         StoredSession storedSession = new StoredSession(
-            SESSION_ID, "user-1", System.currentTimeMillis(), null, Map.of(), VERSION, 0L, List.of());
+            SESSION_ID, System.currentTimeMillis(), null, USER_METADATA, VERSION, 0L, List.of());
 
         storedSessionBytes = JsonMapper.builder()
             .build()
@@ -168,7 +169,7 @@ class S3SessionRepositoryCasTest {
     }
 
     @Test
-    void testApplyCompactionReturnsFalseWhenPutThrows412() {
+    void testAppendEventsReturnsFalseWhenPutThrows412() {
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
             .thenReturn(ResponseBytes.fromByteArray(
                 GetObjectResponse.builder()
@@ -187,13 +188,13 @@ class S3SessionRepositoryCasTest {
             .message(new UserMessage("x"))
             .build());
 
-        boolean result = repository.applyCompaction(SESSION_ID, appendPlan(events), VERSION);
+        boolean result = repository.appendEvents(SESSION_ID, events, VERSION);
 
         assertFalse(result);
     }
 
     @Test
-    void testApplyCompactionReturnsTrueWhenPutSucceeds() {
+    void testAppendEventsReturnsTrueWhenPutSucceeds() {
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
             .thenReturn(ResponseBytes.fromByteArray(
                 GetObjectResponse.builder()
@@ -210,13 +211,13 @@ class S3SessionRepositoryCasTest {
             .message(new UserMessage("x"))
             .build());
 
-        boolean result = repository.applyCompaction(SESSION_ID, appendPlan(events), VERSION);
+        boolean result = repository.appendEvents(SESSION_ID, events, VERSION);
 
         assertTrue(result);
     }
 
     @Test
-    void testApplyCompactionReturnsFalseOnStaleVersionWithoutInvokingPut() {
+    void testAppendEventsReturnsFalseOnStaleVersionWithoutInvokingPut() {
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
             .thenReturn(ResponseBytes.fromByteArray(
                 GetObjectResponse.builder()
@@ -231,7 +232,7 @@ class S3SessionRepositoryCasTest {
 
         long staleVersion = VERSION - 1L;
 
-        boolean result = repository.applyCompaction(SESSION_ID, appendPlan(events), staleVersion);
+        boolean result = repository.appendEvents(SESSION_ID, events, staleVersion);
 
         assertFalse(result);
 
@@ -465,8 +466,8 @@ class S3SessionRepositoryCasTest {
     @Test
     void testDeleteExpiredSessionsSkipsSessionWhenConditionalDeleteFails() {
         StoredSession expiredSession = new StoredSession(
-            SESSION_ID, "user-1", System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
-            Map.of(), VERSION, 0L, List.of());
+            SESSION_ID, System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
+            USER_METADATA, VERSION, 0L, List.of());
 
         byte[] expiredSessionBytes = JsonMapper.builder()
             .build()
@@ -504,7 +505,7 @@ class S3SessionRepositoryCasTest {
     }
 
     @Test
-    void testApplyCompactionReturnsFalseWhenPutThrows409() {
+    void testAppendEventsReturnsFalseWhenPutThrows409() {
         stubStoredSession();
 
         when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
@@ -515,7 +516,7 @@ class S3SessionRepositoryCasTest {
             .message(new UserMessage("x"))
             .build());
 
-        assertFalse(repository.applyCompaction(SESSION_ID, appendPlan(events), VERSION));
+        assertFalse(repository.appendEvents(SESSION_ID, events, VERSION));
     }
 
     @Test
@@ -565,8 +566,8 @@ class S3SessionRepositoryCasTest {
     @Test
     void testDeleteExpiredSessionsSkipsSessionWhenConditionalDeleteConflicts() {
         StoredSession expiredSession = new StoredSession(
-            SESSION_ID, "user-1", System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
-            Map.of(), VERSION, 0L, List.of());
+            SESSION_ID, System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
+            USER_METADATA, VERSION, 0L, List.of());
 
         byte[] expiredSessionBytes = JsonMapper.builder()
             .build()
@@ -624,12 +625,10 @@ class S3SessionRepositoryCasTest {
                 content);
         });
 
-        assertEquals(List.of(SESSION_ID), repository.findByUserId("user-1")
+        assertEquals(List.of(SESSION_ID), repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .stream()
             .map(Session::id)
             .toList());
-        assertTrue(repository.findEventsByUserId("user-1", EventFilter.all())
-            .isEmpty());
         assertEquals(0, repository.deleteExpiredSessions(Instant.now()));
     }
 
@@ -658,7 +657,7 @@ class S3SessionRepositoryCasTest {
     @Test
     void testAppendEventRetryRereadsTheDocumentAndUsesTheNewEtag() throws IOException {
         StoredSession concurrentlyUpdatedSession = new StoredSession(
-            SESSION_ID, "user-1", System.currentTimeMillis(), null, Map.of("title", "updated"), VERSION, 1L,
+            SESSION_ID, System.currentTimeMillis(), null, Map.of("title", "updated"), VERSION, 1L,
             List.of());
 
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
@@ -714,8 +713,9 @@ class S3SessionRepositoryCasTest {
 
         StoredSession storedSession = jsonMapper.readValue(storedSessionBytes, StoredSession.class);
 
-        StoredSession writtenSession = storedSession.appendEvent(
-            StoredEvent.fromEvent(sessionEvent, jsonMapper), StoredSession.DEFAULT_MAX_ARCHIVED_EVENTS);
+        StoredSession writtenSession = storedSession.appendEvents(
+            List.of(StoredEvent.fromEvent(sessionEvent, new SessionEventCodec(jsonMapper))),
+            StoredSession.DEFAULT_MAX_ARCHIVED_EVENTS);
 
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
             .thenReturn(storedSessionResponse(ETAG, storedSessionBytes))
@@ -925,7 +925,7 @@ class S3SessionRepositoryCasTest {
     }
 
     @Test
-    void testApplyCompactionPutsTheBumpedDocumentWithTheInsertedEvents() throws IOException {
+    void testAppendEventsPutsTheBumpedDocumentWithTheInsertedEvents() throws IOException {
         stubStoredSession();
 
         when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
@@ -937,7 +937,7 @@ class S3SessionRepositoryCasTest {
             .message(new UserMessage("summary"))
             .build();
 
-        assertTrue(repository.applyCompaction(SESSION_ID, appendPlan(List.of(insertedEvent)), VERSION));
+        assertTrue(repository.appendEvents(SESSION_ID, List.of(insertedEvent), VERSION));
 
         ArgumentCaptor<PutObjectRequest> requestCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
         ArgumentCaptor<RequestBody> bodyCaptor = ArgumentCaptor.forClass(RequestBody.class);
@@ -954,19 +954,21 @@ class S3SessionRepositoryCasTest {
     }
 
     @Test
-    void testApplyCompactionPrunesArchivedEventsBeyondTheLimit() throws IOException {
+    void testAppendEventsPrunesArchivedEventsBeyondTheLimit() throws IOException {
+        SessionEventCodec sessionEventCodec = new SessionEventCodec(jsonMapper);
+
         List<StoredEvent> storedEvents = new ArrayList<>();
 
         for (int index = 0; index < 4; index++) {
-            storedEvents.add(new StoredEvent(
-                "archived-" + index, SESSION_ID, index, MessageType.USER, "old " + index, null, false, true, Map.of()));
+            storedEvents.add(StoredEvent.fromEvent(newUserEvent("archived-" + index), sessionEventCodec));
         }
 
         storedEvents.add(
-            new StoredEvent("active", SESSION_ID, 10L, MessageType.USER, "active", null, false, false, Map.of()));
+            StoredEvent.fromEvent(newCompactionEvent("compaction-1", List.of("active")), sessionEventCodec));
+        storedEvents.add(StoredEvent.fromEvent(newUserEvent("active"), sessionEventCodec));
 
         StoredSession storedSession = new StoredSession(
-            SESSION_ID, "user-1", System.currentTimeMillis(), null, Map.of(), VERSION, 0L, storedEvents);
+            SESSION_ID, System.currentTimeMillis(), null, USER_METADATA, VERSION, 0L, storedEvents);
 
         when(s3Client.getObjectAsBytes(any(GetObjectRequest.class)))
             .thenReturn(storedSessionResponse(ETAG, jsonMapper.writeValueAsBytes(storedSession)));
@@ -980,9 +982,9 @@ class S3SessionRepositoryCasTest {
             .maxArchivedEvents(2)
             .build();
 
-        CompactionPlan archiveActivePlan = new CompactionPlan(Set.of("active"), List.of());
+        List<SessionEvent> compactionEvents = List.of(newCompactionEvent("compaction-2", List.of()));
 
-        assertTrue(limitedRepository.applyCompaction(SESSION_ID, archiveActivePlan, VERSION));
+        assertTrue(limitedRepository.appendEvents(SESSION_ID, compactionEvents, VERSION));
 
         ArgumentCaptor<RequestBody> bodyCaptor = ArgumentCaptor.forClass(RequestBody.class);
 
@@ -990,7 +992,7 @@ class S3SessionRepositoryCasTest {
 
         StoredSession putDocument = readBody(bodyCaptor.getValue());
 
-        assertEquals(List.of("archived-3", "active"), putDocument.events()
+        assertEquals(List.of("archived-3", "active", "compaction-2"), putDocument.events()
             .stream()
             .map(StoredEvent::id)
             .toList());
@@ -1083,8 +1085,8 @@ class S3SessionRepositoryCasTest {
 
     private byte[] expiredSessionBytes(String sessionId) {
         return jsonMapper.writeValueAsBytes(new StoredSession(
-            sessionId, "user-1", System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
-            Map.of(), VERSION, 0L, List.of()));
+            sessionId, System.currentTimeMillis() - 120_000L, System.currentTimeMillis() - 60_000L,
+            USER_METADATA, VERSION, 0L, List.of()));
     }
 
     private void stubStoredSession() {
@@ -1096,14 +1098,30 @@ class S3SessionRepositoryCasTest {
                 storedSessionBytes));
     }
 
-    private static CompactionPlan appendPlan(List<SessionEvent> events) {
-        return new CompactionPlan(Set.of(), List.of(CompactionPlan.Insert.atEnd(events)));
+    private static SessionEvent newUserEvent(String eventId) {
+        return SessionEvent.builder()
+            .id(eventId)
+            .sessionId(SESSION_ID)
+            .message(new UserMessage(eventId))
+            .build();
+    }
+
+    private static SessionEvent newCompactionEvent(String eventId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            eventId, List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(eventId)
+            .sessionId(SESSION_ID)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
     }
 
     private static Session newSession() {
         return Session.builder()
             .id(SESSION_ID)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
     }

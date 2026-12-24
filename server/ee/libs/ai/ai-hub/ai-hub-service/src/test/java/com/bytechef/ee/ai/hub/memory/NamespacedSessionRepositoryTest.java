@@ -10,7 +10,7 @@ package com.bytechef.ee.ai.hub.memory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.Message;
@@ -18,11 +18,13 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 
 /**
  * @version ee
@@ -57,7 +59,7 @@ class NamespacedSessionRepositoryTest {
 
         sharedSessionService.create(CreateSessionRequest.builder()
             .id(SESSION_ID)
-            .userId("shared-user")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "shared-user")
             .build());
 
         sharedSessionService.appendEvent(event(SESSION_ID, "shared-event", "A shared message"));
@@ -114,7 +116,7 @@ class NamespacedSessionRepositoryTest {
             .getEventVersion(SESSION_ID);
 
         boolean compacted = namespacedSessionRepository
-            .applyCompaction(SESSION_ID, new CompactionPlan(Set.of("namespaced-event"), List.of()), eventVersion);
+            .appendEvents(SESSION_ID, List.of(compactionEvent(SESSION_ID, List.of())), eventVersion);
 
         assertThat(compacted).isTrue();
         assertThat(namespacedSessionService
@@ -123,11 +125,11 @@ class NamespacedSessionRepositoryTest {
     }
 
     @Test
-    void testFindByUserIdReturnsOnlyNamespacedSessionsUnderTheirId() {
+    void testFindByMetadataReturnsOnlyNamespacedSessionsUnderTheirId() {
         createNamespacedSession();
 
         List<Session> namespacedSessions = namespacedSessionRepository
-            .findByUserId(NAMESPACED_USER_ID);
+            .findByMetadata(SessionAttributes.PRINCIPAL_NAME, NAMESPACED_USER_ID);
 
         assertThat(namespacedSessions).extracting(Session::id)
             .containsExactly(SESSION_ID);
@@ -137,7 +139,7 @@ class NamespacedSessionRepositoryTest {
         namespacedSessionService
             .create(CreateSessionRequest.builder()
                 .id(SESSION_ID)
-                .userId(NAMESPACED_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, NAMESPACED_USER_ID)
                 .build());
     }
 
@@ -148,6 +150,18 @@ class NamespacedSessionRepositoryTest {
             .id(eventId)
             .sessionId(sessionId)
             .message(message)
+            .build();
+    }
+
+    private static SessionEvent compactionEvent(String sessionId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
             .build();
     }
 }

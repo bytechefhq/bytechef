@@ -54,7 +54,6 @@ import org.springframework.ai.mistralai.api.MistralAiApi;
 import org.springframework.ai.mistralai.api.MistralAiApi.ChatCompletionRequest.ReasoningEffort;
 import org.springframework.ai.mistralai.api.MistralAiApi.ChatCompletionRequest.ResponseFormat;
 import org.springframework.ai.retry.RetryUtils;
-import org.springframework.web.client.ResponseErrorHandler;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -67,8 +66,6 @@ class MistralChatActionTest {
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
     private final ArgumentCaptor<RestClient.Builder> restClientBuilderArgumentCaptor =
         forClass(RestClient.Builder.class);
-    private final ArgumentCaptor<ResponseErrorHandler> responseErrorHandlerArgumentCaptor =
-        forClass(ResponseErrorHandler.class);
     private MockedStatic<MistralAiApi> mistralAiApiMockedStatic;
     private MockedStatic<ModelUtils> modelUtilsMockedStatic;
 
@@ -92,7 +89,7 @@ class MistralChatActionTest {
             .thenReturn(mockedApiBuilder);
         when(mockedApiBuilder.restClientBuilder(restClientBuilderArgumentCaptor.capture()))
             .thenReturn(mockedApiBuilder);
-        when(mockedApiBuilder.responseErrorHandler(responseErrorHandlerArgumentCaptor.capture()))
+        when(mockedApiBuilder.responseErrorHandler(RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER))
             .thenReturn(mockedApiBuilder);
         when(mockedApiBuilder.build())
             .thenReturn(mockedApi);
@@ -102,7 +99,6 @@ class MistralChatActionTest {
     void afterEach() {
         assertEquals(List.of("https://api.mistral.ai", "TOKEN"), stringArgumentCaptor.getAllValues());
         assertEquals(mockRestClientBuilder, restClientBuilderArgumentCaptor.getValue());
-        assertEquals(RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER, responseErrorHandlerArgumentCaptor.getValue());
 
         mistralAiApiMockedStatic.close();
         modelUtilsMockedStatic.close();

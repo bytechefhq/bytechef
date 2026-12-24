@@ -33,6 +33,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -49,8 +50,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 class BuiltInSessionRepositoryFactoryIntTest {
 
-    private static final String CHANGELOG =
-        "classpath:config/liquibase/changelog/platform/ai/chat_memory/20261002000001_spring_ai_session_schema.xml";
+    private static final String CHANGELOG = "classpath:config/liquibase/session-changelog.xml";
     private static final String CONVERSATION_ID = "conversation-1";
     private static final String FIRST_TENANT_ID = "000001";
     private static final String FIRST_TENANT_SCHEMA = "bytechef_000001";
@@ -199,7 +199,7 @@ class BuiltInSessionRepositoryFactoryIntTest {
     private static void saveSession(SessionRepository sessionRepository, String sessionId) {
         sessionRepository.save(Session.builder()
             .id(sessionId)
-            .userId("bytechef")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "bytechef")
             .createdAt(Instant.now())
             .build());
     }

@@ -145,6 +145,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
@@ -804,7 +805,6 @@ class AbstractAiAgentChatActionTest {
             .build();
 
         SessionMemoryAdvisor sessionMemoryAdvisor = SessionMemoryAdvisor.builder(sessionService)
-            .defaultUserId("user-1")
             .order(ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER)
             .build();
 
@@ -849,7 +849,7 @@ class AbstractAiAgentChatActionTest {
 
         sessionService.create(CreateSessionRequest.builder()
             .id(TOOL_LOOP_CONVERSATION_ID)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .build());
         sessionService.appendEvent(SessionEvent.builder()
             .sessionId(TOOL_LOOP_CONVERSATION_ID)
@@ -861,7 +861,6 @@ class AbstractAiAgentChatActionTest {
             .build());
 
         SessionMemoryAdvisor sessionMemoryAdvisor = SessionMemoryAdvisor.builder(sessionService)
-            .defaultUserId("user-1")
             .order(ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER)
             .build();
 

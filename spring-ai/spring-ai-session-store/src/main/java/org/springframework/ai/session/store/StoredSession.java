@@ -16,28 +16,28 @@
 
 package org.springframework.ai.session.store;
 
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
-import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.ToolResponseMessage;
-import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
-import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
-import tools.jackson.core.type.TypeReference;
+import org.springframework.ai.session.compaction.CompactionBoundary;
+import org.springframework.ai.session.store.LegacySessionEvents.LegacySessionEvent;
+import org.springframework.ai.session.support.SessionEventCodec;
+import org.springframework.ai.session.support.SessionEventCodec.EncodedEvent;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -47,15 +47,19 @@ import tools.jackson.databind.json.JsonMapper;
     "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
 })
 public record StoredSession(
-    String id, String userId, long createdAtEpochMilli, @Nullable Long expiresAtEpochMilli,
-    Map<String, Object> metadata, long version, @JsonSetter(nulls = Nulls.AS_EMPTY) long revision,
-    List<StoredEvent> events) {
+    String id, long createdAtEpochMilli, @Nullable Long expiresAtEpochMilli, Map<String, Object> metadata, long version,
+    long revision, List<StoredEvent> events) {
 
+    /**
+     * How many events that a compaction removed from the prompt a document keeps.
+     */
     public static final int DEFAULT_MAX_ARCHIVED_EVENTS = 1000;
+
+    private static final JsonMapper DEFAULT_JSON_MAPPER = JsonMapper.builder()
+        .build();
 
     public StoredSession {
         Objects.requireNonNull(id, "id must not be null");
-        Objects.requireNonNull(userId, "userId must not be null");
 
         if (version < 0) {
             throw new IllegalArgumentException("version must not be negative");
@@ -76,13 +80,40 @@ public record StoredSession(
         }
     }
 
+    /**
+     * Reads a document. A document written before Spring AI 2.1 has a {@code userId}, which becomes the
+     * {@link SessionAttributes#PRINCIPAL_NAME} metadata entry, and events in the format that
+     * {@link LegacySessionEvents} converts.
+     */
+    @JsonCreator
+    static StoredSession fromDocument(
+        @JsonProperty("id") String id, @JsonProperty("userId") @Nullable String userId,
+        @JsonProperty("createdAtEpochMilli") Long createdAtEpochMilli,
+        @JsonProperty("expiresAtEpochMilli") @Nullable Long expiresAtEpochMilli,
+        @JsonProperty("metadata") @Nullable Map<String, Object> metadata, @JsonProperty("version") long version,
+        @JsonProperty("revision") @Nullable Long revision,
+        @JsonProperty("events") @Nullable List<EventDocument> eventDocuments) {
+
+        Objects.requireNonNull(createdAtEpochMilli, "createdAtEpochMilli must not be null");
+
+        Map<String, Object> sessionMetadata = metadata == null ? new HashMap<>() : new HashMap<>(metadata);
+
+        if (userId != null) {
+            sessionMetadata.putIfAbsent(SessionAttributes.PRINCIPAL_NAME, userId);
+        }
+
+        return new StoredSession(
+            id, createdAtEpochMilli, expiresAtEpochMilli, sessionMetadata, version, revision == null ? 0L : revision,
+            toStoredEvents(eventDocuments == null ? List.of() : eventDocuments));
+    }
+
     public static StoredSession fromSession(Session session, long version, List<StoredEvent> events) {
+        Instant createdAt = session.createdAt();
         Instant expiresAt = session.expiresAt();
 
         return new StoredSession(
-            session.id(), session.userId(), session.createdAt()
-                .toEpochMilli(),
-            expiresAt != null ? expiresAt.toEpochMilli() : null, session.metadata(), version, 0L, events);
+            session.id(), createdAt.toEpochMilli(), expiresAt != null ? expiresAt.toEpochMilli() : null,
+            session.metadata(), version, 0L, events);
     }
 
     public StoredSession withSession(Session session) {
@@ -94,28 +125,23 @@ public record StoredSession(
         Instant expiresAt = session.expiresAt();
 
         return new StoredSession(
-            id, session.userId(), createdAtEpochMilli, expiresAt != null ? expiresAt.toEpochMilli() : null,
-            session.metadata(), version, revision + 1, events);
+            id, createdAtEpochMilli, expiresAt != null ? expiresAt.toEpochMilli() : null, session.metadata(), version,
+            revision + 1, events);
     }
 
-    public StoredSession appendEvent(StoredEvent event, int maxArchivedEvents) {
-        Objects.requireNonNull(event, "event must not be null");
+    /**
+     * Appends the events in order and advances the version once.
+     */
+    public StoredSession appendEvents(List<StoredEvent> newEvents, int maxArchivedEvents) {
+        Objects.requireNonNull(newEvents, "newEvents must not be null");
 
         List<StoredEvent> appendedEvents = new ArrayList<>(events);
 
-        appendedEvents.add(event);
+        appendedEvents.addAll(newEvents);
 
         return new StoredSession(
-            id, userId, createdAtEpochMilli, expiresAtEpochMilli, metadata, version + 1, revision + 1,
+            id, createdAtEpochMilli, expiresAtEpochMilli, metadata, version + 1, revision + 1,
             pruneArchivedEvents(appendedEvents, maxArchivedEvents));
-    }
-
-    public StoredSession replaceEvents(List<StoredEvent> replacementEvents, int maxArchivedEvents) {
-        Objects.requireNonNull(replacementEvents, "replacementEvents must not be null");
-
-        return new StoredSession(
-            id, userId, createdAtEpochMilli, expiresAtEpochMilli, metadata, version + 1, revision + 1,
-            pruneArchivedEvents(replacementEvents, maxArchivedEvents));
     }
 
     public boolean isExpired(Instant before) {
@@ -124,9 +150,7 @@ public record StoredSession(
 
     public boolean containsEvent(String eventId) {
         for (StoredEvent event : events) {
-            if (event.id()
-                .equals(eventId)) {
-
+            if (eventId.equals(event.id())) {
                 return true;
             }
         }
@@ -134,11 +158,11 @@ public record StoredSession(
         return false;
     }
 
-    public List<SessionEvent> toEvents(JsonMapper jsonMapper) {
+    public List<SessionEvent> toEvents(SessionEventCodec sessionEventCodec) {
         List<SessionEvent> sessionEvents = new ArrayList<>();
 
         for (StoredEvent event : events) {
-            sessionEvents.add(event.toEvent(jsonMapper));
+            sessionEvents.add(event.toEvent(sessionEventCodec));
         }
 
         return sessionEvents;
@@ -147,7 +171,6 @@ public record StoredSession(
     public Session toSession() {
         Session.Builder builder = Session.builder()
             .id(id)
-            .userId(userId)
             .createdAt(Instant.ofEpochMilli(createdAtEpochMilli))
             .metadata(metadata);
 
@@ -158,138 +181,212 @@ public record StoredSession(
         return builder.build();
     }
 
-    @SuppressFBWarnings({
-        "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
-    })
-    public record StoredEvent(
-        String id, String sessionId, long timestampEpochMilli, MessageType messageType, @Nullable String messageContent,
-        @Nullable String messageData, boolean synthetic, boolean archived,
-        Map<String, Object> metadata) {
+    private static List<StoredEvent> toStoredEvents(List<EventDocument> eventDocuments) {
+        List<StoredEvent> storedEvents = new ArrayList<>();
+        List<LegacySessionEvent> legacyEvents = new ArrayList<>();
 
-        public StoredEvent {
-            Objects.requireNonNull(id, "id must not be null");
-            Objects.requireNonNull(sessionId, "sessionId must not be null");
-            Objects.requireNonNull(messageType, "messageType must not be null");
-
-            if (messageType == MessageType.USER || messageType == MessageType.SYSTEM) {
-                Objects.requireNonNull(messageContent,
-                    "messageContent must not be null for " + messageType + " events");
+        for (EventDocument eventDocument : eventDocuments) {
+            if (eventDocument.payload() == null) {
+                legacyEvents.add(eventDocument.toLegacySessionEvent());
+            } else {
+                storedEvents.add(eventDocument.toStoredEvent());
             }
-
-            metadata = metadata == null ? Map.of() : Collections.unmodifiableMap(new HashMap<>(metadata));
         }
 
-        private static final TypeReference<List<ToolCall>> TOOL_CALL_LIST_TYPE =
-            new TypeReference<List<ToolCall>>() {};
-        private static final TypeReference<List<ToolResponse>> TOOL_RESPONSE_LIST_TYPE =
-            new TypeReference<List<ToolResponse>>() {};
-
-        public static StoredEvent fromEvent(SessionEvent event, JsonMapper jsonMapper) {
-            Message message = event.getMessage();
-
-            String messageData = null;
-
-            if (message instanceof AssistantMessage assistantMessage && assistantMessage.hasToolCalls()) {
-                messageData = jsonMapper.writeValueAsString(assistantMessage.getToolCalls());
-            } else if (message instanceof ToolResponseMessage toolResponseMessage) {
-                messageData = jsonMapper.writeValueAsString(toolResponseMessage.getResponses());
-            }
-
-            return new StoredEvent(
-                event.getId(), event.getSessionId(), event.getTimestamp()
-                    .toEpochMilli(),
-                message.getMessageType(), message.getText(), messageData, event.isSynthetic(), event.isArchived(),
-                new HashMap<>(event.getMetadata()));
+        if (legacyEvents.isEmpty()) {
+            return storedEvents;
         }
 
-        public SessionEvent toEvent(JsonMapper jsonMapper) {
-            Map<String, Object> mergedMetadata = new HashMap<>(metadata);
-
-            if (synthetic) {
-                mergedMetadata.put(SessionEvent.METADATA_SYNTHETIC, true);
-            }
-
-            return SessionEvent.builder()
-                .id(id)
-                .sessionId(sessionId)
-                .timestamp(Instant.ofEpochMilli(timestampEpochMilli))
-                .message(toMessage(jsonMapper))
-                .archived(archived)
-                .metadata(mergedMetadata)
-                .build();
+        if (!storedEvents.isEmpty()) {
+            throw new IllegalArgumentException("Events " + storedEvents.getFirst()
+                .id() + " and "
+                + legacyEvents.getFirst()
+                    .id()
+                + " of one session are stored in different formats");
         }
 
-        private Message toMessage(JsonMapper jsonMapper) {
-            return switch (messageType) {
-                case USER -> new UserMessage(messageContent);
-                case SYSTEM -> new SystemMessage(messageContent);
-                case ASSISTANT -> {
-                    if (messageData != null && !messageData.isBlank()) {
-                        List<ToolCall> toolCalls = jsonMapper.readValue(messageData, TOOL_CALL_LIST_TYPE);
+        SessionEventCodec sessionEventCodec = new SessionEventCodec(DEFAULT_JSON_MAPPER);
 
-                        yield AssistantMessage.builder()
-                            .content(messageContent)
-                            .toolCalls(toolCalls)
-                            .build();
-                    }
-
-                    yield new AssistantMessage(messageContent);
-                }
-                case TOOL -> {
-                    List<ToolResponse> responses =
-                        (messageData != null && !messageData.isBlank())
-                            ? jsonMapper.readValue(messageData, TOOL_RESPONSE_LIST_TYPE)
-                            : List.of();
-
-                    yield ToolResponseMessage.builder()
-                        .responses(responses)
-                        .build();
-                }
-            };
+        for (SessionEvent sessionEvent : LegacySessionEvents.toSessionEvents(legacyEvents, DEFAULT_JSON_MAPPER)) {
+            storedEvents.add(StoredEvent.fromEvent(sessionEvent, sessionEventCodec));
         }
+
+        return storedEvents;
     }
 
-    public static List<StoredEvent> toStoredEvents(List<SessionEvent> events, JsonMapper jsonMapper) {
-        List<StoredEvent> stored = new ArrayList<>();
-
-        for (SessionEvent event : events) {
-            stored.add(StoredEvent.fromEvent(event, jsonMapper));
-        }
-
-        return stored;
-    }
-
+    /**
+     * Drops the oldest events outside the active view, and with them every compaction event that a later one replaced.
+     */
     private static List<StoredEvent> pruneArchivedEvents(List<StoredEvent> events, int maxArchivedEvents) {
         if (maxArchivedEvents < 0) {
             throw new IllegalArgumentException("maxArchivedEvents must not be negative");
         }
 
-        int archivedEventCount = 0;
+        int boundaryIndex = findNewestBoundaryIndex(events);
 
-        for (StoredEvent event : events) {
-            if (event.archived()) {
-                archivedEventCount++;
-            }
+        if (boundaryIndex < 0) {
+            return events;
         }
 
-        int archivedEventsToDrop = archivedEventCount - maxArchivedEvents;
+        Set<String> activeEventIds = getActiveEventIds(events, boundaryIndex);
+
+        int archivedEventsToDrop = -maxArchivedEvents;
+
+        for (StoredEvent event : events) {
+            if (!event.isCompaction() && !activeEventIds.contains(event.id())) {
+                archivedEventsToDrop++;
+            }
+        }
 
         if (archivedEventsToDrop <= 0) {
             return events;
         }
 
-        List<StoredEvent> keptEvents = new ArrayList<>(events.size() - archivedEventsToDrop);
+        List<StoredEvent> keptEvents = new ArrayList<>();
 
         for (StoredEvent event : events) {
-            if (event.archived() && archivedEventsToDrop > 0) {
-                archivedEventsToDrop--;
+            if (!activeEventIds.contains(event.id())) {
+                if (event.isCompaction()) {
+                    continue;
+                }
 
-                continue;
+                if (archivedEventsToDrop > 0) {
+                    archivedEventsToDrop--;
+
+                    continue;
+                }
             }
 
             keptEvents.add(event);
         }
 
         return keptEvents;
+    }
+
+    private static int findNewestBoundaryIndex(List<StoredEvent> events) {
+        for (int i = events.size() - 1; i >= 0; i--) {
+            StoredEvent event = events.get(i);
+
+            if (event.isCompaction()) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static Set<String> getActiveEventIds(List<StoredEvent> events, int boundaryIndex) {
+        StoredEvent boundaryEvent = events.get(boundaryIndex);
+
+        CompactionBoundary compactionBoundary = CompactionBoundary.from(
+            boundaryEvent.toEvent(new SessionEventCodec(DEFAULT_JSON_MAPPER)));
+
+        Set<String> activeEventIds = new HashSet<>();
+
+        activeEventIds.addAll(compactionBoundary.pinnedEventIds());
+        activeEventIds.addAll(compactionBoundary.summaryEventIds());
+        activeEventIds.addAll(compactionBoundary.preservedEventIds());
+
+        for (StoredEvent event : events.subList(boundaryIndex, events.size())) {
+            activeEventIds.add(event.id());
+        }
+
+        return activeEventIds;
+    }
+
+    @SuppressFBWarnings({
+        "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
+    })
+    public record StoredEvent(
+        String id, String sessionId, long timestampEpochMilli, int timestampNanoOfMilli, String type,
+        @Nullable MessageType messageType, @Nullable String messageContent, String payload,
+        Map<String, Object> metadata) {
+
+        private static final int NANOS_PER_MILLI = 1_000_000;
+
+        public StoredEvent {
+            Objects.requireNonNull(id, "id must not be null");
+            Objects.requireNonNull(sessionId, "sessionId must not be null");
+            Objects.requireNonNull(type, "type must not be null");
+            Objects.requireNonNull(payload, "payload must not be null");
+
+            if (EventType.MESSAGE.name()
+                .equals(type)) {
+
+                Objects.requireNonNull(messageType, "messageType must not be null for " + type + " events");
+            }
+
+            metadata = metadata == null ? Map.of() : Collections.unmodifiableMap(new HashMap<>(metadata));
+        }
+
+        public static StoredEvent fromEvent(SessionEvent event, SessionEventCodec sessionEventCodec) {
+            EncodedEvent encodedEvent = sessionEventCodec.encode(event);
+            EventType eventType = encodedEvent.type();
+            Instant timestamp = event.getTimestamp();
+
+            return new StoredEvent(
+                event.getId(), event.getSessionId(), timestamp.toEpochMilli(),
+                timestamp.getNano() % NANOS_PER_MILLI, eventType.name(), encodedEvent.messageType(),
+                encodedEvent.text(), encodedEvent.payload(), event.getMetadata());
+        }
+
+        public SessionEvent toEvent(SessionEventCodec sessionEventCodec) {
+            EncodedEvent encodedEvent = new EncodedEvent(EventType.of(type), messageType, messageContent, payload);
+
+            return sessionEventCodec.decode(encodedEvent)
+                .id(id)
+                .sessionId(sessionId)
+                .timestamp(
+                    Instant.ofEpochMilli(timestampEpochMilli)
+                        .plusNanos(timestampNanoOfMilli))
+                .metadata(metadata)
+                .build();
+        }
+
+        private boolean isCompaction() {
+            return EventType.COMPACTION.name()
+                .equals(type);
+        }
+    }
+
+    /**
+     * The JSON of an event in either format: {@code messageData}, {@code synthetic} and {@code archived} are only
+     * present in documents written before Spring AI 2.1, {@code type} and {@code payload} only in later ones.
+     */
+    record EventDocument(
+        String id, String sessionId, long timestampEpochMilli, @Nullable Integer timestampNanoOfMilli,
+        @Nullable String type, @Nullable MessageType messageType, @Nullable String messageContent,
+        @Nullable String payload,
+        @Nullable Map<String, Object> metadata, @Nullable String messageData, @Nullable Boolean synthetic,
+        @Nullable Boolean archived) {
+
+        LegacySessionEvent toLegacySessionEvent() {
+            if (messageType == MessageType.USER || messageType == MessageType.SYSTEM) {
+                Objects.requireNonNull(
+                    messageContent, "messageContent must not be null for " + messageType + " events");
+            }
+
+            return new LegacySessionEvent(
+                id, sessionId, Instant.ofEpochMilli(timestampEpochMilli), messageType, messageContent, messageData,
+                Boolean.TRUE.equals(synthetic), Boolean.TRUE.equals(archived), metadata);
+        }
+
+        StoredEvent toStoredEvent() {
+            return new StoredEvent(
+                id, sessionId, timestampEpochMilli, timestampNanoOfMilli == null ? 0 : timestampNanoOfMilli, type,
+                messageType, messageContent, payload, metadata);
+        }
+    }
+
+    public static List<StoredEvent> toStoredEvents(
+        List<SessionEvent> events, SessionEventCodec sessionEventCodec) {
+
+        List<StoredEvent> storedEvents = new ArrayList<>();
+
+        for (SessionEvent event : events) {
+            storedEvents.add(StoredEvent.fromEvent(event, sessionEventCodec));
+        }
+
+        return storedEvents;
     }
 }

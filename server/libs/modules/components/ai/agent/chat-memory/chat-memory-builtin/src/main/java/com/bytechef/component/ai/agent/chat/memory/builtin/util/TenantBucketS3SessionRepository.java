@@ -30,10 +30,10 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 import org.springframework.ai.session.s3.S3SessionRepository;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -131,12 +131,12 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
+    public List<Session> findByMetadata(String name, String value) {
         if (!isBucketAvailable()) {
             return List.of();
         }
 
-        return sessionRepository.findByUserId(userId);
+        return sessionRepository.findByMetadata(name, value);
     }
 
     @Override
@@ -163,10 +163,10 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
     }
 
     @Override
-    public boolean applyCompaction(String sessionId, CompactionPlan plan, long expectedVersion) {
+    public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
         requireBucket();
 
-        return sessionRepository.applyCompaction(sessionId, plan, expectedVersion);
+        return sessionRepository.appendEvents(sessionId, events, expectedVersion);
     }
 
     @Override
@@ -188,12 +188,12 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<SessionEvent> findEventsByUserId(String userId, EventFilter filter) {
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
         if (!isBucketAvailable()) {
             return List.of();
         }
 
-        return sessionRepository.findEventsByUserId(userId, filter);
+        return sessionRepository.searchEvents(sessionId, query);
     }
 
     private boolean isBucketAvailable() {

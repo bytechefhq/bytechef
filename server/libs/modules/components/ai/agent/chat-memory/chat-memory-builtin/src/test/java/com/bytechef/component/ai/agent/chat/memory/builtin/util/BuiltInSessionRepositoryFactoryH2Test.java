@@ -27,6 +27,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -39,8 +40,7 @@ import org.springframework.mock.env.MockEnvironment;
  */
 class BuiltInSessionRepositoryFactoryH2Test {
 
-    private static final String CHANGELOG =
-        "classpath:config/liquibase/changelog/platform/ai/chat_memory/20261002000001_spring_ai_session_schema.xml";
+    private static final String CHANGELOG = "classpath:config/liquibase/session-changelog.xml";
 
     @Test
     void testJdbcProviderStoresSessionsInTheTablesTheChangelogCreatesOnH2() throws LiquibaseException {
@@ -66,7 +66,7 @@ class BuiltInSessionRepositoryFactoryH2Test {
 
         sessionRepository.save(Session.builder()
             .id("conversation-1")
-            .userId("bytechef")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "bytechef")
             .createdAt(Instant.now())
             .build());
 

@@ -34,10 +34,10 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentPostProcessorFunction;
 import java.util.List;
-import org.springaicommunity.typesafe.TypeSafeClient;
-import org.springaicommunity.typesafe.rag.JevDocumentFilter;
-import org.springaicommunity.typesafe.rag.JevDocumentFilter.Policy;
+import org.springframework.ai.decision.DecisionModel;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentFilter;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentFilter.Policy;
 import org.springframework.ai.rag.postretrieval.document.DocumentPostProcessor;
 
 /**
@@ -110,19 +110,19 @@ public final class TypeSafeDocumentFilter {
     }
 
     static DocumentPostProcessor apply(Parameters inputParameters, Parameters connectionParameters) {
-        return create(inputParameters, TypeSafeClientUtils.createTypeSafeClient(inputParameters, connectionParameters));
+        return create(inputParameters, TypeSafeClientUtils.createDecisionModel(inputParameters, connectionParameters));
     }
 
-    static DocumentPostProcessor create(Parameters inputParameters, TypeSafeClient typeSafeClient) {
-        JevDocumentFilter jevDocumentFilter = createJevDocumentFilter(inputParameters, typeSafeClient);
+    static DocumentPostProcessor create(Parameters inputParameters, DecisionModel decisionModel) {
+        DecisionDocumentFilter decisionDocumentFilter = createDecisionDocumentFilter(inputParameters, decisionModel);
         String onScreeningFailure = inputParameters.getString(ON_SCREENING_FAILURE, FAIL);
 
         if (PASS.equals(onScreeningFailure)) {
-            return jevDocumentFilter;
+            return decisionDocumentFilter;
         }
 
         return (query, documents) -> {
-            List<Document> keptDocuments = jevDocumentFilter.process(query, documents);
+            List<Document> keptDocuments = decisionDocumentFilter.process(query, documents);
 
             List<Document> screenedDocuments = keptDocuments.stream()
                 .filter(TypeSafeDocumentFilter::isScreened)
@@ -141,21 +141,24 @@ public final class TypeSafeDocumentFilter {
         };
     }
 
-    private static JevDocumentFilter
-        createJevDocumentFilter(Parameters inputParameters, TypeSafeClient typeSafeClient) {
-        return JevDocumentFilter.builder(typeSafeClient)
+    private static DecisionDocumentFilter createDecisionDocumentFilter(
+        Parameters inputParameters, DecisionModel decisionModel) {
+
+        return DecisionDocumentFilter.builder(decisionModel)
             .policy(
                 new Policy(
                     inputParameters.getDouble(INJECTION_THRESHOLD, DEFAULT_POLICY.injection()),
                     inputParameters.getDouble(CONTRADICTION_THRESHOLD, DEFAULT_POLICY.contradiction()),
                     inputParameters.getDouble(RELEVANCE_THRESHOLD, DEFAULT_POLICY.relevance()),
                     inputParameters.getDouble(EVIDENCE_THRESHOLD, DEFAULT_POLICY.evidence())))
-            .batchOptions(TypeSafeClientUtils.getBatchOptions(inputParameters))
+            .concurrency(TypeSafeClientUtils.getConcurrency(inputParameters))
+            .timeout(TypeSafeClientUtils.SCREENING_TIMEOUT)
+            .virtualThreads(true)
             .build();
     }
 
     private static boolean isScreened(Document document) {
         return document.getMetadata()
-            .containsKey(JevDocumentFilter.CLASSIFICATION_METADATA_KEY);
+            .containsKey(DecisionDocumentFilter.CLASSIFICATION_METADATA_KEY);
     }
 }

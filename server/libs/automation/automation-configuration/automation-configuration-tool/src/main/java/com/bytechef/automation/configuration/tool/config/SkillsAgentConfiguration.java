@@ -210,7 +210,7 @@ public class SkillsAgentConfiguration {
 
         builder.defaultTools(tools.toArray());
 
-        builder.defaultToolCallbacks(webSearchToolCallbacks);
+        builder.defaultTools(webSearchToolCallbacks);
 
         return builder.build();
     }

@@ -40,8 +40,10 @@ import static com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunc
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 
 import com.bytechef.component.ai.agent.chat.memory.session.SessionRepositoryResolver;
+import com.bytechef.component.ai.agent.chat.memory.session.compaction.ChatClientSummarizer;
 import com.bytechef.component.ai.agent.chat.memory.session.compaction.ContextLoggingSessionService;
 import com.bytechef.component.ai.agent.chat.memory.session.compaction.EventCountTrigger;
+import com.bytechef.component.ai.agent.chat.memory.session.service.ConversationSessionService;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
@@ -63,17 +65,15 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.session.compaction.CompactionStrategy;
 import org.springframework.ai.session.compaction.CompactionTrigger;
-import org.springframework.ai.session.compaction.RecursiveSummarizationCompactionStrategy;
-import org.springframework.ai.session.compaction.SlidingWindowCompactionStrategy;
-import org.springframework.ai.session.compaction.TokenCountCompactionStrategy;
 import org.springframework.ai.session.compaction.TokenCountTrigger;
 import org.springframework.ai.session.compaction.TurnCountTrigger;
-import org.springframework.ai.session.compaction.TurnWindowCompactionStrategy;
-import org.springframework.ai.session.tool.SessionEventTools;
+import org.springframework.ai.session.compaction.WindowCompactionStrategy;
+import org.springframework.ai.session.tool.SessionRecallTools;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -202,20 +202,17 @@ public final class SessionChatMemory {
                     inputParameters, connectionParameters, extensions, componentConnections))
             .build();
 
-        SessionMemoryAdvisor.Builder builder = SessionMemoryAdvisor
-            .builder(withContextLogging(sessionService, context))
-            .defaultUserId(inputParameters.getString(DEFAULT_USER_ID, DEFAULT_USER_ID_VALUE))
-            .order(ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER);
-
         Compaction compaction = resolveCompaction(
             inputParameters, () -> resolveSummarizerChatClient(extensions, componentConnections));
 
-        if (compaction != null) {
-            builder.compactionStrategy(compaction.strategy())
-                .compactionTrigger(compaction.trigger());
-        }
+        SessionService conversationSessionService = new ConversationSessionService(
+            withContextLogging(sessionService, context),
+            inputParameters.getString(DEFAULT_USER_ID, DEFAULT_USER_ID_VALUE),
+            compaction == null ? null : compaction.trigger(), compaction == null ? null : compaction.strategy());
 
-        BaseAdvisor advisor = builder.build();
+        BaseAdvisor advisor = SessionMemoryAdvisor.builder(conversationSessionService)
+            .order(ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER)
+            .build();
 
         List<ToolCallback> toolCallbacks = resolveRecallToolCallbacks(inputParameters, sessionService);
 
@@ -242,8 +239,8 @@ public final class SessionChatMemory {
                 int maxEvents = getPositiveInteger(inputParameters, MAX_EVENTS, DEFAULT_MAX_EVENTS, "Max events");
 
                 yield new Compaction(
-                    SlidingWindowCompactionStrategy.builder()
-                        .maxEvents(maxEvents)
+                    WindowCompactionStrategy.builder()
+                        .lastEvents(maxEvents)
                         .build(),
                     new EventCountTrigger(maxEvents));
             }
@@ -251,8 +248,8 @@ public final class SessionChatMemory {
                 int maxTurns = getPositiveInteger(inputParameters, MAX_TURNS, DEFAULT_MAX_TURNS, "Max turns");
 
                 yield new Compaction(
-                    TurnWindowCompactionStrategy.builder()
-                        .maxTurns(maxTurns)
+                    WindowCompactionStrategy.builder()
+                        .lastTurns(maxTurns)
                         .build(),
                     new TurnCountTrigger(maxTurns));
             }
@@ -260,8 +257,8 @@ public final class SessionChatMemory {
                 int maxTokens = getPositiveInteger(inputParameters, MAX_TOKENS, DEFAULT_MAX_TOKENS, "Max tokens");
 
                 yield new Compaction(
-                    TokenCountCompactionStrategy.builder()
-                        .maxTokens(maxTokens)
+                    WindowCompactionStrategy.builder()
+                        .tokenBudget(maxTokens)
                         .build(),
                     TokenCountTrigger.builder()
                         .threshold(maxTokens)
@@ -286,9 +283,9 @@ public final class SessionChatMemory {
                 }
 
                 yield new Compaction(
-                    RecursiveSummarizationCompactionStrategy.builder(summarizerChatClientResolver.call())
-                        .maxEventsToKeep(maxEventsToKeep)
-                        .overlapSize(overlapSize)
+                    WindowCompactionStrategy.builder()
+                        .lastEvents(maxEventsToKeep)
+                        .summarizer(new ChatClientSummarizer(summarizerChatClientResolver.call(), overlapSize))
                         .build(),
                     new EventCountTrigger(maxEvents));
             }
@@ -341,12 +338,14 @@ public final class SessionChatMemory {
             return List.of();
         }
 
-        SessionEventTools sessionEventTools = SessionEventTools.builder(sessionService)
-            .pageSize(
-                getPositiveInteger(inputParameters, SEARCH_PAGE_SIZE, DEFAULT_SEARCH_PAGE_SIZE, "Search page size"))
+        int searchPageSize = getPositiveInteger(
+            inputParameters, SEARCH_PAGE_SIZE, DEFAULT_SEARCH_PAGE_SIZE, "Search page size");
+
+        SessionRecallTools sessionRecallTools = SessionRecallTools.builder(sessionService)
+            .pageSize(Math.min(searchPageSize, EventQuery.MAX_PAGE_SIZE))
             .build();
 
-        return List.of(ToolCallbacks.from(sessionEventTools));
+        return List.of(ToolCallbacks.from(sessionRecallTools));
     }
 
     record Compaction(CompactionStrategy strategy, CompactionTrigger trigger) {

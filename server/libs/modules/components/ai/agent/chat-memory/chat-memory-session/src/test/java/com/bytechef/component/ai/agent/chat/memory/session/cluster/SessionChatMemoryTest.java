@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
@@ -65,18 +66,21 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.ai.session.compaction.CompactionRequest;
 import org.springframework.ai.session.compaction.CompactionTrigger;
-import org.springframework.ai.session.compaction.TokenCountCompactionStrategy;
+import org.springframework.ai.session.compaction.CompactionWindow;
 import org.springframework.ai.session.compaction.TokenCountTrigger;
 import org.springframework.ai.session.compaction.TurnCountTrigger;
-import org.springframework.ai.session.compaction.TurnWindowCompactionStrategy;
+import org.springframework.ai.session.compaction.WindowCompactionStrategy;
 import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -129,13 +133,14 @@ class SessionChatMemoryTest {
 
         sessionRepository.save(Session.builder()
             .id(CONVERSATION_ID)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
-        appendEvent(sessionRepository, "alpha archived", true, false);
-        appendEvent(sessionRepository, "alpha summary", false, true);
-        appendEvent(sessionRepository, "alpha live", false, false);
+        appendEvent(sessionRepository, "alpha archived", false);
+        archiveEvents(sessionRepository);
+        appendEvent(sessionRepository, "alpha summary", true);
+        appendEvent(sessionRepository, "alpha live", false);
 
         ChatMemoryFunction.Result result = applySessionChatMemory(
             sessionRepository, Map.of("conversationId", CONVERSATION_ID, "enableConversationSearch", true));
@@ -352,11 +357,11 @@ class SessionChatMemoryTest {
         SessionChatMemory.Compaction compaction = resolveCompaction(
             Map.of("compactionStrategy", "TURN_WINDOW", "maxTurns", 3));
 
-        TurnWindowCompactionStrategy turnWindowCompactionStrategy = assertInstanceOf(
-            TurnWindowCompactionStrategy.class, compaction.strategy());
+        WindowCompactionStrategy windowCompactionStrategy = assertInstanceOf(
+            WindowCompactionStrategy.class, compaction.strategy());
         TurnCountTrigger turnCountTrigger = assertInstanceOf(TurnCountTrigger.class, compaction.trigger());
 
-        assertEquals(3, turnWindowCompactionStrategy.getMaxTurns());
+        assertEquals(CompactionWindow.lastTurns(3), windowCompactionStrategy.getWindow());
         assertEquals(3, turnCountTrigger.getMaxTurns());
         assertThat(turnCountTrigger.shouldCompact(turns(3))).isFalse();
         assertThat(turnCountTrigger.shouldCompact(turns(4))).isTrue();
@@ -371,11 +376,11 @@ class SessionChatMemoryTest {
         SessionChatMemory.Compaction compaction = resolveCompaction(
             Map.of("compactionStrategy", "TOKEN_COUNT", "maxTokens", tokenCount));
 
-        TokenCountCompactionStrategy tokenCountCompactionStrategy = assertInstanceOf(
-            TokenCountCompactionStrategy.class, compaction.strategy());
+        WindowCompactionStrategy windowCompactionStrategy = assertInstanceOf(
+            WindowCompactionStrategy.class, compaction.strategy());
         TokenCountTrigger tokenCountTrigger = assertInstanceOf(TokenCountTrigger.class, compaction.trigger());
 
-        assertEquals(tokenCount, tokenCountCompactionStrategy.getMaxTokens());
+        assertEquals(CompactionWindow.tokenBudget(tokenCount), windowCompactionStrategy.getWindow());
         assertEquals(tokenCount, tokenCountTrigger.getThreshold());
         assertThat(tokenCountTrigger.shouldCompact(compactionRequest)).isTrue();
 
@@ -464,11 +469,11 @@ class SessionChatMemoryTest {
 
         sessionRepository.save(Session.builder()
             .id(CONVERSATION_ID)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
-        appendEvent(sessionRepository, "question", false, false);
+        appendEvent(sessionRepository, "question", false);
 
         doThrow(storageFailure).when(sessionRepository)
             .findEvents(eq(CONVERSATION_ID), any(EventFilter.class));
@@ -608,13 +613,24 @@ class SessionChatMemoryTest {
     }
 
     private static void appendEvent(
-        SessionRepository sessionRepository, String text, boolean archived, boolean synthetic) {
+        SessionRepository sessionRepository, String text, boolean synthetic) {
 
         sessionRepository.appendEvent(SessionEvent.builder()
             .sessionId(CONVERSATION_ID)
             .message(new UserMessage(text))
-            .archived(archived)
             .metadata(synthetic ? Map.of(SessionEvent.METADATA_SYNTHETIC, true) : Map.of())
+            .build());
+    }
+
+    private static void archiveEvents(SessionRepository sessionRepository) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), List.of(), 1, 0, "test");
+
+        sessionRepository.appendEvent(SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(CONVERSATION_ID)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
             .build());
     }
 
@@ -639,7 +655,7 @@ class SessionChatMemoryTest {
     private static Session compactionSession() {
         return Session.builder()
             .id("compaction-session")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
     }
@@ -655,15 +671,16 @@ class SessionChatMemoryTest {
     private static void seedConversation(SessionRepository sessionRepository) {
         sessionRepository.save(Session.builder()
             .id(CONVERSATION_ID)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
         sessionRepository.appendEvent(SessionEvent.builder()
             .sessionId(CONVERSATION_ID)
             .message(new UserMessage("archived turn"))
-            .archived(true)
             .build());
+
+        archiveEvents(sessionRepository);
 
         sessionRepository.appendEvent(SessionEvent.builder()
             .sessionId(CONVERSATION_ID)

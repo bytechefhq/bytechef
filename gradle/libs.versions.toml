@@ -1,6 +1,6 @@
 [versions]
 a2a-java-sdk = "0.3.4"
-anthropic-java = "2.75.0"
+anthropic-java = "3.18.0"
 aws-sdk = "2.54.20"
 bootui = "2.5.0"
 checkstyle = "14.3.0"
@@ -8,7 +8,7 @@ com-google-auto-service = "1.1.1"
 docker-java = "3.7.1"
 findsecbugs = "1.14.0"
 graalvm = "25.2.4"
-io-modelcontextprotocol-sdk = "2.0.0"
+io-modelcontextprotocol-sdk = "2.2.1"
 jackson = "2.19.2"
 jacoco = "0.8.13"
 java = "25"
@@ -23,15 +23,13 @@ org-mapstruct-extensions-spring = "2.0.0"
 org-springdoc = "3.2.0"
 pmd = "7.28.0"
 spotbugs = "4.10.5"
-spring-ai = "2.0.4"
-spring-boot = "4.1.1"
-spring-cloud-aws = "4.2.0"
-spring-cloud-dependencies = "2025.1.3"
-spring-shell = "4.0.3"
-springaicommunity-agent-utils = "0.13.0"
-springaicommunity-mcp-security = "0.1.14"
-springaicommunity-spring-ai-session = "0.10.0"
-springaicommunity-typesafe = "0.4.0"
+spring-ai = "2.1.1"
+spring-boot = "4.2.1"
+spring-cloud-aws = "4.2.2"
+spring-cloud-dependencies = "2026.0.1"
+spring-shell = "4.0.4"
+springaicommunity-agent-utils = "0.14.0"
+springaicommunity-mcp-security = "0.1.15"
 testcontainers = "1.21.3"
 
 [libraries]
@@ -85,9 +83,6 @@ org-springaicommunity-mcp-authorization-server = { module = "org.springaicommuni
 org-springaicommunity-mcp-server-security = { module = "org.springaicommunity:mcp-server-security", version.ref = "springaicommunity-mcp-security" }
 org-springaicommunity-spring-ai-agent-utils = { module = "org.springaicommunity:spring-ai-agent-utils", version.ref = "springaicommunity-agent-utils" }
 org-springaicommunity-spring-ai-agent-utils-docker-cli = { module = "org.springaicommunity:spring-ai-agent-utils-docker-cli", version.ref = "springaicommunity-agent-utils" }
-org-springaicommunity-spring-ai-session = { module = "org.springaicommunity:spring-ai-session", version.ref = "springaicommunity-spring-ai-session" }
-org-springaicommunity-spring-ai-session-jdbc = { module = "org.springaicommunity:spring-ai-session-jdbc", version.ref = "springaicommunity-spring-ai-session" }
-org-springaicommunity-typesafe-spring-ai = { module = "org.springaicommunity:typesafe-spring-ai", version.ref = "springaicommunity-typesafe" }
 org-springdoc-springdoc-openapi-starter-common = { module = "org.springdoc:springdoc-openapi-starter-common", version.ref = "org-springdoc" }
 org-springdoc-springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "org-springdoc" }
 org-wiremock-wiremock = "org.wiremock:wiremock-standalone:3.13.2"

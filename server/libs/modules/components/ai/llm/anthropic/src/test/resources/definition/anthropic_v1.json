@@ -45,6 +45,10 @@
         "value": "claude-fable-5-1"
       }, {
         "description": null,
+        "label": "claude-fable-5-2",
+        "value": "claude-fable-5-2"
+      }, {
+        "description": null,
         "label": "claude-haiku-4-5",
         "value": "claude-haiku-4-5"
       }, {
@@ -65,12 +69,8 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-opus-4-5",
-        "value": "claude-opus-4-5"
-      }, {
-        "description": null,
-        "label": "claude-opus-4-5-20251101",
-        "value": "claude-opus-4-5-20251101"
+        "label": "claude-mythos-5-2",
+        "value": "claude-mythos-5-2"
       }, {
         "description": null,
         "label": "claude-opus-4-6",
@@ -626,7 +626,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Controls randomness: higher values make the output more random, lower values make it more focused and deterministic. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to control randomness, with higher values for a more random output.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -648,7 +648,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Nucleus sampling: the model considers tokens whose cumulative probability mass adds up to top_p. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to those whose cumulative probability adds up to top_p.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -670,7 +670,7 @@
       "advancedOption": true,
       "controlType": "INTEGER",
       "defaultValue": null,
-      "description": "Only sample from the top K options for each subsequent token. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to the top K options.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -836,6 +836,10 @@
         "value": "claude-fable-5-1"
       }, {
         "description": null,
+        "label": "claude-fable-5-2",
+        "value": "claude-fable-5-2"
+      }, {
+        "description": null,
         "label": "claude-haiku-4-5",
         "value": "claude-haiku-4-5"
       }, {
@@ -856,12 +860,8 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-opus-4-5",
-        "value": "claude-opus-4-5"
-      }, {
-        "description": null,
-        "label": "claude-opus-4-5-20251101",
-        "value": "claude-opus-4-5-20251101"
+        "label": "claude-mythos-5-2",
+        "value": "claude-mythos-5-2"
       }, {
         "description": null,
         "label": "claude-opus-4-6",
@@ -1417,7 +1417,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Controls randomness: higher values make the output more random, lower values make it more focused and deterministic. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to control randomness, with higher values for a more random output.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -1439,7 +1439,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Nucleus sampling: the model considers tokens whose cumulative probability mass adds up to top_p. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to those whose cumulative probability adds up to top_p.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -1461,7 +1461,7 @@
       "advancedOption": true,
       "controlType": "INTEGER",
       "defaultValue": null,
-      "description": "Only sample from the top K options for each subsequent token. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to the top K options.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -1614,6 +1614,10 @@
         "value": "claude-fable-5-1"
       }, {
         "description": null,
+        "label": "claude-fable-5-2",
+        "value": "claude-fable-5-2"
+      }, {
+        "description": null,
         "label": "claude-haiku-4-5",
         "value": "claude-haiku-4-5"
       }, {
@@ -1634,12 +1638,8 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-opus-4-5",
-        "value": "claude-opus-4-5"
-      }, {
-        "description": null,
-        "label": "claude-opus-4-5-20251101",
-        "value": "claude-opus-4-5-20251101"
+        "label": "claude-mythos-5-2",
+        "value": "claude-mythos-5-2"
       }, {
         "description": null,
         "label": "claude-opus-4-6",
@@ -1702,7 +1702,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Controls randomness: higher values make the output more random, lower values make it more focused and deterministic. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to control randomness, with higher values for a more random output.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -1724,7 +1724,7 @@
       "advancedOption": true,
       "controlType": "NUMBER",
       "defaultValue": null,
-      "description": "Nucleus sampling: the model considers tokens whose cumulative probability mass adds up to top_p. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to those whose cumulative probability adds up to top_p.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
@@ -1746,7 +1746,7 @@
       "advancedOption": true,
       "controlType": "INTEGER",
       "defaultValue": null,
-      "description": "Only sample from the top K options for each subsequent token. Ignored by Claude Opus 4.7, Sonnet 5 and later models, which reject sampling parameters.",
+      "description": "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit the tokens considered to the top K options.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,

@@ -32,9 +32,9 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentPostProcessorFunction;
-import org.springaicommunity.typesafe.TypeSafeClient;
-import org.springaicommunity.typesafe.question.Noul;
-import org.springaicommunity.typesafe.rag.JevDocumentReranker;
+import org.springframework.ai.decision.DecisionModel;
+import org.springframework.ai.decision.question.YesNoQuestion;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentReranker;
 
 /**
  * @author Ivica Cardic
@@ -77,20 +77,22 @@ public final class TypeSafeDocumentReranker {
     private TypeSafeDocumentReranker() {
     }
 
-    static JevDocumentReranker apply(Parameters inputParameters, Parameters connectionParameters) {
-        return create(inputParameters, TypeSafeClientUtils.createTypeSafeClient(inputParameters, connectionParameters));
+    static DecisionDocumentReranker apply(Parameters inputParameters, Parameters connectionParameters) {
+        return create(inputParameters, TypeSafeClientUtils.createDecisionModel(inputParameters, connectionParameters));
     }
 
-    static JevDocumentReranker create(Parameters inputParameters, TypeSafeClient typeSafeClient) {
-        JevDocumentReranker.Builder builder = JevDocumentReranker.builder(typeSafeClient)
+    static DecisionDocumentReranker create(Parameters inputParameters, DecisionModel decisionModel) {
+        DecisionDocumentReranker.Builder builder = DecisionDocumentReranker.builder(decisionModel)
             .topK(inputParameters.getInteger(TOP_K, DEFAULT_TOP_K))
             .minimumScore(inputParameters.getDouble(MINIMUM_SCORE, 0.0))
-            .batchOptions(TypeSafeClientUtils.getBatchOptions(inputParameters));
+            .concurrency(TypeSafeClientUtils.getConcurrency(inputParameters))
+            .timeout(TypeSafeClientUtils.SCREENING_TIMEOUT)
+            .virtualThreads(true);
 
         String instructions = inputParameters.getString(INSTRUCTIONS);
 
         if (instructions != null && !instructions.isBlank()) {
-            builder.question(Noul.of(instructions));
+            builder.question(YesNoQuestion.of(instructions));
         }
 
         return builder.build();

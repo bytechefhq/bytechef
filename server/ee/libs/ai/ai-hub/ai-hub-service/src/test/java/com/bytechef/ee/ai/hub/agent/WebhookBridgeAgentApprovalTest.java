@@ -58,6 +58,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -394,7 +395,7 @@ class WebhookBridgeAgentApprovalTest {
         sessionRepository.save(
             Session.builder()
                 .id(THREAD_ID)
-                .userId(AiHubSessionMemory.SESSION_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                 .build());
 
         appendMessage(new UserMessage("Send the report"));

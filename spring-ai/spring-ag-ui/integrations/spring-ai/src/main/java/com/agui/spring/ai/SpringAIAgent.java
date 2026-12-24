@@ -450,7 +450,7 @@ public class SpringAIAgent extends LocalAgent {
 
         if (!input.tools().isEmpty()) {
             try {
-                chatRequest = chatRequest.toolCallbacks(
+                chatRequest = chatRequest.tools(
                     input.tools()
                         .stream()
                         .map((tool) -> this.toolMapper.toSpringTool(
@@ -472,7 +472,7 @@ public class SpringAIAgent extends LocalAgent {
 
         if (!mergedCallbacks.isEmpty()) {
             try {
-                chatRequest = chatRequest.toolCallbacks(
+                chatRequest = chatRequest.tools(
                     mergedCallbacks
                         .stream()
                         .map(toolCallback -> new AgUiFunctionToolCallback(

@@ -33,6 +33,8 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.messages.part.TextPart;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.model.ChatModel;
@@ -93,6 +95,38 @@ class CodeFenceStrippingAdvisorTest {
         assertSame(chatGenerationMetadata, result.getMetadata());
         assertEquals("msg_1", advisedChatResponse.getMetadata()
             .getId());
+    }
+
+    @Test
+    void testAdviseCallKeepsTheReasoningAndTheToolCalls() {
+        ReasoningPart reasoningPart = ReasoningPart.of("The user wants a list");
+        List<AssistantMessage.ToolCall> toolCalls = List.of(
+            new AssistantMessage.ToolCall("call-1", "function", "tool", "{}"));
+
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+            .parts(List.of(reasoningPart, TextPart.of("```json\n{\"result\":[]}\n```")))
+            .toolCalls(toolCalls)
+            .build();
+
+        ChatResponse chatResponse = ChatResponse.builder()
+            .generations(List.of(new Generation(assistantMessage)))
+            .build();
+
+        when(callAdvisorChain.nextCall(any())).thenReturn(new ChatClientResponse(chatResponse, Map.of()));
+
+        ChatClientResponse chatClientResponse = codeFenceStrippingAdvisor.adviseCall(
+            chatClientRequest, callAdvisorChain);
+
+        ChatResponse advisedChatResponse = Objects.requireNonNull(chatClientResponse.chatResponse(), "chatResponse");
+
+        Generation result = Objects.requireNonNull(advisedChatResponse.getResult(), "result");
+
+        AssistantMessage output = result.getOutput();
+
+        assertEquals("{\"result\":[]}", output.getText());
+        assertEquals(reasoningPart, output.getParts()
+            .getFirst());
+        assertEquals(toolCalls, output.getToolCalls());
     }
 
     @Test

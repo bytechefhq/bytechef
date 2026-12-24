@@ -193,8 +193,8 @@ public class ConverterAgentConfiguration {
         return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(converterSubAgentSystemPrompt())
             .defaultTools(
-                projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools)
-            .defaultToolCallbacks(toolCallbacks)
+                projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools,
+                toolCallbacks)
             .build();
     }
 

@@ -251,7 +251,11 @@ class WebhookNotificationClientIntTest {
         assertThatThrownBy(() -> webhookNotificationClient.post(webhookDelivery, webhookDelivery.payloads()
             .getFirst())).isInstanceOfSatisfying(
                 WebhookDeliveryException.class,
-                webhookDeliveryException -> assertThat(webhookDeliveryException.getStatusCode()).isEqualTo(302));
+                webhookDeliveryException -> {
+                    assertThat(webhookDeliveryException.getStatusCode()).isEqualTo(302);
+                    assertThat(WebhookDeliveryMessages.describe(webhookDeliveryException))
+                        .endsWith("redirect to host localhost");
+                });
 
         assertThat(redirectTargetHits.get()).isZero();
     }
