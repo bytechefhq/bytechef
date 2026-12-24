@@ -64,6 +64,14 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
     return {groups: groups.map(({keys, values}) => ({...keys, ...values})), isTruncated, timeZone};
 }
 
+export function refuseFunction(_: string, value: unknown) {
+    if (typeof value === 'function' || typeof value === 'symbol') {
+        throw new Error('Options cannot hold functions or symbols.');
+    }
+
+    return value;
+}
+
 export function toSummaryQuery(
     {filter, groupBy, limit, measures, sort}: SummaryOptionsI,
     timeZone: string
@@ -115,9 +123,10 @@ function toGroupColumn(groupColumn: GroupColumnType) {
         return {column};
     }
 
-    if (!Object.hasOwn(UNITS, unit)) {
+    if (typeof unit !== 'string' || !Object.hasOwn(UNITS, unit)) {
         throw new Error(
-            `Unknown unit '${unit}' for the column '${column}'. A unit is 'day', 'week', 'month', 'quarter' or 'year'.`
+            `Unknown unit ${JSON.stringify(unit)} for the column '${column}'. ` +
+                "A unit is 'day', 'week', 'month', 'quarter' or 'year'."
         );
     }
 

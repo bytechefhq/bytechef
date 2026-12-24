@@ -4,6 +4,8 @@ import {reportError} from './errors';
 import {getAcknowledgedSequence} from './operationQueue';
 import {registerTableLoad} from './tableWrites';
 
+type ReplacerType = (name: string, value: unknown) => unknown;
+
 interface ServerStateI {
     error: Error | null;
     isLoading: boolean;
@@ -16,6 +18,7 @@ interface ServerDataPropsI<OptionsType extends object, StateType extends ServerS
     key: string;
     load: (key: string, options: OptionsType) => Promise<Omit<StateType, keyof ServerStateI>>;
     options: OptionsType;
+    replacer?: ReplacerType;
 }
 
 interface SelectedLoadI {
@@ -26,6 +29,7 @@ interface SelectedLoadI {
 
 const MAXIMUM_QUICK_RELOADS = 10;
 const QUICK_RELOAD_TIME = 1000;
+const QUICK_RELOAD_TIME_AFTER_ANSWER = 500;
 const SLOW_RELOAD_INTERVAL = 2000;
 
 export function useServerData<OptionsType extends object, StateType extends ServerStateI>({
@@ -35,12 +39,13 @@ export function useServerData<OptionsType extends object, StateType extends Serv
     key,
     load,
     options,
+    replacer,
 }: ServerDataPropsI<OptionsType, StateType>) {
     const [keyedState, setKeyedState] = useState({key, state: initialState});
     const [loader] = useState(() => createLoader(hookName, isOneAtATime));
 
     const selection = serialize([key, {...options, limit: undefined, offset: undefined}]);
-    const serializedOptions = serialize(options);
+    const serializedOptions = serialize(options, replacer);
 
     const send = useCallback(
         async (isWanted: () => boolean) => {
@@ -103,6 +108,8 @@ export function toTableName(key: unknown) {
 }
 
 function createLoader(hookName: string, isOneAtATime: boolean) {
+    const quickReloadTime = isOneAtATime ? QUICK_RELOAD_TIME_AFTER_ANSWER : QUICK_RELOAD_TIME;
+
     let endReloads: (() => void)[] = [];
     let isOpen = false;
     let isRemembered = false;
@@ -138,9 +145,11 @@ function createLoader(hookName: string, isOneAtATime: boolean) {
         isOpen = true;
         waitingReloads = [];
 
-        await load.send(
-            () => request === latestRequest && (load === selectedLoad || quickReloads > MAXIMUM_QUICK_RELOADS)
-        );
+        await load.send(() => {
+            const isSlowedDown = quickReloads > MAXIMUM_QUICK_RELOADS && getAcknowledgedSequence() === lastSequence;
+
+            return request === latestRequest && (load === selectedLoad || isSlowedDown);
+        });
 
         isOpen = false;
         lastTime = performance.now();
@@ -169,7 +178,7 @@ function createLoader(hookName: string, isOneAtATime: boolean) {
         const isQuickReload =
             selection !== lastSelection &&
             sequence === lastSequence &&
-            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
+            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : quickReloadTime);
 
         lastSelection = selection;
         lastSequence = sequence;
@@ -231,9 +240,9 @@ function createLoader(hookName: string, isOneAtATime: boolean) {
     };
 }
 
-export function serialize(value: unknown) {
+export function serialize(value: unknown, replacer?: ReplacerType) {
     try {
-        return JSON.stringify(value);
+        return JSON.stringify(value, replacer);
     } catch {
         return undefined;
     }
