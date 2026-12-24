@@ -8,8 +8,8 @@
 package com.bytechef.ee.embedded.ai.mcp.server.security.web.configurer;
 
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.EmbeddedMcpProtectedResource;
-import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.InsufficientScopeException;
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginAuthenticator;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception.InsufficientScopeException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
