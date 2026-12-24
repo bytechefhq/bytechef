@@ -45,4 +45,12 @@ public class BillingTenantTeardownContributor implements TenantTeardownContribut
     public List<String> tearDown() {
         return billingSubscriptionFacade.cancelSubscriptionsImmediately();
     }
+
+    /**
+     * The ids of the subscriptions are in the tenant's schema. Without them a subscription would be charged forever.
+     */
+    @Override
+    public boolean isRequiredForPurge() {
+        return true;
+    }
 }

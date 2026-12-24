@@ -17,6 +17,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.tenant.TenantContext;
+import io.awspring.cloud.s3.S3Resource;
 import io.awspring.cloud.s3.S3Template;
 import java.io.IOException;
 import java.io.InputStream;
@@ -120,6 +121,20 @@ class AwsFileStorageIntTest {
                 assertThat(existsFileEntry).isTrue();
                 assertThat(existsString).isTrue();
             });
+    }
+
+    @Test
+    void canDeleteTenantFiles() {
+        TenantContext.runWithTenantId("000001", () -> storageService.storeFileContent(DIR_PATH, KEY, DATA));
+        TenantContext.runWithTenantId("0000012", () -> storageService.storeFileContent(DIR_PATH, KEY, DATA));
+
+        storageService.deleteTenantFiles("000001");
+        storageService.deleteTenantFiles("000001");
+
+        assertThat(s3Template.listObjects(BUCKET_NAME, "000001")).extracting(S3Resource::getFilename)
+            .containsExactly("0000012/" + DIR_PATH + "/" + KEY);
+        assertThatThrownBy(() -> storageService.deleteTenantFiles(""))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -69,6 +69,10 @@ final class TenantRoutingS3ChatMemoryRepository implements ChatMemoryRepository 
         this.keyPrefix = keyPrefix;
     }
 
+    static String toBucketName(String bucketPrefix, String tenantId) {
+        return bucketPrefix + "-" + tenantId;
+    }
+
     @Override
     public List<String> findConversationIds() {
         return resolve().findConversationIds();
@@ -94,7 +98,7 @@ final class TenantRoutingS3ChatMemoryRepository implements ChatMemoryRepository 
     }
 
     private ChatMemoryRepository createForTenant(String tenantId) {
-        String bucketName = bucketPrefix + "-" + tenantId;
+        String bucketName = toBucketName(bucketPrefix, tenantId);
 
         ensureBucketExists(bucketName);
 
