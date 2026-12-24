@@ -7,11 +7,13 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -25,6 +27,8 @@ public interface AppTableExecutionFacade {
     Map<String, Object> insert(String key, Map<String, Object> values);
 
     AppTablePageDTO list(String key, AppTableQueryDTO query);
+
+    AppTableOptionsDTO options(String key, String column, @Nullable String search, int limit, int offset);
 
     AppTableSummaryDTO summarize(String key, AppTableSummaryQueryDTO query);
 

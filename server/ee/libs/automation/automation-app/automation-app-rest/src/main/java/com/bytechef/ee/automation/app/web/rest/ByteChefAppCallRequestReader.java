@@ -105,6 +105,14 @@ class ByteChefAppCallRequestReader {
 
                 yield new ByteChefAppCallRequest.ListRows(readText(bodyJsonNode, "key"), readQuery(bodyJsonNode));
             }
+            case "options" -> {
+                requireFields(bodyJsonNode, Set.of("method", "key", "column", "search", "limit", "offset"));
+
+                yield new ByteChefAppCallRequest.ListOptions(
+                    readText(bodyJsonNode, "key"), readText(bodyJsonNode, "column"),
+                    readOptionalText(bodyJsonNode, "search"), readInt(bodyJsonNode, "limit", DEFAULT_LIMIT),
+                    readInt(bodyJsonNode, "offset", 0));
+            }
             case "runWorkflow" -> {
                 requireFields(bodyJsonNode, Set.of("method", "key", "input"));
 

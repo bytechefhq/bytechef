@@ -101,6 +101,13 @@ final class AppLinkedRows {
         return linkedRowId.longValue();
     }
 
+    @Nullable
+    String fetchLabelColumn(String linkColumn) {
+        LinkedTable linkedTable = linkedTables.get(AppDataTableBindingRules.toColumnKey(linkColumn));
+
+        return linkedTable == null ? null : linkedTable.fetchLabelColumn();
+    }
+
     boolean isLinkColumn(String columnName) {
         return linkedTables.containsKey(AppDataTableBindingRules.toColumnKey(columnName));
     }
@@ -161,24 +168,32 @@ final class AppLinkedRows {
     private static String getLabel(
         long linkedRowId, LinkedTable linkedTable, Map<String, @Nullable Object> storedValues) {
 
-        LinkNeed link = linkedTable.link();
+        String labelColumn = linkedTable.fetchLabelColumn();
 
-        String labelColumn = link.labelColumn();
+        if (labelColumn != null &&
+            storedValues.get(AppDataTableBindingRules.toColumnKey(labelColumn)) instanceof String label &&
+            !label.isEmpty()) {
 
-        if (labelColumn != null) {
-            String labelColumnKey = AppDataTableBindingRules.toColumnKey(labelColumn);
-
-            if (linkedTable.hasColumn(labelColumnKey, ColumnType.STRING) &&
-                storedValues.get(labelColumnKey) instanceof String label && !label.isEmpty()) {
-
-                return label;
-            }
+            return label;
         }
 
         return String.valueOf(linkedRowId);
     }
 
     private record LinkedTable(LinkNeed link, Map<String, ColumnType> columnTypes) {
+
+        @Nullable
+        String fetchLabelColumn() {
+            String labelColumn = link.labelColumn();
+
+            if (labelColumn == null ||
+                !hasColumn(AppDataTableBindingRules.toColumnKey(labelColumn), ColumnType.STRING)) {
+
+                return null;
+            }
+
+            return labelColumn;
+        }
 
         boolean hasColumn(String columnKey, ColumnType columnType) {
             return columnTypes.get(columnKey) == columnType;

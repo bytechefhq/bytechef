@@ -34,6 +34,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
@@ -66,6 +67,7 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
@@ -158,6 +160,8 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
     private static final int MAX_REPORT_BYTES = 65536;
+    private static final String OPTIONS_BODY =
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\"}";
     private static final String PREVIEW_REPORTS_PATH =
         "/api/automation/internal/bytechef-app-instances/{id}/preview-reports";
     private static final String PUBLISHED_SOURCE_PATH =
@@ -391,6 +395,48 @@ class ByteChefAppCallApiControllerIntTest {
             "requests",
             new AppTableSummaryQueryDTO(
                 List.of(), List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, null));
+    }
+
+    @Test
+    void testSummarizeByALinkAnswersItsIdAndLabel() throws Exception {
+        List<Group> groups = List.of(
+            new Group(Map.of("customer", new LinkKey(3, "smith")), Map.of("rows", 2L)),
+            new Group(Map.of("customer", new LinkKey(9007199254740993L, "adams")), Map.of("rows", 1L)));
+
+        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+            .thenReturn(new AppTableSummaryDTO(groups, false, "UTC"));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"groups\":[{\"keys\":{\"customer\":{\"id\":3,\"label\":\"smith\"}},\"values\":{\"rows\":2}}," +
+                        "{\"keys\":{\"customer\":{\"id\":\"9007199254740993\",\"label\":\"adams\"}}," +
+                        "\"values\":{\"rows\":1}}],\"isTruncated\":false,\"timeZone\":\"UTC\"}",
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void testOptions() throws Exception {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("since", Date.valueOf("2026-12-02"));
+        values.put("city", null);
+
+        when(appTableExecutionFacade.options("requests", "customer", "mit", 20, 40)).thenReturn(
+            new AppTableOptionsDTO(List.of(Map.of("id", 3L, "label", "smith", "values", values)), true));
+
+        call(
+            session("viewer"),
+            "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":\"mit\"," +
+                "\"limit\":20,\"offset\":40}")
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(
+                        content().json(
+                            "{\"options\":[{\"id\":3,\"label\":\"smith\"," +
+                                "\"values\":{\"since\":\"2026-12-02\",\"city\":null}}],\"isTruncated\":true}",
+                            JsonCompareMode.STRICT));
     }
 
     @Test
@@ -746,6 +792,16 @@ class ByteChefAppCallApiControllerIntTest {
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":\"\"}",
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":9223372036854775808}",
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":\"9223372036854775808\"}",
+        "{\"method\":\"options\",\"key\":\"requests\"}",
+        "{\"method\":\"options\",\"column\":\"customer\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\" \"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":{\"leakedMarker\":1}}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":1}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":[\"leakedMarker\"]}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"limit\":\"leakedMarker\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"offset\":1.5}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"labelColumn\":\"leakedMarker\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"query\":{}}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":[]}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"leakedMarker\":1}}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"limit\":\"leakedMarker\"}}",
@@ -846,7 +902,7 @@ class ByteChefAppCallApiControllerIntTest {
             call(appInstanceId, session("viewer"), "not json").andExpect(status().isBadRequest());
             call(appInstanceId, session("viewer"), LIST_BODY).andExpect(status().isInternalServerError());
 
-            for (String body : List.of("not json", LIST_BODY)) {
+            for (String body : List.of("not json", LIST_BODY, OPTIONS_BODY)) {
                 MvcResult mvcResult = call(appInstanceId, session("viewer"), body)
                     .andExpect(status().isTooManyRequests())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -1345,6 +1401,7 @@ class ByteChefAppCallApiControllerIntTest {
             "{\"groupBy\":[{\"column\":\"created\",\"unit\":\"month\"}]," + measures + "}",
             "{\"groupBy\":[{\"column\":\"created\",\"unit\":1}]," + measures + "}",
             "{\"groupBy\":[{\"column\":\"created\",\"leakedMarker\":1}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"customer\",\"labelColumn\":\"leakedMarker\"}]," + measures + "}",
             "{\"sorts\":[{\"column\":\"rows\",\"direction\":\"desc\"}]," + measures + "}",
             measureQuery("\"name\":\"leakedMarker\""), measureQuery("\"function\":\"COUNT\""),
             measureQuery("\"name\":\"leakedMarker\",\"function\":\"count\""),
