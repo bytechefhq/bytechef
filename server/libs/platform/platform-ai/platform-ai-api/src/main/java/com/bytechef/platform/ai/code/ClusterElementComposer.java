@@ -36,13 +36,8 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns the cluster elements that code passes to a component action, such as the model and the tools of an AI agent,
- * into what the action gets from a workflow node. An element can have cluster elements of its own.
- *
- * <p>
- * The connection of an element is found by the name of the element, so names are unique in the whole tree: an element
- * without a name gets the name of its type, with a number when that name is taken. The keys are visited in alphabetical
- * order, so the same call always gets the same names.
+ * Connections are found by element name, so names must be unique in the whole tree. Keys are visited in alphabetical
+ * order so that the same call always generates the same names.
  *
  * <p>
  * An agent of a Spring Agent can refer to the output of another one, such as {@code ${writer}}, as on the canvas.
@@ -69,12 +64,6 @@ public final class ClusterElementComposer {
         this.defaultConnectionFunction = defaultConnectionFunction;
     }
 
-    /**
-     * @param actionType                the type of the called action, the Chat action of the AI Agent for one
-     * @param clusterElements           the elements by their type, a single one or a list of them
-     * @param componentConnections      the connections the code can name
-     * @param defaultConnectionFunction returns the connection of an element that names none, by its component
-     */
     public static ComposedClusterElements compose(
         WorkflowNodeType actionType, @Nullable Map<String, ?> clusterElements,
         Map<String, ? extends ComponentConnection> componentConnections,
@@ -270,10 +259,6 @@ public final class ClusterElementComposer {
             "Cluster element %s must be an object, such as {type: \"openAi/v1/model\"}".formatted(clusterElementType));
     }
 
-    /**
-     * @param extensions  the extensions of the action call
-     * @param connections the given connections and the connection of each element under the name of the element
-     */
     @SuppressFBWarnings("EI")
     public record ComposedClusterElements(Map<String, ?> extensions, Map<String, ComponentConnection> connections) {
     }

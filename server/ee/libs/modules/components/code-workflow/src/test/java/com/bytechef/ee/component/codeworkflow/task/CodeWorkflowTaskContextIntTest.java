@@ -56,9 +56,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 
 /**
- * Runs the code of a workflow with real agents. The model answers with its connection, the system prompt and the text
- * it got.
- *
  * @version ee
  *
  * @author Ivica Cardic
