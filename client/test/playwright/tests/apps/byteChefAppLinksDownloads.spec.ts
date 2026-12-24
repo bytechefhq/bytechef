@@ -11,16 +11,20 @@ import {ENVIRONMENT_IDS, graphql} from '../../utils/rbacUtils';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
-const AFTER_EARLY_TIME_MILLISECONDS = 600;
+const AFTER_EARLY_TIME_MILLISECONDS = 800;
 const EARLY_TIME_MILLISECONDS = 500;
 const QUIET_PERIOD_MILLISECONDS = 2000;
+const TAP_INTERVAL_MILLISECONDS = 200;
 
 const EXPECTED_PRICES =
     '\ufeffItem,Price\r\n"Desk, white",12.5\r\n"He said ""no""",-3\r\n"two\nlines",\r\ntrue,007\r\n';
 
 const OUTER_PAGE_PATH = '/outer-page-of-the-viewer';
 const OPEN_BUTTON_SELECTOR = '[role="alertdialog"] button:last-child';
+const LARGE_LINK_ADDRESS = 'https://links.example/large';
+const MAIL_ADDRESS = 'mailto:help@links.example';
 const PAGE_ADDRESS = 'https://links.example/page?from=app';
+const REFUSED_OPEN_MESSAGE = 'Move the pointer or wait a moment, then choose Open again.';
 const REQUEST_COUNT = 201;
 const SAVE_BUTTON_SELECTOR = 'button[aria-label^="Save "]';
 
@@ -29,6 +33,11 @@ type ViewerType = FrameLocator | Page;
 interface PointI {
     x: number;
     y: number;
+}
+
+interface RecordingWindowI extends Window {
+    openCalls: unknown[][];
+    pressTimes: number[];
 }
 
 interface WatchedPageI {
@@ -90,13 +99,23 @@ async function clickLikePerson(page: Page, button: Locator): Promise<void> {
     await page.mouse.click(x, y);
 }
 
-async function pressAsSoonAsShown(page: Page, selector: string, {x, y}: PointI): Promise<void> {
+async function waitUntilShown(page: Page, selector: string): Promise<number> {
     const shownTimeHandle = await page.waitForFunction(
-        (buttonSelector) => document.querySelector(buttonSelector) && performance.now(),
+        (elementSelector) => document.querySelector(elementSelector) && performance.now(),
         selector
     );
 
-    const shownTime = Number(await shownTimeHandle.jsonValue());
+    return Number(await shownTimeHandle.jsonValue());
+}
+
+async function expectEarlyInput(page: Page, shownTime: number): Promise<void> {
+    const inputTime = await page.evaluate(() => performance.now());
+
+    expect(inputTime - shownTime, 'the press is early enough for this test').toBeLessThan(EARLY_TIME_MILLISECONDS);
+}
+
+async function pressAsSoonAsShown(page: Page, selector: string, {x, y}: PointI): Promise<void> {
+    const shownTime = await waitUntilShown(page, selector);
 
     await expect(async () => {
         await page.mouse.move(x - 1, y);
@@ -110,9 +129,7 @@ async function pressAsSoonAsShown(page: Page, selector: string, {x, y}: PointI):
 
     await expectState(page, `${selector}:active`);
 
-    const pressTime = await page.evaluate(() => performance.now());
-
-    expect(pressTime - shownTime, 'the press is early enough for this test').toBeLessThan(EARLY_TIME_MILLISECONDS);
+    await expectEarlyInput(page, shownTime);
 }
 
 async function expectState(page: Page, selector: string): Promise<void> {
@@ -236,13 +253,15 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
         await clickWhenPointerArrives(getApp(page).getByRole('link', {name: 'Open the page'}));
 
-        await expect(getOpenButton(page)).toBeVisible();
+        const shownTime = await waitUntilShown(page, OPEN_BUTTON_SELECTOR);
 
         const openPoint = await getCenter(getOpenButton(page));
 
         await page.mouse.move(openPoint.x, openPoint.y, {steps: 5});
 
         await page.mouse.click(openPoint.x, openPoint.y);
+
+        await expectEarlyInput(page, shownTime);
 
         await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
 
@@ -258,7 +277,15 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
         await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
 
+        await expect(getDialog(page).getByRole('status')).toBeEmpty();
+
+        const boxBeforeMessage = await getOpenButton(page).boundingBox();
+
         await getOpenButton(page).click();
+
+        await expect(getDialog(page).getByRole('status')).toHaveText(REFUSED_OPEN_MESSAGE);
+
+        expect(await getOpenButton(page).boundingBox()).toEqual(boxBeforeMessage);
 
         await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
 
@@ -280,7 +307,7 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
         expect(watchedPage.openedPages).toHaveLength(0);
 
-        await expect(getDialog(page)).toContainText('https://links.example/large');
+        await expect(getDialog(page)).toContainText(LARGE_LINK_ADDRESS);
 
         await page.mouse.move(openPoint.x - 20, openPoint.y, {steps: 5});
 
@@ -288,7 +315,61 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
         await page.mouse.click(openPoint.x, openPoint.y);
 
-        await expectOutsidePage(watchedPage, 'https://links.example/large');
+        await expectOutsidePage(watchedPage, LARGE_LINK_ADDRESS);
+    });
+
+    test('Escape closes the question after two quick clicks and after the app takes the focus', async ({
+        authenticatedPage: page,
+        createByteChefApp,
+    }) => {
+        const {instanceId} = await createByteChefApp(readByteChefAppSource('linksAndDownloads'));
+
+        await openViewer(page, instanceId, true);
+
+        const app = getApp(page);
+
+        const cancelButton = getDialog(page).getByRole('button', {name: 'Cancel'});
+        const link = app.getByRole('link', {name: 'Open the page'});
+
+        const expectClosedByEscape = async () => {
+            await expect.poll(() => app.locator('body').evaluate(() => document.hasFocus())).toBe(false);
+
+            await page.keyboard.press('Escape');
+
+            await expect(getDialog(page)).toHaveCount(0);
+        };
+
+        await clickWhenPointerArrives(app.getByLabel('Note'));
+
+        const {x, y} = await getCenter(link);
+
+        for (let round = 0; round < 12; round++) {
+            await test.step(`two clicks, round ${round + 1}`, async () => {
+                await page.mouse.click(x, y);
+
+                await page.waitForTimeout(round % 4);
+
+                await page.mouse.click(x, y);
+
+                await expect(getDialog(page)).toBeVisible();
+
+                await expectClosedByEscape();
+
+                await expectFocusInApp(page);
+            });
+        }
+
+        await test.step('the app takes the focus', async () => {
+            await link.click();
+
+            await expect(cancelButton).toBeFocused();
+
+            await app.getByLabel('Note').evaluate((field) => field.focus());
+
+            await expect(cancelButton).toBeFocused();
+
+            await expectClosedByEscape();
+        });
     });
 
     test('Enter held down on a link for a second leaves the question open', async ({
@@ -379,8 +460,25 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
         await expect(getDialog(page)).toBeVisible();
     });
 
-    test('a mailto link leaves the app and its text in place', async ({authenticatedPage: page, createByteChefApp}) => {
+    test('Open calls the mail program once and leaves the app and its text in place', async ({
+        authenticatedPage: page,
+        createByteChefApp,
+    }) => {
         const {instanceId} = await createByteChefApp(readByteChefAppSource('linksAndDownloads'));
+
+        await page.addInitScript(() => {
+            const recordingWindow = window as unknown as RecordingWindowI;
+
+            const openWindow = window.open.bind(window);
+
+            recordingWindow.openCalls = [];
+
+            window.open = (...openArguments) => {
+                recordingWindow.openCalls.push(openArguments);
+
+                return openWindow(...openArguments);
+            };
+        });
 
         await openViewer(page, instanceId, true);
 
@@ -392,7 +490,7 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
         await app.getByRole('link', {name: 'Write to us'}).click();
 
-        await expect(getDialog(page)).toContainText('mailto:help@links.example');
+        await expect(getDialog(page)).toContainText(MAIL_ADDRESS);
 
         const viewerUrl = page.url();
 
@@ -401,6 +499,10 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
         await expect(getDialog(page)).toHaveCount(0);
 
         await page.waitForTimeout(QUIET_PERIOD_MILLISECONDS);
+
+        const openCalls = await page.evaluate(() => (window as unknown as RecordingWindowI).openCalls);
+
+        expect(openCalls.map(([address, target]) => [address, target])).toEqual([[MAIL_ADDRESS, '_blank']]);
 
         expect(page.url()).toBe(viewerUrl);
 
@@ -510,6 +612,43 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
         await expectFocusInApp(page);
     });
 
+    test('the button of a file keeps the focus while it prepares the file', async ({
+        authenticatedPage: page,
+        createByteChefApp,
+    }) => {
+        const {instanceId} = await createByteChefApp(readByteChefAppSource('linksAndDownloads'));
+
+        await openViewer(page, instanceId, true);
+
+        const app = getApp(page);
+
+        const slowButton = app.getByRole('button', {name: 'Export slowly'});
+
+        await clickWhenPointerArrives(app.getByLabel('Note'));
+
+        await slowButton.focus();
+
+        await page.keyboard.press('Enter');
+
+        await expect(slowButton).toHaveAttribute('aria-disabled', 'true');
+
+        await expect(slowButton).toHaveCSS('cursor', 'default');
+
+        await expect(slowButton).toHaveCSS('opacity', '0.5');
+
+        await expect(slowButton).toBeFocused();
+
+        await page.keyboard.press('Enter');
+
+        await expect(getSaveButton(page)).toBeVisible();
+
+        await expect(slowButton).not.toHaveAttribute('aria-disabled');
+
+        await expect(slowButton).toBeFocused();
+
+        await expectFocusInApp(page);
+    });
+
     test('a mouse press that began too early opens and saves nothing', async ({
         authenticatedPage: page,
         createByteChefApp,
@@ -553,7 +692,7 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
 
             await page.keyboard.press('Enter');
 
-            await expect(getDialog(page)).toContainText('https://links.example/large');
+            await expect(getDialog(page)).toContainText(LARGE_LINK_ADDRESS);
 
             await releaseLate(openPoint);
 
@@ -683,5 +822,74 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
         await expect.poll(() => watchedPage.downloads.length, {message: 'one file'}).toBe(1);
 
         await expectSavedPrices(watchedPage.downloads[0]);
+    });
+});
+
+test.describe('Links of apps on a touch screen', () => {
+    test.use({hasTouch: true});
+
+    test('a run of taps on Open opens nothing, and one tap after a pause opens the page', async ({
+        authenticatedPage: page,
+        createByteChefApp,
+    }) => {
+        const {instanceId} = await createByteChefApp(readByteChefAppSource('linksAndDownloads'));
+
+        const watchedPage = await watchPage(page);
+
+        await page.addInitScript(() => {
+            const recordingWindow = window as unknown as RecordingWindowI;
+
+            recordingWindow.pressTimes = [];
+
+            window.addEventListener(
+                'pointerdown',
+                ({pointerType, timeStamp}) => pointerType === 'touch' && recordingWindow.pressTimes.push(timeStamp),
+                true
+            );
+        });
+
+        await openViewer(page, instanceId, true);
+
+        const largeLink = getApp(page).getByRole('link', {name: 'Large link'});
+
+        await expect(async () => {
+            await largeLink.tap();
+
+            await expect(getDialog(page)).toBeVisible({timeout: 1000});
+        }).toPass({timeout: 30000});
+
+        const {x, y} = await getCenter(getOpenButton(page));
+
+        await page.keyboard.press('Escape');
+
+        await expect(getDialog(page)).toHaveCount(0);
+
+        const startTime = Date.now();
+
+        for (let tapIndex = 0; tapIndex < 15; tapIndex++) {
+            await page.waitForTimeout(Math.max(0, startTime + tapIndex * TAP_INTERVAL_MILLISECONDS - Date.now()));
+
+            await page.touchscreen.tap(x, y);
+        }
+
+        const pressTimes = await page.evaluate(() => (window as unknown as RecordingWindowI).pressTimes);
+
+        const pauses = pressTimes.slice(1).map((pressTime, index) => pressTime - pressTimes[index]);
+
+        expect(pressTimes.length, 'the question gets the taps').toBeGreaterThan(5);
+
+        expect(Math.max(...pauses), 'the taps are quick enough for this test').toBeLessThan(EARLY_TIME_MILLISECONDS);
+
+        await expect(getDialog(page)).toContainText(LARGE_LINK_ADDRESS);
+
+        await expect(getDialog(page).getByRole('status')).toHaveText(REFUSED_OPEN_MESSAGE);
+
+        await page.waitForTimeout(AFTER_EARLY_TIME_MILLISECONDS);
+
+        expect(watchedPage.openedPages).toHaveLength(0);
+
+        await page.touchscreen.tap(x, y);
+
+        await expectOutsidePage(watchedPage, LARGE_LINK_ADDRESS);
     });
 });
