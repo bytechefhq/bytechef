@@ -1,10 +1,9 @@
-import {useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useInsertionEffect, useMemo, useRef, useState} from 'react';
 
 import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
-import {reportError} from './errors';
-import {getAcknowledgedSequence} from './operationQueue';
-import {refreshAfterWrite, registerTableLoad} from './tableWrites';
+import {refreshAfterWrite} from './tableWrites';
+import {useServerData} from './useServerData';
 
 import type {ConditionI, FilterOperationType, RowIdType, TableQueryI} from './protocol';
 import type {AppUserI} from './workerSource';
@@ -52,10 +51,7 @@ const FIRST_POLL_DELAY = 1000;
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
 const MAXIMUM_POLL_DELAY = 10_000;
-const MAXIMUM_QUICK_RELOADS = 10;
 const POLL_DELAY_FACTOR = 1.5;
-const QUICK_RELOAD_TIME = 1000;
-const SLOW_RELOAD_INTERVAL = 2000;
 const TOO_MANY_ROWS_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
 const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
 
@@ -66,43 +62,17 @@ export function setUser(user: AppUserI) {
 }
 
 export function useTable(key: string, options: TableOptionsI = {}) {
-    const [keyedState, setKeyedState] = useState({key, state: INITIAL_TABLE_STATE});
+    const {reload, state} = useServerData({
+        hookName: 'useTable',
+        initialState: INITIAL_TABLE_STATE,
+        key,
+        load: loadRows,
+        options,
+    });
 
-    const lastLoadRef = useRef({quickReloads: 0, selection: '', sequence: 0, startedAt: -Infinity});
-    const latestRequestRef = useRef(0);
-    const loadRef = useRef<(() => Promise<void>) | null>(null);
-
-    const selection = JSON.stringify([key, {...options, limit: undefined, offset: undefined}]);
     const serializedOptions = JSON.stringify(options);
 
-    const load = useCallback(async () => {
-        const request = ++latestRequestRef.current;
-
-        lastLoadRef.current.startedAt = performance.now();
-
-        const updateState = (getNextState: (previousState: TableStateI) => TableStateI) => {
-            if (request === latestRequestRef.current) {
-                setKeyedState((previous) => ({
-                    key,
-                    state: getNextState(previous.key === key ? previous.state : INITIAL_TABLE_STATE),
-                }));
-            }
-        };
-
-        try {
-            const {rows, total} = await listRows(key, toQuery(JSON.parse(serializedOptions)));
-
-            updateState(() => ({error: null, isLoading: false, rows, total}));
-        } catch (error) {
-            updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
-        }
-    }, [key, serializedOptions]);
-
     const loadAll = useCallback(() => listAllRows(key, JSON.parse(serializedOptions)), [key, serializedOptions]);
-
-    const reload = useCallback(async () => {
-        await loadRef.current?.();
-    }, []);
 
     const actions = useMemo(
         () => ({
@@ -116,51 +86,7 @@ export function useTable(key: string, options: TableOptionsI = {}) {
         [key, reload]
     );
 
-    useEffect(() => registerTableLoad(key, reload), [key, reload]);
-
-    useEffect(() => {
-        const lastLoad = lastLoadRef.current;
-
-        const sequence = getAcknowledgedSequence();
-        const passedTime = performance.now() - lastLoad.startedAt;
-
-        const isSlowedDown = lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS;
-
-        const isQuickReload =
-            selection !== lastLoad.selection &&
-            sequence === lastLoad.sequence &&
-            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
-
-        lastLoad.quickReloads = isQuickReload ? lastLoad.quickReloads + 1 : 0;
-        lastLoad.selection = selection;
-        lastLoad.sequence = sequence;
-
-        loadRef.current = load;
-
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-        if (lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS) {
-            reportError(
-                new Error(
-                    `useTable('${key}') gets different options on every render, so it loads its rows again and again. ` +
-                        'Keep values such as new Date() in state or useMemo.'
-                ),
-                'render'
-            );
-
-            timeoutId = setTimeout(() => void load(), SLOW_RELOAD_INTERVAL - passedTime);
-        } else {
-            void load();
-        }
-
-        return () => {
-            clearTimeout(timeoutId);
-
-            loadRef.current = null;
-        };
-    }, [key, load, selection]);
-
-    return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions, loadAll};
+    return {...state, ...actions, loadAll};
 }
 
 export function useUser() {
@@ -254,6 +180,12 @@ async function listRows(key: string, query: TableQueryI) {
     }
 
     return page;
+}
+
+async function loadRows(key: string, options: TableOptionsI) {
+    const {rows, total} = await listRows(key, toQuery(options));
+
+    return {rows, total};
 }
 
 async function runWorkflow(key: string, input: Record<string, unknown>, signal?: AbortSignal) {
