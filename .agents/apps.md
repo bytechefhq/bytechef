@@ -802,14 +802,15 @@ Where each check lives:
     again. Escape always closes the question.
   - A click counts from its press. A click without a press seen by the window, as a screen reader or voice control can
     make it, counts from its own time and needs no movement of the mouse. On a device with a touch screen
-    (`navigator.maxTouchPoints` above 0) the first one per question and per file is refused and starts the 500 ms
-    again; without a touch screen only if its `pointerType` is anything but `mouse` or empty. The browser picks the
-    target of a tap when the finger lifts, so a finger that was already down on the app when the question or the bar
-    appeared clicks what is under it then, and the window never sees that press. A mouse clicks a button only if the
-    press was on it too, and such a press is always seen: the guard listens in a layout effect, before the question or
-    the bar is painted. The `pointerType` alone is not enough, because the WebKit of Playwright names the click of a
-    tap `mouse`. The held touch is proved only in Chromium: Playwright can't hold one in Firefox or WebKit, and nobody
-    has tried it in Safari on an iPhone or iPad.
+    (`navigator.maxTouchPoints` above 0) the first one per question and per file is refused and starts the 500 ms again;
+    without a touch screen only if its `pointerType` is missing or anything but `mouse` or empty. A click by touch or
+    pen after a press of the mouse counts as a click without a press, because it isn't the click of that press. The
+    browser picks the target of a tap when the finger lifts, so a finger that was already down on the app when the
+    question or the bar appeared clicks what is under it then, and the window never sees that press. A mouse clicks a
+    button only if the press was on it too, and such a press is always seen: the guard listens in a layout effect,
+    before the question or the bar is painted. The `pointerType` alone is not enough, because the WebKit of Playwright
+    names the click of a tap `mouse`. The held touch is proved only in Chromium: Playwright can't hold one in Firefox or
+    WebKit, and nobody has tried it in Safari on an iPhone or iPad.
   - Open under a mouse also needs a movement of 10 px since the question appeared. Touch, pen and keys don't.
   - After a refused click on Open the question says "Move the pointer or wait a moment, then choose Open again." The
     line has its place from the start, so that Open never moves. Every second message ends with a non-breaking space,
