@@ -18,6 +18,11 @@ package com.bytechef.platform.openquestion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.platform.openquestion.config.OpenQuestionIntTestConfiguration;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
@@ -33,11 +38,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -55,6 +63,9 @@ public class OpenQuestionServiceIntTest {
 
     @Autowired
     private OpenQuestionService openQuestionService;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @AfterEach
     public void afterEach() {
@@ -192,33 +203,73 @@ public class OpenQuestionServiceIntTest {
     }
 
     @Test
+    public void testClaimSeesAReleaseCommittedDuringItsTransaction() throws Exception {
+        OpenQuestion openQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
+
+        openQuestionService.claim(openQuestion.getId(), "answer1");
+
+        OpenQuestionRepository releasingOpenQuestionRepository = mock(
+            OpenQuestionRepository.class, delegatesTo(openQuestionRepository));
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            doAnswer(invocation -> {
+                int updatedRowCount = openQuestionRepository.claim(
+                    invocation.getArgument(0), invocation.getArgument(1));
+
+                Future<?> releaseFuture = executorService.submit(
+                    () -> openQuestionService.release(openQuestion.getId(), "answer1"));
+
+                releaseFuture.get(30, TimeUnit.SECONDS);
+
+                return updatedRowCount;
+            }).doAnswer(delegatesTo(openQuestionRepository))
+                .when(releasingOpenQuestionRepository)
+                .claim(anyLong(), anyString());
+
+            OpenQuestionService releasingOpenQuestionService = new OpenQuestionServiceImpl(
+                releasingOpenQuestionRepository);
+
+            TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+            ClaimResult claimResult = transactionTemplate.execute(
+                transactionStatus -> releasingOpenQuestionService.claim(openQuestion.getId(), "answer1"));
+
+            assertThat(claimResult).isEqualTo(ClaimResult.CLAIMED);
+        }
+
+        assertOpenQuestion(openQuestion, "answer1", false);
+    }
+
+    @Test
     public void testParallelClaimsOfDifferentMessagesGiveOneClaim() throws Exception {
         try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
             for (int attempt = 0; attempt < 20; attempt++) {
                 OpenQuestion openQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
-                CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
-                List<Future<ClaimResult>> claimResultFutures = new ArrayList<>();
 
-                for (String answerMessageId : List.of("answer1", "answer2")) {
-                    claimResultFutures.add(
-                        executorService.submit(() -> {
-                            cyclicBarrier.await(10, TimeUnit.SECONDS);
+                List<ClaimResult> claimResults = claimInParallel(
+                    executorService, openQuestion, List.of("answer1", "answer2"));
 
-                            return openQuestionService.claim(openQuestion.getId(), answerMessageId);
-                        }));
-                }
-
-                Future<ClaimResult> firstClaimResultFuture = claimResultFutures.getFirst();
-                Future<ClaimResult> secondClaimResultFuture = claimResultFutures.getLast();
-
-                ClaimResult firstClaimResult = firstClaimResultFuture.get(30, TimeUnit.SECONDS);
-                ClaimResult secondClaimResult = secondClaimResultFuture.get(30, TimeUnit.SECONDS);
-
-                assertThat(List.of(firstClaimResult, secondClaimResult))
-                    .containsExactlyInAnyOrder(ClaimResult.CLAIMED, ClaimResult.REFUSED);
+                assertThat(claimResults).containsExactlyInAnyOrder(ClaimResult.CLAIMED, ClaimResult.REFUSED);
 
                 assertOpenQuestion(
-                    openQuestion, firstClaimResult == ClaimResult.CLAIMED ? "answer1" : "answer2", false);
+                    openQuestion, claimResults.getFirst() == ClaimResult.CLAIMED ? "answer1" : "answer2", false);
+            }
+        }
+    }
+
+    @Test
+    public void testParallelClaimsOfTheSameMessageGiveOneClaim() throws Exception {
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            for (int attempt = 0; attempt < 20; attempt++) {
+                OpenQuestion openQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
+
+                List<ClaimResult> claimResults = claimInParallel(
+                    executorService, openQuestion, List.of("answer1", "answer1"));
+
+                assertThat(claimResults).containsExactlyInAnyOrder(
+                    ClaimResult.CLAIMED, ClaimResult.ALREADY_CLAIMED_BY_THIS_MESSAGE);
+
+                assertOpenQuestion(openQuestion, "answer1", false);
             }
         }
     }
@@ -311,7 +362,7 @@ public class OpenQuestionServiceIntTest {
             .containsExactlyInAnyOrder(laterExpiredOpenQuestion.getId(), openQuestion.getId());
     }
 
-    private void assertOpenQuestion(OpenQuestion openQuestion, String answerMessageId, boolean closed) {
+    private void assertOpenQuestion(OpenQuestion openQuestion, @Nullable String answerMessageId, boolean closed) {
         OpenQuestion storedOpenQuestion = getOpenQuestion(openQuestion.getId());
 
         assertThat(storedOpenQuestion.getAnswerMessageId()).isEqualTo(answerMessageId);
@@ -330,6 +381,30 @@ public class OpenQuestionServiceIntTest {
         openQuestion.setResumeId("resume1");
 
         return openQuestion;
+    }
+
+    private List<ClaimResult> claimInParallel(
+        ExecutorService executorService, OpenQuestion openQuestion, List<String> answerMessageIds) throws Exception {
+
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(answerMessageIds.size());
+        List<Future<ClaimResult>> claimResultFutures = new ArrayList<>();
+
+        for (String answerMessageId : answerMessageIds) {
+            claimResultFutures.add(
+                executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    return openQuestionService.claim(openQuestion.getId(), answerMessageId);
+                }));
+        }
+
+        List<ClaimResult> claimResults = new ArrayList<>();
+
+        for (Future<ClaimResult> claimResultFuture : claimResultFutures) {
+            claimResults.add(claimResultFuture.get(30, TimeUnit.SECONDS));
+        }
+
+        return claimResults;
     }
 
     private OpenQuestion createOpenQuestion(String conversationId, long jobId) {

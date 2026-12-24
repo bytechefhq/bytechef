@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -31,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class OpenQuestionServiceImpl implements OpenQuestionService {
+
+    private static final int MAX_CLAIM_ATTEMPTS = 3;
 
     private final OpenQuestionRepository openQuestionRepository;
 
@@ -57,16 +60,32 @@ public class OpenQuestionServiceImpl implements OpenQuestionService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ClaimResult claim(long id, String answerMessageId) {
-        if (openQuestionRepository.claim(id, answerMessageId) > 0) {
-            return ClaimResult.CLAIMED;
+        for (int attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt++) {
+            if (openQuestionRepository.claim(id, answerMessageId) > 0) {
+                return ClaimResult.CLAIMED;
+            }
+
+            OpenQuestion openQuestion = openQuestionRepository.findById(id)
+                .orElse(null);
+
+            if (openQuestion == null) {
+                return ClaimResult.REFUSED;
+            }
+
+            String claimedAnswerMessageId = openQuestion.getAnswerMessageId();
+
+            if (answerMessageId.equals(claimedAnswerMessageId)) {
+                return ClaimResult.ALREADY_CLAIMED_BY_THIS_MESSAGE;
+            }
+
+            if (claimedAnswerMessageId != null || openQuestion.isClosed()) {
+                return ClaimResult.REFUSED;
+            }
         }
 
-        return openQuestionRepository.findById(id)
-            .map(OpenQuestion::getAnswerMessageId)
-            .filter(answerMessageId::equals)
-            .map(claimedAnswerMessageId -> ClaimResult.ALREADY_CLAIMED_BY_THIS_MESSAGE)
-            .orElse(ClaimResult.REFUSED);
+        return ClaimResult.REFUSED;
     }
 
     @Override
