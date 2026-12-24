@@ -190,9 +190,7 @@ export default function ApprovalTaskCreateDialog({trigger}: ApprovalTaskCreateDi
                                     <Label>Due Date</Label>
 
                                     <DatePicker
-                                        onChange={(date) =>
-                                            handleFormChange('dueDate', date ? date.toISOString().split('T')[0] : '')
-                                        }
+                                        onChange={(date) => handleFormChange('dueDate', date ? date.toISOString() : '')}
                                         value={form.dueDate ? new Date(form.dueDate) : undefined}
                                     />
                                 </fieldset>
