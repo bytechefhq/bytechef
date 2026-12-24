@@ -2458,13 +2458,17 @@ class AppTableExecutionFacadeIntTest {
 
         String search = searched ? "customer" : null;
 
-        assertThat(options(search).options()).hasSize(50);
-        assertThat(options(search).truncated()).isFalse();
+        AppTableOptionsDTO completeOptions = options(search);
+
+        assertThat(completeOptions.options()).hasSize(50);
+        assertThat(completeOptions.truncated()).isFalse();
 
         insertCustomer("customer 50", null);
 
-        assertThat(options(search).options()).hasSize(50);
-        assertThat(options(search).truncated()).isTrue();
+        AppTableOptionsDTO truncatedOptions = options(search);
+
+        assertThat(truncatedOptions.options()).hasSize(50);
+        assertThat(truncatedOptions.truncated()).isTrue();
     }
 
     @Test
@@ -2616,6 +2620,34 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
+    void testOptionsTellNothingWhenTheLabelColumnBecomesANumberMeanwhile() {
+        insertCustomer("Ana", null);
+
+        ticketsTableId = createDataTable(
+            WORKSPACE_ID, new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING),
+            linkTo("customer", customersTableId));
+
+        TableNeed ticketsNeed = newTicketsNeed(AppDataTableOperation.CREATE);
+
+        confirmTickets(
+            new TableNeed(
+                ticketsNeed.tableName(), Map.of("name", ColumnType.STRING, "customer", ColumnType.LINK),
+                ticketsNeed.operations(), ticketsNeed.ownerColumn(), List.of("name", "customer"), Map.of(),
+                ticketsNeed.links()));
+
+        doAnswer(
+            runThenCall(() -> {
+                dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+                dataTableService.addColumn(
+                    customersTableId, new ColumnSpec("name", ColumnType.NUMBER), ENVIRONMENT_ID);
+            })).when(dataTableRowService)
+                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+
+        assertRefusedWithExactMessage(
+            () -> options("an"), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The request could not be carried out.");
+    }
+
+    @Test
     void testOptionsUseTheFirstVersionThatMayWriteTheLinkAndWhoseStoredTablesAreTheTargets() {
         long customerId = insertCustomer("Ana", "Split");
 
@@ -2638,7 +2670,9 @@ class AppTableExecutionFacadeIntTest {
             .when(appReachResolver)
             .getReach(any());
 
-        assertThat(options(null).options()).containsExactly(
+        AppTableOptionsDTO options = options(null);
+
+        assertThat(options.options()).containsExactly(
             Map.of("id", customerId, "label", "Ana", "values", Map.of("name", "Ana")));
 
         doReturn(new AppReach(List.of(), List.of(), List.of(readReach, movedReach), List.of())).when(appReachResolver)

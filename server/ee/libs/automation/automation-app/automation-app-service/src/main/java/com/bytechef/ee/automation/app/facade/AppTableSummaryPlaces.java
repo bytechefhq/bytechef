@@ -28,7 +28,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 class AppTableSummaryPlaces {
 
-    private static final String APP_BUSY_MESSAGE = "Too many calls, try again later";
+    private static final String APP_BUSY_MESSAGE =
+        "Too many totals of this app are being computed, try again later";
     private static final int APP_PLACES = 4;
     private static final Duration MAX_WAIT = Duration.ofSeconds(5);
     private static final long RETRY_AFTER_SECONDS = 2;

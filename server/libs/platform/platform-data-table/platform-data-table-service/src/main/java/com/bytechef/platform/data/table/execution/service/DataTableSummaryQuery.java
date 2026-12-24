@@ -38,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -72,6 +73,7 @@ final class DataTableSummaryQuery {
     private final List<ColumnSpec> groupColumnSpecs = new ArrayList<>();
     private final boolean h2;
     private final List<String> innerColumns = new ArrayList<>();
+    private final Set<String> linkAliases = new HashSet<>();
     private final Map<Integer, LinkLabel> linkLabels = new TreeMap<>();
     private final List<String> measureColumns = new ArrayList<>();
     private final DataTableRowSummary summary;
@@ -215,6 +217,7 @@ final class DataTableSummaryQuery {
 
             checkType(labelColumnSpec, "A label", LABEL_TYPES);
 
+            linkAliases.add("k" + groupColumnSpecs.size());
             linkLabels.put(
                 groupColumnSpecs.size(),
                 new LinkLabel(linkedTable.identifier(), identifierEscaper.apply(labelColumnSpec.name())));
@@ -346,7 +349,7 @@ final class DataTableSummaryQuery {
             String alias = getAlias(sort.column());
             String sortOrder = " " + sort.direction() + " NULLS LAST";
 
-            if (isLinkAlias(alias)) {
+            if (linkAliases.contains(alias)) {
                 orderTerms.add(toLabelAlias(alias) + sortOrder);
                 orderTerms.add(alias + " NULLS LAST");
             } else {
@@ -359,7 +362,7 @@ final class DataTableSummaryQuery {
         for (int index = 0; index < groupColumnSpecs.size(); index++) {
             String alias = "k" + index;
 
-            if (isLinkAlias(alias)) {
+            if (linkAliases.contains(alias)) {
                 orderTerms.add(toLabelAlias(alias) + keyOrder);
             }
 
@@ -391,12 +394,6 @@ final class DataTableSummaryQuery {
         ColumnSpec firstColumnSpec = groupColumnSpecs.getFirst();
 
         return DATE_TYPES.contains(firstColumnSpec.type());
-    }
-
-    private boolean isLinkAlias(String alias) {
-        return linkLabels.keySet()
-            .stream()
-            .anyMatch(index -> alias.equals("k" + index));
     }
 
     private StringBuilder joinLinkedTables(String groupsSql) {

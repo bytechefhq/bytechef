@@ -298,7 +298,7 @@ class AppTableExecutionFacadeTest {
 
     @ParameterizedTest
     @CsvSource({
-        "2, 4, app, 'Too many calls, try again later'",
+        "2, 4, app, 'Too many totals of this app are being computed, try again later'",
         "3, 10, server, 'The server is busy, try again later'"
     })
     void testSummaryWithoutAFreePlaceLeavesOnlyALogLine(
