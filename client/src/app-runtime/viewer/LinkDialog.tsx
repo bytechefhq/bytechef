@@ -9,18 +9,20 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {type MouseEvent} from 'react';
+import {type MouseEvent, useId} from 'react';
 
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 
 interface LinkDialogProps {
     address: URL;
     onClose: () => void;
+    onCloseAutoFocus: () => void;
     onOpen: () => void;
 }
 
-export const LinkDialog = ({address, onClose, onOpen}: LinkDialogProps) => {
+export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDialogProps) => {
     const {hasMouseMoved, ignoreKeys, isTooEarly} = useEarlyInputGuard();
+    const targetId = useId();
 
     const {hostname, href, protocol} = address;
 
@@ -40,7 +42,13 @@ export const LinkDialog = ({address, onClose, onOpen}: LinkDialogProps) => {
 
     return (
         <AlertDialog onOpenChange={(isOpen) => !isOpen && onClose()} open>
-            <AlertDialogContent className="max-h-full overflow-y-auto" onKeyDown={ignoreKeys} onKeyUp={ignoreKeys}>
+            <AlertDialogContent
+                aria-describedby={targetId}
+                className="max-h-full overflow-y-auto"
+                onCloseAutoFocus={onCloseAutoFocus}
+                onKeyDown={ignoreKeys}
+                onKeyUp={ignoreKeys}
+            >
                 <AlertDialogHeader>
                     <AlertDialogTitle>
                         {protocol === 'mailto:'
@@ -53,7 +61,11 @@ export const LinkDialog = ({address, onClose, onOpen}: LinkDialogProps) => {
                     </AlertDialogDescription>
                 </AlertDialogHeader>
 
-                {hostname && <strong className="max-h-40 overflow-y-auto font-semibold break-all">{hostname}</strong>}
+                {hostname && (
+                    <strong className="max-h-40 overflow-y-auto font-semibold break-all" id={targetId}>
+                        {hostname}
+                    </strong>
+                )}
 
                 <div
                     aria-label="Address"
@@ -61,7 +73,7 @@ export const LinkDialog = ({address, onClose, onOpen}: LinkDialogProps) => {
                     role="region"
                     tabIndex={0}
                 >
-                    {href}
+                    <span id={hostname ? undefined : targetId}>{href}</span>
                 </div>
 
                 <AlertDialogFooter>

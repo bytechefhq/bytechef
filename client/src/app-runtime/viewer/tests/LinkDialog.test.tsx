@@ -10,7 +10,14 @@ describe('LinkDialog', () => {
     let user: ReturnType<typeof userEvent.setup>;
 
     const renderDialog = (address = 'https://example.com/a?b=c') =>
-        render(<LinkDialog address={new URL(address)} onClose={onClose} onOpen={onOpen} />);
+        render(
+            <LinkDialog
+                address={new URL(address)}
+                onClose={onClose}
+                onCloseAutoFocus={() => undefined}
+                onOpen={onOpen}
+            />
+        );
 
     const showDialog = (address?: string) => {
         renderDialog(address);
@@ -34,6 +41,11 @@ describe('LinkDialog', () => {
         sendPointer('pointermove', 100);
         sendPointer('pointermove', 100 + distance);
     };
+
+    const press = (button: HTMLElement, pointerType: string) =>
+        fireEvent.pointerDown(button, {clientX: 100, clientY: 100, pointerType});
+
+    const release = (button: HTMLElement) => fireEvent.click(button, {detail: 1});
 
     const clickWithPointer = (button: HTMLElement, pointerType = 'mouse', time?: number) => {
         const pointerDown = createEvent.pointerDown(button, {clientX: 100, clientY: 100, pointerType});
@@ -72,6 +84,7 @@ describe('LinkDialog', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
         vi.useRealTimers();
     });
 
@@ -84,6 +97,9 @@ describe('LinkDialog', () => {
                 screen.getByText('An app can put data into an address. Open it only if you expect it.')
             ).toBeInTheDocument();
             expect(screen.getByText('example.com').tagName).toBe('STRONG');
+            expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+                /^(?=.*\bexample\.com\b)(?=.*An app can put data into an address\.)/
+            );
             expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent('https://example.com:8443/a?b=c');
         });
 
@@ -100,6 +116,15 @@ describe('LinkDialog', () => {
             const dialog = screen.getByRole('alertdialog', {name: 'Open this address outside the app?'});
 
             expect(dialog.querySelector('strong')).toBeNull();
+            const describedElementIds = dialog.getAttribute('aria-describedby')!.split(' ');
+
+            for (const describedElementId of describedElementIds) {
+                expect(document.getElementById(describedElementId)).not.toHaveAttribute('aria-label');
+            }
+
+            expect(dialog).toHaveAccessibleDescription(
+                /^(?=.*mailto:ana@example\.com)(?=.*An app can put data into an address\.)/
+            );
             expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent('mailto:ana@example.com');
         });
 
@@ -171,6 +196,56 @@ describe('LinkDialog', () => {
             expectOpenDialog();
         });
 
+        it.each([
+            ['mouse', 'Open'],
+            ['mouse', 'Cancel'],
+            ['touch', 'Open'],
+            ['touch', 'Cancel'],
+        ])('ignores an early press by %s on %s that is released late', (pointerType, name) => {
+            showDialog();
+            moveMouse(50);
+            wait(420);
+
+            const button = screen.getByRole('button', {name});
+
+            press(button, pointerType);
+            wait(100);
+            release(button);
+
+            expectOpenDialog();
+
+            press(button, pointerType);
+            release(button);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['mouse', 'touch'])('ignores a press by %s from before the dialog appeared', (pointerType) => {
+            sendPointer('pointerdown', 100, pointerType);
+            showDialog();
+            moveMouse(50);
+            wait(5000);
+
+            release(getOpenButton());
+            release(getCancelButton());
+
+            expectOpenDialog();
+
+            clickWithPointer(getCancelButton(), pointerType);
+
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it('takes a click without a pointer after an early press', () => {
+            showDialog();
+            press(getOpenButton(), 'mouse');
+            wait(600);
+
+            fireEvent.click(getOpenButton(), {detail: 0});
+
+            expect(onOpen).toHaveBeenCalledTimes(1);
+        });
+
         it.each(['Enter', ' '])('ignores the key "%s" that was pressed early and is handled late', (key) => {
             showDialog();
 
@@ -213,8 +288,6 @@ describe('LinkDialog', () => {
             clickWithPointer(getCancelButton());
 
             expect(onClose).toHaveBeenCalledTimes(1);
-
-            vi.unstubAllGlobals();
         });
 
         it.each(['Enter', ' '])('always ignores the repeated key "%s"', (key) => {
@@ -280,7 +353,8 @@ describe('LinkDialog', () => {
             wait(600);
 
             sendPointer('pointermove', 700);
-            fireEvent.click(getOpenButton(), {detail: 1});
+            sendPointer('pointerdown', 700);
+            release(getOpenButton());
 
             expectOpenDialog();
         });

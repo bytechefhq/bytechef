@@ -3,7 +3,7 @@ import {type KeyboardEvent, type SyntheticEvent, useCallback, useEffect, useMemo
 export interface EarlyInputGuardI {
     hasMouseMoved: () => boolean;
     ignoreKeys: (event: KeyboardEvent) => void;
-    isTooEarly: (event: SyntheticEvent) => boolean;
+    isTooEarly: (event: SyntheticEvent<Element, UIEvent>) => boolean;
 }
 
 interface PointI {
@@ -18,15 +18,17 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
     const hasMovedRef = useRef(false);
     const isMouseRef = useRef(true);
     const isSpacePressedRef = useRef(false);
+    const pressTimeRef = useRef(-Infinity);
     const startPointRef = useRef<PointI | undefined>(undefined);
     const startTimeRef = useRef(Infinity);
 
     const hasMouseMoved = useCallback(() => !isMouseRef.current || hasMovedRef.current, []);
 
-    const isTooEarly = useCallback(
-        ({nativeEvent}: SyntheticEvent) => nativeEvent.timeStamp - startTimeRef.current < EARLY_TIME,
-        []
-    );
+    const isTooEarly = useCallback(({nativeEvent: {detail, timeStamp}}: SyntheticEvent<Element, UIEvent>) => {
+        const inputTime = detail > 0 ? Math.min(pressTimeRef.current, timeStamp) : timeStamp;
+
+        return inputTime - startTimeRef.current < EARLY_TIME;
+    }, []);
 
     const ignoreKeys = useCallback(
         (event: KeyboardEvent) => {
@@ -65,6 +67,7 @@ export function useEarlyInputGuard(): EarlyInputGuardI {
 
             if (type === 'pointerdown') {
                 isMouseRef.current = isMouse;
+                pressTimeRef.current = timeStamp;
             }
 
             if (!isMouse || timeStamp < startTimeRef.current) {
