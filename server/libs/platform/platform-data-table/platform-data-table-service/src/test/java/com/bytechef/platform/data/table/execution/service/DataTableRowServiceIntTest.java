@@ -55,6 +55,7 @@ import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -69,6 +70,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -861,6 +863,50 @@ class DataTableRowServiceIntTest {
         assertEquals(
             List.of(typedIds.get(0), typedIds.get(1)),
             findTypedIds(List.of(filter("price", Operation.NOT_EMPTY, null))));
+    }
+
+    @Test
+    void testErrorsAboutOneColumnNameTheStoredColumn() {
+        assertColumnException(
+            "title", "Value for column 'title' must be a single value, not a list or an object",
+            () -> dataTableRowService.insertRow(itemsId, Map.of("TITLE", List.of("a")), DEV_ENVIRONMENT_ID));
+        assertColumnException(
+            "amount", "Value 'abc' is not a valid integer for column 'amount'",
+            () -> dataTableRowService.updateRow(
+                itemsId, itemIds.getFirst(), Map.of("Amount", "abc"), DEV_ENVIRONMENT_ID));
+        assertColumnException(
+            "due", "Value '5' is not a valid date for column 'due'; use an ISO format such as 2026-01-31",
+            () -> findTypedIds(List.of(filter("DUE", Operation.EQUALS, 5))));
+        assertColumnException(
+            "due", "Value '2026-02-30' is not a valid date for column 'due'",
+            () -> findTypedIds(List.of(filter("Due", Operation.EQUALS, "2026-02-30"))));
+        assertColumnException(
+            "id", "Value 'abc' is not a valid integer for column 'id'",
+            () -> findItemIds(List.of(filter("ID", Operation.EQUALS, "abc")), null));
+        assertColumnException(
+            "amount", "Filter operation CONTAINS is only supported on text columns, but column 'amount' is INTEGER",
+            () -> findItemIds(List.of(filter("AMOUNT", Operation.CONTAINS, "1")), null));
+        assertColumnException(
+            "amount", "Filter on column 'amount' with operation BETWEEN has Value 9 after To Value 1",
+            () -> findItemIds(List.of(filter("Amount", Operation.BETWEEN, List.of(9, 1))), null));
+
+        DataTableRowSummary dataTableRowSummary = new DataTableRowSummary(
+            List.of(), List.of(new Measure("total", Function.SUM, "TITLE")), List.of(), 1, ZoneOffset.UTC);
+
+        assertColumnException(
+            "title", "The function SUM does not fit column 'title' of type STRING; it fits columns of type",
+            () -> dataTableRowService.summarizeRows(
+                itemsId, DataTableRowConditions.matchAll(), dataTableRowSummary, Duration.ofSeconds(10),
+                DEV_ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testErrorsThatListOtherColumnsAreNotAboutOneColumn() {
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class,
+            () -> findItemIds(List.of(filter("missing", Operation.EQUALS, "x")), null));
+
+        assertFalse(illegalArgumentException instanceof DataTableColumnException);
     }
 
     @Test
@@ -1751,6 +1797,15 @@ class DataTableRowServiceIntTest {
         assertEquals("a", dataTableRowOptional.get()
             .values()
             .get("title"));
+    }
+
+    private static void assertColumnException(String columnName, String messageStart, Executable executable) {
+        DataTableColumnException dataTableColumnException = assertThrows(DataTableColumnException.class, executable);
+
+        String message = dataTableColumnException.getMessage();
+
+        assertEquals(columnName, dataTableColumnException.getColumnName());
+        assertTrue(message.startsWith(messageStart), message);
     }
 
     private static void assertMessageContains(String expectedMessagePart, Executable executable) {

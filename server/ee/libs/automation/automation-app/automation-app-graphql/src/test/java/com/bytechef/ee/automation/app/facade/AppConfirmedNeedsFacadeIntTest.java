@@ -185,7 +185,7 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
-    void testConfirmRefusesATableWithALinkColumnOrTargetedByOne() {
+    void testConfirmRefusesATableWithALinkColumnAndAcceptsATableTargetedByOne() {
         long appId = createByteChefAppNeedingItems();
 
         int projectVersion = publishProject();
@@ -209,11 +209,11 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         assertErrorType(
             () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(71L)),
             AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
-        assertErrorType(
-            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(73L)),
-            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
         assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
             .needs()).isEmpty();
+        assertThat(appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(73L))
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactly(73L);
     }
 
     @Test

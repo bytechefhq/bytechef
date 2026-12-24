@@ -10,7 +10,9 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,6 +29,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
@@ -44,9 +47,12 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
+import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
@@ -55,6 +61,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
@@ -70,15 +77,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
@@ -93,6 +104,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class AppTableExecutionFacadeTest {
 
     private static final long APP_INSTANCE_ID = 2L;
+    private static final String CALL_REFUSED_MESSAGE = "The request could not be carried out.";
     private static final long DATA_TABLE_ID = 5L;
     private static final DataTableRowGroups GROUPS = new DataTableRowGroups(
         List.of(new Group(Map.of("status", "Waiting"), Map.of("rows", 3L))), true);
@@ -103,6 +115,7 @@ class AppTableExecutionFacadeTest {
     private AppTableExecutionFacade appTableExecutionFacade;
     private final AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(Duration.ofMillis(50));
     private final StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+    private final DataTableRowFacade dataTableRowFacade = mock(DataTableRowFacade.class);
     private final DataTableRowService dataTableRowService = mock(DataTableRowService.class);
     private final DataTableService dataTableService = mock(DataTableService.class);
     private final ExternalInvocationRecorder externalInvocationRecorder = mock(ExternalInvocationRecorder.class);
@@ -345,7 +358,153 @@ class AppTableExecutionFacadeTest {
             .isEqualTo(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "status", "id"
+    })
+    void testMessageAboutAListedColumnReachesTheApp(String columnName) {
+        addDataTableModule();
+
+        DataTableColumnException dataTableColumnException = new DataTableColumnException(
+            columnName, "Value 'secret-value' is not a valid integer for column '%s'".formatted(columnName));
+
+        whenListed(dataTableColumnException);
+
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(this::list)
+            .withMessage(dataTableColumnException.getMessage())
+            .withCause(dataTableColumnException)
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID.getErrorKey());
+
+        assertRecordedMessage("The data table call failed");
+    }
+
+    @ParameterizedTest
+    @MethodSource("errorsThatTheAppDoesNotSee")
+    void testOtherErrorsOfTheRowServiceGetTheFixedTextAndAreLoggedOnce(RuntimeException runtimeException) {
+        addDataTableModule();
+        whenListed(runtimeException);
+
+        assertRefusedWithFixedText(
+            this::list, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, CALL_REFUSED_MESSAGE, runtimeException);
+    }
+
+    @Test
+    void testSummaryOfAColumnThatIsNotListedGetsTheFixedText() {
+        addDataTableModule();
+
+        DataTableColumnException dataTableColumnException = new DataTableColumnException(
+            "salary", "The function SUM does not fit column 'salary' of type STRING");
+
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenThrow(dataTableColumnException);
+
+        assertRefusedWithFixedText(
+            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, CALL_REFUSED_MESSAGE, dataTableColumnException);
+    }
+
+    @Test
+    void testLinkedRowThatDoesNotExistGetsItsOwnText() {
+        allow(AppDataTableOperation.UPDATE);
+        addDataTableModule();
+
+        DataTableException dataTableException = new DataTableException(
+            "Column 'customer' links to external id 'secret' which matches no row of data table 7",
+            DataTableErrorType.LINKED_ROW_NOT_FOUND);
+
+        when(dataTableRowService.countRows(anyLong(), any(), anyLong())).thenReturn(1L);
+        when(dataTableRowFacade.updateRow(anyLong(), anyLong(), anyMap(), anyLong())).thenThrow(dataTableException);
+
+        assertRefusedWithFixedText(
+            () -> appTableExecutionFacade.update("requests", 8L, Map.of()),
+            AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, "The chosen entry no longer exists.",
+            dataTableException);
+    }
+
+    @Test
+    void testRowThatIsStillLinkedGetsItsOwnText() {
+        allow(AppDataTableOperation.DELETE);
+        addDataTableModule();
+
+        DataTableException dataTableException = new DataTableException(
+            "Rows to delete from data table 5 are linked from 3 rows in payroll.request; no row was deleted",
+            DataTableErrorType.ROW_STILL_LINKED);
+
+        when(dataTableRowService.deleteRows(anyLong(), any(), anyLong())).thenThrow(dataTableException);
+
+        assertRefusedWithFixedText(
+            () -> appTableExecutionFacade.delete("requests", 8L), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
+            "This row is still used by other data and cannot be deleted.", dataTableException);
+    }
+
+    @Test
+    void testValueThatTheDatabaseRefusesKeepsItsText() {
+        addDataTableModule();
+        whenListed(new DataIntegrityViolationException("INSERT INTO secret"));
+
+        assertRefused(
+            this::list, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            "The data table cannot hold a value that was sent");
+        assertRecordedMessage("The data table call failed");
+    }
+
+    @Test
+    void testStorageLimitKeepsItsText() {
+        addDataTableModule();
+        whenListed(new DataTableStorageLimitExceededException(10, 5));
+
+        assertRefused(
+            this::list, AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, "The data table storage limit is reached");
+    }
+
+    @Test
+    void testDatabaseWithoutUtcKeepsTheTextOfTheTimeZone() {
+        addDataTableModule();
+
+        when(dataTableRowService.summarizeRows(anyLong(), any(), any(), any(), anyLong()))
+            .thenThrow(new DataTableUnknownTimeZoneException(ZoneId.of("UTC")));
+
+        assertRefused(
+            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The database does not know the time zone 'UTC'");
+    }
+
+    @Test
+    void testSummaryThatIsWrittenWronglyKeepsItsText() {
+        addDataTableModule();
+
+        Measure measure = new Measure("rows", Function.COUNT, null);
+
+        assertRefused(
+            () -> appTableExecutionFacade.summarize(
+                "requests",
+                new AppTableSummaryQueryDTO(null, List.of(), List.of(measure, measure), List.of(), 100, null)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            "Measure 'rows' has the name of another measure or of a group column");
+        assertRefused(
+            () -> appTableExecutionFacade.summarize(
+                "requests",
+                new AppTableSummaryQueryDTO(null, List.of(), List.of(measure), List.of(), 501, null)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            "The limit of a summary must be from 1 to 500, got 501");
+    }
+
+    static Stream<RuntimeException> errorsThatTheAppDoesNotSee() {
+        return Stream.of(
+            new DataTableColumnException("salary", "Value 'a' is not a valid number for column 'salary'"),
+            new DataTableColumnException("external_id", "Value for column 'external_id' must be a single value"),
+            new IllegalArgumentException("Unknown column: status; available columns: salary"),
+            new IllegalArgumentException("Data table 5 not found in this environment"),
+            new DataTableException(
+                "Filter operation LESS is not supported on link column 'customer'", DataTableErrorType.FILTER_INVALID),
+            new DataTableException(
+                "Value 'a' is not a valid link for column 'customer'", DataTableErrorType.ROW_VALUE_INVALID));
+    }
+
     private void addDataTableModule() {
+        beanFactory.addBean("dataTableRowFacade", dataTableRowFacade);
         beanFactory.addBean("dataTableRowService", dataTableRowService);
         beanFactory.addBean("dataTableService", dataTableService);
 
@@ -360,6 +519,17 @@ class AppTableExecutionFacadeTest {
             List.of(), List.of(), List.of(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID)), List.of());
 
         when(appReachResolver.getReach(any())).thenReturn(appReach);
+    }
+
+    private void assertRecordedMessage(String message) {
+        ArgumentCaptor<ExternalInvocationEvent> eventCaptor = ArgumentCaptor.forClass(ExternalInvocationEvent.class);
+
+        verify(externalInvocationRecorder).record(eventCaptor.capture());
+
+        ExternalInvocationEvent event = eventCaptor.getValue();
+
+        assertThat(event.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+        assertThat(event.errorMessage()).isEqualTo(message);
     }
 
     private void assertRecorded(ExternalInvocationStatus status) {
@@ -386,6 +556,42 @@ class AppTableExecutionFacadeTest {
             .withMessage(message)
             .extracting(ConfigurationException::getErrorKey)
             .isEqualTo(appErrorType.getErrorKey());
+    }
+
+    private void assertRefusedWithFixedText(
+        ThrowingCallable throwingCallable, AppErrorType appErrorType, String message, RuntimeException cause) {
+
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        Logger logger = (Logger) LoggerFactory.getLogger(AppTableExecutionFacadeImpl.class);
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            assertThatExceptionOfType(ConfigurationException.class)
+                .isThrownBy(throwingCallable)
+                .withMessage(message)
+                .withCause(cause)
+                .extracting(ConfigurationException::getErrorKey)
+                .isEqualTo(appErrorType.getErrorKey());
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+
+        assertThat(listAppender.list).singleElement()
+            .satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                assertThat(event.getFormattedMessage()).isEqualTo(
+                    "The data table call of app instance 2 under 'requests' was refused");
+                assertThat(event.getThrowableProxy()
+                    .getMessage()).isEqualTo(cause.getMessage());
+            });
+
+        assertRecordedMessage(message);
+    }
+
+    private AppTablePageDTO list() {
+        return appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0));
     }
 
     private static AppTableSummaryQueryDTO newQuery(String columnName, String timeZone) {
@@ -434,6 +640,11 @@ class AppTableExecutionFacadeTest {
                 Optional.of(
                     new DataTableInfo(
                         DATA_TABLE_ID, "requests", WORKSPACE_ID, null, List.of(columnSpecs), Instant.EPOCH)));
+    }
+
+    private void whenListed(RuntimeException runtimeException) {
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong()))
+            .thenThrow(runtimeException);
     }
 
     private void whenSummarized(DataTableRowGroups dataTableRowGroups) {

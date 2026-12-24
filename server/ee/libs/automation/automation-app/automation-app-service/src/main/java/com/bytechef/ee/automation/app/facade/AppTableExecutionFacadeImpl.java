@@ -31,9 +31,12 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
@@ -44,6 +47,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
@@ -87,10 +91,16 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AppTableExecutionFacadeImpl.class);
 
+    private static final String CALL_REFUSED_MESSAGE = "The request could not be carried out.";
     private static final Duration DEFAULT_SUMMARY_TIMEOUT = Duration.ofSeconds(10);
+    private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
+    private static final String ROW_IN_USE_MESSAGE = "This row is still used by other data and cannot be deleted.";
     private static final String SUMMARIZE_OPERATION_NAME = "SUMMARIZE";
     private static final ZoneId UTC = ZoneId.of("UTC");
+
+    private static final Set<String> FIXED_MESSAGES = Set.of(
+        CALL_REFUSED_MESSAGE, LINKED_ROW_NOT_FOUND_MESSAGE, ROW_IN_USE_MESSAGE);
 
     private final AppInstanceService appInstanceService;
     private final ApplicationProperties applicationProperties;
@@ -129,16 +139,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         execute(key, AppDataTableOperation.DELETE, tableCall -> {
             checkDataTable(tableCall, Set.of());
 
-            DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
-
-            List<DataTableRow> deletedDataTableRows = dataTableRowService.deleteRows(
-                tableCall.dataTableId(), toRowConditions(tableCall, rowId), tableCall.environmentId());
-
-            if (deletedDataTableRows.isEmpty()) {
-                throw newRowNotFoundException(key, rowId);
-            }
-
-            return deletedDataTableRows;
+            return transactionTemplate.execute(status -> deleteRow(tableCall, rowId));
         });
     }
 
@@ -309,6 +310,23 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
     }
 
+    private void checkDeleteChangesNoOtherData(TableCall tableCall) {
+        TableReach tableReach = tableCall.tableReach();
+
+        DataTableService dataTableService = getAvailable(dataTableServiceProvider, tableReach.key());
+
+        List<DataTableLinkColumn> linksToDataTable = dataTableService.getLinksTo(
+            tableCall.dataTableId(), tableCall.environmentId());
+
+        for (DataTableLinkColumn linkToDataTable : linksToDataTable) {
+            if (linkToDataTable.getOnDelete() != LinkDeleteRule.BLOCK) {
+                throw new ConfigurationException(
+                    "Rows of this table cannot be deleted here, because other data would change.",
+                    AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED);
+            }
+        }
+    }
+
     private void checkRowExists(TableCall tableCall, long rowId) {
         TableReach tableReach = tableCall.tableReach();
         String key = tableReach.key();
@@ -321,6 +339,24 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         if (rowCount == 0) {
             throw newRowNotFoundException(key, rowId);
         }
+    }
+
+    private List<DataTableRow> deleteRow(TableCall tableCall, long rowId) {
+        TableReach tableReach = tableCall.tableReach();
+        String key = tableReach.key();
+
+        checkDeleteChangesNoOtherData(tableCall);
+
+        DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
+
+        List<DataTableRow> deletedDataTableRows = dataTableRowService.deleteRows(
+            tableCall.dataTableId(), toRowConditions(tableCall, rowId), tableCall.environmentId());
+
+        if (deletedDataTableRows.isEmpty()) {
+            throw newRowNotFoundException(key, rowId);
+        }
+
+        return deletedDataTableRows;
     }
 
     private <T> T execute(String sentKey, AppDataTableOperation operation, Function<TableCall, T> function) {
@@ -366,9 +402,22 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             throw new ConfigurationException(
                 "The data table cannot hold a value that was sent", dataIntegrityViolationException,
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
-        } catch (DataTableException | IllegalArgumentException exception) {
-            throw new ConfigurationException(
-                exception.getMessage(), exception, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+        } catch (DataTableException dataTableException) {
+            throw toRefusal(tableCall, dataTableException);
+        } catch (DataTableColumnException dataTableColumnException) {
+            AppDataTableColumnNames columnNames = getFilterableColumnNames(tableCall);
+
+            if (columnNames.contains(dataTableColumnException.getColumnName())) {
+                throw newRequestInvalidException(dataTableColumnException);
+            }
+
+            throw newRefusal(
+                tableCall, CALL_REFUSED_MESSAGE, dataTableColumnException, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+        } catch (DataTableUnknownTimeZoneException unknownTimeZoneException) {
+            throw newRequestInvalidException(unknownTimeZoneException);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw newRefusal(
+                tableCall, CALL_REFUSED_MESSAGE, illegalArgumentException, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         }
     }
 
@@ -413,6 +462,11 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     private static String getLogMessage(RuntimeException runtimeException) {
         Throwable cause = runtimeException.getCause();
+        String message = runtimeException.getMessage();
+
+        if (message != null && FIXED_MESSAGES.contains(message)) {
+            return message;
+        }
 
         if (cause instanceof ConfigurationException) {
             return "%s: %s".formatted(runtimeException.getMessage(), cause.getMessage());
@@ -489,6 +543,27 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .anyMatch(groupColumn -> sortName.equalsIgnoreCase(groupColumn.column())) ||
             measures.stream()
                 .anyMatch(measure -> sortName.equalsIgnoreCase(measure.name()));
+    }
+
+    private static ConfigurationException newRefusal(
+        TableCall tableCall, String message, RuntimeException runtimeException, AppErrorType appErrorType) {
+
+        AppInstance appInstance = tableCall.appInstance();
+        TableReach tableReach = tableCall.tableReach();
+
+        log.info(
+            "The data table call of app instance {} under '{}' was refused", appInstance.getId(), tableReach.key(),
+            runtimeException);
+
+        return new ConfigurationException(message, runtimeException, appErrorType);
+    }
+
+    private static ConfigurationException newRequestInvalidException(
+        IllegalArgumentException illegalArgumentException) {
+
+        return new ConfigurationException(
+            illegalArgumentException.getMessage(), illegalArgumentException,
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
     }
 
     private static ConfigurationException newRequestInvalidException(String message) {
@@ -684,6 +759,24 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return filterGroups;
     }
 
+    private static ConfigurationException toRefusal(TableCall tableCall, DataTableException dataTableException) {
+        DataTableErrorType dataTableErrorType = dataTableException.getErrorType();
+
+        if (dataTableErrorType == DataTableErrorType.LINKED_ROW_NOT_FOUND) {
+            return newRefusal(
+                tableCall, LINKED_ROW_NOT_FOUND_MESSAGE, dataTableException,
+                AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND);
+        }
+
+        if (dataTableErrorType == DataTableErrorType.ROW_STILL_LINKED) {
+            return newRefusal(
+                tableCall, ROW_IN_USE_MESSAGE, dataTableException, AppErrorType.APP_DATA_TABLE_ROW_IN_USE);
+        }
+
+        return newRefusal(
+            tableCall, CALL_REFUSED_MESSAGE, dataTableException, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+    }
+
     private static Map<String, Object> toRow(TableCall tableCall, DataTableRow dataTableRow) {
         Map<String, Object> row = new LinkedHashMap<>();
 
@@ -742,8 +835,13 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             }
         }
 
-        return new DataTableRowSummary(
-            groupColumns, measures, query.sorts(), query.limit(), toTimeZone(query.timeZone()));
+        ZoneId timeZone = toTimeZone(query.timeZone());
+
+        try {
+            return new DataTableRowSummary(groupColumns, measures, query.sorts(), query.limit(), timeZone);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw newRequestInvalidException(illegalArgumentException);
+        }
     }
 
     private static List<DataTableRowSort> toSorts(

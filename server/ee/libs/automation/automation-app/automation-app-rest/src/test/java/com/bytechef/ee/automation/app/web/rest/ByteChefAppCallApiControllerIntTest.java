@@ -1258,7 +1258,10 @@ class ByteChefAppCallApiControllerIntTest {
             Arguments.of(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, 400),
             Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND, 404),
             Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507),
-            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504));
+            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, 400),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_IN_USE, 409),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED, 409));
     }
 
     static Stream<String> queriesAtTheLimits() {

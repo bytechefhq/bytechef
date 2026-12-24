@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(83);
+        assertThat(constantCount).isEqualTo(86);
     }
 
     @Test
@@ -218,6 +218,19 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.APP_DATA_TABLE_TIMEOUT.getErrorKey()).isEqualTo(193);
         assertThat(AppErrorType.nameOf(193)).isEqualTo("APP_DATA_TABLE_TIMEOUT");
         assertThat(AppErrorStatuses.toHttpStatus(193)).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
+    }
+
+    @Test
+    void testLinkedDataTableErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND.getErrorKey()).isEqualTo(194);
+        assertThat(AppErrorType.nameOf(194)).isEqualTo("APP_DATA_TABLE_LINKED_ROW_NOT_FOUND");
+        assertThat(AppErrorType.APP_DATA_TABLE_ROW_IN_USE.getErrorKey()).isEqualTo(195);
+        assertThat(AppErrorType.nameOf(195)).isEqualTo("APP_DATA_TABLE_ROW_IN_USE");
+        assertThat(AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED.getErrorKey()).isEqualTo(196);
+        assertThat(AppErrorType.nameOf(196)).isEqualTo("APP_DATA_TABLE_DELETE_NOT_ALLOWED");
+        assertThat(AppErrorStatuses.toHttpStatus(194)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorStatuses.toHttpStatus(195)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(196)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
