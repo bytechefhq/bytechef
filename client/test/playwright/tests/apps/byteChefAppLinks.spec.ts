@@ -9,19 +9,28 @@ import {
     readByteChefAppSource,
 } from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
+import {openDeployedApps} from '../../utils/appPageUtils';
 import {
     acceptAppDraft,
+    activateApp,
     chooseAppPreviewTables,
+    confirmAppNeeds,
     createDataTable,
     deleteDataTableRow,
+    deployAppProject,
     dropDataTables,
+    enableAppInstance,
+    enableProjectDeployment,
     getDataTableRows,
+    getDeployedApps,
     importDataTableRows,
+    publishAppProject,
     replaceDataTableColumn,
     saveAppNeeds,
     updateDataTableRow,
 } from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
+import {ENVIRONMENT_IDS} from '../../utils/rbacUtils';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -41,9 +50,11 @@ const CUSTOMER_LINES = [
 ];
 
 interface CustomerAppI {
+    appId: string;
     customerIds: Record<string, string>;
     customersTableId: string;
     instanceId: string;
+    projectId: number;
     requestsTableId: string;
     suppliersTableId: string;
 }
@@ -104,7 +115,7 @@ async function createCustomerApp({
         `lamp,3,${customerIds['smith,paris']}`,
     ]);
 
-    const {appId, instanceId} = await createByteChefApp(readByteChefAppSource('links'));
+    const {appId, instanceId, projectId} = await createByteChefApp(readByteChefAppSource('links'));
 
     const customerColumns = [
         {name: 'name', type: 'STRING'},
@@ -151,7 +162,7 @@ async function createCustomerApp({
         {id: requestsTableId, key: 'requests'},
     ]);
 
-    return {customerIds, customersTableId, instanceId, requestsTableId, suppliersTableId};
+    return {appId, customerIds, customersTableId, instanceId, projectId, requestsTableId, suppliersTableId};
 }
 
 const getChartRows = (app: FrameLocator) =>
@@ -161,6 +172,17 @@ const getCustomerSelect = (app: FrameLocator) => app.getByRole('combobox', {name
 
 const getRequestRow = (app: FrameLocator, item: string) =>
     app.getByRole('row').filter({has: app.getByRole('button', {exact: true, name: `Edit ${item}`})});
+
+const pointCustomerAtSuppliers = (
+    apiContext: APIRequestContext,
+    workspaceId: string,
+    {requestsTableId, suppliersTableId}: CustomerAppI
+) =>
+    replaceDataTableColumn(apiContext, workspaceId, requestsTableId, {
+        link: {displayColumnName: 'name', onDelete: 'BLOCK', targetDataTableId: suppliersTableId},
+        name: 'customer',
+        type: 'LINK',
+    });
 
 test.describe('Linked data tables in apps run by ByteChef', () => {
     test('a person finds the 60th customer by typing, saves it and keeps it while another field changes', async ({
@@ -324,12 +346,14 @@ test.describe('Linked data tables in apps run by ByteChef', () => {
         createByteChefApp,
         workspaceId,
     }) => {
-        const {instanceId, requestsTableId, suppliersTableId} = await createCustomerApp({
+        const customerApp = await createCustomerApp({
             adminApi,
             cleanUpAfterwards,
             createByteChefApp,
             workspaceId,
         });
+
+        const {instanceId, requestsTableId, suppliersTableId} = customerApp;
 
         const callAnswers: Promise<string>[] = [];
 
@@ -339,11 +363,7 @@ test.describe('Linked data tables in apps run by ByteChef', () => {
 
         await expect(getRequestRow(app, 'chair')).toContainText('smithberlin');
 
-        await replaceDataTableColumn(adminApi, workspaceId, requestsTableId, {
-            link: {displayColumnName: 'name', onDelete: 'BLOCK', targetDataTableId: suppliersTableId},
-            name: 'customer',
-            type: 'LINK',
-        });
+        await pointCustomerAtSuppliers(adminApi, workspaceId, customerApp);
 
         const [supplier] = await getDataTableRows(adminApi, suppliersTableId);
 
@@ -375,6 +395,12 @@ test.describe('Linked data tables in apps run by ByteChef', () => {
 
         await expectOnlyTheError();
 
+        await expect(app.getByRole('alert').filter({hasText: UNAVAILABLE_MESSAGE})).toBeVisible();
+
+        await expect(app.getByRole('group', {exact: true, name: 'Requests per customer'})).toContainText(
+            UNAVAILABLE_MESSAGE
+        );
+
         await expect(app.getByRole('button', {name: /^Edit /})).toHaveCount(0);
 
         await expect(getCustomerSelect(app).locator('option:not([hidden])')).toHaveCount(0);
@@ -384,5 +410,88 @@ test.describe('Linked data tables in apps run by ByteChef', () => {
         expect(answers).toContain(UNAVAILABLE_MESSAGE);
 
         expect(answers).not.toMatch(/supplier|hidden city/);
+    });
+
+    test('the deployment and the Preview tab name the link that points at another table', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const customerApp = await createCustomerApp({
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const {appId, customersTableId, projectId, requestsTableId} = customerApp;
+
+        const projectVersion = await publishAppProject(adminApi, projectId);
+
+        const projectDeploymentId = await deployAppProject({
+            apiContext: adminApi,
+            environment: 'DEVELOPMENT',
+            projectId,
+            projectVersion,
+        });
+
+        const [{id: deployedInstanceId}] = await getDeployedApps(adminApi, projectDeploymentId);
+
+        await confirmAppNeeds(adminApi, deployedInstanceId, projectVersion, {
+            tables: [
+                {id: customersTableId, key: 'customers'},
+                {id: requestsTableId, key: 'requests'},
+            ],
+        });
+
+        await enableAppInstance(adminApi, deployedInstanceId, true);
+
+        await enableProjectDeployment(adminApi, projectDeploymentId);
+
+        await activateApp(adminApi, appId);
+
+        const movedText = page.getByText(
+            /^Table "requests": the column customer no longer links to the confirmed table\./
+        );
+        const movedSentence = page.getByText(
+            /^The column 'customer' no longer links to the table it was confirmed for\./
+        );
+        const openedSentence = page.getByText(
+            /of its entry in 'customers_|can search and see every entry in 'customers_/
+        );
+
+        const deployedApps = await openDeployedApps(page, projectId, ENVIRONMENT_IDS.DEVELOPMENT);
+
+        const appRow = deployedApps.getByRole('listitem');
+
+        await expect(appRow).toContainText(`v${projectVersion} live`);
+
+        await expect(movedText).toHaveCount(0);
+
+        await pointCustomerAtSuppliers(adminApi, workspaceId, customerApp);
+
+        const deployedAppsAfterMove = await openDeployedApps(page, projectId, ENVIRONMENT_IDS.DEVELOPMENT);
+
+        await expect(movedText).toContainText('The app cannot use the table until you confirm it again.');
+
+        await expect(appRow).toContainText(`v${projectVersion} live`);
+
+        await expect(deployedAppsAfterMove.getByRole('button', {name: 'Confirm again'})).toBeVisible();
+
+        await appRow.getByRole('button', {name: /^e2e_app_/}).click();
+
+        await expect(movedSentence).toBeVisible();
+
+        await expect(openedSentence).toHaveCount(0);
+
+        await page.goto(`/automation/projects/${projectId}/apps/${appId}`);
+
+        await page.getByRole('tab', {name: 'Preview'}).click();
+
+        await expect(movedSentence).toBeVisible();
+
+        await expect(openedSentence).toHaveCount(0);
     });
 });

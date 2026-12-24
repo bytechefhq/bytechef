@@ -10,6 +10,7 @@ import {
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
 import {byteChefAppTest, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {chooseComboBoxOption, createAppInProject, openProjectTab, publishProjectInPage} from '../../utils/appPageUtils';
 import {
     activateApp,
@@ -89,7 +90,7 @@ async function submitRequest(appFrame: FrameLocator, item: string, reason: strin
 
     await appFrame.getByLabel('Reason').fill(reason);
 
-    await appFrame.getByRole('button', {name: 'Submit request'}).click();
+    await clickWhenPointerArrives(appFrame.getByRole('button', {name: 'Submit request'}));
 
     await expect(appFrame.getByText('Your request was sent. It is now waiting for a decision.')).toBeVisible();
 
