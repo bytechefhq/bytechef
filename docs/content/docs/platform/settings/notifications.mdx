@@ -57,7 +57,9 @@ Events are job lifecycle transitions. The full set:
 | `JOB_COMPLETED` | A run finished successfully. |
 | `JOB_FAILED` | A run failed. |
 | `JOB_CANCELLED` | A run was cancelled before it ever started. |
-| `JOB_STOPPED` | A run was stopped mid-execution. |
+| `JOB_STOPPED` | A run was stopped while it was running or waiting. |
+
+A run that pauses for an approval, a delay or a workflow it called raises no event.
 
 A notification subscribes to an event across the whole deployment, not per workspace or per project.
 

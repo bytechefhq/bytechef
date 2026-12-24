@@ -12,7 +12,7 @@ When a step in a connected user's workflow fails, the engine can retry the step,
 3. When retries are exhausted, the failure propagates: parent steps are marked failed and the run ends as `FAILED`.
 4. If the step is inside an **Error Handler** (`on-error`) task, that branch runs instead and the workflow continues.
 
-A run has one of these statuses: `CREATED`, `STARTED`, `COMPLETED`, `FAILED` or `STOPPED`. A run that is stopped while it waits on an approval ends as `CANCELLED`.
+A run has one of these statuses: `CREATED`, `STARTED`, `WAITING`, `COMPLETED`, `FAILED`, `STOPPED` or `CANCELLED`. A `WAITING` run is paused for an approval, a delay or a workflow it called, and continues by itself. A run that someone stops ends as `STOPPED`, also when it was waiting. `CANCELLED` means that the run was stopped before it started.
 
 ## Retries
 
