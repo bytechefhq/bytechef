@@ -26,6 +26,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentStatusJob;
@@ -164,6 +165,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppApiCollectionService appApiCollectionService() {
         return resettingMock(AppApiCollectionService.class);
+    }
+
+    @Bean
+    ApplicationProperties applicationProperties() {
+        return new ApplicationProperties();
     }
 
     @Bean

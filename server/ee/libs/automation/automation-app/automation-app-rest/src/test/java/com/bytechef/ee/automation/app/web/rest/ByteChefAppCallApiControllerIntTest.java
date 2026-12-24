@@ -878,7 +878,8 @@ class ByteChefAppCallApiControllerIntTest {
             loginReference.set(SecurityUtils.getCurrentUserLogin());
 
             return new ByteChefAppSourceDTO(
-                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat");
+                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
+                "https://bytechef.example.com");
         });
 
         mockMvc.perform(
@@ -892,7 +893,8 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
-                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\"}",
+                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
+                        + "\"publicUrl\":\"https://bytechef.example.com\"}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
@@ -960,7 +962,8 @@ class ByteChefAppCallApiControllerIntTest {
             loginReference.set(SecurityUtils.getCurrentUserLogin());
 
             return new ByteChefAppSourceDTO(
-                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat");
+                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
+                "https://bytechef.example.com");
         });
 
         mockMvc.perform(
@@ -974,7 +977,8 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
-                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\"}",
+                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
+                        + "\"publicUrl\":\"https://bytechef.example.com\"}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");

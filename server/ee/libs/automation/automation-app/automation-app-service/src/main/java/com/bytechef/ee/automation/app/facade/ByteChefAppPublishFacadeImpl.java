@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -50,18 +51,21 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     private final AppVersionService appVersionService;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final PermissionService permissionService;
+    private final @Nullable String publicUrl;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppPublishFacadeImpl(
         AppFileStorage appFileStorage, AppInstanceService appInstanceService, AppService appService,
-        AppVersionService appVersionService, PermissionService permissionService, UserService userService) {
+        AppVersionService appVersionService, ApplicationProperties applicationProperties,
+        PermissionService permissionService, UserService userService) {
 
         this.appInstanceService = appInstanceService;
         this.appService = appService;
         this.appVersionService = appVersionService;
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.permissionService = permissionService;
+        this.publicUrl = applicationProperties.getPublicUrl();
         this.userService = userService;
     }
 
@@ -125,7 +129,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
 
         ByteChefAppSourceContent content = readContent(appVersion);
 
-        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, userService);
+        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, publicUrl, userService);
     }
 
     private boolean isOpenToCurrentUser(AppInstance appInstance) {
