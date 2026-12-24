@@ -1234,6 +1234,29 @@ class DataTableRowServiceH2IntTest {
             }
         }
 
+        @Test
+        void testFindRowsAndCountRowsLeaveNoTimeoutOnThePooledConnection() throws SQLException {
+            DataTableRowConditions conditions = DataTableRowConditions.matchAll();
+            Duration timeout = Duration.ofSeconds(1);
+
+            dataTableRowService.insertRow(summariesId, Map.of("status", "open"), DEV_ENVIRONMENT_ID);
+
+            try (HikariDataSource hikariDataSource = createSingleConnectionPool()) {
+                DataTableRowService pooledDataTableRowService = createDataTableRowService(
+                    new JdbcTemplate(hikariDataSource));
+
+                List<DataTableRow> dataTableRows = pooledDataTableRowService.findRows(
+                    summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID);
+
+                assertEquals(1, dataTableRows.size());
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+
+                assertEquals(
+                    1, pooledDataTableRowService.countRows(summariesId, conditions, timeout, DEV_ENVIRONMENT_ID));
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+            }
+        }
+
         private HikariDataSource createSingleConnectionPool() throws SQLException {
             DriverManagerDataSource driverManagerDataSource = dataSource.unwrap(DriverManagerDataSource.class);
 
