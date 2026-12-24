@@ -112,13 +112,13 @@ final class ByteChefAppPlanChanges {
             LinkNeed link = resolvedLink.need();
             LinkNeed currentLink = currentLinks.get(linkColumnKey);
 
-            boolean writable = ByteChefAppPlanLinks.isWritable(tableNeed, linkColumn);
+            boolean writable = AppDataTableBindingRules.isWritable(tableNeed, linkColumn);
 
             if (!writable && !operations.contains(AppDataTableOperation.READ)) {
                 continue;
             }
 
-            boolean currentlyWritable = ByteChefAppPlanLinks.isWritable(currentTableNeed, linkColumn);
+            boolean currentlyWritable = AppDataTableBindingRules.isWritable(currentTableNeed, linkColumn);
             boolean shown = currentLink != null &&
                 (currentlyWritable || currentOperations.contains(AppDataTableOperation.READ));
 

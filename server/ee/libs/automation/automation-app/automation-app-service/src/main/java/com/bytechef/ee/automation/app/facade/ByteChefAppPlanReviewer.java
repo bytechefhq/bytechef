@@ -227,7 +227,7 @@ class ByteChefAppPlanReviewer {
                 planLinks.add(
                     new PlanLink(
                         key, linkColumn, link.tableName(), List.copyOf(linkedColumns.keySet()), link.labelColumn(),
-                        ByteChefAppPlanLinks.isWritable(tableNeed, linkColumn), resolvedLink.blocksDeletes()));
+                        AppDataTableBindingRules.isWritable(tableNeed, linkColumn), resolvedLink.blocksDeletes()));
             }
         }
 
