@@ -204,6 +204,8 @@ The MCP server decides the environment, so these clients don't need to send `X-E
 | `403` with `insufficient_scope` | The token is valid but lacks `mcp:embedded`. |
 | `503` | ByteChef can't read the login's metadata or keys now. The token may still be good. |
 
+A token whose `iss` is a trusted login is only ever checked against that login. If your backend puts the same `iss` in its Signing Key JWTs, these servers reject them once you add the login, so use another `iss` or none there.
+
 Deleting a trusted login takes effect at once. To stop one user, disable the connected user.
 
 ### When a tool needs the user's account

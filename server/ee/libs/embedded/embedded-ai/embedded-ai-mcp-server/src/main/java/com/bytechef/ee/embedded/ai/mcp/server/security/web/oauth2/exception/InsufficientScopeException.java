@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2;
+package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception;
 
 import org.springframework.security.core.AuthenticationException;
 

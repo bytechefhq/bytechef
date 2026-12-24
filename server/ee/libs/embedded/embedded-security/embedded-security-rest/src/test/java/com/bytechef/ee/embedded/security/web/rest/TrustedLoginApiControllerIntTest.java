@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.security.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,6 +85,18 @@ class TrustedLoginApiControllerIntTest {
         assertThat(trustedLogin.getExternalUserIdClaim()).isEqualTo("company_id");
         assertThat(trustedLogin.getIssuerUri()).isEqualTo("https://login.example.test");
         assertThat(trustedLogin.getName()).isEqualTo("Customer login");
+    }
+
+    @Test
+    void testCreateTrustedLoginRequiresTheEnvironment() throws Exception {
+        mockMvc.perform(
+            MockMvcRequestBuilders.post("/internal/trusted-logins")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(REQUEST_BODY.replace("\"environmentId\": 1,", "")))
+            .andExpect(MockMvcResultMatchers.status()
+                .isBadRequest());
+
+        verify(trustedLoginFacade, never()).create(any());
     }
 
     @Test

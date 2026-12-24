@@ -10,10 +10,12 @@ package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception.TrustedLoginUnavailableException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.OctetSequenceKey;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
@@ -157,6 +159,34 @@ class TrustedLoginJwtDecoderTest {
     }
 
     @Test
+    void testDecodeDoesNotAskAFailingLoginForEveryToken() {
+        testAuthorizationServer.respond("/.well-known/oauth-authorization-server/api/auth", 500, "");
+
+        assertUnavailable();
+
+        int requestCount = testAuthorizationServer.getRequestedPaths()
+            .size();
+
+        assertUnavailable();
+        assertUnavailable();
+
+        assertThat(testAuthorizationServer.getRequestedPaths()).hasSize(requestCount);
+    }
+
+    @Test
+    void testDecodeKeepsRejectingUnknownKeysWithoutReadingTheKeysEachTime() throws Exception {
+        ECKey unknownEcKey = new ECKeyGenerator(Curve.P_256).keyID("unknown")
+            .generate();
+
+        for (int i = 0; i < 10; i++) {
+            assertRejected(TestAuthorizationServer.sign(unknownEcKey, JWSAlgorithm.ES256, claims().build()));
+        }
+
+        assertThat(testAuthorizationServer.getRequestedPaths()).hasSizeLessThan(5);
+        assertThat(decode(TestAuthorizationServer.sign(ecKey, JWSAlgorithm.ES256, claims().build()))).isNotNull();
+    }
+
+    @Test
     void testDecodeReportsUnreadableKeysAsUnavailable() {
         testAuthorizationServer.respond("/jwks", 500, "");
 
@@ -173,7 +203,10 @@ class TrustedLoginJwtDecoderTest {
 
     @Test
     void testDecodeRefusesAnOversizedAnswer() {
-        testAuthorizationServer.respond("/jwks", 200, " ".repeat(TrustedLoginJwtDecoder.MAX_RESPONSE_BYTES + 1));
+        JWKSet jwkSet = new JWKSet(ecKey.toPublicJWK());
+
+        testAuthorizationServer.respond(
+            "/jwks", 200, jwkSet + " ".repeat(TrustedLoginJwtDecoder.MAX_RESPONSE_BYTES));
 
         assertUnavailable();
     }

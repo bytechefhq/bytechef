@@ -16,9 +16,11 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * @version ee
@@ -42,6 +44,10 @@ public class TrustedLoginApiController implements TrustedLoginApi {
 
     @Override
     public ResponseEntity<TrustedLoginModel> createTrustedLogin(TrustedLoginModel trustedLoginModel) {
+        if (trustedLoginModel.getEnvironmentId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "environmentId is required");
+        }
+
         TrustedLogin trustedLogin = conversionService.convert(trustedLoginModel, TrustedLogin.class);
 
         return ResponseEntity.ok(toTrustedLoginModel(trustedLoginFacade.create(trustedLogin)));
