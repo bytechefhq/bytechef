@@ -1,6 +1,8 @@
 import {fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {createTestChart} from '../charts/tests/testCharts';
+import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {type FrameMessageType} from '../frameProtocol';
 
 vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
@@ -41,6 +43,7 @@ describe('main', () => {
     let blobs: Blob[];
     let listeners: AbortController;
     let messages: FrameMessageType[];
+    let sizes: ReturnType<typeof installTestResizeObserver>;
 
     const sendFromParent = (data: unknown, source: unknown = window.parent) =>
         window.dispatchEvent(new MessageEvent('message', {data, source: source as Window}));
@@ -60,6 +63,7 @@ describe('main', () => {
         blobs = [];
         listeners = new AbortController();
         messages = [];
+        sizes = installTestResizeObserver(600);
 
         const {addEventListener} = window;
 
@@ -660,6 +664,29 @@ describe('main', () => {
         expect(read.mock.calls.length).toBeLessThanOrEqual(400);
         expect(messages.slice(1)).toEqual([{budget: 'messages', kind: 'budgetExceeded', version: 1}]);
         expect(worker.isTerminated).toBe(true);
+    });
+
+    it('stops the charts when the app ends for another reason than its drawing', () => {
+        const worker = startApp();
+
+        const chart = JSON.stringify(createTestChart());
+
+        const operations = [
+            ['create', 1, 'chart'],
+            ['attributes', 1, {chart}],
+            ['append', 0, 1],
+        ];
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations, version: 1});
+
+        expect(sizes.countObserved()).toBe(1);
+
+        for (let count = 0; count < 201; count++) {
+            worker.send({id: count, kind: 'call', method: 'list', version: 1});
+        }
+
+        expect(worker.isTerminated).toBe(true);
+        expect(sizes.countObserved()).toBe(0);
     });
 
     it('stops the worker when the app draws too much', () => {
