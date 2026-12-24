@@ -400,6 +400,28 @@ describe('createChart', () => {
         expect(countShapes()).toEqual({circle: 1, path: 0, rect: 0});
     });
 
+    it('draws a gap between bars as a short grey dashed line and leaves the place of a 0 empty', () => {
+        const {container} = createTestedChart(
+            600,
+            createTestChart({categoryCount: 3, series: [{color: 0, label: 'Total', values: [3, 0, null]}]})
+        );
+
+        const dashedLines = [...container.querySelectorAll('svg line[stroke-dasharray]')];
+
+        expect(container.querySelectorAll('svg path')).toHaveLength(1);
+        expect(dashedLines).toHaveLength(1);
+
+        const [dashedLine] = dashedLines;
+
+        const [x1, x2, y1, y2] = ['x1', 'x2', 'y1', 'y2'].map((name) => Number(dashedLine.getAttribute(name)));
+
+        expect(x2 - x1).toBeCloseTo(24);
+        expect(y1).toBe(y2);
+        expect(Math.abs(y1 - 212)).toBeLessThanOrEqual(1);
+        expect(dashedLine).toHaveAttribute('stroke', '#6b7280');
+        expect(readTexts(container, 'td')).toEqual(['', '3', '0', 'No value']);
+    });
+
     it('rounds the corners of a bar at the end of its value', () => {
         const {container} = createTestedChart(
             600,
