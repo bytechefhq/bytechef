@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.dto;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -16,5 +17,6 @@ import java.util.Map;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record MissingNeedDTO(String kind, String key, String needHash, Map<String, ?> need, String label) {
+public record MissingNeedDTO(
+    String kind, String key, String needHash, Map<String, ?> need, String label, @Nullable String linkColumn) {
 }

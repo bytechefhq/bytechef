@@ -64,21 +64,9 @@ public final class AppDataTableBindingRules {
     public static DataTableInfo getBindableDataTableInfo(
         AppInstance appInstance, DataTableService dataTableService, long dataTableId) {
 
-        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
+        return dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
             .filter(info -> Objects.equals(info.workspaceId(), appInstance.getWorkspaceId()))
             .orElseThrow(() -> newNotFoundException(dataTableId));
-
-        checkNoLinkColumns(dataTableInfo);
-
-        return dataTableInfo;
-    }
-
-    private static void checkNoLinkColumns(DataTableInfo dataTableInfo) {
-        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-            if (columnSpec.type() == ColumnType.LINK) {
-                throw newLinkColumnException(dataTableInfo.name(), columnSpec.name());
-            }
-        }
     }
 
     public static void checkColumns(DataTableInfo dataTableInfo, Map<String, ColumnType> columns) {
@@ -341,11 +329,6 @@ public final class AppDataTableBindingRules {
         }
 
         return new DataTableInfo(0L, tableName, null, null, columnSpecs, Instant.EPOCH);
-    }
-
-    private static ConfigurationException newLinkColumnException(String tableName, String columnName) {
-        return newInvalidException(
-            "Data table '%s' has the link column '%s' and cannot be bound".formatted(tableName, columnName));
     }
 
     private static void checkServerSetValue(ColumnSpec columnSpec, @Nullable AppServerSetValue serverSetValue) {

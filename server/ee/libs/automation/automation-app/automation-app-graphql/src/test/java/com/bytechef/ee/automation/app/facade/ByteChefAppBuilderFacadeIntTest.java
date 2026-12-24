@@ -465,6 +465,26 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testAnExistingTableWithAnUnlistedLinkColumnCanBePlanned() {
+        long targetDataTableId = createDataTable("targets", new ColumnSpec("name", ColumnType.STRING));
+        long linkedDataTableId = createDataTable(
+            "linked", new ColumnSpec("item", ColumnType.STRING),
+            new ColumnSpec("target", ColumnType.LINK, new LinkSpec(targetDataTableId, LinkDeleteRule.CLEAR, null)));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newExistingTable(linkedDataTableId, List.of("item"), READ)));
+
+        assertThat(state.missingNeeds()).isEmpty();
+        assertThat(state.tables()).singleElement()
+            .satisfies(table -> assertThat(table.columns()).containsOnlyKeys("item"));
+
+        assertProblem(
+            newPlan(
+                projectId, List.of(newExistingTable(linkedDataTableId, List.of("item", "Target"), READ)), List.of()),
+            "Data table 'linked' has the link column 'target' and cannot be bound");
+    }
+
+    @Test
     void testReviewPlanReportsProblems() {
         long targetDataTableId = createDataTable("targets", new ColumnSpec("name", ColumnType.STRING));
         long linkedDataTableId = createDataTable(

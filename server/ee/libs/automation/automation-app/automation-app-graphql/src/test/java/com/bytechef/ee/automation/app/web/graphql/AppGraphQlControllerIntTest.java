@@ -281,7 +281,8 @@ class AppGraphQlControllerIntTest {
         when(appNeedFillings.getMissingNeedDTOs(any(), any())).thenReturn(
             List.of(
                 new MissingNeedDTO(
-                    "connection", "chat", "need-hash", Map.of("componentName", "slack"), "connection chat")));
+                    "connection", "chat", "need-hash", Map.of("componentName", "slack"), "connection chat",
+                    null)));
 
         String document =
             "query { appMissingNeeds(appInstanceId: \"30\", projectVersion: 1) { kind key needHash need label } }";

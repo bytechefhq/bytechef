@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -23,6 +24,7 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
@@ -36,6 +38,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppInstanceEnvironmentResolver;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
 import com.bytechef.exception.ConflictException;
@@ -45,13 +48,13 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
-import com.bytechef.platform.data.table.domain.LinkSpec;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -62,8 +65,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  */
 class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
 
+    private static final long CLIENTS_ID = 120L;
+    private static final long CUSTOMERS_ID = 110L;
+    private static final long REQUESTS_ID = 71L;
     private static final Map<String, ColumnType> REQUEST_COLUMNS = Map.of(
         "requester", ColumnType.STRING, "title", ColumnType.STRING);
+
+    @Autowired
+    private AppDataTableService appDataTableService;
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
@@ -185,35 +194,351 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
-    void testConfirmRefusesATableWithALinkColumnAndAcceptsATableTargetedByOne() {
+    void testConfirmAcceptsATableWithAnUnlistedLinkColumnAndATableTargetedByOne() {
         long appId = createByteChefAppNeedingItems();
 
         int projectVersion = publishProject();
 
         long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
 
-        when(dataTableService.fetchDataTableInfo(eq(71L), anyLong()))
-            .thenReturn(
-                Optional.of(
-                    new DataTableInfo(
-                        71L, "Items", workspaceId, null,
-                        List.of(
-                            new ColumnSpec("name", ColumnType.STRING),
-                            new ColumnSpec("customer", ColumnType.LINK, new LinkSpec(72L, LinkDeleteRule.BLOCK, null))),
-                        Instant.now())));
-
+        stubTable(71L, "Items", new ColumnSpec("name", ColumnType.STRING), linkColumn("customer", 72L));
         stubDataTable(73L, workspaceId, ColumnType.STRING);
 
         when(dataTableService.getLinksTo(eq(73L), anyLong())).thenReturn(List.of(new DataTableLinkColumn()));
 
+        for (long dataTableId : List.of(71L, 73L)) {
+            assertThat(appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(dataTableId))
+                .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                    .containsExactly(dataTableId);
+            assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of());
+        }
+    }
+
+    @Test
+    void testAVersionWithinTheConfirmedNeedKeepsTheLinkedTableUnderAnotherName() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city"));
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
+
+        stubLinkedTable(CUSTOMERS_ID, "clients", "name", "city");
+
+        int narrowerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, narrowerVersion)).isEmpty();
+
+        changeVersion(projectDeploymentId, narrowerVersion);
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(
+            Map.of("customer", CUSTOMERS_ID), Map.of("customer", CUSTOMERS_ID));
+        assertThat(getUsedConfirmedNeed(appInstanceId).coveredByOtherRow()).isTrue();
+    }
+
+    @Test
+    void testALinkPointedAtAnotherTableAsksAPersonAndNeedsTheNewName() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+        stubLinkedTable(CLIENTS_ID, "clients", "name", "city");
+
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city"));
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        stubRequestsLinkedTo(REQUESTS_ID, CLIENTS_ID);
+
+        int narrowerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        for (int version : List.of(projectVersion, narrowerVersion)) {
+            assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, version))
+                .extracting(MissingNeedDTO::label, MissingNeedDTO::linkColumn)
+                .containsExactly(tuple("table requests", "customer"));
+        }
+
+        assertNotConfirmed(() -> changeVersion(projectDeploymentId, narrowerVersion));
+        assertNotConfirmed(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, narrowerVersion, AppNeedChoices.empty()));
+
+        appInstanceFacade.enableAppInstance(appInstanceId, false);
+
+        assertNotConfirmed(() -> appInstanceFacade.enableAppInstance(appInstanceId, true));
         assertErrorType(
-            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(71L)),
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, narrowerVersion, requestsChoice(REQUESTS_ID)),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+
+        int renamedVersion = publishRequestsNeed(appId, linkedRequestsNeed("clients", "name"));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, renamedVersion))
+            .extracting(MissingNeedDTO::linkColumn)
+            .containsOnlyNulls()
+            .hasSize(1);
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, renamedVersion, requestsChoice(REQUESTS_ID));
+        changeVersion(projectDeploymentId, renamedVersion);
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactlyInAnyOrder(
+            Map.of("customer", CUSTOMERS_ID), Map.of("customer", CLIENTS_ID));
+    }
+
+    @Test
+    void testConfirmingTheSameNeedAgainStoresTheNewLinkedTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+        replaceCustomersByAnotherTable();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CLIENTS_ID));
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion)).isEmpty();
+    }
+
+    @Test
+    void testAVersionNeverTakesTheLinkedTableOfAnotherRow() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city", "phone");
+
+        int olderVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city", "phone"));
+
+        long projectDeploymentId = deploy(olderVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, olderVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        replaceCustomersByAnotherTable();
+
+        int newerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, newerVersion, requestsChoice(REQUESTS_ID));
+
+        int mixedVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city"));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, newerVersion)).isEmpty();
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, mixedVersion))
+            .extracting(MissingNeedDTO::linkColumn)
+            .containsExactly("customer");
+        assertNotConfirmed(() -> changeVersion(projectDeploymentId, mixedVersion));
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactlyInAnyOrder(
+            Map.of("customer", CUSTOMERS_ID), Map.of("customer", CLIENTS_ID));
+
+        changeVersion(projectDeploymentId, newerVersion);
+
+        assertThat(getUsedConfirmedNeed(appInstanceId).coveredByOtherRow()).isFalse();
+    }
+
+    @Test
+    void testRowsWithDifferentLinkedTablesFillNoNarrowerNeed() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+
+        int olderVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "city"));
+
+        long projectDeploymentId = deploy(olderVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, olderVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        replaceCustomersByAnotherTable();
+
+        int newerVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name", "phone"));
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, newerVersion, requestsChoice(REQUESTS_ID));
+
+        int narrowVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, narrowVersion))
+            .extracting(MissingNeedDTO::label)
+            .containsExactly("table requests");
+        assertNotConfirmed(() -> changeVersion(projectDeploymentId, narrowVersion));
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, narrowVersion, requestsChoice(REQUESTS_ID));
+        changeVersion(projectDeploymentId, narrowVersion);
+
+        assertThat(getUsedConfirmedNeed(appInstanceId).coveredByOtherRow()).isFalse();
+    }
+
+    @Test
+    void testARemovedLinkedColumnAndADroppedTableStopNoVersion() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+        stubDataTable(73L, workspaceId, ColumnType.STRING);
+
+        TableNeed requestsNeed = linkedRequestsNeed("customers", "name", "city");
+        TableNeed itemsNeed = itemsNeeds().tables()
+            .get(ITEMS);
+
+        int projectVersion = publishRequestsNeed(appId, requestsNeed);
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+
+        int sameNeedVersion = publishRequestsNeed(appId, requestsNeed);
+
+        changeVersion(projectDeploymentId, sameNeedVersion);
+
+        when(dataTableService.fetchDataTableInfo(eq(REQUESTS_ID), anyLong())).thenReturn(Optional.empty());
+
+        int widerVersion = publishTableNeeds(appId, Map.of("requests", requestsNeed, ITEMS, itemsNeed));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, widerVersion))
+            .extracting(MissingNeedDTO::label)
+            .containsExactly("table items");
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, widerVersion, itemsChoice(73L));
+        changeVersion(projectDeploymentId, widerVersion);
+
+        when(dataTableService.fetchDataTableInfo(anyLong(), anyLong()))
+            .thenThrow(new UnsupportedOperationException());
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, widerVersion)).isEmpty();
+    }
+
+    @Test
+    void testDeletingFromATableWhoseLinksWouldBeClearedIsNotConfirmed() {
+        long appId = createByteChefApp("Delete");
+
+        stubDataTable(73L, workspaceId, ColumnType.STRING);
+
+        appDraftFacade.updateNeeds(
+            appId, itemsNeeds(AppDataTableOperation.READ, AppDataTableOperation.DELETE),
+            NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        DataTableLinkColumn dataTableLinkColumn = new DataTableLinkColumn();
+
+        dataTableLinkColumn.setOnDelete(LinkDeleteRule.CLEAR);
+
+        when(dataTableService.getLinksTo(73L, Environment.PRODUCTION.ordinal()))
+            .thenReturn(List.of(dataTableLinkColumn));
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(73L)),
             AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
         assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
             .needs()).isEmpty();
-        assertThat(appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(73L))
-            .needs()).extracting(ConfirmedNeedDTO::fillingId)
-                .containsExactly(73L);
+
+        dataTableLinkColumn.setOnDelete(LinkDeleteRule.BLOCK);
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, itemsChoice(73L));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion)).isEmpty();
+    }
+
+    @Test
+    void testALinkToATableOfWhichTheAppShowsOnlyOwnRowsIsRefusedByItsId() {
+        long appId = createByteChefApp("Owners");
+
+        TableNeed ownedNeed = new TableNeed(
+            "people", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ), "name", List.of(),
+            Map.of());
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+        stubLinkedTable(CLIENTS_ID, "people", "name");
+
+        int projectVersion = publishTableNeeds(
+            appId, Map.of("mine", ownedNeed, "requests", linkedRequestsNeed("customers", "name")));
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(
+                appInstanceId, projectVersion,
+                new AppNeedChoices(
+                    Map.of("mine", CUSTOMERS_ID, "requests", REQUESTS_ID), Map.of(), Map.of(), Map.of())),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
+            .needs()).isEmpty();
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion,
+            new AppNeedChoices(Map.of("mine", CLIENTS_ID, "requests", REQUESTS_ID), Map.of(), Map.of(), Map.of()));
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion)).isEmpty();
+    }
+
+    @Test
+    void testAMovedLinkOfTheOnlineVersionHidesNoConflictOfItsTables() {
+        long appId = createByteChefApp("Owners");
+
+        TableNeed ownedNeed = new TableNeed(
+            "tickets", REQUEST_COLUMNS, Set.of(AppDataTableOperation.READ), "requester", List.of(), Map.of());
+        TableNeed writingNeed = new TableNeed(
+            "notes", REQUEST_COLUMNS, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"), Map.of());
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+        stubRequestsDataTable(61L);
+        stubRequestsDataTable(62L);
+
+        int projectVersion = publishTableNeeds(
+            appId,
+            Map.of(
+                "mine", ownedNeed, "others", writingNeed, "requests", linkedRequestsNeed("customers", "name")));
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion,
+            new AppNeedChoices(
+                Map.of("mine", 61L, "others", 62L, "requests", REQUESTS_ID), Map.of(), Map.of(), Map.of()));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        stubRequestsLinkedTo(REQUESTS_ID, CLIENTS_ID);
+
+        int nextVersion = publishTableNeeds(appId, Map.of("others", writingNeed));
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(
+                appInstanceId, nextVersion, new AppNeedChoices(Map.of("others", 61L), Map.of(), Map.of(), Map.of())),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
     }
 
     @Test
@@ -502,6 +827,37 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         assertThat(usedConfirmedNeeds).hasSize(1);
 
         return usedConfirmedNeeds.getFirst();
+    }
+
+    private static void assertNotConfirmed(ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOfSatisfying(
+                ConflictException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey()))
+            .hasMessageContaining("table requests");
+    }
+
+    private List<Map<String, Long>> getLinkedDataTableIds(long appInstanceId) {
+        List<AppDataTable> confirmedRows = appDataTableService.getConfirmedRows(appInstanceId);
+
+        return confirmedRows.stream()
+            .map(AppDataTable::getLinkedDataTableIds)
+            .toList();
+    }
+
+    private int publishRequestsNeed(long appId, TableNeed tableNeed) {
+        return publishTableNeeds(appId, Map.of("requests", tableNeed));
+    }
+
+    private void replaceCustomersByAnotherTable() {
+        stubRequestsLinkedTo(REQUESTS_ID, CLIENTS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "old_customers", "name", "city", "phone");
+        stubLinkedTable(CLIENTS_ID, "customers", "name", "city", "phone");
+    }
+
+    private static AppNeedChoices requestsChoice(long dataTableId) {
+        return new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of());
     }
 
     private void stubRequestsDataTable(long dataTableId) {

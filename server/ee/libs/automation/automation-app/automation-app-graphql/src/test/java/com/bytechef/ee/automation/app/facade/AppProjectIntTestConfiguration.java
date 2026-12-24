@@ -81,7 +81,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @Configuration
 @EnableAutoConfiguration
 @Import({
-    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppNeedFillings.class, AppPreviews.class,
+    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLinkedTables.class,
+    AppNeedFillings.class, AppPreviews.class,
     AppConfirmedNeedsFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentStatusJob.class,
     AppDeploymentSynchronizerImpl.class, AppInstanceFacadeImpl.class, AppPreviewFacadeImpl.class,
     AppProjectDeployments.class, AppProjectDeploymentChangeListener.class,

@@ -257,7 +257,7 @@ class AppNeedRulesTest {
             Map.of("chat", connectionNeed), Map.of("billing", apiCollectionNeed));
 
         assertThat(
-            AppNeedRules.missing(needs, new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of()), PROJECT_UUID))
+            getMissingLabels(needs, new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of()), PROJECT_UUID))
                 .containsExactly(
                     "workflow approve", "workflow reject", "table stock", "connection chat", "API collection billing");
 
@@ -269,7 +269,7 @@ class AppNeedRulesTest {
             Map.of("chat", List.of(new Confirmed<>(connectionNeed, 2L))),
             Map.of("billing", List.of(new Confirmed<>(apiCollectionNeed, 3L))));
 
-        assertThat(AppNeedRules.missing(needs, confirmedNeeds, PROJECT_UUID)).isEmpty();
+        assertThat(getMissingLabels(needs, confirmedNeeds, PROJECT_UUID)).isEmpty();
     }
 
     @Test
@@ -287,7 +287,8 @@ class AppNeedRulesTest {
         ConfirmedNeeds confirmedNeeds = new ConfirmedNeeds(
             Map.of("approve", List.of(new Confirmed<>(confirmedWorkflowNeed, null))), Map.of(), Map.of(), Map.of());
 
-        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(needs, confirmedNeeds, PROJECT_UUID);
+        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(
+            needs, confirmedNeeds, PROJECT_UUID, (need, confirmed) -> null);
 
         assertThat(missingNeeds).extracting(MissingNeed::label)
             .containsExactly("workflow approve", "table stock", "connection chat");
@@ -309,7 +310,7 @@ class AppNeedRulesTest {
             "orders", COLUMNS, TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(), SERVER_SET_VALUES);
 
         assertThat(
-            AppNeedRules.missing(
+            getMissingLabels(
                 newTableNeeds(TABLE_NEED),
                 new ConfirmedNeeds(
                     Map.of(), Map.of("stock", List.of(new Confirmed<>(otherTableNeed, 1L))), Map.of(), Map.of()),
@@ -320,7 +321,7 @@ class AppNeedRulesTest {
     @Test
     void testConfirmedTableWithoutAFillingIsMissing() {
         assertThat(
-            AppNeedRules.missing(
+            getMissingLabels(
                 newTableNeeds(TABLE_NEED),
                 new ConfirmedNeeds(
                     Map.of(), Map.of("stock", List.of(new Confirmed<>(TABLE_NEED, null))), Map.of(), Map.of()),
@@ -631,6 +632,73 @@ class AppNeedRulesTest {
         assertThat(AppNeedRules.match(confirmedNeed.need(), List.of(confirmedNeed))).contains(confirmedNeed);
     }
 
+    @Test
+    void testMatchRefusesWiderRowsWhoseLinksPointToDifferentTables() {
+        LinkNeed nameLink = new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name");
+        LinkNeed phoneLink = new LinkNeed(
+            "customers", Map.of("name", ColumnType.STRING, "phone", ColumnType.STRING), "name");
+
+        TableNeed need = withCustomerLink(nameLink);
+        Confirmed<TableNeed> cityRow = new Confirmed<>(
+            withCustomerLink(CUSTOMER_LINK), 1L, Map.of("customer", 10L));
+        Confirmed<TableNeed> phoneRow = new Confirmed<>(withCustomerLink(phoneLink), 1L, Map.of("customer", 20L));
+        Confirmed<TableNeed> samePhoneRow = new Confirmed<>(
+            withCustomerLink(phoneLink), 1L, Map.of("customer", 10L));
+        Confirmed<TableNeed> rowWithoutId = new Confirmed<>(withCustomerLink(phoneLink), 1L);
+
+        assertThat(AppNeedRules.match(need, List.of(cityRow, phoneRow))).isEmpty();
+        assertThat(AppNeedRules.match(need, List.of(cityRow, rowWithoutId))).isEmpty();
+        assertThat(AppNeedRules.match(need, List.of(cityRow, samePhoneRow))).contains(cityRow);
+    }
+
+    @Test
+    void testMatchIgnoresTheTablesOfLinksTheNeedDoesNotHave() {
+        LinkNeed supplierLink = new LinkNeed("suppliers", Map.of("name", ColumnType.STRING), "name");
+
+        Map<String, LinkNeed> links = Map.of("customer", CUSTOMER_LINK, "supplier", supplierLink);
+
+        Confirmed<TableNeed> firstRow = new Confirmed<>(
+            withLinks(links), 1L, Map.of("customer", 10L, "supplier", 30L));
+        Confirmed<TableNeed> secondRow = new Confirmed<>(
+            withCustomerLink(CUSTOMER_LINK), 1L, Map.of("customer", 10L));
+        TableNeed need = withCustomerLink(new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name"));
+
+        assertThat(AppNeedRules.match(need, List.of(firstRow, secondRow))).contains(firstRow);
+    }
+
+    @Test
+    void testMatchPrefersTheEqualNeedAlsoWhenAWiderRowPointsToAnotherTable() {
+        TableNeed need = withCustomerLink(new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name"));
+
+        Confirmed<TableNeed> widerRow = new Confirmed<>(
+            withCustomerLink(CUSTOMER_LINK), 1L, Map.of("customer", 10L));
+        Confirmed<TableNeed> equalRow = new Confirmed<>(need, 1L, Map.of("customer", 20L));
+
+        assertThat(AppNeedRules.match(need, List.of(widerRow, equalRow))).contains(equalRow);
+    }
+
+    @Test
+    void testANeedWithAMovedLinkIsMissingWithItsLinkColumn() {
+        TableNeed need = withCustomerLink(CUSTOMER_LINK);
+        Confirmed<TableNeed> row = new Confirmed<>(need, 1L, Map.of("customer", 10L));
+        ConfirmedNeeds confirmedNeeds = new ConfirmedNeeds(
+            Map.of(), Map.of("stock", List.of(row)), Map.of(), Map.of());
+
+        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(
+            newTableNeeds(need), confirmedNeeds, PROJECT_UUID,
+            (tableNeed, confirmed) -> tableNeed.equals(need) && confirmed.equals(row) ? "customer" : null);
+
+        assertThat(missingNeeds).containsExactly(
+            new MissingNeed(AppNeedRules.TABLE, "stock", AppNeedRules.hash(need), need, "table stock", "customer"));
+        assertThat(getMissingLabels(newTableNeeds(need), confirmedNeeds, PROJECT_UUID)).isEmpty();
+        assertThat(
+            AppNeedRules.missingNeeds(
+                newTableNeeds(need), new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of()), PROJECT_UUID,
+                (tableNeed, confirmed) -> "customer"))
+                    .extracting(MissingNeed::linkColumn)
+                    .containsOnlyNulls();
+    }
+
     private static void assertLinkNotWithin(LinkNeed linkNeed) {
         assertThat(AppNeedRules.isWithin(withCustomerLink(linkNeed), withCustomerLink(CUSTOMER_LINK))).isFalse();
     }
@@ -638,7 +706,7 @@ class AppNeedRulesTest {
     private static void assertWorkflowConfirmed(WorkflowNeed need, @Nullable Long fillingId, boolean confirmed) {
         List<Confirmed<WorkflowNeed>> confirmedNeeds = List.of(new Confirmed<>(need, fillingId));
 
-        List<String> missingNeeds = AppNeedRules.missing(
+        List<String> missingNeeds = getMissingLabels(
             new AppNeeds(Map.of("approve", need), Map.of(), Map.of(), Map.of()),
             new ConfirmedNeeds(Map.of("approve", confirmedNeeds), Map.of(), Map.of(), Map.of()), PROJECT_UUID);
 
@@ -649,6 +717,13 @@ class AppNeedRulesTest {
             assertThat(missingNeeds).containsExactly("workflow approve");
             assertThat(AppNeedRules.match(need, confirmedNeeds, PROJECT_UUID)).isEmpty();
         }
+    }
+
+    private static List<String> getMissingLabels(AppNeeds needs, ConfirmedNeeds confirmedNeeds, UUID appProjectUuid) {
+        return AppNeedRules.missingNeeds(needs, confirmedNeeds, appProjectUuid, (need, confirmed) -> null)
+            .stream()
+            .map(MissingNeed::label)
+            .toList();
     }
 
     private static ConnectionNeed newConnectionNeed(

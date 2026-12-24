@@ -40,6 +40,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.reach.AppReach.ApiCollectionReach;
@@ -63,6 +64,7 @@ import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -193,6 +195,28 @@ class AppReachResolverIntTest {
         confirmTable(appInstance, ordersNeed(READ, CREATE), 7L);
 
         assertThat(getTable(appInstance).need()).isEqualTo(ordersNeed(READ, CREATE));
+    }
+
+    @Test
+    void testAReachCarriesTheLinkedTablesOfItsRow() {
+        long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, needs(linkedOrdersNeed("name")));
+
+        AppInstance appInstance = insertAppInstance(appId, 1, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        appDataTableService.confirm(
+            appInstance.getId(), ORDERS, linkedOrdersNeed("name", "city"), 7L, Map.of("customer", 10L));
+
+        assertThat(getTable(appInstance).linkedDataTableIds()).isEqualTo(Map.of("customer", 10L));
+
+        appDataTableService.confirm(
+            appInstance.getId(), ORDERS, linkedOrdersNeed("name", "phone"), 7L, Map.of("customer", 20L));
+
+        assertThat(getTables(appInstance)).isEmpty();
+
+        appDataTableService.confirm(
+            appInstance.getId(), ORDERS, linkedOrdersNeed("name"), 7L, Map.of("customer", 20L));
+
+        assertThat(getTable(appInstance).linkedDataTableIds()).isEqualTo(Map.of("customer", 20L));
     }
 
     @Test
@@ -687,7 +711,7 @@ class AppReachResolverIntTest {
     }
 
     private void confirmTable(AppInstance appInstance, TableNeed need, long dataTableId) {
-        appDataTableService.confirm(appInstance.getId(), ORDERS, need, dataTableId);
+        appDataTableService.confirm(appInstance.getId(), ORDERS, need, dataTableId, Map.of());
     }
 
     private AppInstance insertAppInstance(
@@ -897,6 +921,18 @@ class AppReachResolverIntTest {
 
     private static AppNeeds needs(TableNeed tableNeed) {
         return new AppNeeds(Map.of(), Map.of(ORDERS, tableNeed), Map.of(), Map.of());
+    }
+
+    private static TableNeed linkedOrdersNeed(String... linkedColumnNames) {
+        Map<String, ColumnType> linkedColumns = new HashMap<>();
+
+        for (String linkedColumnName : linkedColumnNames) {
+            linkedColumns.put(linkedColumnName, ColumnType.STRING);
+        }
+
+        return new TableNeed(
+            ORDERS, Map.of("customer", ColumnType.LINK), Set.of(READ), null, List.of(), Map.of(),
+            Map.of("customer", new LinkNeed("customers", linkedColumns, "name")));
     }
 
     private static TableNeed ordersNeed(AppDataTableOperation... operations) {

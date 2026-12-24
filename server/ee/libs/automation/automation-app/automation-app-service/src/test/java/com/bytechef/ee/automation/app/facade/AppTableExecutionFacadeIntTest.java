@@ -791,7 +791,7 @@ class AppTableExecutionFacadeIntTest {
             appInstance.getAppId(), new AppNeeds(Map.of(), Map.of(KEY, narrowNeed), Map.of(), Map.of()),
             AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
 
-        appDataTableService.confirm(appInstanceId, KEY, narrowNeed, requestsTableId);
+        appDataTableService.confirm(appInstanceId, KEY, narrowNeed, requestsTableId, Map.of());
 
         assertThat(list(KEY, null)).isNotNull();
 
@@ -902,7 +902,7 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testLinkColumnAddedAfterBindingRefusesEveryCall() {
+    void testLinkColumnAddedAfterBindingIsNotShown() {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         long targetTableId = createDataTable(WORKSPACE_ID, new ColumnSpec("name", ColumnType.STRING));
@@ -914,7 +914,27 @@ class AppTableExecutionFacadeIntTest {
             new ColumnSpec("target", ColumnType.LINK, new LinkSpec(targetTableId, LinkDeleteRule.BLOCK, null)),
             ENVIRONMENT_ID);
 
-        assertEveryCallIsUnavailable(rowId);
+        DataTableRow targetRow = dataTableRowService.insertRow(
+            targetTableId, Map.of("name", "Berlin"), ENVIRONMENT_ID);
+
+        dataTableRowService.updateRow(requestsTableId, rowId, Map.of("target", targetRow.id()), ENVIRONMENT_ID);
+
+        Map<String, Object> listedRow = list(KEY, null).rows()
+            .getFirst();
+
+        assertThat(listedRow).containsEntry("title", "Laptop")
+            .doesNotContainKey("target");
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"))).containsEntry("title", "Desk")
+            .doesNotContainKey("target");
+        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Phone"))).containsEntry("title", "Phone")
+            .doesNotContainKey("target");
+        assertRefused(
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("target", 1L)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+
+        appTableExecutionFacade.delete(KEY, rowId);
+
+        assertThat(countRows()).isEqualTo(1);
     }
 
     @Test

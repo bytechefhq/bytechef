@@ -622,7 +622,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             new ConfirmedNeeds(
                 availableWorkflows, confirmedNeeds.tables(), confirmedNeeds.connections(),
                 confirmedNeeds.apiCollections()),
-            acceptedNeeds, UUID.fromString(project.getUuid()));
+            acceptedNeeds, UUID.fromString(project.getUuid()), preview.getWorkspaceId(), preview.getEnvironmentId());
     }
 
     private static List<NeededTable> getNeededTables(AppNeeds acceptedNeeds) {

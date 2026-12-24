@@ -72,7 +72,8 @@ class AppNeedApiControllerIntTest {
         when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
             List.of(
                 new MissingNeedDTO(
-                    "connection", "crm", "hash-3", Map.of("componentName", "hubspot"), "Connection crm")));
+                    "connection", "crm", "hash-3", Map.of("componentName", "hubspot"), "Connection crm",
+                    null)));
 
         mockMvc
             .perform(
