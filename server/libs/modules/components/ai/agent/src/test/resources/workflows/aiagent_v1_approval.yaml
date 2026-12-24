@@ -22,3 +22,8 @@ tasks:
       parameters:
         formTitle: "Approve the refund of order 42"
         toolName: "requestApproval"
+      clusterElements:
+        approvalChannels:
+        - name: "testChannel_1"
+          type: "testChannel/v1/approvalChannel"
+          parameters: {}

@@ -62,6 +62,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.workflow.WorkflowComponentHandler;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.definition.BaseProperty;
@@ -166,6 +167,7 @@ import tools.jackson.databind.ObjectMapper;
 class AiAgentChatActionIntTest {
 
     private static final String APPROVAL_TOOL_NAME = "requestApproval";
+    private static final List<String> DELIVERED_FORM_URLS = new CopyOnWriteArrayList<>();
     private static final long ENVIRONMENT_ID = 0L;
     private static final String FINAL_ANSWER = "The refund was approved and issued.";
     private static final String LONG_SUBFLOW_TOOL_CALL_ID = "call_long";
@@ -226,6 +228,8 @@ class AiAgentChatActionIntTest {
     @BeforeEach
     void beforeEach() {
         MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(MAX_PARALLEL_AGENT_SUBFLOWS);
+
+        DELIVERED_FORM_URLS.clear();
 
         scriptedChatModel.reset();
 
@@ -318,6 +322,7 @@ class AiAgentChatActionIntTest {
         Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
 
         assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(DELIVERED_FORM_URLS).hasSize(1);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
 
         TaskExecution suspendedTaskExecution = getAgentTaskExecution(suspendedJob);
@@ -1087,6 +1092,21 @@ class AiAgentChatActionIntTest {
         @Bean
         ScriptedChatModel scriptedChatModel() {
             return new ScriptedChatModel();
+        }
+
+        @Bean
+        ComponentHandler testChannelComponentHandler() {
+            ComponentDefinition componentDefinition = component("testChannel")
+                .title("Test Channel")
+                .clusterElements(
+                    ComponentDsl.<ApprovalChannelFunction>clusterElement("approvalChannel")
+                        .title("Test Channel")
+                        .type(ApprovalChannelFunction.APPROVAL_CHANNELS)
+                        .object(
+                            () -> (inputParameters, connectionParameters, formUrl, context) -> DELIVERED_FORM_URLS.add(
+                                formUrl)));
+
+            return () -> componentDefinition;
         }
 
         @Bean
