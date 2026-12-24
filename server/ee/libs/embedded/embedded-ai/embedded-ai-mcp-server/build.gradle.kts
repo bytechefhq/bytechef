@@ -1,6 +1,7 @@
 dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation(libs.jjwt.api)
     implementation("org.apache.commons:commons-lang3")
     implementation("org.slf4j:slf4j-api")
