@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.ASK_USER_QUESTION;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.EVENT_TYPE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -136,6 +137,8 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
     private static final ComponentConnection SLACK_CONNECTION = new ComponentConnection(
         "slack", 1, 10L, Map.of(), null);
+    private static final ComponentConnection SECOND_SLACK_CONNECTION = new ComponentConnection(
+        "slack", 1, 11L, Map.of(), null);
 
     private ActionContext actionContext;
     private ClusterElementDefinitionService clusterElementDefinitionService;
@@ -1230,14 +1233,12 @@ class AiAgentUtilsAskUserQuestionToolTest {
             .thenThrow(new IllegalStateException("connection refused"))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
-        Map<String, ?> parameters = Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC");
-
         toolCallback = createToolCallback(
             Map.of(),
             createChannelExtensions(
-                Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", parameters),
-                Map.of("name", "slack_2", "type", "slack/v1/slack", "parameters", parameters),
-                Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", parameters)));
+                createSlackChannel("slack_1", "U1ABC"), createSlackChannel("slack_2", "U2ABC"),
+                createSlackChannel("slack_3", "U3ABC")),
+            Map.of("slack_1", SLACK_CONNECTION, "slack_3", SECOND_SLACK_CONNECTION));
 
         toolCallback.call(TOOL_INPUT, createToolContext());
 
@@ -1246,8 +1247,9 @@ class AiAgentUtilsAskUserQuestionToolTest {
         verify(openQuestionService, times(2)).create(openQuestionCaptor.capture());
 
         assertThat(openQuestionCaptor.getAllValues())
-            .extracting(OpenQuestion::getConversationId)
-            .containsExactly("C1", "C3");
+            .extracting(
+                OpenQuestion::getConversationId, OpenQuestion::getConnectionId, OpenQuestion::getPersonId)
+            .containsExactly(tuple("C1", 10L, "U1ABC"), tuple("C3", 11L, "U3ABC"));
     }
 
     @Test
@@ -1502,6 +1504,13 @@ class AiAgentUtilsAskUserQuestionToolTest {
     }
 
     private ToolCallback createToolCallback(Map<String, ?> parameters, Map<String, ?> extensions) throws Exception {
+        return createToolCallback(parameters, extensions, Map.of("slack_1", SLACK_CONNECTION));
+    }
+
+    private ToolCallback createToolCallback(
+        Map<String, ?> parameters, Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections)
+        throws Exception {
+
         ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition =
             AiAgentUtilsAskUserQuestionTool.of(
                 clusterElementDefinitionService, jobService, openQuestionServiceProvider);
@@ -1511,7 +1520,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
         ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
             ParametersFactory.create(parameters), ParametersFactory.create(Map.of()),
-            ParametersFactory.create(extensions), Map.of("slack_1", SLACK_CONNECTION), actionContext);
+            ParametersFactory.create(extensions), componentConnections, actionContext);
 
         return toolCallbackProvider.getToolCallbacks()[0];
     }
@@ -1522,6 +1531,12 @@ class AiAgentUtilsAskUserQuestionToolTest {
             Map.of(
                 "approvalChannels",
                 List.of(Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", parameters))));
+    }
+
+    private static Map<String, ?> createSlackChannel(String name, String personId) {
+        return Map.of(
+            "name", name, "type", "slack/v1/slack", "parameters",
+            Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, personId));
     }
 
     @SafeVarargs

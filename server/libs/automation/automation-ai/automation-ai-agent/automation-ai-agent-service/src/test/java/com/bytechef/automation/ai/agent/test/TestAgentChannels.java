@@ -103,8 +103,10 @@ public final class TestAgentChannels {
                 SLACK, "Slack", null, "path:assets/slack.svg", "slack/v1/newMessage",
                 "slack/v1/sendChannelMessage", true, Map.of(), Map.of(), Set.of(), Set.of("channel", "text"),
                 new Binding("conversationId", "message", "attachments", "text", "channel", null, Map.of(), Map.of(),
-                    null, null, null, null),
-                new ApprovalDelivery(SLACK, SLACK, true, Set.of("channel")), null));
+                    null, "threadId", null, "userId"),
+                new ApprovalDelivery(
+                    SLACK, SLACK, true, Set.of("channel", "respondentSearch", "questionThreadId", "questionPersonId")),
+                null));
 
         resolvedAgentChannels.put(
             TELEGRAM,

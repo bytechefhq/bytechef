@@ -15,10 +15,10 @@ import com.bytechef.ee.platform.openquestion.remote.web.rest.service.RemoteOpenQ
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.listener.OpenQuestionCloseListener;
 import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
+import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +44,9 @@ public class ExecutionApplicationIntTest {
 
     @Autowired
     private ObjectProvider<OpenQuestionCloseListener> openQuestionCloseListenerProvider;
+
+    @Autowired
+    private OpenQuestionRepository openQuestionRepository;
 
     @Autowired
     private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
@@ -78,13 +81,19 @@ public class ExecutionApplicationIntTest {
         openQuestion.setMessageId("question1");
         openQuestion.setResumeId("resume1");
 
-        openQuestionService.create(openQuestion);
+        OpenQuestion createdOpenQuestion = openQuestionService.create(openQuestion);
 
-        List<OpenQuestion> openQuestions = openQuestionService.getJobOpenQuestions(4);
+        Long openQuestionId = createdOpenQuestion.getId();
 
-        assertThat(openQuestions).hasSize(1);
-        assertThat(openQuestions.getFirst()
-            .getCreatedDate()).isNotNull();
+        try {
+            assertThat(openQuestionService.getJobOpenQuestions(4))
+                .filteredOn(jobOpenQuestion -> openQuestionId.equals(jobOpenQuestion.getId()))
+                .singleElement()
+                .extracting(OpenQuestion::getCreatedDate)
+                .isNotNull();
+        } finally {
+            openQuestionRepository.deleteById(openQuestionId);
+        }
     }
 
     @Test

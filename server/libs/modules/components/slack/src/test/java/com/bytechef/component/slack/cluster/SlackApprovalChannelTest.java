@@ -421,6 +421,15 @@ class SlackApprovalChannelTest {
     }
 
     @Test
+    void testRestrictedQuestionForSlackCanBeAnsweredByTyping() throws Exception {
+        Delivery delivery = deliver(
+            restricted(conversationQuestion("C1", THREAD_ID, "U1"), "SLACK", "BYTECHEF"), SIGNED_CONNECTION);
+
+        assertThat(delivery.blocks()).contains(hintBlock("You can also type your answer: reply in this thread."));
+        assertThat(delivery.result()).isEqualTo(new DeliveryReceipt("C9", THREAD_ID, "1710.0002"));
+    }
+
+    @Test
     void testQuestionInAChannelSaysToReplyInTheThread() throws Exception {
         Delivery delivery = deliver(conversationQuestion("C1", THREAD_ID, "U1"), SIGNED_CONNECTION);
 

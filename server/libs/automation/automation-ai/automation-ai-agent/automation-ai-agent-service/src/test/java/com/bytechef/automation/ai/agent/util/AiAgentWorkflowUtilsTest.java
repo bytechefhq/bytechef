@@ -2284,9 +2284,11 @@ class AiAgentWorkflowUtilsTest {
 
         scheduleChannel.setConnectionId(77L);
 
+        List<AiAgentChannel> channels = List.of(slackChannel, secondSlackChannel, scheduleChannel);
+        ChannelResolver channelResolver = createComponentChannelResolver(new SlackComponentHandler());
+
         Map<String, Object> clusterElements = generateClusterElements(
-            createAgent(), List.of(slackChannel, secondSlackChannel, scheduleChannel), List.of(),
-            createComponentChannelResolver(new SlackComponentHandler()));
+            createAgent(), channels, List.of(), channelResolver);
 
         List<Map<String, Object>> questionChannels = approvalChannels(
             toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
@@ -2301,6 +2303,21 @@ class AiAgentWorkflowUtilsTest {
                 tuple("slack_1_question", "slack_1", "${slack_1.conversationId}", "${slack_1.userId}"),
                 tuple("slack_2_question", "slack_2", "${slack_2.conversationId}", "${slack_2.userId}"),
                 tuple("schedule_1_question", "schedule_1", "C1", null));
+
+        assertThat(buildConnectionRefs(createAgent(), channels, List.of(), channelResolver))
+            .filteredOn(connectionRef -> {
+                String workflowConnectionKey = connectionRef.workflowConnectionKey();
+
+                return workflowConnectionKey.endsWith("_question");
+            })
+            .containsExactly(
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    20L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "slack_1_question", false),
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    21L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "slack_2_question", false),
+                new AiAgentWorkflowUtils.ConnectionRef(
+                    4L, AiAgentWorkflowUtils.ConnectionRefOwnerKind.CHANNEL, "aiAgent_1", "schedule_1_question",
+                    false));
     }
 
     @Test
