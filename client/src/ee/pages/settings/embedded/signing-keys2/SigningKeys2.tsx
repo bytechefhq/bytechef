@@ -5,6 +5,7 @@ import PageLoader from '@/components/PageLoader';
 import {EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import SigningKeyDeleteDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDialog';
 import SigningKeyDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDialog';
+import TrustedLogins from '@/ee/pages/settings/embedded/trusted-logins/TrustedLogins';
 import {SigningKey} from '@/ee/shared/middleware/embedded/security';
 import {useGeSigningKeysQuery} from '@/ee/shared/queries/embedded/signingKeys.queries';
 import KeyList from '@/shared/components/api-keys2/components/KeyList';
@@ -161,7 +162,11 @@ const SigningKeys2 = () => {
     return (
         <LayoutContainer header={header} leftSidebarOpen={false}>
             <PageLoader errors={[signingKeysError]} loading={false}>
-                {content}
+                <div className="flex w-full flex-col gap-8">
+                    {content}
+
+                    {!signingKeysLoading && <TrustedLogins />}
+                </div>
             </PageLoader>
 
             {showDeleteDialog && currentSigningKey?.id !== undefined && (
