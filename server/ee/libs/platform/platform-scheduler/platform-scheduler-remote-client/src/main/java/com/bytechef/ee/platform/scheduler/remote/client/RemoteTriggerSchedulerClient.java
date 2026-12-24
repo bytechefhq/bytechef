@@ -13,6 +13,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,37 +36,22 @@ public class RemoteTriggerSchedulerClient implements TriggerScheduler {
 
     @Override
     public void cancelDynamicWebhookTriggerRefresh(String workflowExecutionId) {
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/cancel-dynamic-webhook-trigger-refresh")
-                .build(),
-            workflowExecutionId);
+        post("/cancel-dynamic-webhook-trigger-refresh", new WorkflowExecutionIdRequest(workflowExecutionId));
     }
 
     @Override
     public void cancelOneTimeTask(long jobId) {
-        throw new UnsupportedOperationException();
+        post("/cancel-one-time-task", new OneTimeTaskRequest(jobId));
     }
 
     @Override
     public void cancelPollingTrigger(String workflowExecutionId) {
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/cancel-polling-trigger")
-                .build(),
-            workflowExecutionId);
+        post("/cancel-polling-trigger", new WorkflowExecutionIdRequest(workflowExecutionId));
     }
 
     @Override
     public void cancelScheduleTrigger(String workflowExecutionId) {
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/cancel-schedule-trigger")
-                .build(),
-            workflowExecutionId);
+        post("/cancel-schedule-trigger", new WorkflowExecutionIdRequest(workflowExecutionId));
     }
 
     @Override
@@ -73,51 +59,48 @@ public class RemoteTriggerSchedulerClient implements TriggerScheduler {
         Instant webhookExpirationDate, String componentName, int componentVersion,
         WorkflowExecutionId workflowExecutionId, Long connectionId) {
 
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/schedule-dynamic-webhook-trigger-refresh")
-                .build(),
+        post(
+            "/schedule-dynamic-webhook-trigger-refresh",
             new DynamicWebhookRefreshTaskRequest(
-                workflowExecutionId, webhookExpirationDate, componentName, componentVersion, connectionId));
+                workflowExecutionId.toString(), webhookExpirationDate, componentName, componentVersion,
+                connectionId));
     }
 
     @Override
     public void schedulePollingTrigger(WorkflowExecutionId workflowExecutionId) {
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/schedule-polling-trigger")
-                .build(),
-            workflowExecutionId);
+        post("/schedule-polling-trigger", new WorkflowExecutionIdRequest(workflowExecutionId.toString()));
     }
 
     @Override
     public void scheduleScheduleTrigger(
         String pattern, String zoneId, Map<String, Object> output, WorkflowExecutionId workflowExecutionId) {
 
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/schedule-schedule-trigger")
-                .build(),
-            new TriggerWorkflowTaskRequest(workflowExecutionId, pattern, zoneId, output));
+        post(
+            "/schedule-schedule-trigger",
+            new TriggerWorkflowTaskRequest(workflowExecutionId.toString(), pattern, zoneId, output));
     }
 
     @Override
     public void scheduleOneTimeTask(Instant executeAt, Map<String, ?> output, long jobId) {
+        post("/schedule-one-time-task-resume", new ResumeOneTimeTaskRequest(executeAt, jobId, output));
+    }
+
+    private void post(String path, Object request) {
         loadBalancedRestClient.post(
             uriBuilder -> uriBuilder
                 .host(SCHEDULER_APP)
-                .path(TRIGGER_SCHEDULER + "/schedule-one-time-task-resume")
+                .path(TRIGGER_SCHEDULER + path)
                 .build(),
-            new ResumeOneTimeTaskRequest(executeAt, jobId, output));
+            request);
     }
 
     @SuppressFBWarnings("EI")
     private record DynamicWebhookRefreshTaskRequest(
-        WorkflowExecutionId workflowExecutionId, Instant webhookExpirationDate, String componentName,
-        int componentVersion, Long connectionId) {
+        String workflowExecutionId, Instant webhookExpirationDate, String componentName, int componentVersion,
+        @Nullable Long connectionId) {
+    }
+
+    private record OneTimeTaskRequest(long jobId) {
     }
 
     @SuppressFBWarnings("EI")
@@ -126,6 +109,9 @@ public class RemoteTriggerSchedulerClient implements TriggerScheduler {
 
     @SuppressFBWarnings("EI")
     private record TriggerWorkflowTaskRequest(
-        WorkflowExecutionId workflowExecutionId, String pattern, String zoneId, Map<String, Object> output) {
+        String workflowExecutionId, String pattern, String zoneId, Map<String, Object> output) {
+    }
+
+    private record WorkflowExecutionIdRequest(String workflowExecutionId) {
     }
 }

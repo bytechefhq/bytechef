@@ -25,7 +25,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.scheduler.job.OneTimeSchedulerJob;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
@@ -44,6 +46,7 @@ import org.mockito.ArgumentCaptor;
 import org.quartz.JobDetail;
 import org.quartz.JobKey;
 import org.quartz.Scheduler;
+import org.quartz.SchedulerException;
 import org.quartz.Trigger;
 
 /**
@@ -106,6 +109,35 @@ class QuartzTriggerSchedulerTest {
         Assertions.assertEquals(
             TenantContext.DEFAULT_TENANT_ID, jobDetail.getJobDataMap()
                 .getString(OneTimeSchedulerJob.TENANT_ID));
+    }
+
+    @Test
+    void testScheduleDynamicWebhookTriggerRefreshThrowsWhenTheJobCannotBeScheduled() throws Exception {
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 7L, "workflow-uuid", "trigger_1");
+        SchedulerException schedulerException = new SchedulerException("job store unavailable");
+        Instant webhookExpirationDate = Instant.now()
+            .plus(5, ChronoUnit.MINUTES);
+
+        when(scheduler.scheduleJob(any(JobDetail.class), any(Trigger.class))).thenThrow(schedulerException);
+
+        IllegalStateException exception = Assertions.assertThrows(
+            IllegalStateException.class,
+            () -> quartzTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+                webhookExpirationDate, "webhook", 1, workflowExecutionId, 42L));
+
+        Assertions.assertSame(schedulerException, exception.getCause());
+    }
+
+    @Test
+    void testSchedulePollingTriggerLogsAFailureToScheduleTheJob() throws Exception {
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 7L, "workflow-uuid", "trigger_1");
+
+        when(scheduler.scheduleJob(any(JobDetail.class), any(Trigger.class)))
+            .thenThrow(new SchedulerException("job store unavailable"));
+
+        Assertions.assertDoesNotThrow(() -> quartzTriggerScheduler.schedulePollingTrigger(workflowExecutionId));
     }
 
     @ParameterizedTest

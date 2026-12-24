@@ -5,4 +5,7 @@ dependencies {
 
     implementation(project(":server:ee:libs:core:remote:remote-client"))
     implementation(project(":server:ee:libs:core:discovery:discovery-util"))
+
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
+    testImplementation(project(":server:libs:platform:platform-api"))
 }
