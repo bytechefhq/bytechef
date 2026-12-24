@@ -274,6 +274,7 @@ class ApplicationPropertiesTest {
         properties.put("bytechef.webhook.discord.public-key", "discord-public-key");
         properties.put("bytechef.webhook.whatsapp.verify-token", "whatsapp-verify-token");
         properties.put("bytechef.workflow.execution.approval-expiry.enabled", "false");
+        properties.put("bytechef.workflow.execution.lost-task.enabled", "true");
 
         Binder binder = new Binder(new MapConfigurationPropertySource(properties));
 
@@ -311,6 +312,8 @@ class ApplicationPropertiesTest {
 
         assertThat(execution.getApprovalExpiry()
             .isEnabled()).isFalse();
+        assertThat(execution.getLostTask()
+            .isEnabled()).isTrue();
     }
 
     @Test

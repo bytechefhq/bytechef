@@ -1,3 +1,4 @@
+import {AGENT_GROUP_WIDTH} from '@/shared/constants';
 import {NodeDataType} from '@/shared/types';
 import {Handle, Position} from '@xyflow/react';
 import {ComponentIcon} from 'lucide-react';
@@ -41,12 +42,13 @@ const ReadOnlyClusterElementNode = ({data}: {data: NodeDataType}) => {
     );
 
     if (data.isNestedClusterRoot) {
-        const nestedRootWidth = calculateNodeWidth(nestedClusterElementTypeNames.length);
+        const nestedRootWidth = calculateNodeWidth(nestedClusterElementTypeNames.length, data.clusterElementType);
 
         return (
             <div
                 className={twMerge(
-                    'relative flex min-h-18 items-center gap-4 rounded-2xl border-2 border-stroke-neutral-tertiary bg-surface-neutral-primary p-4 px-6 text-primary [&_svg]:size-9',
+                    'relative flex min-h-18 items-center gap-4 rounded-2xl border-2 border-stroke-neutral-tertiary bg-surface-neutral-primary p-4 text-primary [&_svg]:size-9',
+                    nestedRootWidth !== AGENT_GROUP_WIDTH && 'px-6',
                     getTestNodeStateBorderClassName(testNodeState)
                 )}
                 data-nested-cluster-root

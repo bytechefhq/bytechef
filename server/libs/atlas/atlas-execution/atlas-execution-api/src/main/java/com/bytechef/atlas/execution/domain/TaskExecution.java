@@ -20,6 +20,7 @@ package com.bytechef.atlas.execution.domain;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.commons.data.jdbc.wrapper.MapWrapper;
@@ -196,7 +197,8 @@ public final class TaskExecution
         Set<String> deferredKeys = DeferredEvaluationParameterKeys.forTaskType(workflowTask.getType());
 
         if (deferredKeys.isEmpty()) {
-            Map<String, Object> map = copyContainers(evaluator.evaluate(workflowTask.toMap(), context));
+            Map<String, Object> map = copyContainers(
+                MemberExpressions.evaluate(workflowTask.getType(), workflowTask.toMap(), context, evaluator));
 
             setWorkflowTask(new WorkflowTask(map));
         } else {

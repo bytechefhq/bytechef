@@ -21,6 +21,7 @@ import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -123,6 +124,11 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
         ToolCall toolCall = toToolCall(toolInput, toolContext);
 
+        // the rules allowed the call before its agents paused the run
+        if (AgentToolPause.isResumed()) {
+            return callDelegate(toolInput, toolContext, toolCall);
+        }
+
         Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
 
         if (decision instanceof Decision.Block block) {
@@ -154,7 +160,19 @@ public class RuleEnforcingToolCallback implements ToolCallback {
                     actionContext));
         }
 
+        return callDelegate(toolInput, toolContext, toolCall);
+    }
+
+    private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
+
+        // the call has no result yet: a marker of the pause is not what a rule should check
+
+        if (ToolSuspension.isDeferredToolResult(result) ||
+            ToolSuspension.isSuspendedToolResult(result, actionContext.getSuspend())) {
+
+            return result;
+        }
 
         ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, parseResult(result));
 

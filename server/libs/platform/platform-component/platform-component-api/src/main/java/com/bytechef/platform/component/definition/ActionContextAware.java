@@ -22,7 +22,10 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.constant.PlatformType;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,6 +37,8 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public interface ActionContextAware extends ActionContext, JobContextAware {
+
+    String TASK_PATH_PREFIX = "path:";
 
     Duration DEFAULT_APPROVAL_EXPIRY = Duration.ofDays(60);
 
@@ -65,6 +70,45 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
     }
 
     /**
+     * Tells the tasks of a job apart, and stays the same when the task is tried again or the failed job is restarted,
+     * while the task execution id changes.
+     * <p>
+     * A key that starts with {@link #TASK_PATH_PREFIX} belongs to one round of the loops around the task. The rounds of
+     * a loop share any other key.
+     *
+     * @return the key, or {@code null} when the action does not run as a task of a job
+     */
+    default @Nullable String getTaskKey() {
+        return null;
+    }
+
+    /**
+     * Returns the jobs that ran the subflow of this task before, the latest one first: a restart of the parent job and
+     * a retry of its subflow task run the subflow as a new job. The list is empty for a task that is not in a subflow.
+     */
+    default List<Long> getEarlierJobIds() {
+        return List.of();
+    }
+
+    /**
+     * Reads what this component stored for one of the {@link #getEarlierJobIds() earlier jobs} in the current execution
+     * scope.
+     *
+     * @return the value, or empty when there is none or the job is not an earlier job of this task
+     */
+    default <T> Optional<T> fetchEarlierJobData(long earlierJobId, String key) {
+        return Optional.empty();
+    }
+
+    /**
+     * How many agents called each other as a tool to get here: {@code 0} for a task, {@code 1} for an action that runs
+     * as a tool of that task's agent. Agents of one task use it to keep apart what they store while they are paused.
+     */
+    default int getToolDepth() {
+        return 0;
+    }
+
+    /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *
      * @return the {@link Suspend} instance if the action requested suspension, or {@code null} if no suspension was
@@ -72,6 +116,36 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
      */
     @Nullable
     Suspend getSuspend();
+
+    /**
+     * Called by a tool right before it pauses the run, and before it asks anybody anything. A run can wait for one
+     * thing at a time, so when agents of the same task run at the same time, the first one that calls this may pause
+     * the run.
+     *
+     * @return {@code true} when another agent of the task is pausing the run already, so the tool must not suspend and
+     *         has to return the deferred tool result instead
+     */
+    default boolean mustDeferSuspend() {
+        return false;
+    }
+
+    /**
+     * Whether {@link #mustDeferSuspend()} has told a tool of this context to defer its call. It tells a deferred tool
+     * result from a tool that returns the same text.
+     */
+    default boolean isSuspendDeferred() {
+        return false;
+    }
+
+    /**
+     * Creates the context of one agent of a task that runs several agents. It belongs to the same task, but what its
+     * tools suspend is kept in the new context, and the task pauses only when its own context is suspended.
+     *
+     * @param suspendReservation tells whether the agent may pause the run now
+     */
+    default ActionContextAware createMemberContext(BooleanSupplier suspendReservation) {
+        throw new UnsupportedOperationException("This context cannot be shared by several agents");
+    }
 
     /**
      * Retrieves the job resume ID string that was generated during suspend processing.

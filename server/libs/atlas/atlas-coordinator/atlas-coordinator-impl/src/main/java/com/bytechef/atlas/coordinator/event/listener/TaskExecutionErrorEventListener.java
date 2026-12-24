@@ -19,6 +19,7 @@
 package com.bytechef.atlas.coordinator.event.listener;
 
 import com.bytechef.atlas.configuration.domain.Task;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
@@ -34,7 +35,9 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.error.ExecutionError;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,6 +90,12 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                 "Task id={}: message={}\nstackTrace={}", taskExecution.getId(), error.getMessage(),
                 error.getStackTrace());
 
+            if (isLostTaskAlive(taskExecution)) {
+                log.info("Task id={} has ended after all, so it does not fail", taskExecution.getId());
+
+                return;
+            }
+
             // set task status to FAILED and persist
 
             taskExecution.setEndDate(Instant.now());
@@ -109,6 +118,16 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     .taskNumber(taskExecution.getTaskNumber())
                     .workflowTask(taskExecution.getWorkflowTask())
                     .build();
+
+                Map<String, ?> metadata = taskExecution.getMetadata();
+
+                for (String key : List.of(MetadataConstants.TASK_PATH, MetadataConstants.EARLIER_JOB_IDS)) {
+                    Object value = metadata.get(key);
+
+                    if (value != null) {
+                        retryTaskExecution.putMetadata(key, value);
+                    }
+                }
 
                 retryTaskExecution = taskExecutionService.create(retryTaskExecution);
 
@@ -160,5 +179,26 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     new JobStatusApplicationEvent(Validate.notNull(job.getId(), "id"), job.getStatus()));
             }
         }
+    }
+
+    /**
+     * The worker of a task that was taken for dead can still send its result before the error arrives here.
+     */
+    private boolean isLostTaskAlive(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+
+        if (!metadata.containsKey(MetadataConstants.LOST_TASK)) {
+            return false;
+        }
+
+        TaskExecution storedTaskExecution = taskExecutionService.getTaskExecution(
+            Validate.notNull(taskExecution.getId(), "id"));
+
+        TaskExecution.Status status = storedTaskExecution.getStatus();
+
+        // a task that goes on after a pause still has the status and the end date of its pause
+
+        return status.isTerminated() &&
+            !Objects.equals(storedTaskExecution.getEndDate(), taskExecution.getEndDate());
     }
 }

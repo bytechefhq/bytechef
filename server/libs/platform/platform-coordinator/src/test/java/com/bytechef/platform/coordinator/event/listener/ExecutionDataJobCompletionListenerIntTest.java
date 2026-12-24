@@ -102,7 +102,7 @@ class ExecutionDataJobCompletionListenerIntTest {
     }
 
     @Test
-    void testDeletesTheValuesOfTheCompletedSubflowJobsOfACompletedJob() {
+    void testDeletesTheValuesOfTheEndedSubflowJobsOfACompletedJob() {
         long jobId = saveJob(Status.COMPLETED, null, Map.of());
         long childJobId = saveJob(Status.COMPLETED, saveTaskExecution(jobId), Map.of());
         long grandchildJobId = saveJob(Status.COMPLETED, saveTaskExecution(childJobId), Map.of());
@@ -118,7 +118,7 @@ class ExecutionDataJobCompletionListenerIntTest {
         assertThat(hasCurrentExecutionValue(jobId, PlatformType.AUTOMATION)).isFalse();
         assertThat(hasCurrentExecutionValue(childJobId, PlatformType.AUTOMATION)).isFalse();
         assertThat(hasCurrentExecutionValue(grandchildJobId, PlatformType.AUTOMATION)).isFalse();
-        assertThat(hasCurrentExecutionValue(failedChildJobId, PlatformType.AUTOMATION)).isTrue();
+        assertThat(hasCurrentExecutionValue(failedChildJobId, PlatformType.AUTOMATION)).isFalse();
     }
 
     @Test

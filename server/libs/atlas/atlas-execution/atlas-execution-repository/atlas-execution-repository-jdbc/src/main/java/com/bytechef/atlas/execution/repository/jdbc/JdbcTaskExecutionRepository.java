@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.ListPagingAndSortingRepository;
@@ -121,6 +122,21 @@ public interface JdbcTaskExecutionRepository
     long countByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
         @Param("parentId") long parentId, @Param("taskNumber") int taskNumber,
         @Param("createdDate") Instant createdDate, @Param("id") long id);
+
+    @Override
+    @Query("""
+        SELECT COUNT(*) FROM task_execution
+        WHERE parent_id = :parentId AND task_number = :taskNumber AND retry_attempts = 0
+        AND (created_date < :createdDate OR (created_date = :createdDate AND id <= :id))
+        """)
+    long countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
+        @Param("parentId") long parentId, @Param("taskNumber") int taskNumber,
+        @Param("createdDate") Instant createdDate, @Param("id") long id);
+
+    @Override
+    @Modifying
+    @Query("UPDATE task_execution SET heartbeat_date = NULL WHERE id IN (:ids)")
+    void clearHeartbeatDate(@Param("ids") List<Long> ids);
 
     @Override
     void deleteById(long id);
@@ -264,6 +280,20 @@ public interface JdbcTaskExecutionRepository
     Map<Long, Long> selectCountsByParentIdInAndTaskNumber(
         @Param("parentIds") List<Long> parentIds, @Param("taskNumber") int taskNumber);
 
+    /**
+     * A task execution that goes on after a pause keeps the status and the end date of its pause, so it counts as
+     * unfinished when a heartbeat came later than its end date.
+     */
+    @Override
+    @Query("""
+        SELECT task_execution.id FROM task_execution JOIN job ON job.id = task_execution.job_id
+        WHERE task_execution.heartbeat_date < :heartbeatDateBefore AND job.status = 1
+        AND (task_execution.status IN (0, 1)
+            OR (task_execution.status = 2 AND task_execution.end_date < task_execution.heartbeat_date))
+        ORDER BY task_execution.id
+        """)
+    List<Long> findAllUnfinishedIdsByHeartbeatDateBefore(@Param("heartbeatDateBefore") Instant heartbeatDateBefore);
+
     @Override
     @Query("SELECT * FROM task_execution WHERE id = :id FOR UPDATE")
     Optional<TaskExecution> findByIdForUpdate(@Param("id") long id);
@@ -295,4 +325,23 @@ public interface JdbcTaskExecutionRepository
     Optional<TaskExecution> findLastStartedByJobId(@Param("jobId") long jobId);
 
     TaskExecution save(TaskExecution taskExecution);
+
+    @Override
+    @Modifying
+    @Query("""
+        UPDATE task_execution SET heartbeat_date = :heartbeatDate
+        WHERE id IN (:ids) AND status NOT IN (3, 4) AND (end_date IS NULL OR end_date < :heartbeatDate)
+        AND (heartbeat_date IS NULL OR heartbeat_date < :heartbeatDate)
+        """)
+    void updateHeartbeatDate(@Param("ids") List<Long> ids, @Param("heartbeatDate") Instant heartbeatDate);
+
+    @Override
+    @Modifying
+    @Query("""
+        UPDATE task_execution SET heartbeat_date = :heartbeatDate
+        WHERE id = :id AND heartbeat_date < :heartbeatDateBefore
+        """)
+    int updateHeartbeatDateIfBefore(
+        @Param("id") long id, @Param("heartbeatDate") Instant heartbeatDate,
+        @Param("heartbeatDateBefore") Instant heartbeatDateBefore);
 }

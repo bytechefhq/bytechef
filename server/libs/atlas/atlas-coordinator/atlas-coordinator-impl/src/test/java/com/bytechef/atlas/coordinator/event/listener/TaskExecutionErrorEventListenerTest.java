@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.CancelControlTask;
 import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
@@ -42,6 +43,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -134,6 +136,8 @@ public class TaskExecutionErrorEventListenerTest {
         erroredTaskExecution.setJobId(4321L);
         erroredTaskExecution.setMaxRetries(1);
         erroredTaskExecution.setParentId(99L);
+        erroredTaskExecution.putMetadata(MetadataConstants.EARLIER_JOB_IDS, List.of(2L, 1L));
+        erroredTaskExecution.putMetadata(MetadataConstants.TASK_PATH, "1:loop_1/3:task_1:2");
         erroredTaskExecution.setTaskNumber(3);
         erroredTaskExecution.setWorkflowTask(
             new WorkflowTask(
@@ -162,6 +166,10 @@ public class TaskExecutionErrorEventListenerTest {
         assertThat(retryTaskExecution.getTaskNumber()).isEqualTo(3);
         assertThat(retryTaskExecution.getParentId()).isEqualTo(99L);
         assertThat(retryTaskExecution.getRetryAttempts()).isEqualTo(1);
+        assertThat(retryTaskExecution.getMetadata()
+            .get(MetadataConstants.TASK_PATH)).isEqualTo("1:loop_1/3:task_1:2");
+        assertThat(retryTaskExecution.getMetadata()
+            .get(MetadataConstants.EARLIER_JOB_IDS)).isEqualTo(List.of(2L, 1L));
     }
 
     @Test
@@ -247,6 +255,30 @@ public class TaskExecutionErrorEventListenerTest {
         taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
 
         verify(taskDispatcher, never()).dispatch(any());
+    }
+
+    @Test
+    public void testALostTaskThatHasEndedDoesNotFail() {
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        TaskExecution lostTaskExecution = createTaskExecution(11L, null, "test/v1/run", TaskExecution.Status.STARTED);
+
+        lostTaskExecution.setError(new ExecutionError("lost", List.of()));
+        lostTaskExecution.putMetadata(MetadataConstants.LOST_TASK, true);
+
+        TaskExecution storedTaskExecution = createTaskExecution(
+            11L, null, "test/v1/run", TaskExecution.Status.COMPLETED);
+
+        storedTaskExecution.setEndDate(Instant.now());
+
+        when(taskExecutionService.getTaskExecution(11L)).thenReturn(storedTaskExecution);
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(lostTaskExecution));
+
+        verify(taskExecutionService, never()).update(any());
+
+        assertThat(lostTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.STARTED);
     }
 
     private static TaskExecution createTaskExecution(

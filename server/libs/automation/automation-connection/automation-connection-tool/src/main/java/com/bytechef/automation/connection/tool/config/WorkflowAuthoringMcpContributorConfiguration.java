@@ -194,6 +194,13 @@ public class WorkflowAuthoringMcpContributorConfiguration {
 
         steps.add("getWorkflowBuildInstructions for the workflow definition format");
 
+        if (names.contains("getClusterElementsInstructions")) {
+            steps.add(
+                "getClusterElementsInstructions before you add an AI Agent, or a Spring Agent for several agents that "
+                    +
+                    "work together in one task");
+        }
+
         List<String> lookups = new ArrayList<>();
 
         for (String lookup : List.of("searchComponents", "getActionDefinition", "searchTriggers",

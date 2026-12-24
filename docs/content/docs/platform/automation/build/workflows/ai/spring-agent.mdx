@@ -1,0 +1,227 @@
+---
+title: Spring Agent
+description: Run several agents as one workflow step, arranged as a sequence, in parallel, by condition, in a loop or as a graph.
+---
+
+The **Spring Agent** is a container for agents. It is not an agent itself: you add one or more agents to it, arrange them, and the workflow runs them together as a single task. Use it when agents hand work to each other, for example when one agent classifies a request and another one answers it.
+
+| Use | When |
+|---|---|
+| [AI Agent](/platform/automation/build/workflows/ai/agent) | One agent is enough, also when it has subagents as tools. |
+| **Spring Agent** | Several agents work on the same request, one after the other, at the same time or in rounds. |
+| [Separate steps](/platform/automation/build/workflows/ai/agentic-patterns) | Other workflow steps have to run between the agents. |
+
+![A Spring Agent on the canvas: Triage leads to Route, which chooses between Billing and Technical](spring-agent/spring-agent-canvas.png)
+
+---
+
+## Create a Spring Agent
+
+1. Click the **+** button on a canvas edge, search for `Spring Agent` and add it.
+2. Enter the **Prompt**, usually a data pill from the trigger. The first agent gets it as its input.
+3. Attach a **Model**. Every agent without a model of its own uses it.
+4. Click **+** at **Agents** and add an agent or a group.
+5. Click the agent and write its **System Prompt**. Attach tools, RAG or guardrails to it.
+6. Click **Test agent** in the header of the container to try it in the Playground.
+
+The purple arrows show which agent runs after which. While a run is in progress, each agent is colored like a workflow step. The output of the step is the answer of the last agent.
+
+---
+
+## What belongs where
+
+| Slot | Container | Agent |
+|---|---|---|
+| **Model** | The default for all agents | Replaces the default for this agent |
+| **Memory** | Keeps the prompt and the final answer of each run | - |
+| **Guardrails** | Check the prompt and the final answer | Check what this agent gets and answers |
+| **Tools** | - | Any tool that an AI Agent can use |
+| **RAG** | - | Retrieval for this agent |
+
+---
+
+## Agents and groups
+
+The entries at **Agents** run one after the other. An entry is an agent or a group. Groups can contain other groups, to any depth.
+
+| Element | What it does | Settings |
+|---|---|---|
+| **Agent** | Answers with its own instructions, model and tools. | **System Prompt**, **User Prompt**, **Conversation**, response format |
+| **Sequence** | Runs its members one after the other. Each one gets the output of the one before it. | - |
+| **Parallel** | Runs its members at the same time, all with the same input. | **Wait For**: **All** results or the **First** one. **Timeout** in seconds. |
+| **Conditional** | Runs the first member whose condition is true. | **Branches**, checked in their order. A branch without a condition is the default. When nothing matches, the input is passed on. |
+| **Loop** | Repeats its members until a condition is true. | **Until**, checked after each round, and **Maximum Rounds**. |
+| **Guardrail** | Checks or cleans the text that one member passes on to the next one. | What happens on a violation: end the run or go on. |
+| **Graph** | Runs its members along transitions. A transition can lead back to an earlier member. | **Start Node** and **Transitions**. The first transition whose condition is true is taken. A transition without a condition is taken when no other one matches. Without one, the graph ends. |
+
+**Maximum Agent Runs** on the container stops a run whose agents have run too many times in total, such as a graph that never ends.
+
+### What an agent sees
+
+An agent without a **User Prompt** gets the output of the member before it. **Conversation** decides what else it sees:
+
+- **Shared**: what the agents before it were asked and answered.
+- **Isolated**: only its own prompt.
+
+### Check the text between agents
+
+A **Guardrail** member runs the attached guardrails on the output of the member before it, and passes the checked text on. When a check finds a violation, the run ends and the blocked message is the answer. The other choice is to go on. Then a condition can choose what happens next:
+
+```
+=check.passed
+```
+
+Agents after the guardrail do not see what it removed, also when they share the conversation.
+
+---
+
+## Use the answer of an agent
+
+Refer to an agent by its name, the last line on its box. In a prompt, use `${writer}` for a text answer and `${triage.category}` for a field. In a condition, write a formula:
+
+```
+=triage.category == 'billing'
+=critic.score >= 7
+```
+
+To read a field, set the response format of that agent to **JSON** and give it a response schema.
+
+These names work only inside the container. Later workflow steps read the output of the Spring Agent step.
+
+### Example
+
+A support desk that classifies a request and sends it to the right agent:
+
+```json
+{
+  "name": "springAgent_1",
+  "type": "springAgent/v1/run",
+  "parameters": {
+    "userPrompt": "${trigger_1.message}"
+  },
+  "clusterElements": {
+    "model": {
+      "name": "openAi_1",
+      "type": "openAi/v1/model",
+      "parameters": { "model": "gpt-4o-mini" }
+    },
+    "agents": [
+      {
+        "name": "triage",
+        "type": "springAgent/v1/agent",
+        "parameters": {
+          "systemPrompt": "Classify the request.",
+          "conversation": "SHARED",
+          "response": {
+            "responseFormat": "JSON",
+            "responseSchema": "{\"type\": \"object\", \"properties\": {\"category\": {\"type\": \"string\", \"enum\": [\"billing\", \"technical\"]}}, \"required\": [\"category\"]}"
+          }
+        }
+      },
+      {
+        "name": "route",
+        "type": "springAgent/v1/conditional",
+        "parameters": {
+          "branches": [
+            { "condition": "=triage.category == 'billing'", "to": "billing" },
+            { "to": "technical" }
+          ]
+        },
+        "clusterElements": {
+          "agents": [
+            {
+              "name": "billing",
+              "type": "springAgent/v1/agent",
+              "parameters": {
+                "systemPrompt": "You answer billing questions.",
+                "userPrompt": "${trigger_1.message}",
+                "conversation": "SHARED",
+                "response": { "responseFormat": "TEXT" }
+              }
+            },
+            {
+              "name": "technical",
+              "type": "springAgent/v1/agent",
+              "parameters": {
+                "systemPrompt": "You answer technical questions.",
+                "userPrompt": "${trigger_1.message}",
+                "conversation": "SHARED",
+                "response": { "responseFormat": "TEXT" }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Stream the answer
+
+Choose the **Run (stream)** action to show the answer in chat while it is written. Only the last agent is streamed. The answer comes in one piece when:
+
+- the last agent has a structured response format,
+- it is not known in advance which agent is the last one, for example in a loop,
+- a guardrail has to check the whole answer first.
+
+---
+
+## Files and images
+
+Add text files and images at **Attachments**, for example the ones from a chat trigger. Attachments of the container go to the agents that share the conversation. An isolated agent gets only the files at its own **Attachments**.
+
+---
+
+## Use a Spring Agent as a tool
+
+In the **Tools** slot of an AI Agent or of an agent in another Spring Agent, add **Spring Agent**. The agent calls it with a prompt and sees only the final answer. The tool has its own agents, memory and guardrails, and it needs a **Model** of its own, unless each of its agents has one.
+
+Agents inside the tool can ask for [approvals](#approvals). The agent that called the tool waits, and goes on when the tool has its answer. To approve the whole call, put the tool under an [Approval Tool Gate](/platform/automation/build/workflows/ai/agent/agent-utils#approval-tool-gate) of the agent that calls it.
+
+---
+
+## Approvals
+
+An agent can use the [Approval Tool Gate](/platform/automation/build/workflows/ai/agent/agent-utils#approval-tool-gate) and the **Request Approval** tool. The run pauses until somebody decides, and then goes on with the agent that asked. Agents that have finished do not run again. When agents in a **Parallel** group ask at the same time, their approvals come one after the other.
+
+An agent cannot ask for an approval in two places:
+
+- In a **Parallel** group that waits for the **First** result, because the others would be stopped while it waits.
+- In a Spring Agent tool that a subagent uses, or an AI Agent that is a tool itself, because these callers cannot wait.
+
+The same goes for the **Ask User Question** tool. A tool with a rule that requires an approval fails there when the agent calls it.
+
+---
+
+## Retries and restarts
+
+When a run fails, a retry of the step or a restart of the workflow execution goes on after the agents that have finished, also inside a Loop, Map, Fork/Join or Condition step or in a subflow. The agent that failed starts over: it asks for its approvals again and repeats its tool calls.
+
+When the worker that runs the agents stops, for example because its server was restarted, the run goes on with another worker after about 5 minutes. This happens at most 3 times, in addition to the retries of the step.
+
+The progress of a run that failed or was stopped is kept for 30 days. A restart after that runs all agents again. On a self-hosted server you can [change the number of days](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-of-ended-runs).
+
+---
+
+## Test and evaluate
+
+The **Test agent** and **Agent Evals** buttons in the header of the container work as on an AI Agent. See [Evals](/platform/automation/build/workflows/ai/agent/evals#spring-agent) for what is different.
+
+---
+
+## Limitations
+
+- Some agents cannot ask for [approvals](#approvals).
+- A Spring Agent can also be [written in code](/platform/automation/build/workflows/code-workflows#several-agents-in-one-call).
+  There it cannot pause.
+
+---
+
+## Related
+
+- [Spring Agent component reference](/reference/components/spring-agent_v1)
+- [AI Agent](/platform/automation/build/workflows/ai/agent)
+- [Agentic Patterns](/platform/automation/build/workflows/ai/agentic-patterns)

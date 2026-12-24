@@ -18,6 +18,8 @@ package com.bytechef.task.dispatcher.parallel;
 
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
 import com.bytechef.platform.workflow.task.dispatcher.test.task.handler.TestVarTaskHandler;
 import com.bytechef.platform.workflow.task.dispatcher.test.workflow.TaskDispatcherJobTestExecutor;
@@ -34,6 +36,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 @TaskDispatcherIntTest
 public class ParallelTaskDispatcherIntTest {
+
+    private static final Evaluator EVALUATOR = SpelEvaluator.create();
 
     private TestVarTaskHandler<Object, Object> testVarTaskHandler;
 
@@ -57,11 +61,27 @@ public class ParallelTaskDispatcherIntTest {
                     counterService, taskCompletionHandler, taskExecutionService)),
             (eventPublisher, contextService, counterService, taskExecutionService) -> List.of(
                 (taskDispatcher) -> new ParallelTaskDispatcher(
-                    contextService, counterService, eventPublisher, taskDispatcher, taskExecutionService,
+                    contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher, taskExecutionService,
                     taskFileStorage)),
             () -> Map.of("var/v1/set", testVarTaskHandler));
 
         Assertions.assertEquals(42, testVarTaskHandler.get("sumVar1"));
         Assertions.assertEquals(73, testVarTaskHandler.get("sumVar2"));
+    }
+
+    @Test
+    public void testATaskUsesTheOutputOfAnEarlierTask() {
+        taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("parallel_v1_2"),
+            (contextService, counterService, taskExecutionService) -> List.of(
+                (taskCompletionHandler, taskDispatcher) -> new ParallelTaskCompletionHandler(
+                    counterService, taskCompletionHandler, taskExecutionService)),
+            (eventPublisher, contextService, counterService, taskExecutionService) -> List.of(
+                (taskDispatcher) -> new ParallelTaskDispatcher(
+                    contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher, taskExecutionService,
+                    taskFileStorage)),
+            () -> Map.of("var/v1/set", testVarTaskHandler));
+
+        Assertions.assertEquals(42, testVarTaskHandler.get("copy"));
     }
 }

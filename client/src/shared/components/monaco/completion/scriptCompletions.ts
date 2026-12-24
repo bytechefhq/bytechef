@@ -175,8 +175,7 @@ async function actionItems(
         .map((connection) => connection.name);
 
     return (definition.actions ?? []).map((action) => {
-        const acceptsClusterElements =
-            context.kind === 'codeWorkflow' && Boolean(definition.actionClusterElementTypes?.[action.name]?.length);
+        const acceptsClusterElements = Boolean(definition.actionClusterElementTypes?.[action.name]?.length);
 
         return {
             detail: action.title,

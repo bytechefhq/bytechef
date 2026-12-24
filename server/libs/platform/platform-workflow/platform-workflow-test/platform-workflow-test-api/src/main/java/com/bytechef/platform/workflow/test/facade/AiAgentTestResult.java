@@ -25,15 +25,17 @@ import java.util.Objects;
  * @param output           the action execution result, typically a String or a Map containing the agent response
  * @param promptTokens     the number of tokens used in the prompt (input)
  * @param completionTokens the number of tokens used in the completion (output)
+ * @param toolCalls        the tools that were called
+ * @param agentReplies     the replies of the agents when a container ran several of them, in the order they finished
  * @author Ivica Cardic
  */
 public record AiAgentTestResult(Object output, int promptTokens, int completionTokens,
-    List<AiAgentToolCall> toolCalls) {
+    List<AiAgentToolCall> toolCalls, List<AiAgentReply> agentReplies) {
 
     public AiAgentTestResult {
         Objects.requireNonNull(output, "output must not be null");
 
+        agentReplies = List.copyOf(agentReplies);
         toolCalls = List.copyOf(toolCalls);
     }
-
 }

@@ -19,7 +19,14 @@ package com.bytechef.platform.workflow.test.facade;
 import org.jspecify.annotations.Nullable;
 
 /**
+ * @param agentName the agent that called the tool, {@code null} when the run has one agent only
+ *
  * @author Ivica Cardic
  */
-public record AiAgentToolCall(String name, @Nullable String input, @Nullable String output) {
+public record AiAgentToolCall(
+    @Nullable String agentName, String name, @Nullable String input, @Nullable String output) {
+
+    public AiAgentToolCall(String name, @Nullable String input, @Nullable String output) {
+        this(null, name, input, output);
+    }
 }

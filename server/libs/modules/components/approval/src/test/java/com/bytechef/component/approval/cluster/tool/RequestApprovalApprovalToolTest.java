@@ -303,7 +303,8 @@ class RequestApprovalApprovalToolTest {
             mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
 
         return (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, pausableTestRun);
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, pausableTestRun,
+            null);
     }
 
     private MultipleConnectionsToolFunction getToolFunction() {

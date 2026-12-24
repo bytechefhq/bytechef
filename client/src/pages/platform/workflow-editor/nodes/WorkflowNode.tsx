@@ -9,7 +9,7 @@ import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/work
 import {getNodeLabel} from '@/pages/platform/workflow-editor/utils/getNodeLabel';
 import renderDataPillsInNodeDescription from '@/pages/platform/workflow-editor/utils/renderDataPillsInNodeDescription';
 import BetaBadge from '@/shared/components/BetaBadge';
-import {CONDITION_CASE_FALSE, CONDITION_CASE_TRUE, NODE_WIDTH} from '@/shared/constants';
+import {AGENT_GROUP_WIDTH, CONDITION_CASE_FALSE, CONDITION_CASE_TRUE, NODE_WIDTH} from '@/shared/constants';
 import {useGetClusterElementDefinitionQuery} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {useGetWorkflowNodeDescriptionQuery} from '@/shared/queries/platform/workflowNodeDescriptions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -21,6 +21,7 @@ import {CSSProperties, KeyboardEvent, ReactNode, forwardRef, memo, useCallback, 
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
+import AgentTransitionHandles from '../../cluster-element-editor/nodes/AgentTransitionHandles';
 import {
     calculateNodeWidth,
     convertNameToCamelCase,
@@ -37,6 +38,7 @@ import useWorkflowDataStore from '../stores/useWorkflowDataStore';
 import useWorkflowEditorStore, {type WorkflowTestNodeStateI} from '../stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '../stores/useWorkflowNodeDetailsPanelStore';
 import {mapHandlePosition} from '../utils/directionUtils';
+import getAgentGroupNodeState from '../utils/getAgentGroupNodeState';
 import {getDisabledNodeReferences} from '../utils/getDisabledNodeReferences';
 import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
@@ -181,6 +183,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                 (data.trigger || isMainRootClusterElement) && 'nodrag',
                 isClusterElement && !isNestedClusterRoot && 'w-[72px] min-w-[72px] flex-col items-center',
                 isHorizontal && isRegularNode && 'min-w-0',
+                isNestedClusterRoot && nodeWidth === AGENT_GROUP_WIDTH && 'min-w-0',
                 data.graphData && isRegularNode && 'min-w-0',
                 isEffectivelyDisabled && 'opacity-50 grayscale',
                 rest.className
@@ -246,7 +249,8 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                                 'h-auto min-h-18 rounded-md border-2 border-stroke-neutral-tertiary bg-surface-neutral-primary p-4 text-primary hover:border-stroke-brand-secondary-hover hover:bg-surface-neutral-primary focus-visible:ring-stroke-brand-focus active:bg-surface-neutral-primary [&_svg]:size-9',
                                 !isMainRootClusterElement && !isNestedClusterRoot && 'w-18',
                                 isMainRootClusterElement && 'nodrag',
-                                isNestedClusterRoot && 'overflow-hidden rounded-2xl px-6',
+                                isNestedClusterRoot && 'rounded-2xl px-6',
+                                isNestedClusterRoot && nodeWidth === AGENT_GROUP_WIDTH && 'px-4',
                                 isClusterElement && !isMainRootClusterElement && !isNestedClusterRoot && 'rounded-full',
                                 isClusterElement &&
                                     !isNestedClusterRoot &&
@@ -564,6 +568,8 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                 </>
             )}
 
+            {data.agentGraphName && <AgentTransitionHandles nodeId={id} />}
+
             {data.componentName === 'condition' && effectiveDirection === 'TB' && (
                 <div className="absolute bottom-0 left-0 font-bold text-muted-foreground">
                     <span className="absolute -bottom-7 -left-16 whitespace-nowrap">
@@ -678,6 +684,15 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const nodeActionAvailability = getNodeActionAvailability(data, workflow, copiedWorkflowId, copiedNode);
 
+    const testNodeState = useMemo(
+        () =>
+            workflowTestNodeStates[data.workflowNodeName] ??
+            (data.clusterElementType && !Array.isArray(data.clusterElements)
+                ? getAgentGroupNodeState(data.clusterElements, workflowTestNodeStates)
+                : undefined),
+        [data.clusterElementType, data.clusterElements, data.workflowNodeName, workflowTestNodeStates]
+    );
+
     const nodeLabel = useMemo(
         () =>
             getNodeLabel({
@@ -743,8 +758,10 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const nodeWidth = useMemo(
         () =>
-            isMainRootClusterElement || isNestedClusterRoot ? calculateNodeWidth(clusterElementTypesCount) : NODE_WIDTH,
-        [isMainRootClusterElement, isNestedClusterRoot, clusterElementTypesCount]
+            isMainRootClusterElement || isNestedClusterRoot
+                ? calculateNodeWidth(clusterElementTypesCount, data.clusterElementType)
+                : NODE_WIDTH,
+        [isMainRootClusterElement, isNestedClusterRoot, clusterElementTypesCount, data.clusterElementType]
     );
 
     const referencedDisabledNames = useMemo(
@@ -1022,7 +1039,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
         setRenameValue,
         setSwitchPopoverOpen,
         switchPopoverOpen,
-        testNodeState: workflowTestNodeStates[data.workflowNodeName],
+        testNodeState,
         workflowNodeDetailsPanelOpen,
     } satisfies WorkflowNodeContentProps;
 

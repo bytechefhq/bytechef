@@ -7,13 +7,10 @@
 
 package com.bytechef.ee.component.codeworkflow.task;
 
-import static com.bytechef.atlas.configuration.constant.WorkflowConstants.NAME;
-import static com.bytechef.atlas.configuration.constant.WorkflowConstants.PARAMETERS;
-import static com.bytechef.atlas.configuration.constant.WorkflowConstants.TYPE;
-import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
-
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
+import com.bytechef.platform.ai.code.ClusterElementComposer;
+import com.bytechef.platform.ai.code.CodeCallSuspension;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
@@ -21,15 +18,10 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ComponentActionInvoker;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
-import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.workflow.definition.TaskContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,10 +30,6 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvoker {
-
-    private static final String CONNECTION = "connection";
-
-    private static final String TOOL_NAME = "toolName";
 
     private final ActionContext actionContext;
     private final ActionDefinitionService actionDefinitionService;
@@ -99,16 +87,23 @@ public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvo
             }
         }
 
-        Map<String, ComponentConnection> connections = new LinkedHashMap<>(componentConnections);
-
-        Map<String, ?> extensions = composeExtensions(clusterElements, connections);
+        ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
+            new WorkflowNodeType(componentDefinition.getName(), componentDefinition.getVersion(), actionName),
+            clusterElements, componentConnections, componentConnections::get);
 
         ActionContext invokedActionContext = toInvokedActionContext(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection);
 
-        return actionDefinitionService.executePerformForPolyglot(
+        Object result = actionDefinitionService.executePerformForPolyglot(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, input, componentConnection,
-            connections, extensions, environmentId, invokedActionContext);
+            composedClusterElements.connections(), composedClusterElements.extensions(), environmentId,
+            invokedActionContext);
+
+        if (invokedActionContext != actionContext) {
+            CodeCallSuspension.checkNotSuspended(invokedActionContext);
+        }
+
+        return result;
     }
 
     private ActionContext toInvokedActionContext(
@@ -116,7 +111,8 @@ public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvo
         @Nullable ComponentConnection componentConnection) {
 
         if (actionContext instanceof JobContextAware jobContextAware) {
-            return jobContextAware.toActionContext(componentName, componentVersion, actionName, componentConnection);
+            return CodeCallSuspension.rejectSuspend(
+                jobContextAware.toActionContext(componentName, componentVersion, actionName, componentConnection));
         }
 
         return actionContext;
@@ -125,81 +121,6 @@ public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvo
     @Override
     public void log(LogLevel level, String message) {
         actionContext.log(log -> logAtLevel(log, level, message));
-    }
-
-    private Map<String, ?> composeExtensions(
-        @Nullable Map<String, ?> clusterElements, Map<String, ComponentConnection> connections) {
-
-        if (clusterElements == null || clusterElements.isEmpty()) {
-            return Map.of();
-        }
-
-        Map<String, Object> clusterElementEntries = new LinkedHashMap<>();
-
-        for (Map.Entry<String, ?> entry : clusterElements.entrySet()) {
-            String clusterElementType = entry.getKey();
-            Object value = entry.getValue();
-
-            if (value instanceof List<?> list) {
-                List<Map<String, ?>> elements = new ArrayList<>();
-
-                for (Object element : list) {
-                    elements.add(toClusterElement(clusterElementType, element, connections));
-                }
-
-                clusterElementEntries.put(clusterElementType, elements);
-            } else {
-                clusterElementEntries.put(
-                    clusterElementType, toClusterElement(clusterElementType, value, connections));
-            }
-        }
-
-        return Map.of(WorkflowExtConstants.CLUSTER_ELEMENTS, clusterElementEntries);
-    }
-
-    private Map<String, ?> toClusterElement(
-        String clusterElementType, @Nullable Object element, Map<String, ComponentConnection> connections) {
-
-        if (!(element instanceof Map<?, ?> elementMap)) {
-            throw new IllegalArgumentException(
-                "Cluster element %s must be an object, such as {type: \"openAi/v1/model\"}"
-                    .formatted(clusterElementType));
-        }
-
-        if (!(elementMap.get(TYPE) instanceof String type) || type.isBlank()) {
-            throw new IllegalArgumentException(
-                "Cluster element %s requires a type, such as openAi/v1/model".formatted(clusterElementType));
-        }
-
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
-
-        String name = elementMap.get(NAME) instanceof String string && !string.isBlank()
-            ? string : workflowNodeType.operation();
-
-        Map<String, Object> parameters = new LinkedHashMap<>();
-
-        if (elementMap.get(PARAMETERS) instanceof Map<?, ?> declaredParameters) {
-            for (Map.Entry<?, ?> parameterEntry : declaredParameters.entrySet()) {
-                parameters.put(String.valueOf(parameterEntry.getKey()), parameterEntry.getValue());
-            }
-        }
-
-        if (Objects.equals(clusterElementType, TOOLS.key()) && elementMap.get(NAME) instanceof String toolName) {
-            parameters.putIfAbsent(TOOL_NAME, toolName);
-        }
-
-        if (elementMap.get(CONNECTION) instanceof String connectionName) {
-            ComponentConnection componentConnection = resolveComponentConnection(connectionName);
-
-            if (componentConnection == null) {
-                throw new IllegalArgumentException(
-                    "Connection with name %s does not exist".formatted(connectionName));
-            }
-
-            connections.put(name, componentConnection);
-        }
-
-        return Map.of(NAME, name, TYPE, type, PARAMETERS, parameters);
     }
 
     private @Nullable ComponentConnection resolveComponentConnection(@Nullable String connectionName) {

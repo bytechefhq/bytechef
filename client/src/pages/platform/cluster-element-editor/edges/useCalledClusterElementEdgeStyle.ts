@@ -1,5 +1,6 @@
 import styles from '@/pages/platform/workflow-editor/edges/WorkflowEdge.module.css';
 import useWorkflowTestNodeStates from '@/pages/platform/workflow-editor/hooks/useWorkflowTestNodeStates';
+import {GRAPH_TRANSITION_EDGE_COLOR} from '@/shared/constants';
 import {Node} from '@xyflow/react';
 import {CSSProperties} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -19,6 +20,11 @@ export default function useCalledClusterElementEdgeStyle(
         ? workflowTestNodeStates[(targetClusterElement.data.workflowNodeName as string) || targetClusterElement.id]
               ?.status
         : undefined;
+
+    // The line that leads to the first agent of a group keeps the color of the direction
+    if (style?.stroke === GRAPH_TRANSITION_EDGE_COLOR) {
+        return {className: 'fill-none stroke-2', style};
+    }
 
     const className = twMerge(
         'fill-none stroke-stroke-neutral-tertiary stroke-2',

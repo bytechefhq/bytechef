@@ -18,7 +18,7 @@ package com.bytechef.platform.coordinator.event.listener;
 
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
-import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
+import com.bytechef.atlas.coordinator.event.listener.SharedApplicationEventListener;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
@@ -34,9 +34,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
+ * Shared, so that it also runs for the jobs of synchronous runs.
+ *
  * @author Ivica Cardic
  */
-public class ExecutionDataJobCompletionListener implements ApplicationEventListener {
+public class ExecutionDataJobCompletionListener implements SharedApplicationEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(ExecutionDataJobCompletionListener.class);
 
@@ -66,26 +68,30 @@ public class ExecutionDataJobCompletionListener implements ApplicationEventListe
             return;
         }
 
-        List<Long> completedJobIds = new ArrayList<>();
+        List<Long> endedJobIds = new ArrayList<>();
 
-        completedJobIds.add(jobStatusApplicationEvent.getJobId());
+        endedJobIds.add(jobStatusApplicationEvent.getJobId());
 
-        addCompletedChildJobIds(jobStatusApplicationEvent.getJobId(), completedJobIds);
+        addEndedChildJobIds(jobStatusApplicationEvent.getJobId(), endedJobIds);
 
-        for (long completedJobId : completedJobIds) {
-            deleteCurrentExecutionData(dataStorage, completedJobId);
+        for (long endedJobId : endedJobIds) {
+            deleteCurrentExecutionData(dataStorage, endedJobId);
         }
     }
 
-    private void addCompletedChildJobIds(long jobId, List<Long> completedJobIds) {
+    private void addEndedChildJobIds(long jobId, List<Long> endedJobIds) {
         for (long childJobId : jobService.getChildJobIds(jobId)) {
             Job childJob = jobService.getJob(childJobId);
 
-            if (childJob.getStatus() == Job.Status.COMPLETED) {
-                completedJobIds.add(childJobId);
+            Job.Status childJobStatus = childJob.getStatus();
+
+            // a restart has replaced a failed subflow by another job
+
+            if (childJobStatus == Job.Status.COMPLETED || childJobStatus == Job.Status.FAILED) {
+                endedJobIds.add(childJobId);
             }
 
-            addCompletedChildJobIds(childJobId, completedJobIds);
+            addEndedChildJobIds(childJobId, endedJobIds);
         }
     }
 

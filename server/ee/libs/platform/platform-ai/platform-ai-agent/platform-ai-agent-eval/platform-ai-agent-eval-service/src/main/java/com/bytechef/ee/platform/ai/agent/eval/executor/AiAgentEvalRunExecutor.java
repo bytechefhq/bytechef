@@ -7,11 +7,10 @@
 
 package com.bytechef.ee.platform.ai.agent.eval.executor;
 
-import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
-
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentEvalResultConclusion;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentEvalResultStatus;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentEvalRunStatus;
@@ -47,7 +46,6 @@ import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
-import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
@@ -258,28 +256,26 @@ public class AiAgentEvalRunExecutor {
                     () -> new IllegalArgumentException(
                         "Workflow task not found: %s".formatted(aiAgentEvalRun.getWorkflowNodeName())));
 
-            Map<String, ?> extensions = workflowTask.getExtensions();
-
-            ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
-
-            ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
-
-            List<WorkflowTestConfigurationConnection> testConfigurationConnections =
+            // a step keeps the connections of all its cluster elements, by the name of the element
+            Map<String, Long> connectionIds = MapUtils.toMap(
                 workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
-                    aiAgentEvalRun.getWorkflowId(), modelClusterElement.getWorkflowNodeName(),
-                    aiAgentEvalRun.getEnvironmentId());
+                    aiAgentEvalRun.getWorkflowId(), aiAgentEvalRun.getWorkflowNodeName(),
+                    aiAgentEvalRun.getEnvironmentId()),
+                WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
+                WorkflowTestConfigurationConnection::getConnectionId);
 
-            if (testConfigurationConnections.isEmpty()) {
+            ClusterElement modelClusterElement = AiAgentEvalModels.fetchConnectedModel(
+                workflowTask.getExtensions(), connectionIds.keySet());
+
+            if (modelClusterElement == null) {
                 log.warn(
-                    "No test connection configured for MODEL cluster element '{}' in workflow '{}'. " +
-                        "LLM judges will not be functional.",
-                    modelClusterElement.getWorkflowNodeName(), aiAgentEvalRun.getWorkflowId());
+                    "No model of '{}' in workflow '{}' has a test connection. LLM judges will not be functional.",
+                    aiAgentEvalRun.getWorkflowNodeName(), aiAgentEvalRun.getWorkflowId());
 
                 return null;
             }
 
-            Long connectionId = testConfigurationConnections.getFirst()
-                .getConnectionId();
+            Long connectionId = connectionIds.get(modelClusterElement.getWorkflowNodeName());
 
             Connection connection = connectionService.getConnection(connectionId);
 
@@ -423,10 +419,11 @@ public class AiAgentEvalRunExecutor {
             evalRun.getWorkflowId(), evalRun.getWorkflowNodeName(), evalRun.getEnvironmentId(),
             conversationId, scenario.getUserMessage(), List.of(), toolSimulations);
 
-        String agentResponse = extractAgentResponse(testResult.output());
+        String agentResponse = AiAgentEvalResponses.toText(testResult.output());
 
         String transcriptJson = AiAgentEvalTranscripts.toSingleTurnJson(
-            scenario.getUserMessage(), agentResponse, testResult.toolCalls(), scenario.getExpectedOutput());
+            scenario.getUserMessage(), agentResponse, testResult.toolCalls(), testResult.agentReplies(),
+            scenario.getExpectedOutput());
 
         return new ScenarioExecutionResult(
             agentResponse, transcriptJson, testResult.promptTokens(), testResult.completionTokens());
@@ -479,7 +476,7 @@ public class AiAgentEvalRunExecutor {
                 evalRun.getWorkflowId(), evalRun.getWorkflowNodeName(), evalRun.getEnvironmentId(),
                 conversationId, userMessage, List.of(), toolSimulations);
 
-            String agentResponse = extractAgentResponse(testResult.output());
+            String agentResponse = AiAgentEvalResponses.toText(testResult.output());
 
             accumulatedPromptTokens += testResult.promptTokens();
             accumulatedCompletionTokens += testResult.completionTokens();
@@ -487,10 +484,11 @@ public class AiAgentEvalRunExecutor {
             lastAgentResponse = agentResponse;
 
             conversationHistory.add(Map.of("role", "user", "content", userMessage));
-            transcriptTurns.add(new Turn("user", userMessage, List.of()));
+            transcriptTurns.add(new Turn("user", userMessage, List.of(), List.of()));
 
             conversationHistory.add(Map.of("role", "assistant", "content", agentResponse));
-            transcriptTurns.add(new Turn("assistant", agentResponse, testResult.toolCalls()));
+            transcriptTurns.add(
+                new Turn("assistant", agentResponse, testResult.toolCalls(), testResult.agentReplies()));
 
             if (isCancelled(evalRunId)) {
                 break;
@@ -514,34 +512,6 @@ public class AiAgentEvalRunExecutor {
 
         return new ScenarioExecutionResult(
             lastAgentResponse, transcriptJson, accumulatedPromptTokens, accumulatedCompletionTokens);
-    }
-
-    private String extractAgentResponse(Object result) {
-        if (result instanceof String stringResult) {
-            return stringResult;
-        }
-
-        if (result instanceof Map<?, ?> mapResult) {
-            Object content = mapResult.get("content");
-
-            if (content != null) {
-                return content.toString();
-            }
-
-            Object output = mapResult.get("output");
-
-            if (output != null) {
-                return output.toString();
-            }
-
-            return mapResult.toString();
-        }
-
-        if (result == null) {
-            return "";
-        }
-
-        return result.toString();
     }
 
     private AiAgentEvalResult judgeResult(

@@ -20,6 +20,7 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
@@ -103,7 +104,8 @@ public class ClusterElementToolCallbacks {
         }
 
         toolCallbacks = toolCallbacks.stream()
-            .map(ClusterElementToolCallbacks::toStopAwareToolCallback)
+            .map(toolCallback -> toStopAwareToolCallback(
+                toolCallback, suspendable && context instanceof ActionContextAware))
             .toList();
 
         if (componentRuleEnforcers.isEmpty()) {
@@ -229,14 +231,14 @@ public class ClusterElementToolCallbacks {
         }
     }
 
-    private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback) {
+    private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback, boolean suspendable) {
         ToolCallback unwrapped = DelegatingToolCallback.unwrap(toolCallback);
 
         if (unwrapped instanceof StopAwareToolCallback || unwrapped instanceof RuleEnforcingToolCallback) {
             return toolCallback;
         }
 
-        return new StopAwareToolCallback(toolCallback);
+        return new StopAwareToolCallback(toolCallback, suspendable);
     }
 
     private static void closeQuietly(AutoCloseable autoCloseable, ActionContext context) {

@@ -6,6 +6,7 @@ bootui = "2.5.0"
 checkstyle = "14.3.0"
 com-google-auto-service = "1.1.1"
 docker-java = "3.7.1"
+experimental-spring-ai-agent = "0.8.1"
 findsecbugs = "1.14.0"
 graalvm = "25.2.4"
 io-modelcontextprotocol-sdk = "2.2.1"
@@ -85,6 +86,7 @@ org-springaicommunity-spring-ai-agent-utils = { module = "org.springaicommunity:
 org-springaicommunity-spring-ai-agent-utils-docker-cli = { module = "org.springaicommunity:spring-ai-agent-utils-docker-cli", version.ref = "springaicommunity-agent-utils" }
 org-springdoc-springdoc-openapi-starter-common = { module = "org.springdoc:springdoc-openapi-starter-common", version.ref = "org-springdoc" }
 org-springdoc-springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "org-springdoc" }
+org-springframework-experimental-ai-spring-ai-agent = { module = "org.springframework.experimental.ai:spring-ai-agent", version.ref = "experimental-spring-ai-agent" }
 org-wiremock-wiremock = "org.wiremock:wiremock-standalone:3.13.2"
 org-zeroturnaround-zt-exec = "org.zeroturnaround:zt-exec:1.13.0"
 

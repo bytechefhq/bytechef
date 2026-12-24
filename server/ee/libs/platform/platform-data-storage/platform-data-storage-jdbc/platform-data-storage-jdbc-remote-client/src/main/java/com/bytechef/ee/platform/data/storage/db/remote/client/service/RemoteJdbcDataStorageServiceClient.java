@@ -14,9 +14,11 @@ import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 
@@ -82,6 +84,17 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
     }
 
     @Override
+    public Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(DATA_STORAGE_SERVICE + "/get-scope-ids/{scope}/{type}")
+                .queryParam("lastModifiedDateBefore", lastModifiedDateBefore)
+                .build(scope, type),
+            new ParameterizedTypeReference<>() {});
+    }
+
+    @Override
     public void
         put(
             String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
@@ -91,9 +104,9 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
             uriBuilder -> uriBuilder
                 .host(EXECUTION_APP)
                 .path(DATA_STORAGE_SERVICE
-                    + "/save/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+                    + "/save-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
                 .build(componentName, scope, scopeId, key, environmentId, type),
-            value);
+            Collections.singletonMap("value", value));
     }
 
     @Override
@@ -138,12 +151,17 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
         fetchValue(
             String componentName, DataStorageScope scope, String scopeId, String key, long environment,
             PlatformType type) {
-        return Optional.ofNullable(loadBalancedRestClient.get(
+
+        // the value is wrapped, because a text would be sent and read as JSON
+
+        Map<String, T> body = loadBalancedRestClient.get(
             uriBuilder -> uriBuilder
                 .host(EXECUTION_APP)
                 .path(DATA_STORAGE_SERVICE
                     + "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
                 .build(componentName, scope, scopeId, key, environment, type),
-            new ParameterizedTypeReference<>() {}));
+            new ParameterizedTypeReference<>() {});
+
+        return Optional.ofNullable(body == null ? null : body.get("value"));
     }
 }

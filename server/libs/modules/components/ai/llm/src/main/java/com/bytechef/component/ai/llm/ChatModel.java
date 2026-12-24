@@ -30,8 +30,10 @@ import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Flow.Publisher;
 import org.jspecify.annotations.Nullable;
 import org.reactivestreams.FlowAdapters;
@@ -53,7 +55,12 @@ public interface ChatModel {
     }
 
     enum Role {
-        ASSISTANT, SYSTEM, /* TOOL, */ USER
+        ASSISTANT, SYSTEM, /* TOOL, */ USER;
+
+        @JsonCreator
+        public static Role of(String name) {
+            return valueOf(name.toUpperCase(Locale.ROOT));
+        }
     }
 
     enum Format {

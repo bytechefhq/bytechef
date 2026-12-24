@@ -138,7 +138,11 @@ function recursivelyStripEmptyValuesFromParameters(parameters: Record<string, un
     return result;
 }
 
-function renameClusterElements(clusterElements: ClusterElementsType, reservedNames: Set<string>): ClusterElementsType {
+function renameClusterElements(
+    clusterElements: ClusterElementsType,
+    reservedNames: Set<string>,
+    renamedElementNames: Map<string, string>
+): ClusterElementsType {
     const renameElement = (element: ClusterElementItemType): ClusterElementItemType => {
         const elementComponentName = element.type?.split('/')?.[0];
 
@@ -147,6 +151,10 @@ function renameClusterElements(clusterElements: ClusterElementsType, reservedNam
         }
 
         const newName = reservePastedName(element.name, elementComponentName, reservedNames);
+
+        if (element.name && element.name !== newName) {
+            renamedElementNames.set(element.name, newName);
+        }
 
         const updatedElement: ClusterElementItemType = {
             ...element,
@@ -159,7 +167,8 @@ function renameClusterElements(clusterElements: ClusterElementsType, reservedNam
         if (updatedElement.clusterElements) {
             updatedElement.clusterElements = renameClusterElements(
                 updatedElement.clusterElements as ClusterElementsType,
-                reservedNames
+                reservedNames,
+                renamedElementNames
             );
         }
 
@@ -179,6 +188,91 @@ function renameClusterElements(clusterElements: ClusterElementsType, reservedNam
     }
 
     return result;
+}
+
+const EXPRESSION_PLACEHOLDER_PATTERN = /\$\{[^}]*}/g;
+const EXPRESSION_TOKEN_PATTERN = /'(?:[^']|'')*'|"[^"]*"|(?<![\w.$])[A-Za-z_]\w*/g;
+const LITERAL_PREFIX = '=literal:';
+
+function renameInExpression(expression: string, renamedElementNames: Map<string, string>): string {
+    return expression.replace(EXPRESSION_TOKEN_PATTERN, (token) => renamedElementNames.get(token) ?? token);
+}
+
+/**
+ * The agents of a Spring Agent refer to each other: in expressions, and by name in the routes of a graph or a
+ * conditional.
+ */
+function renameElementReferences(value: unknown, renamedElementNames: Map<string, string>, key?: string): unknown {
+    if (typeof value === 'string') {
+        if (value.startsWith(LITERAL_PREFIX)) {
+            return value;
+        }
+
+        if (value.startsWith('=')) {
+            return `=${renameInExpression(value.slice(1), renamedElementNames)}`;
+        }
+
+        if (key === 'from' || key === 'to' || key === 'startNode') {
+            return renamedElementNames.get(value) ?? value;
+        }
+
+        return value.replace(EXPRESSION_PLACEHOLDER_PATTERN, (placeholder) =>
+            renameInExpression(placeholder, renamedElementNames)
+        );
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item) => renameElementReferences(item, renamedElementNames));
+    }
+
+    if (value !== null && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value).map(([entryKey, entryValue]) => [
+                entryKey,
+                renameElementReferences(entryValue, renamedElementNames, entryKey),
+            ])
+        );
+    }
+
+    return value;
+}
+
+function renameAgentReferences(
+    clusterElements: ClusterElementsType,
+    renamedElementNames: Map<string, string>
+): ClusterElementsType {
+    const renameReferences = (element: ClusterElementItemType): ClusterElementItemType => ({
+        ...element,
+        ...(element.clusterElements
+            ? {
+                  clusterElements: renameAgentReferences(
+                      element.clusterElements as ClusterElementsType,
+                      renamedElementNames
+                  ),
+              }
+            : {}),
+        ...(element.parameters
+            ? {
+                  parameters: renameElementReferences(
+                      element.parameters,
+                      renamedElementNames
+                  ) as ClusterElementItemType['parameters'],
+              }
+            : {}),
+    });
+
+    return Object.fromEntries(
+        Object.entries(clusterElements).map(([elementType, elementValue]) => {
+            if (!elementValue) {
+                return [elementType, elementValue];
+            }
+
+            return [
+                elementType,
+                Array.isArray(elementValue) ? elementValue.map(renameReferences) : renameReferences(elementValue),
+            ];
+        })
+    ) as ClusterElementsType;
 }
 
 function renameNestedTasks({
@@ -388,8 +482,13 @@ export default function pasteNode({
         });
     }
 
+    const renamedElementNames = new Map<string, string>();
+
     const renamedClusterElements = clonedClusterElements
-        ? renameClusterElements(clonedClusterElements, reservedNames)
+        ? renameAgentReferences(
+              renameClusterElements(clonedClusterElements, reservedNames, renamedElementNames),
+              renamedElementNames
+          )
         : undefined;
 
     const cleanedParameters = recursivelyStripEmptyValuesFromParameters(clonedParameters);

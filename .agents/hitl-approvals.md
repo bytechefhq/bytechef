@@ -46,6 +46,10 @@ Tasks inbox section). Load-bearing pieces:
     or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
+- **A component called from code never pauses.** A script or a code workflow task that called an agent cannot be
+  continued in the middle, so `CodeCallSuspension` gives the call a context in which `mustDeferSuspend()` throws. The
+  call fails before anybody is asked. An action that suspends directly (Wait, Request Approval) fails after its perform,
+  so Request Approval has sent its request by then.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only
@@ -233,8 +237,8 @@ Tasks inbox section). Load-bearing pieces:
   | `bytechef.automation.approval-task.reconciliation.enabled` | `true` |
   | `bytechef.workflow.execution.agent.max-subflow-depth` | `10` |
 
-- **Only approval-scoped sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run timeout
-  and no retention monitor. A run that never resolves its approval ends only through expiry or stop.
+- **Few sweeps exist.** Besides the approval sweep there are `LostTaskMonitor` (worker heartbeats) and
+  `ExecutionDataMonitor` (old Data Storage values). There is no per-run timeout. A run that never resolves its approval ends only through expiry or stop.
 
 ## AI-agent approval gate
 
@@ -274,6 +278,39 @@ Tasks inbox section). Load-bearing pieces:
     `GatedToolSuspension` and `GateDecision` (`platform-ai-api`).
 - **Deferred gated calls.** A gated call that `DeferredToolCallReplay` re-issues on resume raises its own approval in
   turn.
+- **Spring Agent.** `springAgent/v1/run` runs several agents as one task, and a task waits for one answer at a time.
+  - Each agent run has its own context (`ActionContextAware.createMemberContext`) and a name such as `writer#2`. A tool
+    that suspends must call `ToolSuspension.mustDefer` before it asks anybody anything. The first agent that calls it
+    may pause the task. The others get the deferred tool result, stop, and issue the call again after the resume, so
+    the approvals of a parallel group are asked one after the other.
+  - `AgentRunJournal` holds the finished replies and routes. On resume the graph is walked again from its start, and
+    what the journal holds is not run again. `AgentRunState` travels through `PausedAgentStorage` like the
+    conversation of the AI Agent.
+  - An agent in a parallel group that uses the first result cannot pause: a gate or `requestApproval` there fails the
+    run before the agent starts.
+  - A retry of the task and a restart of the failed job go on from `AgentRunCheckpoint`, which saves the journal in Data
+    Storage each time an agent finishes. Its key is made from `ActionContextAware.getTaskKey` (the task path, which a
+    retry and a restart keep), the input and the agents, because the task execution id changes. An agent that failed
+    starts from its beginning: it asks for its approvals again and repeats its tool calls. The checkpoint stays until
+    the job completes, and that of a Spring Agent called as a tool is removed when the call succeeds.
+    `ExecutionDataMonitor` deletes the Current Execution values of runs that failed or were stopped more than
+    `bytechef.workflow.execution.data-cleanup.retention-days` (30) ago; it skips paused runs.
+  - In the task path a child of a Map or a Fork/Join is counted by the index in its parameters
+    (`WorkflowConstants.ITERATION_INDEX`, `BRANCH_INDEX`), because the order of creation differs in every run. A new
+    dispatcher that runs its rounds in parallel must do the same.
+  - Heartbeats go to every coordinator (`TaskCoordinatorMessageRoute.HEARTBEAT_EVENTS`, a control route), so the one
+    that runs `LostTaskMonitor` does not depend on another that falls behind. AWS SQS without Redis has no broadcast:
+    there each heartbeat reaches one coordinator.
+  - A restart runs a subflow as a new job, so the coordinator also sends the ids of the jobs that ran the same subflow
+    before (`TaskPathTaskDispatcherPreSendProcessor`, `JobFacade.getEarlierJobIds`), and the worker reads the
+    checkpoint of the latest one that has any (`ActionContextAware.fetchEarlierJobData`).
+  - The agents of a Spring Agent tool pause the agent that called the tool. `NestedAgentSuspension` moves what the inner
+    agent needs one level down in the continue parameters, and what the platform reads (form, reviewer, rule keys) stays
+    on top. On resume `AbstractAiAgentChatAction.resumeToolCall` calls the same tool again without its gate and rules,
+    and `AgentToolPause` hands it the answer. The stored states are kept apart by `ActionContextAware.getToolDepth`.
+    When another outer agent is pausing first, the inner run saves itself in its checkpoint and returns the deferred
+    tool result. A caller that cannot be resumed (subagent, AI Agent as a tool, AI Hub, MCP server) sets no
+    `AgentToolPause`, so a gate inside the tool fails the call.
 - **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
   Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
   `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.

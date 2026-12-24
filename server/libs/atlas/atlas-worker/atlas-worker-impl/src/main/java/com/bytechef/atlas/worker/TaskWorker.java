@@ -84,6 +84,7 @@ public class TaskWorker {
     private final ApplicationEventPublisher eventPublisher;
     private final AsyncTaskExecutor taskExecutor;
     private final TaskHandlerResolver taskHandlerResolver;
+    private final @Nullable TaskHeartbeatPublisher taskHeartbeatPublisher;
     private final Map<Long, TaskExecutionFuture<?>> taskExecutionFutureMap = new ConcurrentHashMap<>();
     private final TaskFileStorage taskFileStorage;
     private final List<TaskExecutionPostOutputProcessor> taskExecutionPostOutputProcessors;
@@ -94,10 +95,27 @@ public class TaskWorker {
         AsyncTaskExecutor taskExecutor, TaskHandlerResolver taskHandlerResolver,
         TaskFileStorage taskFileStorage, List<TaskExecutionPostOutputProcessor> taskExecutionPostOutputProcessors) {
 
+        this(
+            defaultTimeout, evaluator, eventPublisher, taskExecutor, taskHandlerResolver, taskFileStorage,
+            taskExecutionPostOutputProcessors, null);
+    }
+
+    /**
+     * @param taskHeartbeatPublisher reports the running tasks to the coordinator, null when the tasks of this worker
+     *                               run in the process that waits for them
+     */
+    @SuppressFBWarnings("EI")
+    public TaskWorker(
+        @Nullable Long defaultTimeout, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
+        AsyncTaskExecutor taskExecutor, TaskHandlerResolver taskHandlerResolver,
+        TaskFileStorage taskFileStorage, List<TaskExecutionPostOutputProcessor> taskExecutionPostOutputProcessors,
+        @Nullable TaskHeartbeatPublisher taskHeartbeatPublisher) {
+
         this.defaultTimeout = defaultTimeout;
         this.evaluator = evaluator;
         this.eventPublisher = eventPublisher;
         this.taskExecutor = taskExecutor;
+        this.taskHeartbeatPublisher = taskHeartbeatPublisher;
         this.taskHandlerResolver = taskHandlerResolver;
         this.taskFileStorage = taskFileStorage;
         this.taskExecutionPostOutputProcessors = taskExecutionPostOutputProcessors;
@@ -122,7 +140,8 @@ public class TaskWorker {
 
             try {
                 TaskStartedApplicationEvent taskStartedApplicationEvent = new TaskStartedApplicationEvent(
-                    Validate.notNull(taskExecution.getJobId(), "id"), Validate.notNull(taskExecution.getId(), "id"));
+                    Validate.notNull(taskExecution.getJobId(), "id"), Validate.notNull(taskExecution.getId(), "id"),
+                    taskHeartbeatPublisher != null);
 
                 if (taskExecution.getStartDate() == null) {
                     taskExecution.setStartDate(taskStartedApplicationEvent.getCreateDate());
@@ -130,7 +149,7 @@ public class TaskWorker {
 
                 eventPublisher.publishEvent(taskStartedApplicationEvent);
 
-                TaskExecution completedTaskExecution = doExecuteTask(taskExecution);
+                TaskExecution completedTaskExecution = executeMonitoredTask(taskExecution);
 
                 eventPublisher.publishEvent(new TaskExecutionCompleteEvent(completedTaskExecution));
             } catch (InterruptedException e) {
@@ -201,6 +220,24 @@ public class TaskWorker {
 
     Map<Long, TaskExecutionFuture<?>> getTaskExecutions() {
         return Collections.unmodifiableMap(taskExecutionFutureMap);
+    }
+
+    private TaskExecution executeMonitoredTask(TaskExecution taskExecution) throws Exception {
+        if (taskHeartbeatPublisher == null) {
+            return doExecuteTask(taskExecution);
+        }
+
+        taskHeartbeatPublisher.onTaskStarted(taskExecution);
+
+        try {
+            return doExecuteTask(taskExecution);
+        } catch (InterruptedException interruptedException) {
+            taskHeartbeatPublisher.onTaskInterrupted(taskExecution);
+
+            throw interruptedException;
+        } finally {
+            taskHeartbeatPublisher.onTaskFinished(taskExecution);
+        }
     }
 
     private TaskExecution doExecuteTask(TaskExecution taskExecution) throws Exception {

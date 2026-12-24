@@ -16,9 +16,12 @@
 
 package com.bytechef.platform.workflow.validator;
 
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -74,7 +77,7 @@ class TaskValidator {
 
             processTaskDispatcher(taskJsonNode, context);
             validateDataPills(taskJsonNode, taskDefinition, context);
-            validateClusterElements(taskJsonNode, "", context);
+            validateClusterElements(taskJsonNode, "", getMemberNames(taskJsonNode), context);
 
             removeDynamicPropertyWarnings(taskJsonNode, warnings, warningsStart);
 
@@ -159,7 +162,9 @@ class TaskValidator {
         }
     }
 
-    private static void validateClusterElements(JsonNode taskJsonNode, String parentPath, ValidationContext context) {
+    private static void validateClusterElements(
+        JsonNode taskJsonNode, String parentPath, Set<String> memberNames, ValidationContext context) {
+
         checkClusterElementKeys(taskJsonNode, context);
 
         JsonNode clusterElementsJsonNode = taskJsonNode.get("clusterElements");
@@ -177,16 +182,17 @@ class TaskValidator {
 
             if (clusterElementJsonNode.isArray()) {
                 for (JsonNode clusterElementItemJsonNode : clusterElementJsonNode) {
-                    validateClusterElement(clusterElementItemJsonNode, fieldName, parentPath, context);
+                    validateClusterElement(clusterElementItemJsonNode, fieldName, parentPath, memberNames, context);
                 }
             } else {
-                validateClusterElement(clusterElementJsonNode, fieldName, parentPath, context);
+                validateClusterElement(clusterElementJsonNode, fieldName, parentPath, memberNames, context);
             }
         }
     }
 
     private static void validateClusterElement(
-        JsonNode clusterElementJsonNode, String slotKey, String parentPath, ValidationContext context) {
+        JsonNode clusterElementJsonNode, String slotKey, String parentPath, Set<String> memberNames,
+        ValidationContext context) {
 
         if (!clusterElementJsonNode.isObject() || !clusterElementJsonNode.has("type") ||
             !clusterElementJsonNode.has("name")) {
@@ -204,8 +210,12 @@ class TaskValidator {
 
         String elementPath = PropertyUtils.buildPropertyPath(parentPath, elementName);
 
-        validateClusterElementParameters(clusterElementJsonNode, elementPath, context);
-        validateClusterElements(clusterElementJsonNode, elementPath, context);
+        Set<String> visibleMemberNames = new HashSet<>(memberNames);
+
+        visibleMemberNames.addAll(getMemberNames(clusterElementJsonNode));
+
+        validateClusterElementParameters(clusterElementJsonNode, elementPath, visibleMemberNames, context);
+        validateClusterElements(clusterElementJsonNode, elementPath, visibleMemberNames, context);
     }
 
     private static boolean checkClusterElementType(
@@ -285,8 +295,18 @@ class TaskValidator {
         }
     }
 
+    private static Set<String> getMemberNames(JsonNode taskJsonNode) {
+        JsonNode typeJsonNode = taskJsonNode.get("type");
+
+        if (typeJsonNode == null || !MemberExpressions.isMemberContainer(typeJsonNode.asString())) {
+            return Set.of();
+        }
+
+        return MemberExpressions.getMemberNames(JsonUtils.readMap(taskJsonNode.toString()));
+    }
+
     private static void validateClusterElementParameters(
-        JsonNode clusterElementJsonNode, String elementPath, ValidationContext context) {
+        JsonNode clusterElementJsonNode, String elementPath, Set<String> memberNames, ValidationContext context) {
 
         String elementType = clusterElementJsonNode.get("type")
             .asString();
@@ -315,7 +335,8 @@ class TaskValidator {
             parametersJsonNode, elementDefinition, "", context.getResourceReferenceProvider(), context.getErrors(),
             context.getWarnings());
 
-        DataPillValidator.validateTaskDataPills(clusterElementJsonNode, context, elementDefinition, true);
+        DataPillValidator.validateTaskDataPills(
+            clusterElementJsonNode, context, elementDefinition, true, memberNames);
     }
 
     /**
@@ -542,7 +563,8 @@ class TaskValidator {
         }
 
         processIndividualNestedTask(nestedTaskJsonNode, context);
-        validateClusterElements(nestedTaskJsonNode, nestedTaskName, context);
+        validateClusterElements(
+            nestedTaskJsonNode, nestedTaskName, getMemberNames(nestedTaskJsonNode), context);
     }
 
     /**

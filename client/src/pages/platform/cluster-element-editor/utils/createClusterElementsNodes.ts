@@ -2,6 +2,7 @@ import {ComponentDefinition} from '@/shared/middleware/platform/configuration';
 import {ClusterElementsType, NestedClusterRootComponentDefinitionType} from '@/shared/types';
 import {Node} from '@xyflow/react';
 
+import {isAgentGraph} from './agentGraph';
 import {createMultipleElementsNode, createPlaceholderNode, createSingleElementsNode} from './clusterElementsNodesUtils';
 import {
     convertNameToCamelCase,
@@ -86,6 +87,14 @@ export default function createClusterElementNodes({
                     multipleElementsNode.data.parentClusterRootId = clusterRootId;
                     multipleElementsNode.data.topLevelClusterRootId = topLevelClusterRootId;
                     multipleElementsNode.data.isNestedClusterRoot = isNestedClusterRoot;
+
+                    if (clusterElementTypeName === 'agents' && nestedClusterRootElementType) {
+                        const [componentName] = element.type.split('/');
+
+                        if (isAgentGraph(componentName, nestedClusterRootElementType)) {
+                            multipleElementsNode.data.agentGraphName = clusterRootId;
+                        }
+                    }
 
                     createdNodes.push(multipleElementsNode);
 

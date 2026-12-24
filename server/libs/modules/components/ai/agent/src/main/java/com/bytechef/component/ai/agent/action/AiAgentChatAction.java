@@ -20,9 +20,7 @@ import static com.bytechef.component.ai.agent.constant.AiAgentConstants.CHAT;
 import static com.bytechef.component.ai.agent.constant.AiAgentConstants.CHAT_PROPERTIES;
 import static com.bytechef.component.definition.ComponentDsl.action;
 
-import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
-import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
@@ -32,7 +30,6 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
-import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsOutputFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
@@ -40,7 +37,6 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -156,73 +152,5 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
 
             return toOutput(chatActionResult, toolExecutionEvents, context);
         }
-    }
-
-    private static ToolExecutionListener createToolExecutionListener(
-        List<ToolExecutionEvent> toolExecutionEvents, ActionContext context) {
-
-        return toolExecutionEvent -> {
-            Map<String, @Nullable Object> toolExecutionLogEntry = new LinkedHashMap<>();
-
-            toolExecutionLogEntry.put("confidence", toolExecutionEvent.confidence());
-            toolExecutionLogEntry.put("inputs", toolExecutionEvent.inputs());
-            toolExecutionLogEntry.put("output", toolExecutionEvent.output());
-            toolExecutionLogEntry.put("reasoning", toolExecutionEvent.reasoning());
-            toolExecutionLogEntry.put("toolName", toolExecutionEvent.toolName());
-
-            context.log(log -> log.info(JsonUtils.write(toolExecutionLogEntry)));
-
-            if (context.isEditorEnvironment() &&
-                (!(context instanceof ActionContextAware actionContextAware) ||
-                    actionContextAware.getJobId() == null)) {
-
-                toolExecutionEvents.add(toolExecutionEvent);
-            }
-        };
-    }
-
-    /**
-     * {@code toolExecutions} is listed only in the editor without a job id.
-     */
-    private static @Nullable Object toOutput(
-        ModelUtils.ChatActionResult chatActionResult, List<ToolExecutionEvent> toolExecutionEvents,
-        ActionContext context) {
-
-        Object chatResponse = chatActionResult.response();
-
-        boolean editorWithToolEvents = context.isEditorEnvironment() && !toolExecutionEvents.isEmpty();
-        boolean hasGuardrailMetadata = chatActionResult.hasGuardrailMetadata();
-
-        if (!editorWithToolEvents && !hasGuardrailMetadata) {
-            return chatResponse;
-        }
-
-        Map<String, @Nullable Object> response = new LinkedHashMap<>();
-
-        response.put("response", chatResponse);
-
-        if (editorWithToolEvents) {
-            List<Map<String, @Nullable Object>> toolExecutions = toolExecutionEvents.stream()
-                .map(toolExecutionEvent -> {
-                    Map<String, @Nullable Object> eventData = new LinkedHashMap<>();
-
-                    eventData.put("confidence", toolExecutionEvent.confidence());
-                    eventData.put("inputs", toolExecutionEvent.inputs());
-                    eventData.put("output", toolExecutionEvent.output());
-                    eventData.put("reasoning", toolExecutionEvent.reasoning());
-                    eventData.put("toolName", toolExecutionEvent.toolName());
-
-                    return eventData;
-                })
-                .toList();
-
-            response.put("toolExecutions", toolExecutions);
-        }
-
-        if (hasGuardrailMetadata) {
-            response.put("guardrail", chatActionResult.guardrailMetadata());
-        }
-
-        return response;
     }
 }

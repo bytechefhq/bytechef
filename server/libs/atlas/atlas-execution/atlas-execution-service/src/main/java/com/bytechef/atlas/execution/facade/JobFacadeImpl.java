@@ -40,6 +40,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -215,6 +216,42 @@ public class JobFacadeImpl implements JobFacade {
                 log.warn("Failed to delete job file-storage blob", exception);
             }
         }
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds(long id) {
+        Job job = jobService.getJob(id);
+
+        Long parentTaskExecutionId = job.getParentTaskExecutionId();
+
+        if (parentTaskExecutionId == null) {
+            return List.of();
+        }
+
+        TaskExecution parentTaskExecution = taskExecutionService.getTaskExecution(parentTaskExecutionId);
+
+        long parentJobId = Validate.notNull(parentTaskExecution.getJobId(), "jobId");
+
+        // the parent job can be a subflow that has run before too
+
+        List<Long> parentJobIds = new ArrayList<>(getEarlierJobIds(parentJobId));
+
+        parentJobIds.add(parentJobId);
+
+        List<Long> earlierTaskExecutionIds = taskExecutionService.getEarlierTaskExecutionIds(
+            parentTaskExecutionId, parentJobIds);
+
+        if (earlierTaskExecutionIds.isEmpty()) {
+            return List.of();
+        }
+
+        return jobService.getChildJobs(earlierTaskExecutionIds)
+            .stream()
+            // an agent can have called several subflows as tools
+            .filter(childJob -> Objects.equals(childJob.getWorkflowId(), job.getWorkflowId()))
+            .map(childJob -> Validate.notNull(childJob.getId(), "id"))
+            .sorted(Comparator.reverseOrder())
+            .toList();
     }
 
     @Override

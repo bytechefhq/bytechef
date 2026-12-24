@@ -2,6 +2,7 @@ import {useAiAgentTestingChatStore} from '@/pages/platform/cluster-element-edito
 import {useTestingModeStore} from '@/pages/platform/cluster-element-editor/ai-agent-editor/stores/useTestingModeStore';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import useClusterElementsDataStore from '@/pages/platform/cluster-element-editor/stores/useClusterElementsDataStore';
+import isTestableAgent from '@/pages/platform/cluster-element-editor/utils/isTestableAgent';
 import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
 import useClusterElementsViewMode from '@/pages/platform/workflow-editor/hooks/useClusterElementsViewMode';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
@@ -49,6 +50,7 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
 
     const isAiAgentClusterRoot = rootClusterElementNodeData?.componentName === 'aiAgent';
     const isDataStreamClusterRoot = rootClusterElementNodeData?.componentName === 'dataStream';
+    const isTestableAgentClusterRoot = isTestableAgent(rootClusterElementNodeData?.componentName);
     const workflowNodeName = rootClusterElementNodeData?.workflowNodeName;
 
     const ai = useApplicationInfoStore((state) => state.ai);
@@ -234,5 +236,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
         isAiAgentClusterRoot,
         isDataStreamClusterRoot,
         isDataStreamSimpleModeAvailable,
+        isTestableAgentClusterRoot,
     };
 }

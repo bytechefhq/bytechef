@@ -734,6 +734,30 @@ class WorkflowEditFacadeTest {
         assertThat(workflowEditResult.warnings()).isEmpty();
     }
 
+    @Test
+    void testRemovesTheRoutesOfAnAgentOfASpringAgent() {
+        String definition = """
+            {"tasks": [{"name": "springAgent_1", "type": "springAgent/v1/run", "clusterElements": {"agents": [
+                {"name": "route", "type": "springAgent/v1/conditional",
+                 "parameters": {"branches": [{"condition": "=true", "to": "a"}, {"to": "b"}]},
+                 "clusterElements": {"agents": [
+                    {"name": "a", "type": "springAgent/v1/agent"}, {"name": "b", "type": "springAgent/v1/agent"}]}},
+                {"name": "review", "type": "springAgent/v1/graph",
+                 "parameters": {"startNode": "c", "transitions": [{"from": "c", "to": "d"}, {"from": "d", "to": "e"}]},
+                 "clusterElements": {"agents": [
+                    {"name": "c", "type": "springAgent/v1/agent"}, {"name": "d", "type": "springAgent/v1/agent"},
+                    {"name": "e", "type": "springAgent/v1/agent"}]}}]}}]}
+            """;
+
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            definition, List.of(new RemoveNode("a"), new RemoveNode("c")));
+
+        assertThat(parameters(workflowEditResult, "route")).hasToString("{\"branches\":[{\"to\":\"b\"}]}");
+        assertThat(parameters(workflowEditResult, "review")).hasToString(
+            "{\"transitions\":[{\"from\":\"d\",\"to\":\"e\"}]}");
+        assertThat(workflowEditResult.removed()).containsExactlyInAnyOrder("a", "c");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "\"startNode\": \"a\"", "\"startNode\": \" \"", "\"other\": 1"

@@ -5,7 +5,7 @@ import {Node} from '@xyflow/react';
 import {ComponentIcon} from 'lucide-react';
 import InlineSVG from 'react-inlinesvg';
 
-import {calculateNodeWidth, getHandlePosition} from './clusterElementsUtils';
+import {calculateParentNodeWidth, getHandlePosition} from './clusterElementsUtils';
 
 interface CreatePlaceholderNodeProps {
     clusterElementTypeIndex?: number;
@@ -28,7 +28,7 @@ export function createPlaceholderNode({
 }: CreatePlaceholderNodeProps): Node {
     const nodeId = `${clusterRootId}-${clusterElementTypeName}-placeholder-0`;
 
-    const parentNodeWidth = calculateNodeWidth(parentClusterRootElementsTypeCount);
+    const parentNodeWidth = calculateParentNodeWidth(parentClusterRootElementsTypeCount, clusterElementTypeName);
 
     const handleXPosition = getHandlePosition({
         handlesCount: parentClusterRootElementsTypeCount,

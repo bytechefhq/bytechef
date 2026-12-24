@@ -15,8 +15,11 @@ import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
+import java.time.Instant;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,6 +47,20 @@ public class RemoteJdbcDataStorageServiceController {
 
     @RequestMapping(
         method = RequestMethod.DELETE,
+        value = "/delete/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+    public ResponseEntity<Void> delete(
+        @PathVariable String componentName, @PathVariable DataStorageScope scope,
+        @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
+        @PathVariable PlatformType type) {
+
+        dataStorageService.delete(componentName, scope, scopeId, key, environment.intValue(), type);
+
+        return ResponseEntity.noContent()
+            .build();
+    }
+
+    @RequestMapping(
+        method = RequestMethod.DELETE,
         value = "/delete-scope-data/{scope}/{scopeId}/{type}")
     public ResponseEntity<Void> deleteScopeData(
         @PathVariable DataStorageScope scope, @PathVariable String scopeId, @PathVariable PlatformType type) {
@@ -56,32 +73,41 @@ public class RemoteJdbcDataStorageServiceController {
 
     @RequestMapping(
         method = RequestMethod.GET,
-        value = "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
-        consumes = {
-            "application/json"
-        })
-    public ResponseEntity<Object> fetchValue(
+        value = "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
+    public ResponseEntity<Map<String, Object>> fetchValue(
         @PathVariable String componentName, @PathVariable DataStorageScope scope,
         @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
         @PathVariable PlatformType type) {
 
         return ResponseEntity.ok(
-            OptionalUtils.orElse(
-                dataStorageService.fetch(componentName, scope, scopeId, key, environment.intValue(), type), null));
+            Collections.singletonMap(
+                "value",
+                OptionalUtils.orElse(
+                    dataStorageService.fetch(componentName, scope, scopeId, key, environment.intValue(), type), null)));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/get-scope-ids/{scope}/{type}")
+    public ResponseEntity<Set<String>> getScopeIds(
+        @PathVariable DataStorageScope scope, @PathVariable PlatformType type,
+        @RequestParam Instant lastModifiedDateBefore) {
+
+        return ResponseEntity.ok(dataStorageService.getScopeIds(scope, type, lastModifiedDateBefore));
     }
 
     @RequestMapping(
         method = RequestMethod.PUT,
-        value = "/save/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
+        value = "/save-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}",
         consumes = {
             "application/json"
         })
     public ResponseEntity<Void> save(
         @PathVariable String componentName, @PathVariable DataStorageScope scope,
         @PathVariable String scopeId, @PathVariable String key, @PathVariable Integer environment,
-        @PathVariable PlatformType type, @RequestBody Object data) {
+        @PathVariable PlatformType type, @RequestBody Map<String, Object> body) {
 
-        dataStorageService.put(componentName, scope, scopeId, key, environment.intValue(), type, data);
+        dataStorageService.put(componentName, scope, scopeId, key, environment.intValue(), type, body.get("value"));
 
         return ResponseEntity.noContent()
             .build();

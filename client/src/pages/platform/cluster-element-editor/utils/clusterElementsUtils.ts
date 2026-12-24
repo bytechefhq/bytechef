@@ -1,4 +1,5 @@
 import {
+    AGENT_GROUP_WIDTH,
     ROOT_CLUSTER_HANDLE_EDGE_BUFFER_RATIO,
     ROOT_CLUSTER_HANDLE_STEP,
     ROOT_CLUSTER_MIN_HANDLE_SPACING,
@@ -351,7 +352,24 @@ export function getFilteredClusterElementTypes({
     return canvasClusterElementTypes;
 }
 
-export function calculateNodeWidth(handleCount: number): number {
+/**
+ * The width of the box that holds elements of this type. Only an agent step holds nothing but agents or guardrails.
+ */
+export function calculateParentNodeWidth(handleCount: number, childClusterElementType?: string): number {
+    const isAgentStep = childClusterElementType === 'agents' || childClusterElementType === 'guardrails';
+
+    return calculateNodeWidth(handleCount, isAgentStep ? 'agents' : undefined);
+}
+
+/**
+ * A group of agents, such as a conditional, and the guardrail step have a single handle and a short text, so their box
+ * is narrower.
+ */
+export function calculateNodeWidth(handleCount: number, clusterElementType?: string): number {
+    if (handleCount === 1 && clusterElementType === 'agents') {
+        return AGENT_GROUP_WIDTH;
+    }
+
     const baseWidth = ROOT_CLUSTER_WIDTH;
     const handleStep = ROOT_CLUSTER_HANDLE_STEP;
 

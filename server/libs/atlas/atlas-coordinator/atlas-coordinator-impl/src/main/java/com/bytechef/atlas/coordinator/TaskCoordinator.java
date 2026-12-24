@@ -268,7 +268,7 @@ public class TaskCoordinator {
         long taskExecutionId = Validate.notNull(taskExecution.getId(), "id");
 
         if (!taskExecutionService.completeIfNotCancelled(taskExecutionId)) {
-            log.debug("Task id={} was cancelled, dropping its completion", taskExecutionId);
+            log.debug("Task id={} was cancelled or has already failed, dropping its completion", taskExecutionId);
 
             return;
         }

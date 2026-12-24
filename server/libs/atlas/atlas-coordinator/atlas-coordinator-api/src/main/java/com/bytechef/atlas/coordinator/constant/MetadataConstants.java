@@ -21,5 +21,20 @@ package com.bytechef.atlas.coordinator.constant;
  */
 public class MetadataConstants {
 
+    /**
+     * The jobs that ran the same subflow before, see {@code JobFacade#getEarlierJobIds}.
+     */
+    public static final String EARLIER_JOB_IDS = "__earlierJobIds";
+
+    /**
+     * Marks the error of a task whose worker is taken for dead.
+     */
+    public static final String LOST_TASK = "__lostTask";
+
     public static final String RESUME_DATA = "__resumeData";
+
+    /**
+     * Where the task runs in the job, see {@code TaskExecutionService#getTaskPath}.
+     */
+    public static final String TASK_PATH = "__taskPath";
 }

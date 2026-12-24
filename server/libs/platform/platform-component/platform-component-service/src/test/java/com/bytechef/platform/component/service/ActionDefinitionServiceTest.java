@@ -55,6 +55,7 @@ import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunc
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsSseStreamResponsePerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
@@ -95,7 +96,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContext);
     }
 
@@ -112,7 +113,7 @@ public class ActionDefinitionServiceTest {
     }
 
     @Test
-    void testExecutePerformPassesThePausableTestRunFlagToTheActionContext() {
+    void testExecutePerformPassesThePausableTestRunFlagAndTheTaskKeyToTheActionContext() {
         MultipleConnectionsPerformFunction performFunction =
             (inputParameters, componentConnections, extensions, context) -> "ok";
 
@@ -121,10 +122,11 @@ public class ActionDefinitionServiceTest {
 
         actionDefinitionService.executePerform(
             "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), Map.of(), Map.of(), null, true,
-            null, null, null, null, true);
+            null, null, null, null, true, new TaskKey("null/-1/example_1"));
 
         verify(contextFactory).createActionContext(
-            "example", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, true, true);
+            "example", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, true, true,
+            new TaskKey("null/-1/example_1"));
     }
 
     @Test
@@ -204,7 +206,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContextAware);
 
         MultipleConnectionsResumePerformFunction resumePerformFunction =
@@ -358,7 +360,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContextAware);
 
         return actionContextAware;

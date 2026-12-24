@@ -157,6 +157,7 @@ public class WorkflowValidator {
             validateChatOnlyApprovalChannels(workflowJsonNode, taskJsonNodes, warnings);
             validateApprovalGatePlacement(taskJsonNodes, errors);
             validateMcpToolPermissions(taskJsonNodes, warnings);
+            SpringAgentValidator.validate(taskJsonNodes, errors, warnings);
             validateWorkflowTasks(
                 taskJsonNodes, inputJsonNodes, taskDefinitionMap, taskOutputMap, nodeOutputMap, nodeVariableOutputMap,
                 clusterTypesMap, clusterTypesProvider, resourceReferenceProvider, errors, warnings);
@@ -900,7 +901,7 @@ public class WorkflowValidator {
         }
     }
 
-    private static List<JsonNode> getChildClusterElementJsonNodes(JsonNode clusterElementJsonNode, String key) {
+    static List<JsonNode> getChildClusterElementJsonNodes(JsonNode clusterElementJsonNode, String key) {
         JsonNode childClusterElementsJsonNode = clusterElementJsonNode.get("clusterElements");
 
         if (childClusterElementsJsonNode == null || !childClusterElementsJsonNode.isObject()) {
@@ -923,7 +924,7 @@ public class WorkflowValidator {
         return typeParts.length == 3 && elementName.equals(typeParts[2]);
     }
 
-    private static List<JsonNode> toClusterElementJsonNodes(@Nullable JsonNode jsonNode) {
+    static List<JsonNode> toClusterElementJsonNodes(@Nullable JsonNode jsonNode) {
         if (jsonNode == null) {
             return List.of();
         }
@@ -945,7 +946,7 @@ public class WorkflowValidator {
         return clusterElementJsonNodes;
     }
 
-    private static boolean isClusterElementType(
+    static boolean isClusterElementType(
         JsonNode clusterElementJsonNode, String componentName, String elementName) {
 
         JsonNode typeJsonNode = clusterElementJsonNode.get("type");
@@ -1003,13 +1004,17 @@ public class WorkflowValidator {
     }
 
     private static List<JsonNode> getApprovalGates(JsonNode clusterElementsJsonNode) {
+        List<JsonNode> approvalGateJsonNodes = new ArrayList<>();
+
+        for (JsonNode agentJsonNode : toClusterElementJsonNodes(clusterElementsJsonNode.get("agents"))) {
+            approvalGateJsonNodes.addAll(getApprovalGates(agentJsonNode.path("clusterElements")));
+        }
+
         JsonNode toolsJsonNode = clusterElementsJsonNode.get("tools");
 
         if (toolsJsonNode == null || !toolsJsonNode.isArray()) {
-            return List.of();
+            return approvalGateJsonNodes;
         }
-
-        List<JsonNode> approvalGateJsonNodes = new ArrayList<>();
 
         for (JsonNode toolJsonNode : toolsJsonNode) {
             if (!toolJsonNode.isObject() || !toolJsonNode.has("type")) {
@@ -1023,6 +1028,8 @@ public class WorkflowValidator {
 
             if (typeParts.length == 3 && "approvalToolGate".equals(typeParts[2])) {
                 approvalGateJsonNodes.add(toolJsonNode);
+            } else if ("springAgent".equals(typeParts[0])) {
+                approvalGateJsonNodes.addAll(getApprovalGates(toolJsonNode.path("clusterElements")));
             }
         }
 

@@ -16,12 +16,17 @@
 
 package com.bytechef.task.dispatcher.parallel.config;
 
+import static com.bytechef.task.dispatcher.parallel.constants.ParallelTaskDispatcherConstants.PARALLEL;
+import static com.bytechef.task.dispatcher.parallel.constants.ParallelTaskDispatcherConstants.TASKS;
+
+import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +39,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class ParallelTaskDispatcherConfiguration {
+
+    static {
+        DeferredEvaluationParameterKeys.register(PARALLEL + "/", TASKS);
+    }
 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
@@ -57,8 +66,9 @@ public class ParallelTaskDispatcherConfiguration {
     }
 
     @Bean("parallelTaskDispatcherResolverFactory_v1")
-    TaskDispatcherResolverFactory parallelTaskDispatcherResolverFactory() {
+    TaskDispatcherResolverFactory parallelTaskDispatcherResolverFactory(Evaluator evaluator) {
         return (taskDispatcher) -> new ParallelTaskDispatcher(
-            contextService, counterService, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage);
+            contextService, counterService, evaluator, eventPublisher, taskDispatcher, taskExecutionService,
+            taskFileStorage);
     }
 }

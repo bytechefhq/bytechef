@@ -24,6 +24,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
@@ -39,10 +40,12 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.apache.commons.lang3.Validate;
@@ -59,6 +62,9 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private @Nullable Approval approval;
     private final @Nullable ApprovalTokens approvalTokens;
     private final CacheManager cacheManager;
+    private final @Nullable ComponentConnection componentConnection;
+    private final String componentName;
+    private final int componentVersion;
     private final Data data;
     private final DataStorage dataStorage;
     private final boolean editorEnvironment;
@@ -69,13 +75,17 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable Long jobPrincipalWorkflowId;
     private final @Nullable Long jobId;
     private final @Nullable LogFileStorageWriter logFileStorageWriter;
+    private final @Nullable ActionContextImpl parentContext;
     private final boolean pausableTestRun;
     private volatile @Nullable String jobResumeId;
     private volatile @Nullable Suspend suspend;
+    private volatile boolean suspendDeferred;
+    private final @Nullable BooleanSupplier suspendReservation;
     private final @Nullable ActionContextAware suspendTarget;
     private final @Nullable PlatformType type;
     private final @Nullable String publicUrl;
     private final long taskExecutionId;
+    private final @Nullable TaskKey taskKey;
     private final TempFileStorage tempFileStorage;
     private final String tenantId;
     private final @Nullable Tracer tracer;
@@ -92,13 +102,18 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.actionName = builder.actionName;
         this.approvalTokens = builder.approvalTokens;
         this.cacheManager = builder.cacheManager;
+        this.componentConnection = builder.componentConnection;
+        this.componentName = builder.componentName;
+        this.componentVersion = builder.componentVersion;
         this.dataStorage = builder.dataStorage;
         this.editorEnvironment = builder.editorEnvironment;
         this.eventPublisher = builder.eventPublisher;
         this.httpClientExecutor = builder.httpClientExecutor;
         this.logFileStorageWriter = builder.logFileStorageWriter;
+        this.parentContext = builder.parentContext;
         this.pausableTestRun = builder.pausableTestRun;
         this.taskExecutionId = builder.taskExecutionId;
+        this.taskKey = builder.taskKey;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
         this.tracer = builder.tracer;
@@ -120,6 +135,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.jobPrincipalWorkflowId = builder.jobPrincipalWorkflowId;
         this.jobId = builder.jobId;
         this.publicUrl = builder.publicUrl;
+        this.suspendReservation = builder.suspendReservation;
         this.suspendTarget = builder.suspendTarget;
         this.type = builder.type;
         this.workflowId = builder.workflowId;
@@ -152,9 +168,42 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .type(type)
                 .workflowId(workflowId)
                 .build();
+    }
+
+    @Override
+    public ActionContextAware createMemberContext(BooleanSupplier suspendReservation) {
+        return builder(
+            componentName, componentVersion, actionName, editorEnvironment, cacheManager, dataStorage,
+            eventPublisher, httpClientExecutor, tempFileStorage, approvalTokens)
+                .componentConnection(componentConnection)
+                .environmentId(environmentId)
+                .jobId(jobId)
+                .jobPrincipalId(jobPrincipalId)
+                .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
+                .logFileStorageWriter(logFileStorageWriter)
+                .parentContext(this, suspendReservation)
+                .pausableTestRun(isPausableTestRun())
+                .publicUrl(publicUrl)
+                .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
+                .tracer(tracer)
+                .type(type)
+                .workflowId(workflowId)
+                .build();
+    }
+
+    // The entries of a member go to the buffer of the task, which is the one that is flushed
+    @Override
+    public void log(ContextConsumer<Log> logConsumer) {
+        if (parentContext == null) {
+            super.log(logConsumer);
+        } else {
+            parentContext.log(logConsumer);
+        }
     }
 
     private String toResumeToken(String innerToken) {
@@ -199,10 +248,13 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable Long jobPrincipalId;
         private @Nullable Long jobPrincipalWorkflowId;
         private @Nullable LogFileStorageWriter logFileStorageWriter;
+        private @Nullable ActionContextImpl parentContext;
         private boolean pausableTestRun;
         private @Nullable String publicUrl;
+        private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
+        private @Nullable TaskKey taskKey;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
@@ -268,6 +320,13 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             return this;
         }
 
+        Builder parentContext(ActionContextImpl parentContext, BooleanSupplier suspendReservation) {
+            this.parentContext = parentContext;
+            this.suspendReservation = suspendReservation;
+
+            return this;
+        }
+
         Builder pausableTestRun(boolean pausableTestRun) {
             this.pausableTestRun = pausableTestRun;
 
@@ -288,6 +347,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder taskExecutionId(long taskExecutionId) {
             this.taskExecutionId = taskExecutionId;
+
+            return this;
+        }
+
+        Builder taskKey(@Nullable TaskKey taskKey) {
+            this.taskKey = taskKey;
 
             return this;
         }
@@ -442,6 +507,35 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     }
 
     @Override
+    public boolean mustDeferSuspend() {
+        if (suspendTarget != null) {
+            return suspendTarget.mustDeferSuspend();
+        }
+
+        if (suspendReservation == null || suspendReservation.getAsBoolean()) {
+            return false;
+        }
+
+        suspendDeferred = true;
+
+        return true;
+    }
+
+    @Override
+    public int getToolDepth() {
+        if (suspendTarget != null) {
+            return suspendTarget.getToolDepth() + 1;
+        }
+
+        return parentContext == null ? 0 : parentContext.getToolDepth();
+    }
+
+    @Override
+    public boolean isSuspendDeferred() {
+        return suspendTarget == null ? suspendDeferred : suspendTarget.isSuspendDeferred();
+    }
+
+    @Override
     public void suspend(Suspend suspend) {
         if (suspendTarget != null) {
             suspendTarget.suspend(suspend);
@@ -474,6 +568,29 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Nullable
     public Long getTaskExecutionId() {
         return taskExecutionId == 0 ? null : taskExecutionId;
+    }
+
+    @Override
+    public @Nullable String getTaskKey() {
+        return taskKey == null ? null : taskKey.value();
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds() {
+        return taskKey == null ? List.of() : taskKey.earlierJobIds();
+    }
+
+    @Override
+    public <T> Optional<T> fetchEarlierJobData(long earlierJobId, String key) {
+        List<Long> earlierJobIds = getEarlierJobIds();
+
+        if (editorEnvironment || !earlierJobIds.contains(earlierJobId)) {
+            return Optional.empty();
+        }
+
+        return dataStorage.fetch(
+            componentName, DataStorageScope.CURRENT_EXECUTION, String.valueOf(earlierJobId), key,
+            Objects.requireNonNull(environmentId), Objects.requireNonNull(type));
     }
 
     @Override
@@ -533,6 +650,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             .publicUrl(publicUrl)
             .suspendTarget(suspendTarget == null ? this : suspendTarget)
             .taskExecutionId(taskExecutionId)
+            .taskKey(taskKey)
             .type(type)
             .workflowId(workflowId)
             .build();

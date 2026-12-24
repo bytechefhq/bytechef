@@ -22,10 +22,13 @@ import com.bytechef.atlas.worker.exception.TaskExecutionException;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
@@ -74,10 +77,28 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
                 MapUtils.get(taskExecution.getMetadata(), MetadataConstants.TYPE, PlatformType.class),
                 MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.EDITOR_ENVIRONMENT, false),
                 continueParameters, resumeData, suspendExpiresAt,
-                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false));
+                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false),
+                getTaskKey(taskExecution));
         } catch (Exception e) {
             throw new TaskExecutionException(e.getMessage(), e);
         }
+    }
+
+    /**
+     * A retry and a restart create a new task execution, so its id cannot tell that it is the same task.
+     */
+    private static TaskKey getTaskKey(TaskExecution taskExecution) {
+        String taskPath = MapUtils.getString(taskExecution.getMetadata(), MetadataConstants.TASK_PATH);
+
+        if (taskPath != null) {
+            return new TaskKey(
+                ActionContextAware.TASK_PATH_PREFIX + taskPath,
+                MapUtils.getList(
+                    taskExecution.getMetadata(), MetadataConstants.EARLIER_JOB_IDS, Long.class, List.of()));
+        }
+
+        return new TaskKey(
+            taskExecution.getParentId() + "/" + taskExecution.getTaskNumber() + "/" + taskExecution.getName());
     }
 
     @SuppressWarnings("unchecked")

@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.test.facade;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -48,13 +49,22 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @author Ivica Cardic
  */
 public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
+    /**
+     * The caller waits for the whole answer, so an action that streams it is replaced by the one that returns it.
+     */
+    private static final Map<String, String> STREAMED_ACTION_NAMES = Map.of("streamChat", "chat", "streamRun", "run");
+
     private static final String ATTACHMENTS = "attachments";
+    private static final Pattern FIELD_PATTERN = Pattern.compile("\\$\\{(\\w+(?:\\.\\w+)+)}");
+    private static final String USER_PROMPT = "userPrompt";
 
     private final ActionDefinitionFacade actionDefinitionFacade;
     private final Evaluator evaluator;
@@ -97,7 +107,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             taskParameters.put(AiAgentSimulationConstants.TOOL_SIMULATIONS, toolSimulations);
         }
 
-        Map<String, Object> context = getContext(workflowId, workflowNodeName, environmentId);
+        Map<String, Object> context = getContext(workflowId, workflowTask, message, environmentId);
 
         Map<String, Object> evaluatedParameters = evaluator.evaluate(taskParameters, context);
 
@@ -114,11 +124,13 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             workflowTestConfigurationConnections, WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
             WorkflowTestConfigurationConnection::getConnectionId);
 
-        Map<String, Object> evaluatedExtensions = evaluator.evaluate(workflowTask.getExtensions(), context);
+        Map<String, Object> evaluatedExtensions = MemberExpressions.evaluate(
+            workflowTask.getType(), workflowTask.getExtensions(), context, evaluator);
 
         return actionDefinitionFacade.executePerform(
-            workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), null, null, null,
-            null, workflowId, evaluatedParameters, connectionIds, evaluatedExtensions, environmentId, null,
+            workflowNodeType.name(), workflowNodeType.version(),
+            STREAMED_ACTION_NAMES.getOrDefault(workflowNodeType.operation(), workflowNodeType.operation()), null, null,
+            null, null, workflowId, evaluatedParameters, connectionIds, evaluatedExtensions, environmentId, null,
             true, null, null, null);
     }
 
@@ -136,13 +148,21 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
             TokenUsage tokenUsage = TokenUsageHolder.getAndClear();
 
+            List<AiAgentReply> agentReplies = ToolCallHolder.getAgentReplies()
+                .stream()
+                .map(agentReply -> new AiAgentReply(agentReply.agentName(), agentReply.reply()))
+                .toList();
+
             List<ToolCall> recordedToolCalls = ToolCallHolder.getAndClear();
 
             List<AiAgentToolCall> toolCalls = recordedToolCalls.stream()
-                .map(toolCall -> new AiAgentToolCall(toolCall.name(), toolCall.input(), toolCall.output()))
+                .map(
+                    toolCall -> new AiAgentToolCall(
+                        toolCall.agentName(), toolCall.name(), toolCall.input(), toolCall.output()))
                 .toList();
 
-            return new AiAgentTestResult(result, tokenUsage.promptTokens(), tokenUsage.completionTokens(), toolCalls);
+            return new AiAgentTestResult(
+                result, tokenUsage.promptTokens(), tokenUsage.completionTokens(), toolCalls, agentReplies);
         } finally {
             TokenUsageHolder.getAndClear();
             ToolCallHolder.getAndClear();
@@ -157,7 +177,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
         Consumer<String> whenCompleteCallback) {
 
         WorkflowTask workflowTask = getAiAgentWorkflowTask(workflowId, workflowNodeName);
-        Map<String, Object> inputs = getContext(workflowId, workflowNodeName, environmentId);
+        Map<String, Object> inputs = getContext(workflowId, workflowTask, message, environmentId);
         List<FileEntry> fileEntries = TestAttachmentUtils.getFileEntries(
             editorTempFileStorage, Map.of(ATTACHMENTS, attachments));
 
@@ -186,15 +206,52 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
                 () -> new IllegalArgumentException("Workflow task not found: %s".formatted(workflowNodeName)));
     }
 
+    /**
+     * The message replaces the prompt of the task. When that prompt is a field of an earlier step, such as the message
+     * of a chat trigger, the field gets the message too, because the agents of a Spring Agent can use it in their own
+     * prompts.
+     */
     @SuppressWarnings("unchecked")
-    private Map<String, Object> getContext(String workflowId, String workflowNodeName, long environmentId) {
+    private Map<String, Object> getContext(
+        String workflowId, WorkflowTask workflowTask, String message, long environmentId) {
+
         Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
             workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
-            workflowId, workflowNodeName, environmentId);
+            workflowId, workflowTask.getName(), environmentId);
 
-        return MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs);
+        Map<String, Object> context = MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs);
+
+        Map<String, ?> parameters = workflowTask.getParameters();
+
+        if (parameters.get(USER_PROMPT) instanceof String userPrompt) {
+            Matcher matcher = FIELD_PATTERN.matcher(userPrompt.trim());
+
+            if (matcher.matches()) {
+                String path = matcher.group(1);
+
+                return putValue(context, List.of(path.split("\\.")), message);
+            }
+        }
+
+        return context;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> putValue(Map<String, ?> map, List<String> path, String value) {
+        Map<String, Object> result = new HashMap<>(map);
+        String key = path.getFirst();
+
+        if (path.size() == 1) {
+            result.put(key, value);
+        } else {
+            Map<String, ?> childMap = result.get(key) instanceof Map<?, ?> child ? (Map<String, ?>) child : Map.of();
+
+            result.put(key, putValue(childMap, path.subList(1, path.size()), value));
+        }
+
+        return result;
     }
 
     private static String getDefinition(WorkflowTask workflowTask, Map<String, Object> taskParameters) {
@@ -213,7 +270,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
         taskParameters.put(ATTACHMENTS, attachments);
         taskParameters.put("conversationId", conversationId);
-        taskParameters.put("userPrompt", message);
+        taskParameters.put(USER_PROMPT, message);
 
         return taskParameters;
     }

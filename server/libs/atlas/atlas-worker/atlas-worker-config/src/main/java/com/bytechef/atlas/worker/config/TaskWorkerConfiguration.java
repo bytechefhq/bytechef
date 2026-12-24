@@ -19,6 +19,7 @@
 package com.bytechef.atlas.worker.config;
 
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.atlas.worker.TaskHeartbeatPublisher;
 import com.bytechef.atlas.worker.TaskWorker;
 import com.bytechef.atlas.worker.annotation.ConditionalOnWorker;
 import com.bytechef.atlas.worker.task.handler.DefaultTaskHandlerResolver;
@@ -72,10 +73,15 @@ public class TaskWorkerConfiguration {
     }
 
     @Bean
+    TaskHeartbeatPublisher taskHeartbeatPublisher(ApplicationEventPublisher eventPublisher) {
+        return new TaskHeartbeatPublisher(eventPublisher);
+    }
+
+    @Bean
     TaskWorker taskWorker(
         ApplicationProperties applicationProperties, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         @Qualifier("workerExecutor") AsyncTaskExecutor workerExecutor, TaskFileStorage taskFileStorage,
-        TaskHandlerResolver taskHandlerResolver,
+        TaskHandlerResolver taskHandlerResolver, TaskHeartbeatPublisher taskHeartbeatPublisher,
         List<TaskExecutionPostOutputProcessor> taskExecutionPostOutputProcessors) {
 
         ApplicationProperties.Worker.Task task = applicationProperties.getWorker()
@@ -83,6 +89,6 @@ public class TaskWorkerConfiguration {
 
         return new TaskWorker(
             task.getDefaultTimeout(), evaluator, eventPublisher, workerExecutor, taskHandlerResolver,
-            taskFileStorage, taskExecutionPostOutputProcessors);
+            taskFileStorage, taskExecutionPostOutputProcessors, taskHeartbeatPublisher);
     }
 }

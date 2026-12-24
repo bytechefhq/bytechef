@@ -19,6 +19,8 @@ package com.bytechef.platform.ai.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.platform.ai.util.ToolCallHolder.AgentReply;
+import com.bytechef.platform.ai.util.ToolCallHolder.Recording;
 import com.bytechef.platform.ai.util.ToolCallHolder.ToolCall;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -67,6 +69,20 @@ class ToolCallHolderTest {
     }
 
     @Test
+    void testTheAgentsOfAToolAreNotRecorded() {
+        ToolCallHolder.start();
+
+        ToolCallHolder.record("team", "{}", () -> {
+            assertThat(ToolCallHolder.fetchCurrent()).isNull();
+
+            return ToolCallHolder.recordAgent("billing", () -> "It costs 5");
+        });
+
+        assertThat(ToolCallHolder.getAgentReplies()).isEmpty();
+        assertThat(ToolCallHolder.getAndClear()).containsExactly(new ToolCall("team", "{}", "It costs 5"));
+    }
+
+    @Test
     void testRecordCountsAFailedCallAndRestoresTheDepth() {
         ToolCallHolder.start();
 
@@ -78,6 +94,44 @@ class ToolCallHolderTest {
 
         assertThat(ToolCallHolder.getAndClear()).containsExactly(
             new ToolCall("search", "{}", "Error: down"), new ToolCall("createTicket", "{}", "created"));
+    }
+
+    @Test
+    void testRecordAgentNamesTheAgentAlsoOnAnotherThread() throws Exception {
+        ToolCallHolder.start();
+
+        Recording recording = ToolCallHolder.fetchCurrent();
+
+        ToolCallHolder.recordAgent("triage", () -> ToolCallHolder.record("search", "{}", () -> "found"));
+
+        Thread thread = new Thread(
+            () -> ToolCallHolder.callWith(
+                recording,
+                () -> ToolCallHolder.recordAgent(
+                    "billing", () -> "It costs " + ToolCallHolder.record("getPrice", "{}", () -> "5"))));
+
+        thread.start();
+        thread.join();
+
+        ToolCallHolder.record("createTicket", "{}", () -> "created");
+
+        assertThat(ToolCallHolder.getAgentReplies()).containsExactly(
+            new AgentReply("triage", "found"), new AgentReply("billing", "It costs 5"));
+        assertThat(ToolCallHolder.getAndClear()).containsExactly(
+            new ToolCall("triage", "search", "{}", "found"), new ToolCall("billing", "getPrice", "{}", "5"),
+            new ToolCall("createTicket", "{}", "created"));
+        assertThat(ToolCallHolder.getAgentReplies()).isEmpty();
+    }
+
+    @Test
+    void testRecordAgentLeavesOutTheReplyOfAFailedAgent() {
+        ToolCallHolder.start();
+
+        assertThatThrownBy(() -> ToolCallHolder.recordAgent("triage", () -> {
+            throw new IllegalStateException("down");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(ToolCallHolder.getAgentReplies()).isEmpty();
     }
 
     @Test

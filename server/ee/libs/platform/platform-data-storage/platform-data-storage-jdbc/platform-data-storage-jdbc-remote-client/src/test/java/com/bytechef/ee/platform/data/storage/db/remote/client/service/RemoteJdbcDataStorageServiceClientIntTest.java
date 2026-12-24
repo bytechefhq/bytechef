@@ -26,8 +26,10 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -93,6 +95,46 @@ class RemoteJdbcDataStorageServiceClientIntTest {
     }
 
     @Test
+    void testAValueComesBackAsItWasSaved() {
+        for (Object value : List.of("text", "{\"key\": 1}", "12", Map.of("key", List.of(1, "two")))) {
+            remoteJdbcDataStorageServiceClient.put(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+                value);
+
+            assertThat(
+                remoteJdbcDataStorageServiceClient.<Object>fetch(
+                    COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
+                    PlatformType.AUTOMATION)).contains(value);
+        }
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "missing", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).isEmpty();
+    }
+
+    @Test
+    void testDeleteThroughTheClientDeletesOnlyTheGivenKey() {
+        for (String key : List.of("key", "otherKey")) {
+            jdbcDataStorageService.put(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", key, ENVIRONMENT_ID, PlatformType.AUTOMATION,
+                "value");
+        }
+
+        remoteJdbcDataStorageServiceClient.delete(
+            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION);
+
+        assertThat(
+            jdbcDataStorageService.fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).isEmpty();
+        assertThat(
+            jdbcDataStorageService.<String>fetch(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "otherKey", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION)).contains("value");
+    }
+
+    @Test
     void testDeleteScopeDataThroughTheClientDeletesOnlyTheGivenType() {
         jdbcDataStorageService.put(
             COMPONENT_NAME, DataStorageScope.PRINCIPAL, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
@@ -111,6 +153,23 @@ class RemoteJdbcDataStorageServiceClientIntTest {
             jdbcDataStorageService.fetch(
                 COMPONENT_NAME, DataStorageScope.PRINCIPAL, "5", "embeddedKey", ENVIRONMENT_ID, PlatformType.EMBEDDED))
                     .isEmpty();
+    }
+
+    @Test
+    void testGetScopeIdsThroughTheClient() {
+        jdbcDataStorageService.put(
+            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "value");
+
+        Instant now = Instant.now();
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
+                    .containsExactly("5");
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
     }
 
     @Test

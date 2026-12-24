@@ -1350,24 +1350,27 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private static Map<String, Object> getClusterElementCallPayload(ClusterElementCallEvent clusterElementCallEvent) {
         ClusterElementCall clusterElementCall = clusterElementCallEvent.call();
 
-        ClusterElementCall.Status status = clusterElementCall.status();
+        ClusterElementCallRecord clusterElementCallRecord = clusterElementCallEvent.record();
 
         Map<String, Object> payload = new HashMap<>();
 
-        payload.put("name", clusterElementCall.workflowNodeName());
+        payload.put("name", clusterElementCallRecord.workflowNodeName());
         payload.put("taskExecutionId", String.valueOf(clusterElementCallEvent.taskExecutionId()));
-        payload.put("status", status.name());
-        payload.put("startDate", String.valueOf(clusterElementCall.startDate()));
 
-        if (clusterElementCall.endDate() != null) {
-            payload.put("endDate", String.valueOf(clusterElementCall.endDate()));
+        if (clusterElementCall != null) {
+            ClusterElementCall.Status status = clusterElementCall.status();
+
+            payload.put("status", status.name());
+            payload.put("startDate", String.valueOf(clusterElementCall.startDate()));
+
+            if (clusterElementCall.endDate() != null) {
+                payload.put("endDate", String.valueOf(clusterElementCall.endDate()));
+            }
+
+            if (clusterElementCall.error() != null) {
+                payload.put("error", clusterElementCall.error());
+            }
         }
-
-        if (clusterElementCall.error() != null) {
-            payload.put("error", clusterElementCall.error());
-        }
-
-        ClusterElementCallRecord clusterElementCallRecord = clusterElementCallEvent.record();
 
         ClusterElementCallRecord.Status callStatus = clusterElementCallRecord.status();
 
@@ -1412,6 +1415,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             case REDACTED -> "cluster_element_redacted";
             case WITHHELD -> "cluster_element_withheld";
             case DENIED -> "cluster_element_denied";
+            case DISCARDED -> "cluster_element_discarded";
         };
     }
 
