@@ -616,12 +616,16 @@ where `DataTableSummaryQuery` builds the SQL. In the app it is `useSummary`.
 - **Time limit.** `bytechef.app.data-table.summary-timeout`, 10 seconds by default, stops the query: 504
   `APP_DATA_TABLE_TIMEOUT`. A value of zero or less is a wrong server setting: every summary fails with a logged 500.
 - **In the browser** (`client/src/app-runtime`) the viewer sends the summaries of an app one after the other
-  (`callQueue.ts`). It repeats a 429 for up to 60 seconds in all (`callSender.ts`). The per-minute rate limit counts
-  summaries too, and one that it answers with `Retry-After: 60` fails at once, because the wait would pass those 60
-  seconds.
+  (`callQueue.ts`). It repeats a 429 as long as the next wait ends within 60 seconds of the first try
+  (`callSender.ts`). The per-minute rate limit counts summaries too. It answers with the seconds left in its minute, and
+  the viewer waits and repeats the summary when that fits into the 60 seconds.
 - **`useSummary`** has one call open at a time. A new selection or reload meanwhile is only remembered, and the newest
   one is sent after the answer. A write to the same table starts the summaries again but does not wait for them, unlike
   `useTable`. Both hooks set `error` and send nothing when the name of the table is missing.
+- **After a changed filter, grouping or sort** `useSummary` keeps the old groups, sets `isLoading` and drops the old
+  error until the answer for the new options. Another `limit`, `reload()` and a write leave `isLoading` false. `useTable`
+  never sets `isLoading` again for the same table: an app that replaces the page while loading would take the focus from
+  a search field on every key.
 
 **The time zone.** A date and time column holds UTC and is grouped in the zone the browser names. A plain date is
 grouped as it is. The answer always names the zone it used.
@@ -2446,8 +2450,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - The apps of one tenant can hold all 10 places of a server: three apps with four running summaries are enough. Those of
   other tenants then wait and get 429 until a place is free.
-- A new selection waits behind a summary that is being retried, for up to a minute. The app shows the old groups with
-  `isLoading` until then.
+- A new selection waits behind a summary that is being retried, which can take more than a minute, and behind the
+  summaries queued before it. `useSummary` keeps the old groups with `isLoading` true until its answer.
+- A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The app also gets
+  the error about different options.
 - Data tables have no index on their columns except on links, so a summary usually reads the whole table.
 
 ### Execution and proxy
