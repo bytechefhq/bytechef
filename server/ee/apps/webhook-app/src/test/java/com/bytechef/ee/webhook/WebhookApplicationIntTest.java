@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
+import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,5 +36,10 @@ public class WebhookApplicationIntTest {
     public void testOpenQuestionsAreReadFromTheExecutionApp() {
         assertThat(applicationContext.getBean(OpenQuestionService.class))
             .isInstanceOf(RemoteOpenQuestionServiceClient.class);
+    }
+
+    @Test
+    public void testTypedSlackAnswersAreHandled() {
+        assertThat(applicationContext.getBeansOfType(SlackTypedAnswerHandler.class)).hasSize(1);
     }
 }
