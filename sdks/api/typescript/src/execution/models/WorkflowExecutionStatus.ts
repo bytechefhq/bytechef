@@ -25,6 +25,7 @@ export const WorkflowExecutionStatus = {
     Failed: 'FAILED',
     Completed: 'COMPLETED',
     PaymentRequired: 'PAYMENT_REQUIRED',
+    Waiting: 'WAITING',
 } as const;
 export type WorkflowExecutionStatus = typeof WorkflowExecutionStatus[keyof typeof WorkflowExecutionStatus];
 
