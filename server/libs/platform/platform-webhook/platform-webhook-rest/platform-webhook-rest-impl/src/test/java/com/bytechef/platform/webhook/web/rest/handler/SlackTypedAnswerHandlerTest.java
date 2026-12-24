@@ -1017,6 +1017,11 @@ class SlackTypedAnswerHandlerTest {
         }
 
         @Override
+        public void closeKeepingAnswerMessage(long id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void closeJobOpenQuestions(long jobId) {
             throw new UnsupportedOperationException();
         }
