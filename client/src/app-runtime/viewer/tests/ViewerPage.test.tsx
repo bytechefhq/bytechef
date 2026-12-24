@@ -581,6 +581,85 @@ describe('ViewerPage', () => {
             expect(frame).toHaveFocus();
         });
 
+        it('keeps the bar at its place when a report or the message of an ended session arrives', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response('', {status: 401}))
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+
+            const saveButton = screen.getByRole('button', {name: 'Save requests.csv'});
+
+            act(() => options.onReport({kind: 'error', message: 'Broken'}));
+
+            await act(async () => {
+                await options
+                    .sendCall({key: 'requests', method: 'list', query: {}}, new AbortController().signal)
+                    .catch(() => undefined);
+            });
+
+            const sessionMessage = screen.getByRole('alert');
+            const reports = screen.getByText('The app reported a problem');
+
+            expect(screen.getByRole('button', {name: 'Save requests.csv'})).toBe(saveButton);
+            expect(saveButton.compareDocumentPosition(sessionMessage)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(saveButton.compareDocumentPosition(reports)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+
+        it('announces a file also while the question of a link is open', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            act(() => options.onOpenLink('https://example.com/a'));
+
+            prepareFile(options);
+
+            expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('The app prepared a file: requests.csv');
+        });
+
+        it.each(['Save requests.csv', 'Dismiss'])(
+            'gives the focus to the app when a new file replaces the bar with the focus on %s',
+            async (name) => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                prepareFile(options);
+
+                act(() => screen.getByRole('button', {name}).focus());
+
+                prepareFile(options, NOTES);
+
+                expect(frame).toHaveFocus();
+            }
+        );
+
+        it('leaves the focus outside the bar where it is when a file arrives', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.container.appendChild(document.createElement('iframe'));
+
+            const stopButton = screen.getByRole('button', {name: 'Stop'});
+
+            act(() => stopButton.focus());
+
+            prepareFile(options);
+            prepareFile(options, NOTES);
+
+            expect(stopButton).toHaveFocus();
+        });
+
         it('replaces a file by the next one and starts its time anew', async () => {
             renderPage();
 

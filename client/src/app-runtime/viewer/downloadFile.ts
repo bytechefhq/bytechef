@@ -15,9 +15,9 @@ type ExtensionType = 'csv' | 'json' | 'txt';
 const ADDRESS_LIFETIME = 60_000;
 const BYTE_ORDER_MARK = '\ufeff';
 const DEFAULT_NAME = 'download';
-const FORMULA_START = /^(?:[ "]*(?=[=+\-@\uff1d\uff0b\uff0d\uff20])|(?=[\t\r\n]))/;
-const FORMULA_PART = /([;\t\r\n][ "]*)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;
-const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cs}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+const FORMULA_START = /^(?:[ "\u00a0\ufeff]*(?=[=+\-@\uff1d\uff0b\uff0d\uff20])|(?=[\t\r\n]))/;
+const FORMULA_PART = /([;\t\r\n][ "\u00a0\ufeff]*)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;
+const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cs}\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu;
 const MAXIMUM_NAME_LENGTH = 100;
 const NAME_END = /[. \p{Cs}]+$/u;
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
@@ -42,7 +42,11 @@ export function saveFile({blob, name}: DownloadFileI): void {
 }
 
 export function toCsv(columns: string[], rows: CellType[][]): string {
-    const lines = [columns, ...rows].map((cells) => `${cells.map(toField).join(',')}\r\n`);
+    const lines = [columns, ...rows].map((cells) => {
+        const fields = cells.map(toField);
+
+        return `${fields.join(',')}\r\n`;
+    });
 
     return lines.join('');
 }
@@ -65,11 +69,13 @@ export function toFileName(name: string, extension: ExtensionType): string {
     baseName = baseName.replace(RESERVED_CHARACTERS, '_');
     baseName = baseName.replace(NAME_END, '');
 
-    if (new RegExp(`\\${ending}$`, 'i').test(baseName)) {
+    const lowerCaseName = baseName.toLowerCase();
+
+    if (lowerCaseName.endsWith(ending)) {
         baseName = baseName.slice(0, -ending.length);
     }
 
-    baseName = baseName.replace(/^\.+/, '');
+    baseName = baseName.replace(/^[. ]+/, '');
     baseName = baseName.slice(0, MAXIMUM_NAME_LENGTH - ending.length);
     baseName = baseName.replace(NAME_END, '');
 
