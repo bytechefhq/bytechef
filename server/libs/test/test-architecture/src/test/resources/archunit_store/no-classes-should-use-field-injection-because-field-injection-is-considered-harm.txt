@@ -107,6 +107,8 @@ Field <com.bytechef.ee.embedded.connected.user.web.rest.mapper.ConnectedUserMapp
 Field <com.bytechef.ee.embedded.connected.user.web.rest.mapper.ConnectedUserMapperImpl.environmentMapper> is annotated with @Autowired in (ConnectedUserMapperImpl.java:0)
 Field <com.bytechef.ee.embedded.security.web.rest.mapper.SigningKeyMapperImpl.dateTimeMapper> is annotated with @Autowired in (SigningKeyMapperImpl.java:0)
 Field <com.bytechef.ee.embedded.security.web.rest.mapper.SigningKeyMapperImpl.environmentMapper> is annotated with @Autowired in (SigningKeyMapperImpl.java:0)
+Field <com.bytechef.ee.embedded.security.web.rest.mapper.TrustedLoginMapperImpl.dateTimeMapper> is annotated with @Autowired in (TrustedLoginMapperImpl.java:0)
+Field <com.bytechef.ee.embedded.security.web.rest.mapper.TrustedLoginMapperImpl.environmentMapper> is annotated with @Autowired in (TrustedLoginMapperImpl.java:0)
 Field <com.bytechef.ee.embedded.unified.web.rest.accounting.mapper.AccountingAccountUnifiedOutputModelMapperImpl.dateTimeMapper> is annotated with @Autowired in (AccountingAccountUnifiedOutputModelMapperImpl.java:0)
 Field <com.bytechef.ee.embedded.unified.web.rest.accounting.mapper.AccountingAccountUnifiedOutputModelMapperImpl.jsonNullableMapper> is annotated with @Autowired in (AccountingAccountUnifiedOutputModelMapperImpl.java:0)
 Field <com.bytechef.ee.embedded.unified.web.rest.accounting.mapper.AccountingCreateUpdateAccountModelMapperImpl.jsonNullableMapper> is annotated with @Autowired in (AccountingCreateUpdateAccountModelMapperImpl.java:0)

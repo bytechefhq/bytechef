@@ -33,7 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * @author Ivica Cardic
  */
-public class TestAuthorizationServer implements AutoCloseable {
+public final class TestAuthorizationServer implements AutoCloseable {
 
     private final HttpServer httpServer;
     private final Map<String, Response> responses = new ConcurrentHashMap<>();
@@ -85,7 +85,7 @@ public class TestAuthorizationServer implements AutoCloseable {
     }
 
     public List<String> getRequestedPaths() {
-        return requestedPaths;
+        return List.copyOf(requestedPaths);
     }
 
     public void publishKeys(JWK... jwks) {
