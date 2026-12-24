@@ -97,6 +97,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -872,23 +873,27 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         List<String> zoneParameters = summaryQuery.zoneParameters();
 
         try {
-            List<DataTableRowGroups.Group> groups = jdbcTemplate.query(
+            List<DataTableRowGroups.Group> groups = jdbcTemplate.execute(
                 summaryQuery.toSql(escapeIdentifier(physicalName), whereClause.sql()),
-                preparedStatement -> {
+                (PreparedStatementCallback<List<DataTableRowGroups.Group>>) preparedStatement -> {
                     preparedStatement.setQueryTimeout(timeoutSeconds);
 
-                    int index = 1;
+                    try (QueryTimeoutReset ignored = () -> preparedStatement.setQueryTimeout(0)) {
+                        int index = 1;
 
-                    for (String zoneParameter : zoneParameters) {
-                        preparedStatement.setString(index++, zoneParameter);
+                        for (String zoneParameter : zoneParameters) {
+                            preparedStatement.setString(index++, zoneParameter);
+                        }
+
+                        index = setFilterParameters(preparedStatement, index, whereClause.filterParameters());
+
+                        preparedStatement.setInt(index, summary.limit() + 1);
+
+                        return readGroups(preparedStatement, summaryQuery);
                     }
+                });
 
-                    index = setFilterParameters(preparedStatement, index, whereClause.filterParameters());
-
-                    preparedStatement.setInt(index, summary.limit() + 1);
-                }, (resultSet, rowNum) -> summaryQuery.readGroup(resultSet));
-
-            return summaryQuery.toDataTableRowGroups(groups);
+            return summaryQuery.toDataTableRowGroups(Objects.requireNonNull(groups));
         } catch (DataAccessException dataAccessException) {
             if (!zoneParameters.isEmpty() && isUnknownTimeZone(dataAccessException)) {
                 throw new DataTableUnknownTimeZoneException(summary.timeZone(), dataAccessException);
@@ -2653,6 +2658,20 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             && UNKNOWN_TIME_ZONE_SQL_STATES.contains(sqlException.getSQLState());
     }
 
+    private static List<DataTableRowGroups.Group> readGroups(
+        PreparedStatement preparedStatement, DataTableSummaryQuery summaryQuery) throws SQLException {
+
+        List<DataTableRowGroups.Group> groups = new ArrayList<>();
+
+        try (ResultSet resultSet = preparedStatement.executeQuery()) {
+            while (resultSet.next()) {
+                groups.add(summaryQuery.readGroup(resultSet));
+            }
+        }
+
+        return groups;
+    }
+
     private static int toTimeoutSeconds(Duration timeout) {
         if (timeout.isNegative() || timeout.isZero()) {
             throw new IllegalArgumentException("timeout must be positive, got " + timeout);
@@ -2753,6 +2772,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     private record FilterParameter(ColumnType columnType, Object value) {
+    }
+
+    @FunctionalInterface
+    private interface QueryTimeoutReset extends AutoCloseable {
+
+        @Override
+        void close() throws SQLException;
     }
 
     private enum ValuePolicy {

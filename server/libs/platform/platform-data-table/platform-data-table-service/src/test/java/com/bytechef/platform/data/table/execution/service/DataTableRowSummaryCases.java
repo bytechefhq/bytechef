@@ -64,8 +64,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Named;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.PreparedStatementSetter;
-import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 
 /**
  * @author Ivica Cardic
@@ -96,6 +95,8 @@ class DataTableRowSummaryCases {
             Named.of("Asia/Kathmandu", DataTableRowSummaryCases::verifyKathmandu),
             Named.of("a clock change", DataTableRowSummaryCases::verifyClockChange),
             Named.of("zones with a fixed offset", DataTableRowSummaryCases::verifyFixedOffsets),
+            Named.of("zones named like an abbreviation", DataTableRowSummaryCases::verifyAbbreviatedZones),
+            Named.of("a zone under its older name", DataTableRowSummaryCases::verifyOlderZoneName),
             Named.of("the years 202 and 12026", DataTableRowSummaryCases::verifyDistantYears),
             Named.of("rounded averages", DataTableRowSummaryCases::verifyAverages),
             Named.of("averages with 15 digits", DataTableRowSummaryCases::verifyLargeAverage),
@@ -112,6 +113,7 @@ class DataTableRowSummaryCases {
             Named.of("a cut inside a month", DataTableRowSummaryCases::verifyCutInsideMonth),
             Named.of("a cut that drops nothing", DataTableRowSummaryCases::verifyCutThatDropsNothing),
             Named.of("refused columns", DataTableRowSummaryCases::verifyRefusedColumns),
+            Named.of("measure names that differ in a dotless i", DataTableRowSummaryCases::verifySortOfSimilarNames),
             Named.of("a hostile measure name", DataTableRowSummaryCases::verifyHostileMeasureName));
     }
 
@@ -120,12 +122,9 @@ class DataTableRowSummaryCases {
 
             @Override
             @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-            public <T> List<T> query(
-                String sql, PreparedStatementSetter preparedStatementSetter, RowMapper<T> rowMapper) {
-
-                return super.query(
-                    sql.replace("AT TIME ZONE ?", "AT TIME ZONE ('Nowhere/' || ?)"), preparedStatementSetter,
-                    rowMapper);
+            public <T> @Nullable T execute(String sql, PreparedStatementCallback<T> preparedStatementCallback) {
+                return super.execute(
+                    sql.replace("AT TIME ZONE ?", "AT TIME ZONE ('Nowhere/' || ?)"), preparedStatementCallback);
             }
         };
     }
@@ -318,6 +317,43 @@ class DataTableRowSummaryCases {
         assertGroups(
             table.summarize(ZoneId.of("-02:00"), groupColumns, ROWS), "2026-11-30: 1", "2026-12-01: 1");
         assertGroups(table.summarize(ZoneId.of("Z"), groupColumns, ROWS), "2026-12-01: 2");
+    }
+
+    private void verifyAbbreviatedZones(DataTableRowService dataTableRowService, long tableId) {
+        insertRow(dataTableRowService, tableId, Map.of("at", "2006-03-21T04:30:00"));
+        insertRow(dataTableRowService, tableId, Map.of("at", "2026-07-15T21:30:00"));
+        insertRow(dataTableRowService, tableId, Map.of("at", "2026-07-15T22:30:00"));
+        insertRow(dataTableRowService, tableId, Map.of("at", "2026-07-15T23:30:00"));
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(new GroupColumn("at", Unit.DAY));
+
+        for (String zone : List.of("CET", "MET")) {
+            assertGroups(
+                table.summarize(ZoneId.of(zone), groupColumns, ROWS), "2006-03-21: 1", "2026-07-15: 1",
+                "2026-07-16: 2");
+        }
+
+        assertGroups(
+            table.summarize(ZoneId.of("EET"), groupColumns, ROWS), "2006-03-21: 1", "2026-07-16: 3");
+        assertGroups(
+            table.summarize(ZoneId.of("WET"), groupColumns, ROWS), "2006-03-21: 1", "2026-07-15: 2", "2026-07-16: 1");
+
+        for (String zone : List.of("EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT")) {
+            assertGroups(
+                table.summarize(ZoneId.of(zone), groupColumns, ROWS), "2006-03-20: 1", "2026-07-15: 3");
+        }
+    }
+
+    private void verifyOlderZoneName(DataTableRowService dataTableRowService, long tableId) {
+        insertRow(dataTableRowService, tableId, Map.of("at", "2026-12-01T18:15:00"));
+        insertRow(dataTableRowService, tableId, Map.of("at", "2026-12-01T18:45:00"));
+
+        Table table = new Table(dataTableRowService, tableId);
+
+        assertGroups(
+            table.summarize(ZoneId.of("Asia/Calcutta"), List.of(new GroupColumn("at", Unit.DAY)), ROWS),
+            "2026-12-01: 1", "2026-12-02: 1");
     }
 
     private void verifyDistantYears(DataTableRowService dataTableRowService, long tableId) {
@@ -599,6 +635,21 @@ class DataTableRowSummaryCases {
             "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
         assertRefused(table, List.of(new GroupColumn("missing", null)), ROWS, "missing", "status");
         assertRefused(table, List.of(), new Measure("total", Function.SUM, "missing"), "missing", "status");
+    }
+
+    private void verifySortOfSimilarNames(DataTableRowService dataTableRowService, long tableId) {
+        insertStatusRow(dataTableRowService, tableId, "a", 5);
+        insertStatusRow(dataTableRowService, tableId, "b", 1);
+        insertStatusRow(dataTableRowService, tableId, "b", 1);
+
+        Table table = new Table(dataTableRowService, tableId);
+
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.matchAll(), UTC, List.of(new GroupColumn("status", null)),
+                List.of(new DataTableRowSort("I", Direction.DESC)), 100, new Measure("\u0131", Function.COUNT, null),
+                new Measure("I", Function.SUM, "quantity")),
+            "a: 1 | 5", "b: 2 | 2");
     }
 
     private void verifyHostileMeasureName(DataTableRowService dataTableRowService, long tableId) {

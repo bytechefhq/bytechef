@@ -42,18 +42,26 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Operation;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort.Direction;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
+import com.zaxxer.hikari.HikariDataSource;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,6 +75,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -78,9 +87,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -1177,10 +1189,85 @@ class DataTableRowServiceH2IntTest {
         @Test
         void testSummarizeRowsReportsATimeZoneThatTheDatabaseDoesNotKnow() {
             DataTableRowSummaryCases.verifyUnknownTimeZone(
-                new DataTableRowServiceImpl(
-                    mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+                createDataTableRowService(
                     DataTableRowSummaryCases.createJdbcTemplateWithUnknownTimeZones(dataSource)),
                 summariesId);
+        }
+
+        @Test
+        void testSummarizeRowsLeavesNoTimeoutOnThePooledConnection() throws SQLException {
+            dataTableRowService.insertRow(summariesId, Map.of("status", "open"), DEV_ENVIRONMENT_ID);
+
+            try (HikariDataSource hikariDataSource = createSingleConnectionPool()) {
+                DataTableRowService pooledDataTableRowService = createDataTableRowService(
+                    new JdbcTemplate(hikariDataSource));
+
+                summarizeWithinOneSecond(pooledDataTableRowService);
+
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+            }
+        }
+
+        @Test
+        void testSummarizeRowsLeavesNoTimeoutOnThePooledConnectionAfterATimeout() throws SQLException {
+            dataTableRowService.insertRow(summariesId, Map.of("status", "open"), DEV_ENVIRONMENT_ID);
+
+            try (HikariDataSource hikariDataSource = createSingleConnectionPool()) {
+                DataTableRowService slowDataTableRowService = createDataTableRowService(
+                    createSlowJdbcTemplate(hikariDataSource));
+
+                assertThrows(QueryTimeoutException.class, () -> summarizeWithinOneSecond(slowDataTableRowService));
+
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+            }
+        }
+
+        private HikariDataSource createSingleConnectionPool() throws SQLException {
+            DriverManagerDataSource driverManagerDataSource = dataSource.unwrap(DriverManagerDataSource.class);
+
+            HikariDataSource hikariDataSource = new HikariDataSource();
+
+            hikariDataSource.setJdbcUrl(driverManagerDataSource.getUrl());
+            hikariDataSource.setUsername(driverManagerDataSource.getUsername());
+            hikariDataSource.setPassword(driverManagerDataSource.getPassword());
+            hikariDataSource.setMaximumPoolSize(1);
+
+            return hikariDataSource;
+        }
+
+        private DataTableRowService createDataTableRowService(JdbcTemplate jdbcTemplate) {
+            return new DataTableRowServiceImpl(
+                mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+                jdbcTemplate);
+        }
+
+        private static JdbcTemplate createSlowJdbcTemplate(DataSource dataSource) {
+            return new JdbcTemplate(dataSource) {
+
+                @Override
+                @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+                public <T> @Nullable T execute(String sql, PreparedStatementCallback<T> preparedStatementCallback) {
+                    return super.execute(
+                        sql.replace(") AS summary_rows", ", SYSTEM_RANGE(1, 100000000000)) AS summary_rows"),
+                        preparedStatementCallback);
+                }
+            };
+        }
+
+        private static int getQueryTimeout(DataSource dataSource) throws SQLException {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection
+                .createStatement()) {
+
+                return statement.getQueryTimeout();
+            }
+        }
+
+        private void summarizeWithinOneSecond(DataTableRowService dataTableRowService) {
+            DataTableRowSummary summary = new DataTableRowSummary(
+                List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, ZoneOffset.UTC);
+
+            dataTableRowService.summarizeRows(
+                summariesId, DataTableRowConditions.matchAll(), summary, Duration.ofSeconds(1), DEV_ENVIRONMENT_ID);
         }
     }
 

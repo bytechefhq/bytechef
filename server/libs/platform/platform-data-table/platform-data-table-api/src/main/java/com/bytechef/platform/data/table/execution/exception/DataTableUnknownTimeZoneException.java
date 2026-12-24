@@ -23,7 +23,15 @@ import java.time.ZoneId;
  */
 public class DataTableUnknownTimeZoneException extends IllegalArgumentException {
 
+    public DataTableUnknownTimeZoneException(ZoneId timeZone) {
+        super(toMessage(timeZone));
+    }
+
     public DataTableUnknownTimeZoneException(ZoneId timeZone, Throwable cause) {
-        super("The database does not know the time zone '%s'".formatted(timeZone.getId()), cause);
+        super(toMessage(timeZone), cause);
+    }
+
+    private static String toMessage(ZoneId timeZone) {
+        return "The database does not know the time zone '%s'".formatted(timeZone.getId());
     }
 }

@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -264,12 +265,15 @@ final class DataTableSummaryQuery {
     }
 
     private String getAlias(String name) {
+        String lowerCaseName = name.toLowerCase(Locale.ROOT);
         List<GroupColumn> groupColumns = summary.groupColumns();
 
         for (int index = 0; index < groupColumns.size(); index++) {
             GroupColumn groupColumn = groupColumns.get(index);
 
-            if (name.equalsIgnoreCase(groupColumn.column())) {
+            String column = groupColumn.column();
+
+            if (lowerCaseName.equals(column.toLowerCase(Locale.ROOT))) {
                 return "k" + index;
             }
         }
@@ -279,7 +283,9 @@ final class DataTableSummaryQuery {
         for (int index = 0; index < measures.size(); index++) {
             Measure measure = measures.get(index);
 
-            if (name.equalsIgnoreCase(measure.name())) {
+            String measureName = measure.name();
+
+            if (lowerCaseName.equals(measureName.toLowerCase(Locale.ROOT))) {
                 return "m" + index;
             }
         }
@@ -345,29 +351,24 @@ final class DataTableSummaryQuery {
     }
 
     private String toLocalTime(String identifier) {
-        if (h2) {
-            return "CAST(REGEXP_REPLACE(CAST(CAST(CAST(" + identifier + " AS VARCHAR) || '+00' AS TIMESTAMP WITH TIME "
-                +
-                "ZONE) AT TIME ZONE ? AS VARCHAR), '[+-][0-9:]+$', '') AS TIMESTAMP)";
+        if (!h2) {
+            return "((" + identifier + " AT TIME ZONE 'UTC') AT TIME ZONE ?)";
         }
 
-        return "((" + identifier + " AT TIME ZONE 'UTC') AT TIME ZONE ?)";
+        String utcTime = "CAST(CAST(" + identifier + " AS VARCHAR) || '+00' AS TIMESTAMP WITH TIME ZONE)";
+        String zonedText = "CAST(" + utcTime + " AT TIME ZONE ? AS VARCHAR)";
+
+        return "CAST(REGEXP_REPLACE(" + zonedText + ", '[+-][0-9:]+$', '') AS TIMESTAMP)";
     }
 
     private String toZoneParameter(ZoneId timeZone) {
-        if (!(timeZone.normalized() instanceof ZoneOffset zoneOffset)) {
-            return timeZone.getId();
+        if (!h2) {
+            return PostgreSqlTimeZones.getName(timeZone);
         }
 
-        int totalSeconds = zoneOffset.getTotalSeconds();
+        ZoneId normalizedTimeZone = timeZone.normalized();
 
-        if (totalSeconds == 0) {
-            return "UTC";
-        }
-
-        ZoneOffset databaseZoneOffset = h2 ? zoneOffset : ZoneOffset.ofTotalSeconds(-totalSeconds);
-
-        return databaseZoneOffset.getId();
+        return ZoneOffset.UTC.equals(normalizedTimeZone) ? "UTC" : normalizedTimeZone.getId();
     }
 
     private String truncate(String expression, @Nullable Unit unit) {
