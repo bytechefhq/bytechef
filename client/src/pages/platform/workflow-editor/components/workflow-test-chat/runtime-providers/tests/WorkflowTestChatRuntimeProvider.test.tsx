@@ -377,7 +377,7 @@ describe('WorkflowTestChatRuntimeProvider', () => {
 
         const pauseRun = async (event: {type: string}) => {
             await act(async () => {
-                server.send('job_status', {jobId: JOB_ID, status: 'STOPPED'});
+                server.send('job_status', {jobId: JOB_ID, status: 'WAITING'});
                 server.send(event.type, event);
                 server.send('suspended', {jobId: JOB_ID});
                 server.end();

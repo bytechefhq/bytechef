@@ -12,6 +12,8 @@ import {useQueryClient} from '@tanstack/react-query';
 import {CircleStopIcon, EllipsisVerticalIcon, ViewIcon} from 'lucide-react';
 import {toast} from 'sonner';
 
+const STOPPABLE_JOB_STATUSES = new Set<string>(['STARTED', 'WAITING']);
+
 interface EmbeddedWorkflowExecutionsDropdownMenuProps {
     jobId?: string;
     jobStatus?: string;
@@ -39,7 +41,7 @@ const EmbeddedWorkflowExecutionsDropdownMenu = ({
         },
     });
 
-    const stopDisabled = jobStatus !== 'STARTED';
+    const stopDisabled = !STOPPABLE_JOB_STATUSES.has(jobStatus ?? '');
 
     const handleStopWorkflowExecutionClick = () => {
         if (jobId != null) {

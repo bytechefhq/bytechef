@@ -29,6 +29,10 @@ const jobStatusOptions = [
         value: GetWorkflowExecutionsPageJobStatusEnum.Created,
     },
     {
+        label: GetWorkflowExecutionsPageJobStatusEnum.Waiting,
+        value: GetWorkflowExecutionsPageJobStatusEnum.Waiting,
+    },
+    {
         label: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
         value: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
     },
