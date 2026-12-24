@@ -801,11 +801,17 @@ Where each check lives:
     and one after a pause does. The repeats of a key that is held down are always refused and don't start the count
     again. Escape always closes the question.
   - A click counts from its press. A click without a press seen by the window, as a screen reader or voice control can
-    make it, counts from its own time and needs no movement of the mouse. That is safe only because the guard listens
-    for presses in a layout effect, before the question or the bar is painted.
+    make it, counts from its own time and needs no movement of the mouse. If its `pointerType` is anything but `mouse`
+    or empty, the first one per question and per file is refused and starts the 500 ms again. The browser picks the
+    target of a tap when the finger lifts, so a finger that was already down on the app when the question or the bar
+    appeared clicks what is under it then, and the window never sees that press. A mouse clicks a button only if the
+    press was on it too, and such a press is always seen: the guard listens in a layout effect, before the question or
+    the bar is painted. Known gap: the WebKit of Playwright names the click of a tap `mouse`, so this refusal would not
+    apply to it. A held touch has only been tried in Chromium, because Playwright can't hold one elsewhere.
   - Open under a mouse also needs a movement of 10 px since the question appeared. Touch, pen and keys don't.
   - After a refused click on Open the question says "Move the pointer or wait a moment, then choose Open again." The
-    line has its place from the start, so that Open never moves.
+    line has its place from the start, so that Open never moves. Every second message ends with a non-breaking space,
+    because a screen reader reads the line again only when its text changes.
 - **Focus.** When the app takes the focus while the question is open, the page only gets a `blur` of the window, and
   Firefox names the frame as the active element after that event. So `LinkDialog` looks one task later.
 - **`loadAll()`** of `useTable` (`worker/hooks.ts`) reads every row that matches the filter, 200 at a time, and throws
