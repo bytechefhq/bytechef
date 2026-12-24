@@ -6,6 +6,8 @@ import {
     ColumnType,
 } from '@/shared/middleware/graphql';
 
+import {AppLinkTextI, getTableLinkTexts} from './appLinkTexts';
+
 export type AppNeedsType = AppNeedsFieldsFragment;
 
 export type AppWorkflowNeedType = AppNeedsType['workflows'][number];
@@ -48,6 +50,8 @@ const toFlatKey = (key: string) => key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCas
 
 const toColumnKey = (columnName: string) => columnName.toLowerCase();
 
+export const isReservedColumnName = (columnName: string) => RESERVED_COLUMN_NAMES.includes(toColumnKey(columnName));
+
 const checkKeys = (group: AppNeedGroupType, needs: Array<{key: string}>, errors: string[]) => {
     const keysByFlatKey = new Map<string, string>();
 
@@ -89,7 +93,7 @@ const checkServerSetValue = (
 
     const valid =
         type === AppServerSetValueType.Constant
-            ? value !== null && value !== undefined && typeof value !== 'object'
+            ? columnType !== ColumnType.Link && value !== null && value !== undefined && typeof value !== 'object'
             : type === AppServerSetValueType.Now
               ? (value === null || value === undefined) && NOW_COLUMN_TYPES.includes(columnType)
               : (value === null || value === undefined) && CALLER_ID_COLUMN_TYPES.includes(columnType);
@@ -101,24 +105,88 @@ const checkServerSetValue = (
     }
 };
 
+const checkColumnName = (tableName: string, columnName: string, errors: string[]) => {
+    if (isReservedColumnName(columnName)) {
+        errors.push(`Column '${columnName}' is a built-in column.`);
+    } else if (!COLUMN_NAME_PATTERN.test(columnName)) {
+        errors.push(
+            `Column '${columnName}' of data table '${tableName}' must start with a lowercase letter or an underscore and contain only lowercase letters, digits and underscores.`
+        );
+    }
+};
+
+const checkLink = (tableNeed: AppTableNeedType, link: AppTableNeedType['links'][number], errors: string[]) => {
+    const {column, columns, labelColumn, tableName} = link;
+
+    if (!tableName.trim()) {
+        errors.push(`The link column '${column}' needs a data table.`);
+
+        return;
+    }
+
+    if (tableName.toLowerCase() === tableNeed.tableName.toLowerCase()) {
+        errors.push(`The link column '${column}' links to its own data table '${tableNeed.tableName}'.`);
+    }
+
+    if (columns.length === 0) {
+        errors.push(`The link column '${column}' lists no column of data table '${tableName}'.`);
+
+        return;
+    }
+
+    for (const linkedColumn of columns) {
+        checkColumnName(tableName, linkedColumn.name, errors);
+
+        if (linkedColumn.type === ColumnType.Link) {
+            errors.push(`The link column '${column}' lists '${linkedColumn.name}', which is a link column itself.`);
+        }
+    }
+
+    if (!columns.some(({name, type}) => name === labelColumn && type === ColumnType.String)) {
+        errors.push(
+            labelColumn
+                ? `The label column '${labelColumn}' of the link column '${column}' must be one of its listed text columns.`
+                : `The link column '${column}' needs a text column of '${tableName}' as its label.`
+        );
+    }
+};
+
+const checkLinks = (tableNeed: AppTableNeedType, columnTypes: Map<string, ColumnType>, errors: string[]) => {
+    const linkColumnKeys = new Set<string>();
+
+    for (const link of tableNeed.links) {
+        const columnKey = toColumnKey(link.column);
+
+        if (columnTypes.get(columnKey) !== ColumnType.Link) {
+            errors.push(
+                `Column '${link.column}' has an entry in links, but is not a listed link column of data table '${tableNeed.tableName}'.`
+            );
+        } else if (linkColumnKeys.has(columnKey)) {
+            errors.push(`The link column '${link.column}' has more than one entry in links.`);
+        } else {
+            checkLink(tableNeed, link, errors);
+        }
+
+        linkColumnKeys.add(columnKey);
+    }
+
+    for (const {name, type} of tableNeed.columns) {
+        if (type === ColumnType.Link && !linkColumnKeys.has(toColumnKey(name))) {
+            errors.push(`The link column '${name}' of data table '${tableNeed.tableName}' needs an entry in links.`);
+        }
+    }
+};
+
 const checkTableNeed = (tableNeed: AppTableNeedType, errors: string[]) => {
     const columnTypes = new Map<string, ColumnType>();
 
     for (const column of tableNeed.columns) {
-        if (column.type === ColumnType.Link) {
-            errors.push(
-                `Data table '${tableNeed.tableName}' has the link column '${column.name}' and cannot be used by an app.`
-            );
-        } else if (RESERVED_COLUMN_NAMES.includes(toColumnKey(column.name))) {
-            errors.push(`Column '${column.name}' is a built-in column.`);
-        } else if (!COLUMN_NAME_PATTERN.test(column.name)) {
-            errors.push(
-                `Column '${column.name}' of data table '${tableNeed.tableName}' must start with a lowercase letter or an underscore and contain only lowercase letters, digits and underscores.`
-            );
-        }
+        checkColumnName(tableNeed.tableName, column.name, errors);
 
         columnTypes.set(toColumnKey(column.name), column.type);
     }
+
+    checkLinks(tableNeed, columnTypes, errors);
 
     if (!tableNeed.tableName.trim()) {
         errors.push(`'${tableNeed.key}' needs a data table.`);
@@ -132,6 +200,8 @@ const checkTableNeed = (tableNeed: AppTableNeedType, errors: string[]) => {
 
     if (ownerColumnKey && !columnTypes.has(ownerColumnKey)) {
         errors.push(`The owner column '${tableNeed.ownerColumn}' is not a column of '${tableNeed.tableName}'.`);
+    } else if (ownerColumnKey && columnTypes.get(ownerColumnKey) === ColumnType.Link) {
+        errors.push(`The owner column '${tableNeed.ownerColumn}' of '${tableNeed.tableName}' cannot be a link column.`);
     }
 
     const writableColumnKeys = new Set<string>();
@@ -203,6 +273,22 @@ const checkOwnerColumnConflicts = (tableNeeds: AppTableNeedType[], errors: strin
     });
 };
 
+const checkLinkedOwnerColumns = (tableNeeds: AppTableNeedType[], errors: string[]) => {
+    for (const tableNeed of tableNeeds) {
+        for (const link of tableNeed.links) {
+            const ownedTableNeed = tableNeeds.find(
+                ({ownerColumn, tableName}) => ownerColumn && tableName.toLowerCase() === link.tableName.toLowerCase()
+            );
+
+            if (ownedTableNeed && ownedTableNeed.tableName.toLowerCase() !== tableNeed.tableName.toLowerCase()) {
+                errors.push(
+                    `The link column '${link.column}' of data table '${tableNeed.tableName}' links to a table of which '${ownedTableNeed.key}' shows only own rows.`
+                );
+            }
+        }
+    }
+};
+
 export const validateAppNeeds = (kind: AppKind, needs: AppNeedsType): string[] => {
     const errors: string[] = [];
 
@@ -225,6 +311,8 @@ export const validateAppNeeds = (kind: AppKind, needs: AppNeedsType): string[] =
     needs.tables.forEach((tableNeed) => checkTableNeed(tableNeed, errors));
 
     checkOwnerColumnConflicts(needs.tables, errors);
+
+    checkLinkedOwnerColumns(needs.tables, errors);
 
     for (const connectionNeed of needs.connections) {
         if (!connectionNeed.componentName.trim()) {
@@ -264,9 +352,15 @@ export const toAppNeedsInput = (needs: AppNeedsType): AppNeedsInput => ({
         })
     ),
     tables: needs.tables.map(
-        ({columns, key, operations, ownerColumn, serverSetValues, tableName, writableColumns}) => ({
+        ({columns, key, links, operations, ownerColumn, serverSetValues, tableName, writableColumns}) => ({
             columns: columns.map(({name, type}) => ({name, type})),
             key,
+            links: links.map((link) => ({
+                column: link.column,
+                columns: link.columns.map(({name, type}) => ({name, type})),
+                labelColumn: link.labelColumn,
+                tableName: link.tableName,
+            })),
             operations,
             ownerColumn,
             serverSetValues: serverSetValues.map(({column, type, value}) => ({column, type, value})),
@@ -299,13 +393,18 @@ const defaultWorkflowLabel: AppWorkflowLabelResolverType = ({projectUuid, workfl
 const describeServerSetValue = ({column, type, value}: AppTableNeedType['serverSetValues'][number]) =>
     type === AppServerSetValueType.Constant ? `${column} (${type}: ${JSON.stringify(value)})` : `${column} (${type})`;
 
+const describeColumns = (columns: AppTableNeedType['columns']) => columns.map(({name, type}) => `${name} (${type})`);
+
+const describeLinkNeed = ({column, columns, labelColumn, tableName}: AppTableNeedType['links'][number]) =>
+    `link ${column}: ${tableName} (${describeColumns(columns).join(', ')}), label: ${labelColumn}`;
+
 export const describeAppNeed = (
     group: AppNeedGroupType,
     need: AppNeedsType[AppNeedGroupType][number],
     {workflowLabel = defaultWorkflowLabel}: DescribeAppNeedOptionsI = {}
-): string => {
+): string[] => {
     if (group === 'workflows') {
-        return workflowLabel(need as AppWorkflowNeedType);
+        return [workflowLabel(need as AppWorkflowNeedType)];
     }
 
     if (group === 'tables') {
@@ -313,17 +412,13 @@ export const describeAppNeed = (
 
         return [
             `table ${tableNeed.tableName}`,
-            formatList(
-                'columns',
-                tableNeed.columns.map((column) => `${column.name} (${column.type})`)
-            ),
+            formatList('columns', describeColumns(tableNeed.columns)),
+            ...tableNeed.links.map(describeLinkNeed),
             formatList('operations', tableNeed.operations),
             tableNeed.ownerColumn ? `owner column: ${tableNeed.ownerColumn}` : '',
             formatList('writable', tableNeed.writableColumns),
             formatList('set by the server', tableNeed.serverSetValues.map(describeServerSetValue)),
-        ]
-            .filter(Boolean)
-            .join('; ');
+        ].filter(Boolean);
     }
 
     if (group === 'connections') {
@@ -334,16 +429,14 @@ export const describeAppNeed = (
             formatList('actions', connectionNeed.actionNames),
             formatList('tools', connectionNeed.toolNames),
             connectionNeed.proxyEnabled ? formatList('proxy', connectionNeed.proxyAllowedMethods) : '',
-        ]
-            .filter(Boolean)
-            .join('; ');
+        ].filter(Boolean);
     }
 
     const apiCollectionNeed = need as AppApiCollectionNeedType;
 
-    return [`collection ${apiCollectionNeed.name}`, formatList('endpoints', apiCollectionNeed.endpoints)]
-        .filter(Boolean)
-        .join('; ');
+    return [`collection ${apiCollectionNeed.name}`, formatList('endpoints', apiCollectionNeed.endpoints)].filter(
+        Boolean
+    );
 };
 
 const APP_NEED_FIELD_LABELS: {[GroupType in AppNeedGroupType]: Record<string, string>} = {
@@ -358,6 +451,7 @@ const APP_NEED_FIELD_LABELS: {[GroupType in AppNeedGroupType]: Record<string, st
     },
     tables: {
         columns: 'columns',
+        links: 'linked columns',
         operations: 'operations',
         ownerColumn: 'owner column',
         serverSetValues: 'server-set values',
@@ -406,13 +500,20 @@ const getChangedFields = (
 export type AppNeedChangeKindType = 'added' | 'changed' | 'removed';
 
 export interface AppNeedChangeI {
-    after?: string;
-    before?: string;
+    after?: string[];
+    before?: string[];
     change: AppNeedChangeKindType;
     changedFields?: string[];
     group: AppNeedGroupType;
     key: string;
+    linkTexts?: AppLinkTextI[];
 }
+
+const getLinkTexts = (group: AppNeedGroupType, need: AppNeedsType[AppNeedGroupType][number]) => {
+    const linkTexts = group === 'tables' ? getTableLinkTexts(need as AppTableNeedType) : [];
+
+    return linkTexts.length > 0 ? {linkTexts} : {};
+};
 
 export const diffAppNeeds = (
     before: AppNeedsType | null | undefined,
@@ -433,7 +534,7 @@ export const diffAppNeeds = (
             const description = describeAppNeed(group, need, options);
 
             if (previousNeed === undefined) {
-                changes.push({after: description, change: 'added', group, key: need.key});
+                changes.push({after: description, change: 'added', group, key: need.key, ...getLinkTexts(group, need)});
 
                 continue;
             }
@@ -448,6 +549,7 @@ export const diffAppNeeds = (
                     changedFields,
                     group,
                     key: need.key,
+                    ...getLinkTexts(group, need),
                 });
             }
         }

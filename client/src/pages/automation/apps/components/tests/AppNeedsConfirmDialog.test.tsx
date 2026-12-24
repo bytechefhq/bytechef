@@ -112,6 +112,7 @@ const workflowNeed = (key: string, projectUuid: string) => ({
     key,
     kind: AppNeedKind.Workflow,
     label: `workflow ${key}`,
+    linkColumn: null,
     need: {inputSchema: null, outputSchema: null, projectUuid, workflowUuid: `${key}-workflow`},
     needHash: `hash-${key}`,
 });
@@ -120,6 +121,7 @@ const TABLE_NEED = {
     key: 'stock',
     kind: AppNeedKind.Table,
     label: 'table stock',
+    linkColumn: null,
     need: {columns: {}, operations: ['READ'], tableName: 'inventory', writableColumns: []},
     needHash: 'hash-stock',
 };
@@ -128,6 +130,7 @@ const CONNECTION_NEED = {
     key: 'chat',
     kind: AppNeedKind.Connection,
     label: 'connection chat',
+    linkColumn: null,
     need: {actionNames: ['sendMessage'], componentName: 'slack', connectionVersion: 1},
     needHash: 'hash-chat',
 };
@@ -179,6 +182,74 @@ describe('AppNeedsConfirmDialog', () => {
             Element.prototype.setPointerCapture = vi.fn();
             Element.prototype.releasePointerCapture = vi.fn();
         }
+    });
+
+    describe('with a link column', () => {
+        const readSentence = "With each row, the app also shows name of its entry in 'customers' (column 'customer').";
+
+        const writeSentence =
+            "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.";
+
+        const movedSentence =
+            "The column 'customer' now links to another table than before. If that table has another name, change the app first.";
+
+        const toLinkedNeed = (
+            operations: string[],
+            writableColumns: string[] = [],
+            linkColumn: string | null = null
+        ) => ({
+            ...TABLE_NEED,
+            linkColumn,
+            need: {
+                ...TABLE_NEED.need,
+                columns: {customer: 'LINK'},
+                links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                operations,
+                writableColumns,
+            },
+        });
+
+        it.each([
+            [['READ'], [], [readSentence], [writeSentence]],
+            [['READ', 'CREATE'], ['customer'], [readSentence, writeSentence], []],
+            [['UPDATE'], ['customer'], [writeSentence], [readSentence]],
+            [['CREATE'], [], [], [readSentence, writeSentence]],
+        ])(
+            'says under the table only what the link opens (%s, writable: %s)',
+            (operations, writableColumns, sentences, missingSentences) => {
+                renderDialog(true, [toLinkedNeed(operations, writableColumns)]);
+
+                const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+                sentences.forEach((sentence) => expect(within(tableNeed).getByText(sentence)).toBeInTheDocument());
+                missingSentences.forEach((sentence) =>
+                    expect(within(tableNeed).queryByText(sentence)).not.toBeInTheDocument()
+                );
+                expect(within(tableNeed).queryByText(movedSentence)).not.toBeInTheDocument();
+            }
+        );
+
+        it('says that the link moved', () => {
+            renderDialog(true, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(movedSentence).parentElement).toHaveClass('text-content-warning-primary');
+        });
+
+        it('says the same when the tables cannot be listed and to a person who may not confirm', () => {
+            hoisted.listScopes = {...hoisted.listScopes, tables: false};
+
+            const {unmount} = renderDialog(true, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(readSentence)).toBeInTheDocument();
+            expect(screen.getByText(movedSentence)).toBeInTheDocument();
+
+            unmount();
+
+            renderDialog(false, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(readSentence)).toBeInTheDocument();
+            expect(screen.getByText(movedSentence)).toBeInTheDocument();
+        });
     });
 
     it('works from the needs of the version on a first confirmation and chooses nothing by itself', async () => {
@@ -292,6 +363,7 @@ describe('AppNeedsConfirmDialog', () => {
                 key: 'orders',
                 kind: AppNeedKind.ApiCollection,
                 label: 'API collection orders',
+                linkColumn: null,
                 need: {endpoints: [], name: 'orders'},
                 needHash: 'hash-orders',
             },

@@ -63,6 +63,15 @@ const describeProject = (
 
 const toBeforeDescription = (currentPlan: ByteChefAppPlanType, builderState: BuilderStateType) =>
     describePlan(currentPlan, {
+        links: builderState.tables.flatMap(({key, links}) =>
+            links.map(({column, columns, labelColumn, tableName}) => ({
+                column,
+                columns: columns.map(({name}) => name),
+                key,
+                labelColumn,
+                tableName,
+            }))
+        ),
         tableNames: Object.fromEntries(builderState.tables.map(({key, tableName}) => [key, tableName])),
         workflowNames: Object.fromEntries(
             builderState.workflows.flatMap(({key, name}) => (name == null ? [] : [[key, name]]))
@@ -74,9 +83,10 @@ interface PlanViewProps {
     currentPlan?: ByteChefAppPlanType;
     planArguments: ByteChefAppPlanArgumentsI;
     planReview?: PlanReviewType;
+    planReviewCurrent?: boolean;
 }
 
-const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanViewProps) => {
+const PlanView = ({builderState, currentPlan, planArguments, planReview, planReviewCurrent = false}: PlanViewProps) => {
     const {appId, plan} = planArguments;
 
     const builtWorkflowUuids = Object.fromEntries(
@@ -85,7 +95,11 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview}: PlanVi
         )
     );
 
-    const description = describePlan(plan, {...planReview, builtWorkflowUuids});
+    const description = describePlan(plan, {
+        ...planReview,
+        builtWorkflowUuids,
+        links: planReviewCurrent ? planReview?.links : undefined,
+    });
 
     const project = describeProject(planArguments, builderState, planReview);
 
@@ -237,6 +251,7 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
                 currentPlan={currentPlan}
                 planArguments={planArguments}
                 planReview={planReview}
+                planReviewCurrent={!planReviewFailed && !planReviewFetching && !planReplaced}
             />
 
             {problems.length > 0 && (

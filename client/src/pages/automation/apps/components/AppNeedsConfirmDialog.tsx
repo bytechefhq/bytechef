@@ -1,11 +1,18 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogCancelButton, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField, {AppNeedChoiceItemI} from '@/pages/automation/apps/components/AppNeedChoiceField';
 import {APP_NEED_LIST_ERRORS} from '@/pages/automation/apps/constants';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
-import {MissingAppNeedType, describeMissingAppNeed, toRecord} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {
+    MissingAppNeedType,
+    describeMissingAppNeed,
+    getMissingNeedLinkTexts,
+    toRecord,
+} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {AppLinkTextI} from '@/pages/automation/apps/utils/appLinkTexts';
 import {toEnvironmentName} from '@/shared/constants';
 import {AppNeedKind, useConfirmAppNeedsMutation, useDataTablesQuery} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
@@ -44,6 +51,7 @@ interface NeedChoiceI {
     key: string;
     kind: AppNeedKind;
     label: string;
+    linkTexts: AppLinkTextI[];
     note?: string;
     status: NeedChoiceStatusType;
     suggestion?: string;
@@ -146,6 +154,7 @@ const AppNeedsConfirmDialog = ({
                     key,
                     kind,
                     label: `${KIND_CHOICE_LABELS[kind]} for "${key}"`,
+                    linkTexts: getMissingNeedLinkTexts(missingNeed),
                 };
 
                 if (kind === AppNeedKind.Workflow) {
@@ -310,6 +319,8 @@ const AppNeedsConfirmDialog = ({
                                   >
                                       <p className="text-sm font-medium">{needChoice.description}</p>
 
+                                      <AppLinkTexts texts={needChoice.linkTexts} />
+
                                       {needChoice.status === 'pick' && (
                                           <>
                                               <AppNeedChoiceField
@@ -351,10 +362,12 @@ const AppNeedsConfirmDialog = ({
                             : missingNeeds.map((missingNeed) => (
                                   <li
                                       aria-label={describeMissingAppNeed(missingNeed)}
-                                      className="text-sm"
+                                      className="space-y-1 text-sm"
                                       key={`${missingNeed.kind}:${missingNeed.key}`}
                                   >
-                                      {describeMissingAppNeed(missingNeed)}
+                                      <p>{describeMissingAppNeed(missingNeed)}</p>
+
+                                      <AppLinkTexts texts={getMissingNeedLinkTexts(missingNeed)} />
                                   </li>
                               ))}
                     </ul>

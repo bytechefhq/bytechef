@@ -45,6 +45,15 @@ fragment AppNeedsFields on AppNeeds {
             type
             value
         }
+        links {
+            column
+            tableName
+            columns {
+                name
+                type
+            }
+            labelColumn
+        }
     }
     connections {
         key

@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
 import {
@@ -67,7 +68,7 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
         {entries.length === 0 && <p className="text-sm text-muted-foreground">None</p>}
 
         <ul className="space-y-2">
-            {entries.map(({change, fields, key, state}, index) => (
+            {entries.map(({change, fields, key, linkTexts = [], state}, index) => (
                 <li
                     aria-label={`${entryLabel} ${toVisibleName(key)}${change ? `, ${change}` : ''}`}
                     className="space-y-2 rounded-md border border-border p-2"
@@ -82,6 +83,8 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
                     </div>
 
                     <ToolApprovalFieldList fields={fields} />
+
+                    <AppLinkTexts texts={linkTexts} />
                 </li>
             ))}
         </ul>

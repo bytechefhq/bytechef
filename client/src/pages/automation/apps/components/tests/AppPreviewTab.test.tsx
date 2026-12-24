@@ -16,6 +16,7 @@ const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: 
 
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
+    dataTableColumns: [] as Record<string, unknown>[],
     preview: undefined as Record<string, unknown> | undefined,
 }));
 
@@ -27,7 +28,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     useDataTablesQuery: vi.fn(() =>
         projectsHoisted.failing
             ? {data: undefined, isError: true}
-            : {data: {dataTables: [{baseName: 'requests', columns: [], id: '40'}]}}
+            : {data: {dataTables: [{baseName: 'requests', columns: hoisted.dataTableColumns, id: '40'}]}}
     ),
     useRotateAppPreviewKeyMutation: vi.fn(),
     useSetAppPreviewChoicesMutation: vi.fn(),
@@ -99,6 +100,7 @@ describe('AppPreviewTab', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
+        hoisted.dataTableColumns = [];
         projectsHoisted.failing = false;
         projectsHoisted.loading = false;
 
@@ -114,6 +116,7 @@ describe('AppPreviewTab', () => {
                 {
                     columns: [],
                     key: 'requests',
+                    links: [],
                     operations: ['READ'],
                     ownerColumn: null,
                     serverSetValues: [],
@@ -166,6 +169,105 @@ describe('AppPreviewTab', () => {
         render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
 
         expect(screen.getByRole('combobox', {name: 'Data table for requests'})).toHaveTextContent('requests');
+    });
+
+    describe('with a link column', () => {
+        const toLinkNeed = (column: string, tableName: string) => ({
+            column,
+            columns: [{name: 'name', type: 'STRING'}],
+            labelColumn: 'name',
+            tableName,
+        });
+
+        const useTableNeed = (links: ReturnType<typeof toLinkNeed>[], saved: boolean, missing: boolean) => {
+            hoisted.acceptedNeeds = {
+                ...emptyNeeds,
+                tables: [
+                    {
+                        columns: links.map(({column}) => ({name: column, type: 'LINK'})),
+                        key: 'requests',
+                        links,
+                        operations: ['READ'],
+                        ownerColumn: null,
+                        serverSetValues: [],
+                        tableName: 'requests',
+                        writableColumns: [],
+                    },
+                ],
+            };
+            hoisted.preview = {
+                ...hoisted.preview,
+                choices: {
+                    appInstanceId: '77',
+                    needs: saved ? [{fillingId: '40', key: 'requests', kind: 'TABLE', needHash: 'h'}] : [],
+                },
+                missingNeeds: missing ? ['table requests'] : [],
+            };
+        };
+
+        const renderTab = () =>
+            render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        it('says what the link opens where the table is chosen', () => {
+            useTableNeed([toLinkNeed('customer', 'customers')], false, true);
+
+            renderTab();
+
+            expect(
+                screen.getByText(
+                    "With each row, the app also shows name of its entry in 'customers' (column 'customer')."
+                )
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/now links to another table/)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+        });
+
+        it('says that the link moved and saves the same choice again', async () => {
+            useTableNeed([toLinkNeed('customer', 'customers')], true, true);
+
+            renderTab();
+
+            expect(
+                screen.getByText(
+                    "The column 'customer' now links to another table than before. If that table has another name, change the app first."
+                )
+            ).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                choices: {
+                    apiCollections: [],
+                    connections: [],
+                    projectDeployments: [],
+                    tables: [{id: '40', key: 'requests'}],
+                },
+            });
+        });
+
+        it('names the moved one of several links by the table it links to now', () => {
+            hoisted.dataTableColumns = [
+                {link: {targetDataTableName: 'customers'}, name: 'customer', type: 'LINK'},
+                {link: {targetDataTableName: 'vendors'}, name: 'supplier', type: 'LINK'},
+            ];
+
+            useTableNeed([toLinkNeed('customer', 'customers'), toLinkNeed('supplier', 'suppliers')], true, true);
+
+            renderTab();
+
+            expect(screen.getByText(/^The column 'supplier' now links to another table/)).toBeInTheDocument();
+            expect(screen.queryByText(/^The column 'customer' now links/)).not.toBeInTheDocument();
+        });
+
+        it('says nothing of a moved link while the table is filled', () => {
+            useTableNeed([toLinkNeed('customer', 'customers')], true, false);
+
+            renderTab();
+
+            expect(screen.queryByText(/now links to another table/)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+        });
     });
 
     it('has no Development key for an app ByteChef runs', () => {
