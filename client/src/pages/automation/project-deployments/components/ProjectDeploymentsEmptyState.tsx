@@ -61,7 +61,7 @@ const ProjectDeploymentsEmptyState = ({
             <EmptyState
                 {...sharedProps}
                 actions={<ProjectsStepButton onClick={() => captureAction('go_to_projects')} />}
-                description="Deployments run a published version of a project. Create a project and build a workflow or app first."
+                description="Deployments run a published version of a project. Create a project and build a workflow first."
                 icon={<Layers3Icon />}
                 title="Nothing to deploy yet"
             >
