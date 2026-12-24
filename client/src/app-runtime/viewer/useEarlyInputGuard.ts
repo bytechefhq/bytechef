@@ -43,7 +43,10 @@ export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
             const {pointerType} = nativeEvent as Partial<PointerEvent>;
 
             const isUnseenPress = detail > 0 && pressTimeRef.current === Infinity;
-            const canBeTouch = pointerType === undefined || !POINTER_TYPES_WITHOUT_TOUCH.includes(pointerType);
+            const canBeTouch =
+                navigator.maxTouchPoints > 0 ||
+                pointerType === undefined ||
+                !POINTER_TYPES_WITHOUT_TOUCH.includes(pointerType);
 
             if (isUnseenPress && canBeTouch && !hasRefusedUnseenPressRef.current) {
                 hasRefusedUnseenPressRef.current = true;
