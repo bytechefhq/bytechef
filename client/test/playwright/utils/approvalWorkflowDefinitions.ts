@@ -269,15 +269,17 @@ const ORDER_SYSTEM_PROMPT =
 export function buildAgentCallWorkflowParent({
     childWorkflowUuid,
     label,
+    model = OPEN_AI_MODEL,
     synchronous = false,
 }: {
     childWorkflowUuid: string;
     label: string;
+    model?: Record<string, unknown>;
     synchronous?: boolean;
 }): WorkflowDefinitionType {
     const agentTask = {
         clusterElements: {
-            model: OPEN_AI_MODEL,
+            model,
             tools: [
                 {
                     name: 'callWorkflow_1',

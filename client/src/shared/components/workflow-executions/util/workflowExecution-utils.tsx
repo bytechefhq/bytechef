@@ -1,7 +1,7 @@
 import {Job, TaskExecution, TriggerExecution} from '@/shared/middleware/platform/workflow/execution';
 import {AlertTriangleIcon, BanIcon, CheckIcon, LoaderCircleIcon} from 'lucide-react';
 
-export type WorkflowStatusType = 'completed' | 'running' | 'failed' | 'paymentRequired' | 'stopped';
+export type WorkflowStatusType = 'completed' | 'running' | 'failed' | 'paymentRequired' | 'stopped' | 'waiting';
 
 export type ExecutionStatusType = TaskExecution['status'] | TriggerExecution['status'];
 
@@ -29,11 +29,7 @@ export function getTaskExecutionDisplayStatus(status: ExecutionStatusType, jobEn
 export function isJobEnded(job?: Job): boolean {
     const jobStatus = job?.status;
 
-    if (jobStatus === 'STOPPED') {
-        return job?.metadata?.jobResumeId == null && job?.metadata?.waitForApproval !== true;
-    }
-
-    return jobStatus === 'COMPLETED' || jobStatus === 'FAILED';
+    return jobStatus === 'CANCELLED' || jobStatus === 'COMPLETED' || jobStatus === 'FAILED' || jobStatus === 'STOPPED';
 }
 
 export function getWorkflowStatusType(job?: Job, triggerExecution?: TriggerExecution): WorkflowStatusType {
@@ -56,6 +52,10 @@ export function getWorkflowStatusType(job?: Job, triggerExecution?: TriggerExecu
 
     if (jobStatus === 'STOPPED') {
         return 'stopped';
+    }
+
+    if (jobStatus === 'WAITING') {
+        return 'waiting';
     }
 
     if (jobStatus === 'PAYMENT_REQUIRED') {

@@ -825,7 +825,7 @@ class AiAgentTestApiControllerIntTest {
     private TestStream startPausedRun() throws Exception {
         TestStream testStream = startRun();
 
-        testStream.send(createEvent("job_status", Map.of("jobId", TEST_ID, "status", "STOPPED")));
+        testStream.send(createEvent("job_status", Map.of("jobId", TEST_ID, "status", "WAITING")));
         testStream.send(
             createEvent(AiAgentSseEventType.APPROVAL_REQUEST, Map.of("jobId", TEST_ID, "resumeId", "resume-1")));
         testStream.send(createEvent("suspended", Map.of("jobId", TEST_ID)));

@@ -64,6 +64,15 @@ describe('EmbeddedWorkflowExecutionsDropdownMenu', () => {
         expect(hoisted.mutate).toHaveBeenCalledWith(7);
     });
 
+    it('stops a waiting job through the stop mutation', async () => {
+        render(<EmbeddedWorkflowExecutionsDropdownMenu jobId="7" jobStatus="WAITING" onView={vi.fn()} />);
+
+        await userEvent.click(screen.getByRole('button'));
+        await userEvent.click(await screen.findByText('Stop'));
+
+        expect(hoisted.mutate).toHaveBeenCalledWith(7);
+    });
+
     it('disables Stop when the job is not started', async () => {
         render(<EmbeddedWorkflowExecutionsDropdownMenu jobId="7" jobStatus="COMPLETED" onView={vi.fn()} />);
 

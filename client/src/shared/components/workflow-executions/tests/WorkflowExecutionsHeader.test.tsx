@@ -117,6 +117,20 @@ describe('WorkflowExecutionsHeader', () => {
             expect(screen.getByText('Workflow failed')).toBeInTheDocument();
         });
 
+        it('should display Waiting badge when workflow is waiting', () => {
+            const job = createJob({
+                endDate: undefined,
+                startDate: new Date('2024-01-01T10:00:00'),
+                status: 'WAITING',
+                taskExecutions: [{} as never],
+            });
+
+            render(<WorkflowExecutionsHeader job={job} />);
+
+            expect(screen.getByText('Waiting')).toBeInTheDocument();
+            expect(screen.queryByText('Workflow stopped')).not.toBeInTheDocument();
+        });
+
         it('should display Workflow stopped badge when workflow is stopped', () => {
             const job = createJob({
                 endDate: new Date('2024-01-01T10:00:05'),

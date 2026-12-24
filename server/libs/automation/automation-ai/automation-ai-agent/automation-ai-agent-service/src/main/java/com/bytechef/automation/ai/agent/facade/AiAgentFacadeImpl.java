@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.agent.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.ai.agent.audit.AiAgentAuditEvents;
 import com.bytechef.automation.ai.agent.channel.AgentChannelResolver;
@@ -2395,7 +2396,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             .map(jobId -> {
                 Job job = jobService.getJob(jobId);
 
-                return job.getEndDate();
+                return SuspendedJobs.getLastExecutionDate(job);
             })
             .orElse(null);
     }

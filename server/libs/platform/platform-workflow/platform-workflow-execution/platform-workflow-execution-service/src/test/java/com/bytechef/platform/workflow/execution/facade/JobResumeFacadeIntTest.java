@@ -264,8 +264,40 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testATimerDoesNotResumeAStoppedJobWhateverItsMetadata() {
+        long jobId = saveStoppedJobWithAnOpenSuspend();
+
+        assertThat(jobResumeFacade.resumeExpiredJob(getStoredJobResumeId(jobId))).isEqualTo(JobResumeOutcome.GONE);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testAnApprovalDoesNotResumeAStoppedJobWhateverItsMetadata() {
+        long jobId = saveStoppedJobWithAnOpenSuspend();
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true));
+
+        String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true))).isEqualTo(JobResumeOutcome.GONE);
+
+        ApprovalId approvalId = ApprovalId.of(jobId, true);
+
+        String approvalLinkToken = approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeApproval(approvalLinkToken)).isEqualTo(JobResumeOutcome.GONE);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+        assertNothingResumed();
+    }
+
+    @Test
     void testResumeJobReturnsOkForSignedToken() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
         Map<String, Object> data = Map.of("foo", "bar");
@@ -311,7 +343,7 @@ class JobResumeFacadeIntTest {
         JobResumeFacade requiredJobResumeFacade = createJobResumeFacade(
             approvalTokensProvider(createApprovalTokens(true)), new TransactionTemplate(platformTransactionManager));
 
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = requiredJobResumeFacade.resumeExpiredJob(getStoredJobResumeId(jobId));
 
@@ -323,7 +355,7 @@ class JobResumeFacadeIntTest {
         JobResumeFacade unsignedJobResumeFacade = createJobResumeFacade(
             approvalTokensProvider(null), new TransactionTemplate(platformTransactionManager));
 
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = unsignedJobResumeFacade.resumeJob(getStoredJobResumeId(jobId), Map.of());
 
@@ -415,7 +447,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsInvalidIdWhenStoredMetadataMissing() {
-        long jobId = saveJob(Job.Status.STOPPED, false, null);
+        long jobId = saveJob(Job.Status.WAITING, false, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(
             JobResumeId.of(jobId)
@@ -429,7 +461,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsInvalidIdWhenUuidMismatch() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(
             JobResumeId.of(jobId)
@@ -443,7 +475,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsInvalidIdWhenTenantMismatch() {
-        long jobId = saveJob(Job.Status.STOPPED, false, null);
+        long jobId = saveJob(Job.Status.WAITING, false, null);
 
         String currentTenantId = TenantContext.getCurrentTenantId();
         UUID sharedUuid = UUID.randomUUID();
@@ -465,7 +497,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsOkWhenTokenMatches() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
         Map<String, Object> data = Map.of("foo", "bar");
@@ -481,7 +513,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobRejectsAJobWaitingOnASubflowItLaunched() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -523,7 +555,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsGoneForAnAlreadyConsumedResumeIdAfterTheJobSuspendedAgain() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String consumedJobResumeId = JobResumeId.of(jobId)
             .toString();
@@ -557,7 +589,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobIgnoresTheStreamingResumeFlag() {
-        long jobId = saveJob(Job.Status.STOPPED, true, false);
+        long jobId = saveJob(Job.Status.WAITING, true, false);
 
         Map<String, Object> data = Map.of("foo", "bar");
 
@@ -570,7 +602,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStreamingCallsJobIdConsumerBeforeResumingTheJob() {
-        long jobId = saveJob(Job.Status.STOPPED, true, true);
+        long jobId = saveJob(Job.Status.WAITING, true, true);
 
         String jobResumeId = getStoredJobResumeId(jobId);
         List<String> consumedJobResumeIdsSeenByConsumer = new ArrayList<>();
@@ -609,7 +641,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStreamingDoesNotCallJobIdConsumerForATokenMismatch() {
-        long jobId = saveJob(Job.Status.STOPPED, true, true);
+        long jobId = saveJob(Job.Status.WAITING, true, true);
 
         List<Long> consumedJobIds = new ArrayList<>();
 
@@ -641,7 +673,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStreamingReturnsStreamingNotAllowedWithoutStreamingResumeMetadata() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         List<Long> consumedJobIds = new ArrayList<>();
 
@@ -657,7 +689,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStreamingReturnsStreamingNotAllowedWhenStreamingResumeIsFalse() {
-        long jobId = saveJob(Job.Status.STOPPED, true, false);
+        long jobId = saveJob(Job.Status.WAITING, true, false);
 
         List<Long> consumedJobIds = new ArrayList<>();
 
@@ -673,7 +705,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeExpiredJobAcceptsTheSignedTokenOfTheResumeUrl() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -688,7 +720,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeExpiredJobResumesAJobStillWaitingOnTheSuspendAndConsumesTheResumeId() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -704,7 +736,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeExpiredJobRestartsTheJobWhenNoSuspendedTaskExecutionIsStored() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -757,7 +789,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeExpiredJobReturnsInvalidIdForAStoppedJobWithoutAStoredResumeId() {
-        long jobId = saveJob(Job.Status.STOPPED, false, null);
+        long jobId = saveJob(Job.Status.WAITING, false, null);
 
         int version = getJobVersion(jobId);
 
@@ -773,7 +805,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeExpiredJobDoesNotResumeAJobSuspendedAgainOnANewResumeId() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeExpiredJob(
             JobResumeId.of(jobId)
@@ -802,7 +834,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsGoneForAnAnswerAfterTheSuspendExpired() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -891,7 +923,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStreamingResumesAnApprovalOfAStreamedChatRun() {
-        long jobId = saveJob(Job.Status.STOPPED, true, false);
+        long jobId = saveJob(Job.Status.WAITING, true, false);
 
         putJobMetadata(
             jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.STREAMED_EXECUTION, true));
@@ -939,7 +971,7 @@ class JobResumeFacadeIntTest {
         assertThat(job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(getStoredTaskExecutionStatus(jobId)).isEqualTo(TaskExecution.Status.FAILED);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
         assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.FAILED);
 
         assertNothingResumed();
@@ -953,7 +985,7 @@ class JobResumeFacadeIntTest {
     @Test
     void testIsApprovalResumeIdTellsAnApprovalFromAWait() {
         long approvalJobId = saveApprovalJob(Map.of(), Map.of());
-        long waitJobId = saveJob(Job.Status.STOPPED, true, null);
+        long waitJobId = saveJob(Job.Status.WAITING, true, null);
 
         String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(approvalJobId), Duration.ofHours(1));
 
@@ -977,12 +1009,12 @@ class JobResumeFacadeIntTest {
 
         Job job = jobService.getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
         assertThat(job.getEndDate()).isNotNull();
         assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
-        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.STOPPED);
 
         String signedToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(1));
 
@@ -994,12 +1026,12 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testCancelApprovalLeavesAJobThatDoesNotWaitOnAnApproval() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         int version = getJobVersion(jobId);
 
         assertThat(jobResumeFacade.cancelApproval(jobId)).isFalse();
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
         assertThat(getJobVersion(jobId)).isEqualTo(version);
         assertThat(getJobApprovalClosedEvents()).isEmpty();
     }
@@ -1017,12 +1049,12 @@ class JobResumeFacadeIntTest {
 
         Job job = jobService.getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
         assertThat(job.getEndDate()).isNotNull();
         assertThat(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
 
         assertNothingResumed();
@@ -1036,8 +1068,8 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
-        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactly(grandchildJobId);
 
         assertNothingResumed();
@@ -1050,14 +1082,15 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.CANCELLED);
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(subflowJobId));
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobApprovalClosedEvents())
+            .containsExactly(JobApprovalClosedEvent.of(jobService.getJob(subflowJobId)));
         assertThat(getStopJobEventJobIds()).isEmpty();
     }
 
     @Test
     void testCancelSubflowWaitCancelsASubflowOnAPlainSuspend() {
-        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long subflowJobId = saveJob(Job.Status.WAITING, true, null);
         long jobId = saveSubflowWaitJob(subflowJobId);
 
         String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
@@ -1068,7 +1101,7 @@ class JobResumeFacadeIntTest {
 
         Job subflowJob = jobService.getJob(subflowJobId);
 
-        assertThat(subflowJob.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(subflowJob.getStatus()).isEqualTo(Job.Status.STOPPED);
         assertThat(subflowJob.getEndDate()).isNotNull();
         assertThat(subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
         assertThat(subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
@@ -1088,7 +1121,7 @@ class JobResumeFacadeIntTest {
      */
     @Test
     void testCancelSubflowWaitStopsASubflowResumedWhileItsSuspendIsCancelled() throws InterruptedException {
-        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long subflowJobId = saveJob(Job.Status.WAITING, true, null);
         long jobId = saveSubflowWaitJob(subflowJobId);
 
         String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
@@ -1107,19 +1140,19 @@ class JobResumeFacadeIntTest {
             return invocation.callRealMethod();
         }).when(jobService)
             .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
-                job.getStatus() == Job.Status.CANCELLED));
+                job.getStatus() == Job.Status.STOPPED));
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
         assertThat(resumeOutcomeReference.get()).isEqualTo(JobResumeOutcome.OK);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STARTED);
         assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
     }
 
     @Test
     void testCancelSubflowWaitLogsTheAttemptsAndTheLastFailureWhenItGivesUp() {
-        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long subflowJobId = saveJob(Job.Status.WAITING, true, null);
         long jobId = saveSubflowWaitJob(subflowJobId);
 
         OptimisticLockingFailureException optimisticLockingFailureException =
@@ -1127,7 +1160,7 @@ class JobResumeFacadeIntTest {
 
         doThrow(optimisticLockingFailureException).when(jobService)
             .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
-                job.getStatus() == Job.Status.CANCELLED));
+                job.getStatus() == Job.Status.STOPPED));
 
         ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
 
@@ -1147,13 +1180,13 @@ class JobResumeFacadeIntTest {
 
         assertThat(throwableProxy.getClassName()).isEqualTo(OptimisticLockingFailureException.class.getName());
         assertThat(throwableProxy.getMessage()).isEqualTo("The sub-workflow job changed");
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
-        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.WAITING);
     }
 
     @Test
     void testCancelSubflowWaitStopsRetryingWithoutAGaveUpWarningWhenInterrupted() {
-        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long subflowJobId = saveJob(Job.Status.WAITING, true, null);
         long jobId = saveSubflowWaitJob(subflowJobId);
 
         doAnswer(invocation -> {
@@ -1164,7 +1197,7 @@ class JobResumeFacadeIntTest {
             throw new OptimisticLockingFailureException("The sub-workflow job changed");
         }).when(jobService)
             .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
-                job.getStatus() == Job.Status.CANCELLED));
+                job.getStatus() == Job.Status.STOPPED));
 
         ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
 
@@ -1185,12 +1218,12 @@ class JobResumeFacadeIntTest {
             .extracting(ILoggingEvent::getFormattedMessage)
             .noneMatch(message -> message.contains("gave up"))
             .anyMatch(message -> message.contains("Interrupted"));
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
     }
 
     @Test
     void testCancelSuspendedJobCancelsAJobOnAPlainSuspend() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         String jobResumeId = getStoredJobResumeId(jobId);
 
@@ -1200,13 +1233,13 @@ class JobResumeFacadeIntTest {
 
         Job job = jobService.getJob(jobId);
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
         assertThat(job.getEndDate()).isNotNull();
         assertThat(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
         assertThat(getJobApprovalClosedEvents()).isEmpty();
-        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.STOPPED);
         assertThat(jobResumeFacade.resumeJob(jobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
 
         assertNothingResumed();
@@ -1246,7 +1279,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).isEmpty();
     }
 
@@ -1259,7 +1292,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(approvalJobId)).isFalse();
         assertThat(jobResumeFacade.cancelSubflowWait(runningJobId)).isFalse();
-        assertThat(getJobStatus(approvalJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(approvalJobId)).isEqualTo(Job.Status.WAITING);
         assertThat(getJobVersion(approvalJobId)).isEqualTo(approvalJobVersion);
         assertThat(getJobStatus(runningJobId)).isEqualTo(Job.Status.STARTED);
         assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
@@ -1275,7 +1308,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactlyInAnyOrder(firstChildJobId, secondChildJobId);
         assertThat(getJobStatus(doneChildJobId)).isEqualTo(Job.Status.COMPLETED);
 
@@ -1295,8 +1328,8 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
-        assertThat(getJobStatus(childAgentJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(childAgentJobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactlyInAnyOrder(
             firstGrandchildJobId, secondGrandchildJobId, siblingJobId);
 
@@ -1317,7 +1350,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
 
         assertNothingResumed();
@@ -1336,13 +1369,13 @@ class JobResumeFacadeIntTest {
 
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
         assertThat(getStopJobEventJobIds()).containsExactly(runningChildJobId);
     }
 
     @Test
     void testResumeExpiredJobReturnsGoneWhenTheResumeClaimIsLost() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         doReturn(false).when(jobService)
             .tryClaimResume(any());
@@ -1350,7 +1383,7 @@ class JobResumeFacadeIntTest {
         JobResumeOutcome outcome = jobResumeFacade.resumeExpiredJob(getStoredJobResumeId(jobId));
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
         assertThat(getJobApprovalClosedEvents()).isEmpty();
         assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
 
@@ -1359,7 +1392,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobReturnsGoneWhenTheClaimIsLostToAConcurrentResolutionOrExpiry() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         doReturn(false).when(jobService)
             .tryClaimResume(any());
@@ -1368,7 +1401,7 @@ class JobResumeFacadeIntTest {
             getStoredJobResumeId(jobId), Map.of("approved", true));
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
 
         assertNothingResumed();
 
@@ -1378,7 +1411,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobCountsApprovalResolution() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         Map<String, Object> data = Map.of("approved", false, "comment", "not now");
 
@@ -1394,7 +1427,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobWithNullDataDoesNotThrow() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(getStoredJobResumeId(jobId), null);
 
@@ -1405,7 +1438,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobStampsVerifiedApprovedBy() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(
             getStoredJobResumeId(jobId), Map.of("approved", true), "@jane");
@@ -1431,7 +1464,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobKeepsTheApprovedByFieldOfAPlainWaitCallback() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(
             getStoredJobResumeId(jobId), Map.of("approvedBy", "Jane", "order", 42));
@@ -1447,14 +1480,14 @@ class JobResumeFacadeIntTest {
             .minusSeconds(60);
 
         long jobId = saveJob(
-            Job.Status.STOPPED, true, null, Map.of(),
+            Job.Status.WAITING, true, null, Map.of(),
             Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())));
 
         JobResumeOutcome outcome = meteredJobResumeFacade.resumeJob(
             getStoredJobResumeId(jobId), Map.of("approved", true));
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
 
         assertNothingResumed();
 
@@ -1487,7 +1520,7 @@ class JobResumeFacadeIntTest {
         assertThat(job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(getStoredTaskExecutionStatus(jobId)).isEqualTo(TaskExecution.Status.FAILED);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
         assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.FAILED);
 
         assertNothingResumed();
@@ -1527,7 +1560,7 @@ class JobResumeFacadeIntTest {
             .plusSeconds(3600);
 
         long jobId = saveJob(
-            Job.Status.STOPPED, true, null, Map.of(),
+            Job.Status.WAITING, true, null, Map.of(),
             Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())));
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(getStoredJobResumeId(jobId), Map.of("approved", true));
@@ -1539,14 +1572,14 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobFailsClosedWhenTheSuspendedTaskExecutionIsMissing() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         putJobMetadata(jobId, Map.of(MetadataConstants.TASK_EXECUTION_RESUME_ID, MISSING_TASK_EXECUTION_ID));
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(getStoredJobResumeId(jobId), Map.of("approved", true));
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
         assertThat(getConsumedJobResumeId(jobId)).isNull();
 
         assertNothingResumed();
@@ -1556,7 +1589,7 @@ class JobResumeFacadeIntTest {
 
     @Test
     void testResumeJobFailsClosedWhenTheSuspendExpiryIsUnreadable() {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         long taskExecutionId = Validate.notNull(getStoredTaskExecutionId(jobId), "taskExecutionId");
 
@@ -1570,7 +1603,7 @@ class JobResumeFacadeIntTest {
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(getStoredJobResumeId(jobId), Map.of("approved", true));
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
-        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
 
         assertNothingResumed();
     }
@@ -1767,7 +1800,8 @@ class JobResumeFacadeIntTest {
             assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
                 .isEqualTo(JobResumeOutcome.GONE);
             assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
-            assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+            assertThat(getJobApprovalClosedEvents())
+                .containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
 
             assertNothingResumed();
         }
@@ -1787,7 +1821,7 @@ class JobResumeFacadeIntTest {
 
         private void assertStillOpen(long jobId) {
             assertThat(getConsumedJobResumeId(jobId)).isNull();
-            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
 
             assertNothingResumed();
         }
@@ -1851,7 +1885,7 @@ class JobResumeFacadeIntTest {
                 .hasMessage("The approval form is incomplete: 'Reason' is required; 'Amount' is required.");
 
             assertThat(getConsumedJobResumeId(jobId)).isNull();
-            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.WAITING);
             assertThat(getJobVersion(jobId)).isEqualTo(version);
 
             assertNothingResumed();
@@ -1977,7 +2011,7 @@ class JobResumeFacadeIntTest {
 
         @Test
         void testResumeJobDoesNotCheckTheInputsParameterOfAPlainWait() {
-            long jobId = saveJob(Job.Status.STOPPED, true, null, Map.of("inputs", INPUTS), Map.of());
+            long jobId = saveJob(Job.Status.WAITING, true, null, Map.of("inputs", INPUTS), Map.of());
 
             JobResumeOutcome outcome = jobResumeFacade.resumeJob(
                 getStoredJobResumeId(jobId), Map.of("approved", true));
@@ -2149,7 +2183,7 @@ class JobResumeFacadeIntTest {
     }
 
     private long saveApprovalJob(Map<String, ?> taskParameters, Map<String, ?> taskMetadata) {
-        long jobId = saveJob(Job.Status.STOPPED, true, null, taskParameters, taskMetadata);
+        long jobId = saveJob(Job.Status.WAITING, true, null, taskParameters, taskMetadata);
 
         putJobMetadata(jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true));
 
@@ -2162,8 +2196,20 @@ class JobResumeFacadeIntTest {
             .toList();
     }
 
+    private long saveStoppedJobWithAnOpenSuspend() {
+        long jobId = saveJob(Job.Status.STARTED, true, null);
+
+        Job job = jobService.getJob(jobId);
+
+        job.setStatus(Job.Status.STOPPED);
+
+        jobService.update(job);
+
+        return jobId;
+    }
+
     private long saveSubflowWaitJob(Long subflowJobId) {
-        long jobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveJob(Job.Status.WAITING, true, null);
 
         putJobMetadata(jobId, Map.of(MetadataConstants.SUBFLOW_RESUME, true));
 

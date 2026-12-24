@@ -90,7 +90,7 @@ class AgentSubflowResumeListenerTest {
         Job agentJob = new Job();
 
         agentJob.setId(AGENT_JOB_ID);
-        agentJob.setStatus(Job.Status.STOPPED);
+        agentJob.setStatus(Job.Status.WAITING);
         agentJob.setMetadata(
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, AGENT_JOB_RESUME_ID, MetadataConstants.TASK_EXECUTION_RESUME_ID,

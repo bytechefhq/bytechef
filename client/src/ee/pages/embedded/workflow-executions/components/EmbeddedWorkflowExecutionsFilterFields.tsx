@@ -9,38 +9,10 @@ import {
     WorkflowExecutionsSource,
 } from '@/ee/pages/embedded/workflow-executions/utils/workflowExecutionsSources';
 import {Integration} from '@/ee/shared/middleware/embedded/configuration';
-import {GetWorkflowExecutionsPageJobStatusEnum} from '@/ee/shared/middleware/embedded/workflow/execution';
+import {WORKFLOW_EXECUTIONS_JOB_STATUS_OPTIONS} from '@/shared/components/workflow-executions/workflowExecutionsJobStatusOptions';
 import {ConnectedUserProjectsQuery} from '@/shared/middleware/graphql';
 
 const ANY_FILTER_OPTION = {label: 'Any', value: ''};
-
-const jobStatusOptions = [
-    ANY_FILTER_OPTION,
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Started,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Started,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Completed,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Completed,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Created,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Created,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Failed,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Failed,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.PaymentRequired,
-        value: GetWorkflowExecutionsPageJobStatusEnum.PaymentRequired,
-    },
-];
 
 type ConnectedUserProjectType = ConnectedUserProjectsQuery['connectedUserProjects'][number];
 
@@ -115,7 +87,11 @@ const EmbeddedWorkflowExecutionsFilterFields = ({workflowExecutions}: EmbeddedWo
             <div className="flex flex-col space-y-2">
                 <Label>Status</Label>
 
-                <ComboBox items={jobStatusOptions} onChange={handleStatusChange} value={filterStatus} />
+                <ComboBox
+                    items={WORKFLOW_EXECUTIONS_JOB_STATUS_OPTIONS}
+                    onChange={handleStatusChange}
+                    value={filterStatus}
+                />
             </div>
 
             <div className="flex flex-col space-y-2">

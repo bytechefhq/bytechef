@@ -60,7 +60,7 @@ public class StopJobTaskDispatcherPreSendProcessorTest {
 
     @Test
     public void testProcessWithStoppedJob() {
-        taskExecution = process(Job.Status.STOPPED);
+        taskExecution = process(Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         assertThat(taskExecution.getStatus()).isEqualTo(TaskExecution.Status.CANCELLED);
         assertThat(taskExecution.getEndDate()).isNotNull();
@@ -68,7 +68,7 @@ public class StopJobTaskDispatcherPreSendProcessorTest {
 
     @Test
     public void testProcessWithSuspendedJob() {
-        taskExecution = process(Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+        taskExecution = process(Job.Status.WAITING, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         assertThat(taskExecution.getStatus()).isEqualTo(TaskExecution.Status.STARTED);
         assertThat(taskExecution.getEndDate()).isNull();

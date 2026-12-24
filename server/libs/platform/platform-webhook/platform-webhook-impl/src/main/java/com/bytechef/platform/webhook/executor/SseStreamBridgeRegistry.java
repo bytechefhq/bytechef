@@ -306,8 +306,7 @@ public class SseStreamBridgeRegistry {
         Object payload = sseStreamEvent.getPayload();
         String status = payload != null ? payload.toString() : "";
 
-        boolean suspended = "STOPPED".equals(status) &&
-            !Boolean.FALSE.equals(sseStreamEvent.getMetadata(SseStreamEvent.METADATA_SUSPENDED));
+        boolean suspended = "WAITING".equals(status);
 
         if (suspended && Boolean.TRUE.equals(sseStreamEvent.getMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW))) {
             return;
@@ -316,13 +315,13 @@ public class SseStreamBridgeRegistry {
         boolean paymentRequired = "PAYMENT_REQUIRED".equals(status);
 
         if ("COMPLETED".equals(status) || "FAILED".equals(status) || "CANCELLED".equals(status) ||
-            ("STOPPED".equals(status) && !suspended) || paymentRequired) {
+            "STOPPED".equals(status) || paymentRequired) {
 
             activatePendingRegistrations(jobKey);
         }
 
         if ("COMPLETED".equals(status) || "FAILED".equals(status) || "STOPPED".equals(status) ||
-            "CANCELLED".equals(status) || paymentRequired) {
+            "CANCELLED".equals(status) || suspended || paymentRequired) {
 
             CopyOnWriteArrayList<SseStreamBridge> sseStreamBridges = bridges.getIfPresent(jobKey);
 

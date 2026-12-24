@@ -127,7 +127,7 @@ test.describe('In-place channel interactivity', () => {
         });
 
         await test.step('The run is still waiting', async () => {
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
     });
 
@@ -178,7 +178,7 @@ test.describe('In-place channel interactivity', () => {
 
             expect(missingSecretResponse.status()).toBe(401);
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('The right secret token approves in place', async () => {
@@ -222,7 +222,7 @@ test.describe('In-place channel interactivity', () => {
 
             expect(badButtonResponse.status()).toBe(401);
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('A signed button approves in place and updates the message', async () => {
@@ -285,7 +285,7 @@ test.describe('In-place channel interactivity', () => {
 
             expect(unsignedResponse.status()).toBe(401);
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('A signed button reply approves in place', async () => {
@@ -323,7 +323,7 @@ test.describe('In-place channel interactivity', () => {
 
             expect((await malformedResponse.text()).toLowerCase()).toContain('malformed');
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('The integration context approves in place, with an empty approvedBy', async () => {
@@ -519,7 +519,7 @@ test.describe('In-place channel interactivity', () => {
 
             expect((await stopJob(authenticatedPage, stoppedRun.jobId)).status()).toBe(204);
 
-            await waitForJobStatus(authenticatedPage, stoppedRun.jobId, 'CANCELLED');
+            await waitForJobStatus(authenticatedPage, stoppedRun.jobId, 'STOPPED');
 
             const slackClickName = `b11-stopped-${uniqueSuffix()}`;
 
@@ -546,7 +546,7 @@ test.describe('In-place channel interactivity', () => {
                 );
             }
 
-            expect((await getJob(authenticatedPage, stoppedRun.jobId)).status).toBe('CANCELLED');
+            expect((await getJob(authenticatedPage, stoppedRun.jobId)).status).toBe('STOPPED');
         });
     });
 

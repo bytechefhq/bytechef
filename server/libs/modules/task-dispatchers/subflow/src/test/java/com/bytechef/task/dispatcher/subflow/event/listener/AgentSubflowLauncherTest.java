@@ -98,16 +98,16 @@ class AgentSubflowLauncherTest {
 
     @Test
     void testSubflowResumedWhileItsSuspendIsCancelledIsStopped() {
-        Job cancelledAgentJob = createJob(AGENT_JOB_ID, Job.Status.CANCELLED, Map.of());
+        Job stoppedAgentJob = createJob(AGENT_JOB_ID, Job.Status.STOPPED, Map.of());
 
-        cancelledAgentJob.setMetadata(Map.of(MetadataConstants.CANCELLED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID));
+        stoppedAgentJob.setMetadata(Map.of(MetadataConstants.CANCELLED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID));
 
         lenient().when(jobService.getJob(AGENT_JOB_ID))
-            .thenReturn(cancelledAgentJob);
+            .thenReturn(stoppedAgentJob);
         lenient().when(jobService.fetchJob(AGENT_JOB_ID))
-            .thenReturn(Optional.of(cancelledAgentJob));
+            .thenReturn(Optional.of(stoppedAgentJob));
         when(jobService.getJob(SUBFLOW_JOB_ID))
-            .thenReturn(createSubflowJob(Job.Status.STOPPED), createSubflowJob(Job.Status.STARTED));
+            .thenReturn(createSubflowJob(Job.Status.WAITING), createSubflowJob(Job.Status.STARTED));
         when(jobResumeFacade.cancelSuspendedJob(SUBFLOW_JOB_ID))
             .thenThrow(new OptimisticLockingFailureException("The sub-workflow was resumed concurrently"))
             .thenReturn(false);
@@ -119,7 +119,7 @@ class AgentSubflowLauncherTest {
 
     @Test
     void testSuspendedNestedAgentWhoseAgentIsGoneStillLaunchesItsSubflow() {
-        Job subflowJob = createSubflowJob(Job.Status.STOPPED);
+        Job subflowJob = createSubflowJob(Job.Status.WAITING);
 
         Map<String, Object> metadata = new HashMap<>(subflowJob.getMetadata());
 

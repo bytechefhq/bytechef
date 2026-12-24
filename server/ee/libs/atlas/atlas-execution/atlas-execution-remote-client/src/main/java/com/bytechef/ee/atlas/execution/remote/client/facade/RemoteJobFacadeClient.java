@@ -61,12 +61,7 @@ public class RemoteJobFacadeClient implements JobFacade {
     }
 
     @Override
-    public void resumeJob(long id) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data) {
+    public void restartJob(long id) {
         throw new UnsupportedOperationException();
     }
 

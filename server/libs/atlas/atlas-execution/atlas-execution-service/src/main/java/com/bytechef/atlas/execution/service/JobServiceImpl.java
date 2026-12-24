@@ -158,28 +158,26 @@ public class JobServiceImpl implements JobService {
     }
 
     @Override
-    public Job resumeToStatusStarted(long id) {
+    public Job restartToStatusStarted(long id) {
         Job job = OptionalUtils.get(jobRepository.findById(id), String.format("Unknown job %s", id));
 
-        Assert.isTrue(isRestartable(job), "can't resume job " + id + " as it is " + job.getStatus());
+        Assert.isTrue(isRestartable(job), "can't restart job " + id + " as it is " + job.getStatus());
         Assert.isTrue(
             job.getParentTaskExecutionId() == null || job.getStatus() == Job.Status.STOPPED,
             "Can't restart failed subflow job " + id);
 
-        Job.Status status = job.getStatus();
+        SuspendedJobs.clearSuspends(job);
 
         job.setEndDate(null);
 
-        // A restart of a FAILED or PAYMENT_REQUIRED job is a new run; resuming a STOPPED (suspended) job is not.
-        if (status == Job.Status.FAILED || status == Job.Status.PAYMENT_REQUIRED) {
+        // A restart of a FAILED or PAYMENT_REQUIRED job is a new run; a restart of a STOPPED job continues the old one.
+        if (job.getStatus() == Job.Status.STOPPED) {
+            job.setStatus(Job.Status.STARTED);
+        } else {
             job.setError(null);
             job.setStartDate(Instant.now());
 
-            SuspendedJobs.clearSuspends(job);
-
             setStatusToStartedOrPaymentRequired(job);
-        } else {
-            job.setStatus(Job.Status.STARTED);
         }
 
         jobRepository.save(job);
@@ -192,7 +190,7 @@ public class JobServiceImpl implements JobService {
         long jobId = Objects.requireNonNull(job.getId(), "id");
 
         return jobRepository.updateStatusAndClearEndDateIfCurrentStatus(
-            jobId, Job.Status.STOPPED.ordinal(), Job.Status.STARTED.ordinal()) == 1;
+            jobId, Job.Status.WAITING.ordinal(), Job.Status.STARTED.ordinal()) == 1;
     }
 
     @Override
@@ -217,12 +215,18 @@ public class JobServiceImpl implements JobService {
     public Job setStatusToStopped(long id) {
         Job job = OptionalUtils.get(jobRepository.findById(id), String.format("Unknown job %s", id));
 
+        Job.Status status = job.getStatus();
+
         Assert.isTrue(
-            job.getStatus() == Job.Status.STARTED || job.getStatus() == Job.Status.CREATED,
-            "Job id=" + id + " can not be stopped as it is " + job.getStatus());
+            status == Job.Status.CREATED || status == Job.Status.STARTED || status == Job.Status.WAITING,
+            "Job id=" + id + " can not be stopped as it is " + status);
+
+        if (status == Job.Status.WAITING) {
+            SuspendedJobs.closeCancelledWait(job);
+        }
 
         job.setEndDate(Instant.now());
-        job.setStatus(job.getStatus() == Job.Status.CREATED ? Job.Status.CANCELLED : Job.Status.STOPPED);
+        job.setStatus(status == Job.Status.CREATED ? Job.Status.CANCELLED : Job.Status.STOPPED);
 
         jobRepository.save(job);
 

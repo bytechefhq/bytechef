@@ -137,7 +137,7 @@ class ExecutionDataJobCompletionListenerIntTest {
     void testKeepsTheValuesOfAJobThatDidNotComplete() {
         long failedJobId = saveJob(Status.FAILED, null, Map.of());
         long stoppedJobId = saveJob(Status.STOPPED, null, Map.of());
-        long suspendedJobId = saveJob(Status.STOPPED, null, Map.of());
+        long suspendedJobId = saveJob(Status.WAITING, null, Map.of());
 
         putCurrentExecutionValue(failedJobId, PlatformType.AUTOMATION);
         putCurrentExecutionValue(stoppedJobId, PlatformType.AUTOMATION);

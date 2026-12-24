@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.a2a.server.executor;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -57,6 +58,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
@@ -458,15 +460,11 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
     }
 
     private static boolean isPausedOnApproval(Job job) {
-        return isSuspended(job) && Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
+        return SuspendedJobs.isSuspended(job) && !JobSuspends.isWaitingWithoutApproval(job);
     }
 
     private static boolean isPausedOnWait(Job job) {
-        return isSuspended(job) && !Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
-    }
-
-    private static boolean isSuspended(Job job) {
-        return job.getStatus() == Job.Status.STOPPED && job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null;
+        return JobSuspends.isWaitingWithoutApproval(job);
     }
 
     private String describePendingApproval(Job job) {

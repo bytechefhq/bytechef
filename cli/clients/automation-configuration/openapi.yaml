@@ -1050,6 +1050,7 @@ components:
         - "FAILED"
         - "COMPLETED"
         - "PAYMENT_REQUIRED"
+        - "WAITING"
     ExecutionError:
       description: "The error that terminated an execution."
       type: "object"

@@ -78,6 +78,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -173,10 +175,10 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testOptimisticLockRejectsConcurrentStoppedResumeClaim() {
+    public void testOptimisticLockRejectsConcurrentResumeClaim() {
         Job job = newJob();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         long jobId = Validate.notNull(jobRepository.save(job)
             .getId(), "id");
@@ -204,7 +206,7 @@ public class JobFacadeIntTest {
     public void testTryClaimResumeReturnsFalseWithoutThrowingWhenClaimIsLost() {
         Job job = newJob();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         long jobId = Validate.notNull(jobRepository.save(job)
             .getId(), "id");
@@ -220,19 +222,19 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testTryClaimResumeStartsStoppedJob() {
+    public void testTryClaimResumeStartsWaitingJob() {
         Job job = newJob();
 
         job.setEndDate(Instant.now());
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         long jobId = Validate.notNull(jobRepository.save(job)
             .getId(), "id");
 
-        Job stoppedJob = jobRepository.findById(jobId)
+        Job waitingJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        assertThat(jobService.tryClaimResume(stoppedJob)).isTrue();
+        assertThat(jobService.tryClaimResume(waitingJob)).isTrue();
 
         Job claimedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -241,8 +243,23 @@ public class JobFacadeIntTest {
         assertThat(claimedJob.getEndDate()).isNull();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = "WAITING", mode = EnumSource.Mode.EXCLUDE)
+    public void testTryClaimResumeRejectsAJobThatDoesNotWait(Job.Status status) {
+        long jobId = saveJob(status);
+
+        Job job = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(jobService.tryClaimResume(job)).isFalse();
+        assertThat(jobRepository.findById(jobId))
+            .get()
+            .extracting(Job::getStatus)
+            .isEqualTo(status);
+    }
+
     @Test
-    public void testResumeToStatusStartedTransitionsStoppedJob() {
+    public void testRestartToStatusStartedTransitionsStoppedJob() {
         Job job = newJob();
 
         job.setStatus(Job.Status.STOPPED);
@@ -250,28 +267,56 @@ public class JobFacadeIntTest {
         long jobId = Validate.notNull(jobRepository.save(job)
             .getId(), "id");
 
-        assertThat(jobService.resumeToStatusStarted(jobId)
+        assertThat(jobService.restartToStatusStarted(jobId)
             .getStatus()).isEqualTo(Job.Status.STARTED);
     }
 
     @Test
-    public void testResumeToStatusStartedRejectsAStartedJob() {
+    public void testRestartToStatusStartedRejectsAStartedJob() {
         long jobId = saveJob(Job.Status.STARTED);
 
-        assertThatThrownBy(() -> jobService.resumeToStatusStarted(jobId))
+        assertThatThrownBy(() -> jobService.restartToStatusStarted(jobId))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    public void testResumeJobRejectsARestartOfAStartedJob() {
+    public void testRestartJobRejectsARestartOfAStartedJob() {
         long jobId = saveJob(Job.Status.FAILED);
 
-        jobFacade.resumeJob(jobId);
+        jobFacade.restartJob(jobId);
 
-        assertThatThrownBy(() -> jobFacade.resumeJob(jobId))
+        assertThatThrownBy(() -> jobFacade.restartJob(jobId))
             .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(applicationEvents.stream(ResumeJobEvent.class)).hasSize(1);
+    }
+
+    @Test
+    public void testRestartJobRejectsAWaitingJob() {
+        long jobId = saveJob(Job.Status.WAITING);
+
+        assertThatThrownBy(() -> jobFacade.restartJob(jobId))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(applicationEvents.stream(ResumeJobEvent.class)).isEmpty();
+        assertThat(jobRepository.findById(jobId))
+            .get()
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.WAITING);
+    }
+
+    @Test
+    public void testResumeApprovalDoesNotResumeAStoppedJob() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        saveStartedTaskExecution(jobId, WAIT_FOR_APPROVAL_TYPE);
+
+        assertThatThrownBy(() -> jobFacade.resumeApproval(jobId, "uuid-1", true))
+            .isInstanceOf(IllegalStateException.class);
+
+        verify(taskFileStorage, never()).storeTaskExecutionOutput(eq(jobId), anyLong(), anyMap());
+
+        assertThat(applicationEvents.stream(TaskExecutionCompleteEvent.class)).isEmpty();
     }
 
     @Test
@@ -289,7 +334,7 @@ public class JobFacadeIntTest {
 
     @Test
     public void testConcurrentResumeApprovalsCompleteTheWaitingTaskExecutionOnce() throws Exception {
-        long jobId = saveJob(Job.Status.STOPPED);
+        long jobId = saveJob(Job.Status.WAITING);
 
         long taskExecutionId = saveStartedTaskExecution(jobId, WAIT_FOR_APPROVAL_TYPE);
 
@@ -350,7 +395,7 @@ public class JobFacadeIntTest {
 
     @Test
     public void testResumeApprovalDoesNotCompleteAnUnrelatedTaskExecution() {
-        long jobId = saveJob(Job.Status.STOPPED);
+        long jobId = saveJob(Job.Status.WAITING);
 
         saveStartedTaskExecution(jobId, "httpClient/v1/get");
 
@@ -360,7 +405,7 @@ public class JobFacadeIntTest {
         assertThat(jobRepository.findById(jobId))
             .get()
             .extracting(Job::getStatus)
-            .isEqualTo(Job.Status.STOPPED);
+            .isEqualTo(Job.Status.WAITING);
 
         verify(taskFileStorage, never()).storeTaskExecutionOutput(eq(jobId), anyLong(), anyMap());
 
@@ -369,7 +414,7 @@ public class JobFacadeIntTest {
 
     @Test
     public void testResumeApprovalCompletesTheWaitingApprovalTaskExecution() {
-        long jobId = saveJob(Job.Status.STOPPED);
+        long jobId = saveJob(Job.Status.WAITING);
 
         long taskExecutionId = saveStartedTaskExecution(jobId, WAIT_FOR_APPROVAL_TYPE);
 
@@ -386,8 +431,8 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testResumeApprovalOfAnAlreadyProcessedApprovalLeavesTheJobStopped() {
-        long jobId = saveJob(Job.Status.STOPPED);
+    public void testResumeApprovalOfAnAlreadyProcessedApprovalLeavesTheJobWaiting() {
+        long jobId = saveJob(Job.Status.WAITING);
 
         saveStartedTaskExecution(jobId, WAIT_FOR_APPROVAL_TYPE);
 
@@ -404,7 +449,7 @@ public class JobFacadeIntTest {
         assertThat(jobRepository.findById(jobId))
             .get()
             .extracting(Job::getStatus)
-            .isEqualTo(Job.Status.STOPPED);
+            .isEqualTo(Job.Status.WAITING);
 
         verify(taskFileStorage, never()).storeTaskExecutionOutput(eq(jobId), anyLong(), anyMap());
 
@@ -460,7 +505,7 @@ public class JobFacadeIntTest {
         Job job = newJob();
 
         job.setMetadata(Map.of(SuspendedJobs.WAIT_FOR_APPROVAL, true, "projectVersion", 2));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         job = jobRepository.save(job);
 
@@ -479,12 +524,12 @@ public class JobFacadeIntTest {
         assertThat(resumedJob.getMetadata(SuspendedJobs.WAIT_FOR_APPROVAL)).isNull();
         assertThat(resumedJob.getMetadata("projectVersion")).isEqualTo(2);
         assertThat(UPDATED_JOB_STATES)
-            .as("the marker must not be removed while the job is still stopped")
-            .doesNotContain(new UpdatedJobState(Job.Status.STOPPED, false));
+            .as("the marker must not be removed while the job still waits")
+            .doesNotContain(new UpdatedJobState(Job.Status.WAITING, false));
     }
 
     @Test
-    public void testResumeJobStartsJobBeforePublishingResumeEvent() {
+    public void testRestartJobStartsJobBeforePublishingResumeEvent() {
         Job job = newJob();
 
         job.setEndDate(Instant.now());
@@ -496,7 +541,7 @@ public class JobFacadeIntTest {
 
         RESUME_EVENT_JOB_STATUSES.clear();
 
-        jobFacade.resumeJob(jobId);
+        jobFacade.restartJob(jobId);
 
         List<ResumeJobEvent> resumeJobEvents = applicationEvents.stream(ResumeJobEvent.class)
             .toList();
@@ -520,12 +565,12 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testResumeJobPublishesNothingWhenJobCannotBeResumed() {
+    public void testRestartJobPublishesNothingWhenJobCannotBeRestarted() {
         Job job = jobRepository.save(newJob());
 
         long jobId = Validate.notNull(job.getId(), "id");
 
-        assertThatThrownBy(() -> jobFacade.resumeJob(jobId))
+        assertThatThrownBy(() -> jobFacade.restartJob(jobId))
             .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(applicationEvents.stream(ResumeJobEvent.class)).isEmpty();

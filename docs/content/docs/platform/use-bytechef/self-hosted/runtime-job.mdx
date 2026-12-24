@@ -49,7 +49,7 @@ status, then shuts the Spring context down and exits:
 | Exit code | Meaning |
 |---|---|
 | `0` | The job completed. |
-| `1` | The job failed or was stopped, or `--timeout` elapsed before the job finished. |
+| `1` | The job failed, was stopped or started to wait for something such as an approval, or `--timeout` elapsed before the job finished. |
 | non-zero | The app could not start - missing `--workflow`, unparseable `--parameters` / `--connections` JSON, or a workflow the configured sources cannot resolve. |
 
 This is what makes the app composable with external orchestrators: a Kubernetes `Job` with

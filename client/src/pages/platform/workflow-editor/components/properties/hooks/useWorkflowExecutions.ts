@@ -37,7 +37,7 @@ type UseWorkflowExecutionsReturnType = {
     triggerExecution?: TriggerExecution;
 };
 
-const RUNNING_JOB_STATUSES: JobStatusEnum[] = [JobStatusEnum.Created, JobStatusEnum.Started];
+const UNFINISHED_JOB_STATUSES: JobStatusEnum[] = [JobStatusEnum.Created, JobStatusEnum.Started, JobStatusEnum.Waiting];
 
 function findTaskExecution(taskExecutions: TaskExecution[], id: string): TaskExecution | undefined {
     for (const taskExecution of taskExecutions) {
@@ -104,7 +104,7 @@ const useWorkflowExecutions = ({
 
     const rootJobId = job?.id;
 
-    const rootJobFinished = !!job?.status && !RUNNING_JOB_STATUSES.includes(job.status);
+    const rootJobFinished = !!job?.status && !UNFINISHED_JOB_STATUSES.includes(job.status);
 
     const currentSubflowStack = useMemo(
         () =>

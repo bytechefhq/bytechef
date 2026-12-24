@@ -599,7 +599,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval")));
 
-        Job job = job(Job.Status.STOPPED);
+        Job job = job(Job.Status.WAITING);
 
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
@@ -654,7 +654,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "delay_1", "type", "delay/v1/delay")));
 
-        Job job = job(Job.Status.STOPPED);
+        Job job = job(Job.Status.WAITING);
 
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));

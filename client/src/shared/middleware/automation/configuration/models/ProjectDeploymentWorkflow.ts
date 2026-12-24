@@ -105,6 +105,7 @@ export const ProjectDeploymentWorkflowLastExecutionStatusEnum = {
     Stopped: 'STOPPED',
     Cancelled: 'CANCELLED',
     PaymentRequired: 'PAYMENT_REQUIRED',
+    Waiting: 'WAITING',
 } as const;
 export type ProjectDeploymentWorkflowLastExecutionStatusEnum = typeof ProjectDeploymentWorkflowLastExecutionStatusEnum[keyof typeof ProjectDeploymentWorkflowLastExecutionStatusEnum];
 

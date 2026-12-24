@@ -17,7 +17,7 @@ import {
     buildCallableApprovalWorkflow,
     buildSubflowParent,
 } from '../../utils/approvalWorkflowDefinitions';
-import {publishProject} from '../../utils/deploymentUtils';
+import {createConnection, publishProject} from '../../utils/deploymentUtils';
 import {
     JOB_TIMEOUT,
     getJob,
@@ -25,11 +25,14 @@ import {
     getProjectJobs,
     getTaskErrorMessage,
     getTaskOutput,
+    restartJob,
+    stopJob,
     waitForJobByLabelAfter,
     waitForJobStatus,
     waitForNewProjectJob,
 } from '../../utils/jobUtils';
 import {countMailpitMessages, recipientQuery, subjectQuery, waitForMailpitMessage} from '../../utils/mailpitUtils';
+import {SCRIPTED_MODEL_NAME, startScriptedModel} from '../../utils/scriptedModel';
 import {
     getApprovalRequests,
     getEventNames,
@@ -94,8 +97,8 @@ test.describe('Sub-workflow approvals through AI agent tools', () => {
                 workspaceId: deployer.workspaceId,
             });
 
-            await waitForJobStatus(authenticatedPage, childJobId, 'STOPPED');
-            await waitForJobStatus(authenticatedPage, parentJob.id, 'STOPPED');
+            await waitForJobStatus(authenticatedPage, childJobId, 'WAITING');
+            await waitForJobStatus(authenticatedPage, parentJob.id, 'WAITING');
 
             const childMail = await waitForMailpitMessage(request, recipientQuery(childRecipient));
 
@@ -184,8 +187,8 @@ test.describe('Sub-workflow approvals through AI agent tools', () => {
         });
 
         await test.step('Both runs wait until the decision', async () => {
-            await waitForJobStatus(authenticatedPage, childJobId, 'STOPPED');
-            await waitForJobStatus(authenticatedPage, parentJob.id, 'STOPPED');
+            await waitForJobStatus(authenticatedPage, childJobId, 'WAITING');
+            await waitForJobStatus(authenticatedPage, parentJob.id, 'WAITING');
         });
 
         await test.step('Discarding the child resumes the parent with the reason', async () => {
@@ -268,9 +271,9 @@ test.describe('Sub-workflow approvals through AI agent tools', () => {
         ).id;
 
         await test.step('The child is suspended under its own project while the parent waits', async () => {
-            await waitForJobStatus(authenticatedPage, childJobId, 'STOPPED');
+            await waitForJobStatus(authenticatedPage, childJobId, 'WAITING');
 
-            expect(['STARTED', 'STOPPED']).toContain((await getJob(authenticatedPage, parentJob.id)).status);
+            expect(['STARTED', 'WAITING']).toContain((await getJob(authenticatedPage, parentJob.id)).status);
         });
 
         await test.step('Discarding the child completes both runs', async () => {
@@ -289,6 +292,72 @@ test.describe('Sub-workflow approvals through AI agent tools', () => {
             expect(childSaid).toContain('comment=no widgets');
             expect(childSaid).toContain('item=plain subflow widget');
         });
+    });
+
+    test('D1e stopping an agent that waits stops the workflow it called', async ({
+        authenticatedPage,
+        deployer,
+        request,
+    }) => {
+        const childLabel = `D1e child ${uniqueSuffix()}`;
+        const childProjectId = await deployer.createProject();
+
+        const childProject = await deployer.deploy(
+            [buildCallableApprovalWorkflow({channels: ['approvalTask'], label: childLabel})],
+            {projectId: childProjectId}
+        );
+
+        const scriptedModel = await startScriptedModel({arguments: {item: 'blue lamp'}, name: 'order_item'});
+
+        try {
+            const modelConnectionId = await createConnection(authenticatedPage, deployer.workspaceId, 'ollama', {
+                url: scriptedModel.baseUrl,
+            });
+
+            const parentProject = await deployer.deploy(
+                [
+                    buildAgentCallWorkflowParent({
+                        childWorkflowUuid: childProject.workflows[0].workflowUuid,
+                        label: `D1e parent ${uniqueSuffix()}`,
+                        model: {
+                            name: 'model_1',
+                            parameters: {model: SCRIPTED_MODEL_NAME},
+                            type: 'ollama/v1/model',
+                        },
+                    }),
+                ],
+                {connectionIds: {ollama: modelConnectionId}}
+            );
+
+            const parentJob = await deployer.triggerWebhookAndWaitForJob(parentProject, {message: 'Order a lamp'});
+
+            const childJobId = (
+                await waitForJobByLabelAfter({afterJobId: parentJob.id, label: childLabel, page: authenticatedPage})
+            ).id;
+
+            await waitForJobStatus(authenticatedPage, childJobId, 'WAITING');
+            await waitForJobStatus(authenticatedPage, parentJob.id, 'WAITING');
+
+            const childToken = await getApprovalTokenForJob(authenticatedPage, childJobId);
+
+            await test.step('A restart is refused while the agent waits', async () => {
+                expect((await restartJob(authenticatedPage, parentJob.id)).status()).toBe(409);
+            });
+
+            await test.step('Both runs end as stopped and stay stopped', async () => {
+                expect((await stopJob(authenticatedPage, parentJob.id)).status()).toBe(204);
+
+                await waitForJobStatus(authenticatedPage, parentJob.id, 'STOPPED');
+                await waitForJobStatus(authenticatedPage, childJobId, 'STOPPED');
+
+                expect((await resumeJob({body: {approved: true}, request, token: childToken})).status()).toBe(410);
+
+                expect((await getJob(authenticatedPage, childJobId)).status).toBe('STOPPED');
+                expect((await getJob(authenticatedPage, parentJob.id)).status).toBe('STOPPED');
+            });
+        } finally {
+            await scriptedModel.close();
+        }
     });
 
     test('D2 a synchronous caller cannot pause its child', async ({authenticatedPage, deployer, request}) => {
@@ -403,7 +472,7 @@ test.describe('Sub-workflow approvals through AI agent tools', () => {
 
             const jobId = getStartedJobId(chatStream.events);
 
-            await waitForJobStatus(authenticatedPage, jobId, 'STOPPED');
+            await waitForJobStatus(authenticatedPage, jobId, 'WAITING');
 
             expect(await countMailpitMessages(request, subjectQuery(approveSubject))).toBe(0);
 

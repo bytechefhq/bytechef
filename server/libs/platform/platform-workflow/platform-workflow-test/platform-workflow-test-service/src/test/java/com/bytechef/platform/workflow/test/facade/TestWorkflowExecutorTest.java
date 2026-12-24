@@ -1400,7 +1400,7 @@ class TestWorkflowExecutorTest {
 
         job.setId(JOB_ID);
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, JOB_RESUME_ID.toString()));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         return job;
     }

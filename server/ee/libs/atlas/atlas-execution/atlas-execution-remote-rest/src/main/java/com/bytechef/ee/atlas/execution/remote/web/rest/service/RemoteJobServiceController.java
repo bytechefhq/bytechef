@@ -108,12 +108,12 @@ public class RemoteJobServiceController {
 
     @RequestMapping(
         method = RequestMethod.PUT,
-        value = "/resume-to-status-started/{id}",
+        value = "/restart-to-status-started/{id}",
         produces = {
             "application/json"
         })
-    public ResponseEntity<Job> resumeToStatusStarted(@PathVariable long id) {
-        return ResponseEntity.ok(jobService.resumeToStatusStarted(id));
+    public ResponseEntity<Job> restartToStatusStarted(@PathVariable long id) {
+        return ResponseEntity.ok(jobService.restartToStatusStarted(id));
     }
 
     @RequestMapping(

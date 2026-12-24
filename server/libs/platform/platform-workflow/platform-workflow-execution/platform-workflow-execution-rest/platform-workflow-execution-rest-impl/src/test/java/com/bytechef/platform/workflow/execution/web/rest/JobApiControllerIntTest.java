@@ -25,16 +25,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -93,10 +98,10 @@ class JobApiControllerIntTest {
         verify(jobResumeFacade).restartJob(JOB_ID, "jane@example.com");
     }
 
-    @Test
-    void testRestartJobRejectsAJobWaitingOnAnApproval() throws Exception {
-        when(jobService.getJob(JOB_ID)).thenReturn(
-            stoppedJob(Map.of(MetadataConstants.JOB_RESUME_ID, "resumeId", MetadataConstants.APPROVAL_RESUME, true)));
+    @ParameterizedTest
+    @MethodSource("getWaitMetadata")
+    void testRestartJobRejectsAWaitingJobWhateverItWaitsFor(Map<String, Object> metadata) throws Exception {
+        when(jobService.getJob(JOB_ID)).thenReturn(job(Job.Status.WAITING, metadata));
 
         mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
             .andExpect(status().isConflict());
@@ -105,7 +110,21 @@ class JobApiControllerIntTest {
     }
 
     @Test
-    void testStopJobCancelsAJobWaitingOnAnApproval() throws Exception {
+    void testRestartJobRestartsAJobThatWasStoppedWhileItWaited() throws Exception {
+        when(jobService.getJob(JOB_ID)).thenReturn(
+            stoppedJob(
+                Map.of(
+                    MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.CANCELLED_JOB_RESUME_ID, "resumeId",
+                    MetadataConstants.JOB_RESUME_ID, "resumeId")));
+
+        mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
+            .andExpect(status().isNoContent());
+
+        verify(jobResumeFacade).restartJob(JOB_ID, null);
+    }
+
+    @Test
+    void testStopJobStopsAWaitingJob() throws Exception {
         when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
 
         mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
@@ -115,25 +134,14 @@ class JobApiControllerIntTest {
     }
 
     @Test
-    void testStopJobCancelsAJobWaitingOnASubflow() throws Exception {
-        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
+    void testStopJobLeavesAJobThatKeepsChangingToTheCoordinator() throws Exception {
+        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenThrow(
+            new OptimisticLockingFailureException("The job changed"));
 
         mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
             .andExpect(status().isNoContent());
 
-        verify(jobFacade, never()).stopJob(anyLong());
-    }
-
-    @Test
-    void testStopJobCancelsAJobOnAPlainSuspend() throws Exception {
-        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
-
-        mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
-            .andExpect(status().isNoContent());
-
-        verify(jobResumeFacade, never()).cancelApproval(anyLong());
-        verify(jobResumeFacade, never()).cancelSubflowWait(anyLong());
-        verify(jobFacade, never()).stopJob(anyLong());
+        verify(jobFacade).stopJob(JOB_ID);
     }
 
     @Test
@@ -146,12 +154,24 @@ class JobApiControllerIntTest {
         verify(jobFacade).stopJob(JOB_ID);
     }
 
-    private static Job stoppedJob(Map<String, Object> metadata) {
+    private static Stream<Map<String, Object>> getWaitMetadata() {
+        return Stream.of(
+            Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, "resumeId"),
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resumeId", MetadataConstants.SUBFLOW_RESUME, true),
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resumeId"),
+            Map.of(SuspendedJobs.WAIT_FOR_APPROVAL, true));
+    }
+
+    private static Job job(Job.Status status, Map<String, Object> metadata) {
         Job job = new Job(JOB_ID);
 
         job.setMetadata(metadata);
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(status);
 
         return job;
+    }
+
+    private static Job stoppedJob(Map<String, Object> metadata) {
+        return job(Job.Status.STOPPED, metadata);
     }
 }

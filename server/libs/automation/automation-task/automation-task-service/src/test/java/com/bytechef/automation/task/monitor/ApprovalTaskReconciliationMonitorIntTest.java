@@ -146,7 +146,7 @@ class ApprovalTaskReconciliationMonitorIntTest {
 
     @Test
     void testRunSuspendedOnThisApprovalLeavesTaskUntouched() {
-        long jobId = saveJob(Job.Status.STOPPED);
+        long jobId = saveJob(Job.Status.WAITING);
 
         JobResumeId jobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
 
@@ -161,7 +161,7 @@ class ApprovalTaskReconciliationMonitorIntTest {
 
     @Test
     void testRunWithThisApprovalQueuedBehindAnotherOneLeavesTaskUntouched() {
-        long jobId = saveJob(Job.Status.STOPPED);
+        long jobId = saveJob(Job.Status.WAITING);
 
         JobResumeId queuedJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
         JobResumeId activeJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
@@ -187,8 +187,8 @@ class ApprovalTaskReconciliationMonitorIntTest {
     }
 
     @Test
-    void testStoppedRunSuspendedElsewhereMarksTaskCompleted() {
-        long jobId = saveJob(Job.Status.STOPPED);
+    void testRunWaitingElsewhereMarksTaskCompleted() {
+        long jobId = saveJob(Job.Status.WAITING);
 
         setJobResumeId(jobId, JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId));
 
@@ -202,6 +202,69 @@ class ApprovalTaskReconciliationMonitorIntTest {
     @Test
     void testStoppedRunWithoutResumeIdMarksTaskExpired() {
         long approvalTaskId = createApprovalTask(saveJob(Job.Status.STOPPED));
+
+        approvalTaskReconciliationMonitor.reconcileApprovalTasks();
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(ApprovalTask.Status.EXPIRED);
+    }
+
+    @Test
+    void testARunStoppedWhileItWaitedOnThisApprovalMarksTaskExpired() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        JobResumeId jobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+
+        saveJobMetadata(
+            jobId,
+            Map.of(
+                MetadataConstants.CANCELLED_JOB_RESUME_ID, jobResumeId.toString(),
+                MetadataConstants.CONSUMED_JOB_RESUME_ID, jobResumeId.toString(),
+                MetadataConstants.JOB_RESUME_ID, jobResumeId.toString()));
+
+        long approvalTaskId = createApprovalTask(jobResumeId.toString());
+
+        approvalTaskReconciliationMonitor.reconcileApprovalTasks();
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(ApprovalTask.Status.EXPIRED);
+    }
+
+    @Test
+    void testARunStoppedAfterThisApprovalWasDecidedMarksTaskCompleted() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        JobResumeId jobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+
+        saveJobMetadata(
+            jobId,
+            Map.of(
+                MetadataConstants.CONSUMED_JOB_RESUME_ID, jobResumeId.toString(),
+                MetadataConstants.JOB_RESUME_ID, jobResumeId.toString()));
+
+        long approvalTaskId = createApprovalTask(jobResumeId.toString());
+
+        approvalTaskReconciliationMonitor.reconcileApprovalTasks();
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(ApprovalTask.Status.COMPLETED);
+    }
+
+    @Test
+    void testARunStoppedWithThisApprovalStillQueuedMarksTaskExpired() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        JobResumeId queuedJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+        String activeJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId)
+            .toString();
+
+        saveJobMetadata(
+            jobId,
+            Map.of(
+                MetadataConstants.CANCELLED_JOB_RESUME_ID, activeJobResumeId,
+                MetadataConstants.CONSUMED_JOB_RESUME_ID, activeJobResumeId,
+                MetadataConstants.JOB_RESUME_ID, activeJobResumeId,
+                MetadataConstants.QUEUED_SUSPENDS,
+                List.of(Map.of(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId.toString()))));
+
+        long approvalTaskId = createApprovalTask(queuedJobResumeId.toString());
 
         approvalTaskReconciliationMonitor.reconcileApprovalTasks();
 
@@ -391,6 +454,14 @@ class ApprovalTaskReconciliationMonitorIntTest {
         job = jobRepository.save(job);
 
         return Objects.requireNonNull(job.getId());
+    }
+
+    private void saveJobMetadata(long jobId, Map<String, Object> metadata) {
+        Job job = jobService.getJob(jobId);
+
+        job.setMetadata(metadata);
+
+        jobRepository.save(job);
     }
 
     private void setJobResumeId(long jobId, JobResumeId jobResumeId) {

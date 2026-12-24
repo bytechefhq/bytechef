@@ -58,6 +58,15 @@ class JobStatusApplicationEventListenerTest {
     }
 
     @Test
+    void testAWaitingRunEndsTheRunnerWithAFailure() throws InterruptedException {
+        jobStatusApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(1L));
+
+        jobStatusApplicationEventListener.awaitTermination(1L, null);
+
+        assertEquals(1, jobStatusApplicationEventListener.getExitCode());
+    }
+
+    @Test
     void testExitCodeIsFailureWhenTimeoutElapses() throws InterruptedException {
         jobStatusApplicationEventListener.awaitTermination(1L, Duration.ofMillis(50));
 

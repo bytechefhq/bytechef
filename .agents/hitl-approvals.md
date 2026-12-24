@@ -71,10 +71,14 @@ Tasks inbox section). Load-bearing pieces:
     job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
+- **A waiting run has the status `WAITING`, and only a `WAITING` run can be resumed.** `STOPPED` means stopped: nothing
+  resumes it by itself. `CANCELLED` means stopped before it started. Decide on the status (`SuspendedJobs.isSuspended`),
+  never on the resume id in the metadata, which stays after the wait ends. A synchronous run that cannot pause ends
+  as STOPPED when it reaches a wait.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only
-  through `JobSuspends`: `isAwaitingApproval` (STOPPED + resume id + approval flag) and `isSuspendedForApproval`
+  through `JobSuspends`: `isAwaitingApproval` (WAITING + resume id + approval flag) and `isSuspendedForApproval`
   (the flag alone, any status). Read expiry and raised-at through `SuspendUtils`. `SuspendTaskExecutionPostOutputProcessor`
   schedules a one-time timer at `expiresAt`.
 - **Links.** `ActionContextAware.getApprovalLinks(expiresAt)` returns `ApprovalLinks`:
@@ -151,17 +155,20 @@ Tasks inbox section). Load-bearing pieces:
   - Other outcomes: `GONE` 410 (consumed, expired, or lost `tryClaimResume`), `JOB_FAILED` 422, `NOT_YET_SUSPENDED`
     409 after a 10s backoff retry. A job suspended for a sub-workflow returns `NOT_YET_SUSPENDED` and resumes only
     itself.
-  - **Restart** of an approval-suspended run: `JobApiController.restartJob` → **409**. Restarting a failed run clears
+  - **Restart** of a `WAITING` run, whatever it waits for: `JobApiController.restartJob` → **409**. Restarting a failed run clears
     its previous error and its suspends, so an expired approval is raised again instead of being resumed undecided.
-  - **Stop** → `JobResumeFacade.cancelApproval`: CANCELLED, resume id consumed and recorded as cancelled
-    (`JobSuspends.closeCancelledApproval`), `JobApprovalClosedEvent`. Falls back to `stopJob` when the run is not
-    waiting on an approval.
+  - **Stop** of a `WAITING` run ends as STOPPED. `JobService.setStatusToStopped` consumes the resume id and records it
+    as cancelled in the same write (`SuspendedJobs.closeCancelledWait`), so a stop and a resume cannot both win. The
+    listeners of the STOPPED event do the rest: `StoppedJobApplicationEventListener` cancels the open tasks,
+    `StoppedWaitApplicationEventListener` deletes the task state and publishes `JobApprovalClosedEvent`, and
+    `StoppedAgentApplicationEventListener` stops the workflows an agent called. A stopped run can be restarted and
+    then asks again; its old links stay 410.
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
 - **Expired approvals FAIL the run, with the reason stored on the job error.** There are three paths:
   - A resume after expiry fails the run and answers `GONE` (410), `bytechef_approval_expired{source=resume}`.
   - The suspend timer → `JobResumeFacade.resumeExpiredJob` → `failExpiredApproval` (`source=timer`). Non-approval
     suspends are still resumed without data.
-  - `ApprovalExpiryMonitor` (platform-coordinator, per tenant, every 15 min over `getStaleJobs(STOPPED, now)`):
+  - `ApprovalExpiryMonitor` (platform-coordinator, per tenant, every 15 min over `getStaleJobs(WAITING, now)`):
     `source=sweep`, plus the `bytechef_approval_pending` gauge.
 
   Every path fails through `JobSuspends.failExpiredApproval`, which spends the resume id and records it as
@@ -183,7 +190,8 @@ Tasks inbox section). Load-bearing pieces:
   - `ApprovalTaskExpiryListener` → EXPIRED.
   - `ApprovalTaskReconciliationMonitor` (automation-task-service, 15 min,
     `bytechef.automation.approval-task.reconciliation.enabled`) catches what the listeners miss: COMPLETED run or
-    moved-on resume id → COMPLETED; FAILED/CANCELLED/purged run, or an unparseable token past `dueDate` → EXPIRED.
+    moved-on resume id → COMPLETED; FAILED/CANCELLED/purged run, a run stopped while it waited on the approval, or an
+    unparseable token past `dueDate` → EXPIRED.
     A resume id that waits in `QUEUED_SUSPENDS` behind another approval leaves its row OPEN.
 
   `ApprovalTaskFacade.getPendingApprovals` (the `pendingApprovals` GraphQL query; no page shows it) lists only
@@ -193,7 +201,7 @@ Tasks inbox section). Load-bearing pieces:
   monitor and listeners.
 - **The hosted form** is the SPA route `/resume/{token}`, which loads `/api/platform/internal/approval-form/{id}`
   (permit-all). In multi-tenant mode `MultiTenantInternalFilter` passes that path through without a session, and
-  `ApprovalFormFacadeImpl` takes the tenant from the signed token. It returns a form only while the job is STOPPED on
+  `ApprovalFormFacadeImpl` takes the tenant from the signed token. It returns a form only while the job is WAITING on
   that exact resume id. Load failures are 500.
 - **SSE.** `SseStreamBridgeRegistry` keys open streams by **(tenantId, jobId)**, because job ids are unique only
   within a tenant, and routes each event by the tenant in its metadata. `SseEmitterStreamBridge` maps `__eventType`

@@ -163,7 +163,7 @@ test.describe('Agent Rules enforcement', () => {
 
         const jobId = await orderAgent.runAnonymously();
 
-        await waitForJobStatus(authenticatedPage, jobId, 'STOPPED');
+        await waitForJobStatus(authenticatedPage, jobId, 'WAITING');
 
         expect(orderAgent.countOrders()).toBe(0);
 
@@ -211,7 +211,7 @@ test.describe('Agent Rules enforcement', () => {
 
         const jobId = await orderAgent.runAsCurrentUser();
 
-        await waitForJobStatus(authenticatedPage, jobId, 'STOPPED');
+        await waitForJobStatus(authenticatedPage, jobId, 'WAITING');
 
         const approvalTasksPage = new ApprovalTasksPage(authenticatedPage);
         const approvalFormPage = new ApprovalFormPage(authenticatedPage);

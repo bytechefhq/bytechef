@@ -150,7 +150,7 @@ class SuspendTaskCompletionHandlerTest {
 
         verify(taskStateFacade).save(any(JobResumeId.class), any(Suspend.class));
         verify(jobService).update(any(Job.class));
-        assertEquals(Job.Status.STOPPED, job.getStatus());
+        assertEquals(Job.Status.WAITING, job.getStatus());
 
         ArgumentCaptor<JobStatusApplicationEvent> eventCaptor = ArgumentCaptor.forClass(
             JobStatusApplicationEvent.class);
@@ -159,7 +159,7 @@ class SuspendTaskCompletionHandlerTest {
 
         JobStatusApplicationEvent jobStatusApplicationEvent = eventCaptor.getValue();
 
-        assertEquals(Job.Status.STOPPED, jobStatusApplicationEvent.getStatus());
+        assertEquals(Job.Status.WAITING, jobStatusApplicationEvent.getStatus());
         assertTrue(jobStatusApplicationEvent.isSuspended());
     }
 
@@ -190,7 +190,7 @@ class SuspendTaskCompletionHandlerTest {
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, firstJobResumeIdString,
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, 7L));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         when(jobService.getTaskExecutionJob(1L))
             .thenReturn(job);

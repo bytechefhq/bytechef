@@ -253,9 +253,9 @@ test.describe('Approval Tasks', () => {
             expect((await stopJob(authenticatedPage, cancelledRun.jobId)).status()).toBe(204);
 
             await waitForJobStatus(authenticatedPage, resolvedRun.jobId, 'COMPLETED');
-            await waitForJobStatus(authenticatedPage, cancelledRun.jobId, 'CANCELLED');
+            await waitForJobStatus(authenticatedPage, cancelledRun.jobId, 'STOPPED');
             await waitForJobStatus(authenticatedPage, failedJob.id, 'FAILED');
-            await waitForJobStatus(authenticatedPage, waitJob.id, 'STOPPED');
+            await waitForJobStatus(authenticatedPage, waitJob.id, 'WAITING');
         });
 
         await test.step('The pendingApprovals query lists exactly the waiting approval runs', async () => {
