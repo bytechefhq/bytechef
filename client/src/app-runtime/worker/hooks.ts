@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
 
+import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {reportError} from './errors';
 import {getAcknowledgedSequence} from './operationQueue';
@@ -50,7 +51,6 @@ const ALL_ROWS_PAGE_SIZE = 200;
 const FIRST_POLL_DELAY = 1000;
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
-const MAXIMUM_ALL_ROWS = 5000;
 const MAXIMUM_POLL_DELAY = 10_000;
 const MAXIMUM_QUICK_RELOADS = 10;
 const POLL_DELAY_FACTOR = 1.5;
@@ -226,7 +226,7 @@ async function listAllRows(key: string, {filter, sort}: TableOptionsI) {
     while (true) {
         rows.push(...page.rows);
 
-        if (page.total > MAXIMUM_ALL_ROWS || rows.length > MAXIMUM_ALL_ROWS) {
+        if (page.total > MAXIMUM_DOWNLOAD_ROWS || rows.length > MAXIMUM_DOWNLOAD_ROWS) {
             throw new Error(TOO_MANY_ROWS_MESSAGE);
         }
 

@@ -120,7 +120,8 @@ textarea {
 .app-ghost {
     background: none;
 }
-.app-button:disabled {
+.app-button:disabled,
+.app-button[aria-disabled='true'] {
     opacity: 0.5;
     cursor: default;
 }
