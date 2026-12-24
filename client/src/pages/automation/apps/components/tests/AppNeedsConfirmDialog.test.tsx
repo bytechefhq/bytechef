@@ -382,6 +382,17 @@ describe('AppNeedsConfirmDialog', () => {
         expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
     });
 
+    it.each([true, false])('keeps what it says inside the body of the dialog, canManage %s', (canManage) => {
+        renderDialog(canManage);
+
+        const dialogBody = screen.getByRole('dialog').querySelector('[data-slot="dialog-body"]');
+
+        expect(dialogBody).toContainElement(screen.getByRole('list'));
+        expect(dialogBody).toContainElement(
+            screen.getByText(canManage ? /^Confirming gives the app/ : /^Only someone who may manage apps/)
+        );
+    });
+
     it('shows someone without APP_MANAGE the needs and who can confirm them, and asks for nothing to choose from', () => {
         renderDialog(false);
 
