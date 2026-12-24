@@ -23,13 +23,13 @@ const DATA = {
     resumeId: 'abc123',
 };
 
-const toCard = (active = true) => (
+const toCard = (active = true, data: Record<string, unknown> = DATA) => (
     <MemoryRouter>
         <QueryClientProvider client={new QueryClient()}>
             <ApprovalResolutionContext.Provider value={{isTestRunActive: () => active, resolveApproval}}>
                 <ApprovalRequestMessage
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    {...({data: DATA} as any)}
+                    {...({data} as any)}
                 />
             </ApprovalResolutionContext.Provider>
         </QueryClientProvider>
@@ -94,6 +94,34 @@ describe('ApprovalRequestMessage with the form of a test run', () => {
         expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
         expect(screen.getByRole('button', {name: 'Discard'})).toBeDisabled();
         expect(screen.getByText(TEST_RUN_ENDED_MESSAGE)).toBeInTheDocument();
+    });
+
+    it('sends the form of an Ask and Wait step without a decision', async () => {
+        render(toCard(true, {...DATA, requestKind: 'FORM'}));
+
+        expect(screen.getByText('Form')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Discard'})).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/^Reason/), {target: {value: 'Snow'}});
+        fireEvent.click(screen.getByRole('button', {name: 'Send'}));
+
+        await waitFor(() => expect(resolveApproval).toHaveBeenCalledExactlyOnceWith('abc123', {reason: 'Snow'}));
+
+        expect(await screen.findByRole('status')).toHaveTextContent('Answered. The workflow is continuing.');
+    });
+
+    it('keeps the form of an Ask and Wait step open when the server refuses the answer', async () => {
+        resolveApproval.mockRejectedValueOnce(new Error("'Reason' is too vague."));
+
+        render(toCard(true, {...DATA, requestKind: 'FORM'}));
+
+        fireEvent.change(screen.getByLabelText(/^Reason/), {target: {value: 'Snow'}});
+        fireEvent.click(screen.getByRole('button', {name: 'Send'}));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent("'Reason' is too vague.");
+        expect(screen.getByLabelText(/^Reason/)).toHaveValue('Snow');
+        expect(screen.getByRole('button', {name: 'Send'})).toBeEnabled();
     });
 });
 

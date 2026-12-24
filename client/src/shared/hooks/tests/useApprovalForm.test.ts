@@ -23,7 +23,42 @@ import {MAX_APPROVAL_FILE_SIZE} from '@/shared/util/approval-form-files';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import useApprovalForm, {toSubmittedValues} from '../useApprovalForm';
+import useApprovalForm, {toAnswerValues, toSubmittedValues} from '../useApprovalForm';
+
+describe('toAnswerValues', () => {
+    it('trims free text and sends the value of a choice unchanged', () => {
+        const answerValues = toAnswerValues(
+            [
+                {fieldName: 'email', fieldType: FieldType.EMAIL_INPUT},
+                {fieldName: 'note', fieldType: FieldType.TEXTAREA},
+                {fieldName: 'priority', fieldType: FieldType.RADIO},
+                {fieldName: 'reason', fieldType: FieldType.INPUT},
+                {fieldName: 'region', fieldType: FieldType.SELECT},
+                {fieldName: 'source', fieldType: FieldType.HIDDEN_FIELD},
+            ],
+            {
+                email: ' ana@example.com ',
+                note: ' Snow ',
+                priority: ' urgent ',
+                reason: '   ',
+                region: ' EU ',
+                source: ' form ',
+            }
+        );
+
+        expect(answerValues).toEqual({
+            email: 'ana@example.com',
+            note: 'Snow',
+            priority: ' urgent ',
+            region: ' EU ',
+            source: ' form ',
+        });
+    });
+
+    it('leaves out a choice that was not made', () => {
+        expect(toAnswerValues([{fieldName: 'region', fieldType: FieldType.SELECT}], {region: ''})).toEqual({});
+    });
+});
 
 describe('toSubmittedValues', () => {
     it('submits a number input as a number', () => {
