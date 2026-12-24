@@ -433,32 +433,6 @@ describe('events', () => {
             expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
         });
 
-        it('opens nothing by a click on a summary that the app just moved the focus to', () => {
-            vi.useFakeTimers({toFake: ['performance']});
-            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
-
-            const {draw, openLink, root} = drawLink();
-
-            draw([
-                ['create', 5, 'details'],
-                ['append', 1, 5],
-                ['create', 6, 'summary'],
-                ['append', 5, 6],
-                ['focus', 6],
-            ]);
-
-            const focusedAt = performance.now();
-            const summary = root.querySelector('summary')!;
-
-            fireAt(createEvent.click(summary), summary, focusedAt + 499);
-
-            expect(openLink).not.toHaveBeenCalled();
-
-            fireAt(createEvent.click(summary), summary, focusedAt + 500);
-
-            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
-        });
-
         it.each([
             ['button', {}],
             ['input', {type: 'checkbox'}],
@@ -466,8 +440,9 @@ describe('events', () => {
             ['input', {}],
             ['label', {}],
             ['select', {}],
+            ['summary', {}],
             ['textarea', {}],
-        ])('opens nothing by a click on a form control inside the link: %s %j', (tag, attributes) => {
+        ])('opens nothing by a click on a control inside the link: %s %j', (tag, attributes) => {
             const {draw, getTypes, link, openLink} = drawLink();
 
             draw([
@@ -482,7 +457,7 @@ describe('events', () => {
             expect(getTypes()).toContainEqual(['click', 5]);
         });
 
-        it('opens nothing by a click on a part of a form control inside the link', () => {
+        it('opens nothing by a click on a part of a control inside the link', () => {
             const {button, draw, getTypes, openLink} = drawLink();
 
             draw([

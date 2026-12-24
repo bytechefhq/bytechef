@@ -8,7 +8,7 @@ import type {RendererType} from './renderer';
 
 type KeyFieldsType = Pick<EventMessageI, 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>;
 
-const CONTROL_TAGS = [...FIELD_TAGS, 'button', 'label'];
+const CONTROL_TAGS = [...FIELD_TAGS, 'button', 'label', 'summary'];
 const MAXIMUM_KEY_LENGTH = 32;
 
 export function listenToEvents(
@@ -92,12 +92,7 @@ export function listenToEvents(
     function followLink(elementNode: ElementNodeI, event: Event) {
         const link = findLink(elementNode);
 
-        if (
-            link?.linkAddress &&
-            isPersonEvent(event) &&
-            !renderer.wasFocusedByApp(elementNode, event.timeStamp) &&
-            !renderer.wasFocusedByApp(link, event.timeStamp)
-        ) {
+        if (link?.linkAddress && isPersonEvent(event) && !renderer.wasFocusedByApp(link, event.timeStamp)) {
             openLink(link.linkAddress);
         }
     }
