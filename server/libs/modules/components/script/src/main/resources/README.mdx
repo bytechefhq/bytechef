@@ -89,7 +89,7 @@ def perform(input, connection, context):
 
 Declare `connection` as a plain, required parameter. ByteChef counts the required parameters of `perform` to decide whether to pass it, so a JavaScript default value on `connection` makes the script receive `perform(input, context)` instead. Scripts that declare `perform(input, context)`, with or without further optional parameters, keep working unchanged.
 
-The same `perform(input, connection, context)` receives the connections under the Process, Docker, Kubernetes and AWS Batch runners, read from the task's `connections.json` file. See **Connections In External Runners**.
+The same `perform(input, connection, context)` receives the connections under the Process, Docker, Kubernetes and cloud runners, read from the task's `connections.json` file. See **Connections In External Runners**.
 
 Datastream item processors and AI skill scripts receive an empty `connection`. A Script tool's return value is sent to the AI model, so don't return connection parameters from a tool.
 
@@ -116,6 +116,16 @@ Each action runs in the environment its **Task Runner** property selects. The ru
 | Docker | `docker` | Community | Runs the script in a single-use container. The task chooses the image, CPU, memory, user and network; the operator chooses the daemon. |
 | Kubernetes | `kubernetes` | Enterprise | Runs the script as a single-use pod on the cluster the task's **Kubernetes** connection names. |
 | AWS Batch | `aws-batch` | Enterprise | Runs the script as an AWS Batch job in the account the task's **AWS** connection names. |
+| AWS EC2 | `aws-ec2` | Enterprise | Runs the script directly on a new EC2 instance in the account the task's **AWS** connection names. |
+| AWS Lambda MicroVM | `aws-lambda-microvm` | Enterprise | Runs the script in a Lambda MicroVM in the account the task's **AWS** connection names. |
+| Azure Batch | `azure-batch` | Enterprise | Runs the script as an Azure Batch job in the account the task's **Azure** connection names. |
+| Azure Virtual Machine | `azure-virtual-machine` | Enterprise | Runs the script directly on a virtual machine in the subscription the task's **Azure** connection names. |
+| Google Batch | `google-batch` | Enterprise | Runs the script as a Google Batch job in the project the task's **Google Cloud** connection names. |
+| Google Cloud Run | `google-cloud-run` | Enterprise | Runs the script as a Cloud Run job in the project the task's **Google Cloud** connection names. |
+| Google Compute Engine | `google-compute-engine` | Enterprise | Runs the script directly on a virtual machine in the project the task's **Google Cloud** connection names. |
+| Huawei Cloud Container Instance | `huawei-cci` | Enterprise | Runs the script as a Cloud Container Instance pod in the project of the task's **Huawei Cloud** connection. |
+
+The runners after Kubernetes are the **cloud runners**. AWS EC2, Azure Virtual Machine and Google Compute Engine run the script directly on a virtual machine, so they have no container **Image**: the language's interpreter has to be installed on the machine image.
 
 When **Task Runner** is left unset, the **JavaScript** and **Python** actions run on GraalVM, so existing Script steps keep working unchanged. The **Bash** action has no GraalVM fallback; see **The Bash Action**.
 
@@ -135,7 +145,7 @@ These properties appear for every runner except GraalVM.
 - **Input Files**: file name to content, inline text or a file entry, written into the working directory before the script starts. `BYTECHEF_WORKING_DIR` holds the directory's path.
 - **Output Files**: glob patterns matched against `BYTECHEF_OUTPUT_DIR` after the run. Every match is stored and returned in `outputFiles`, keyed by its relative path.
 - **Environment**: variables the script sees. Their values are evaluated as workflow expressions.
-- **Timeout (seconds)**: how long the script may run. Without one, the Process runner allows 5 minutes and the Docker, Kubernetes and AWS Batch runners their `waitUntilCompletion` (default `PT1H`), capped by the operator's `max-wait`.
+- **Timeout (seconds)**: how long the script may run. Without one, the Process runner allows 5 minutes and the Docker, Kubernetes and cloud runners their `waitUntilCompletion` (default `PT1H`), capped by the operator's `max-wait`.
 
 `BYTECHEF_INPUT_FILE` names `input.json`, which holds the **Input** values as JSON.
 
@@ -143,7 +153,7 @@ Workflow data reaches a script through the **Input** property, not by interpolat
 
 ### Connections In External Runners
 
-Under Process, Docker, Kubernetes and AWS Batch the connections a task declares (except `taskRunner`) are written to `connections.json` in the working directory, beside the input file, as one JSON object that maps each connection's name to its parameters: the same map a GraalVM script receives. `BYTECHEF_CONNECTIONS_FILE` holds its path (inside the container on Docker, Kubernetes and AWS Batch), and the task's own **Environment** cannot override it. No connection parameter is exported as an environment variable, and the file lies outside the output directory, so it never comes back in `outputFiles`.
+Under Process, Docker, Kubernetes and the cloud runners the connections a task declares (except `taskRunner`) are written to `connections.json` in the working directory, beside the input file, as one JSON object that maps each connection's name to its parameters: the same map a GraalVM script receives. `BYTECHEF_CONNECTIONS_FILE` holds its path (inside the container on Docker, Kubernetes and the cloud runners), and the task's own **Environment** cannot override it. No connection parameter is exported as an environment variable, and the file lies outside the output directory, so it never comes back in `outputFiles`.
 
 The appended bootstrap loads the file and passes the map to `perform` when `perform` declares three or more required parameters (in Python, required positional parameters, counted with `inspect.signature`), and otherwise calls `perform(input, context)` as before:
 
@@ -174,7 +184,7 @@ The shape of an action's result depends on which runner ran it, and this is the 
 
 Under **GraalVM**, the action returns exactly what the script's `perform()` function returned.
 
-Under **Process**, **Docker**, **Kubernetes** or **AWS Batch**, the action always returns this map:
+Under **Process**, **Docker**, **Kubernetes** or a **cloud runner**, the action always returns this map:
 
 ```json
 {
@@ -192,15 +202,62 @@ A non-zero exit code, including an exception thrown out of `perform`, fails the 
 
 ### Language Support By Runner
 
-The Process, Docker, Kubernetes and AWS Batch runners can only start an interpreter for JavaScript, Python, Bash and shell. Any other language is rejected by the runner's own validation before anything starts, with a message that names the language, for example *"Language 'ruby' cannot be executed by an external task runner."*
+JavaScript and Python run on every runner. Bash and the languages under **Other Languages** run on the Process, Docker, Kubernetes and cloud runners only, so their **Task Runner** select does not list GraalVM, and at least one of those runners has to be enabled before their actions can run.
 
-That check is deliberately not enforced earlier, in the editor: the **Task Runner** select is built from what each enabled runner declares it can do, not from what languages it can run.
+### Other Languages
 
-In the current build this only matters for JavaScript, Python and Bash, the three languages this component's actions ship, and all three run on the external runners. The Ruby, Java and R actions exist in the codebase but are not registered on this component, for reasons unrelated to task runners.
+Each of these actions runs a complete script or program, not a `perform` function:
+
+| Action | Name | Command | Default image |
+| --- | --- | --- | --- |
+| Bun | `bun` | `bun run` | `oven/bun:1.3-alpine` |
+| C# | `csharp` | `dotnet run --file` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Deno | `deno` | `deno run --allow-all` | `denoland/deno:2.5.6` |
+| F# | `fsharp` | `dotnet fsi` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Go | `go` | `go run` | `golang:1.25-alpine` |
+| Groovy | `groovy` | `groovy` | `groovy:5.0-jdk21` |
+| Java | `java` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| JShell | `jshell` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Julia | `julia` | `julia` | `julia:1.12` |
+| Kotlin | `kotlin` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Lua | `lua` | `lua` | `nickblah/lua:5.4-alpine` |
+| Perl | `perl` | `perl` | `perl:5.42-slim` |
+| PHP | `php` | `php` | `php:8.4-cli-alpine` |
+| PowerShell | `powershell` | `pwsh -File` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| R | `r` | `Rscript` | `r-base:4.5.2` |
+| Ruby | `ruby` | `ruby` | `ruby:3.4-slim` |
+| zx | `zx` | `zx` | `ghcr.io/google/zx:8.8.5` |
+
+They follow the same contract as the **Bash** action:
+
+- Each **Input** value is in the environment variable `INPUT_<name>`: a string as it is, any other value as JSON. All of them are also in the JSON file named by `BYTECHEF_INPUT_FILE`.
+- Connection parameters are in the JSON file named by `BYTECHEF_CONNECTIONS_FILE`.
+- JSON written to `output.json` in the directory named by `BYTECHEF_OUTPUT_DIR` is returned in `vars`.
+- When **Task Runner** is left unset, the action runs on Process if it is enabled, else on Docker, else on the first other enabled runner.
+
+```ruby
+require 'json'
+
+name = ENV['INPUT_name']
+
+puts "Hello, #{name}"
+
+File.write("#{ENV['BYTECHEF_OUTPUT_DIR']}/output.json", JSON.generate({greeted: name}))
+```
+
+Under the Process runner the command must be installed on the server's host; the ByteChef image ships none of them. **Interpreter** replaces the program and keeps its arguments, so `/usr/local/go/bin/go` still runs as `go run`.
+
+A few languages have something to know about:
+
+- **Java**, **Kotlin** and **JShell** run with [JBang](https://www.jbang.dev), so a script can declare Maven dependencies with `//DEPS group:artifact:version`. The Java source is saved as `Main.java`, so its public class must be named `Main`. A Kotlin script downloads the Kotlin compiler on each run in the default image, so it needs network access. The JBang image is published for `amd64` only.
+- **C#** runs a single file with .NET 10 and turns off native AOT, so a script without `#:package` lines needs no network access.
+- **Bun** and **Deno** run TypeScript as well as JavaScript.
+- **zx** has no `zx` command in its image, so the containers start it with `node /zx/build/cli.js`. When you set another **Image**, also set **Entrypoint** to that image's own `zx`.
+- Lua, R, Julia, Java and Kotlin have no JSON library built in. Read `INPUT_<name>` variables instead of the input file, or use an **Image** that has one.
 
 ### The Bash Action
 
-The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or AWS Batch runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the first enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
+The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or a cloud runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the Process runner if that is enabled, else Docker, else the first other enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
 
 - Each **Input** value is exported as `INPUT_<name>`: a string as it is, any other value as JSON, `null` as an empty string. A name that is not a valid shell variable name is not exported, but every value is also in the JSON file named by `BYTECHEF_INPUT_FILE`. An **Environment** entry of the same name wins.
 - Writing a JSON object to `$BYTECHEF_OUTPUT_DIR/output.json` returns it in `vars`.
@@ -214,7 +271,7 @@ echo "Hello, $INPUT_name"
 printf '{"greeted": "%s"}' "$INPUT_name" > "$BYTECHEF_OUTPUT_DIR/output.json"
 ```
 
-Under Docker, Kubernetes and AWS Batch the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
+Under Docker, Kubernetes and the cloud runners that run a container, the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
 
 The Bash action replaces the deprecated **Bash** component, which runs its script directly on the server with the server's own environment and no timeout. The [Task Runners](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component) guide has a step-by-step migration.
 
@@ -226,7 +283,7 @@ A workflow author can ask for the server's full environment instead, through the
 
 ### Limitations
 
-**Workflow expressions are not evaluated in script source.** A `${…}` written in the **JavaScript Code**, **Python Code** or **Bash Script** field reaches the interpreter exactly as you typed it. A JavaScript template literal such as `` `Hi ${name}` `` is your code, not a workflow expression, and this holds under every runner.
+**Workflow expressions are not evaluated in script source.** A `${…}` written in the **JavaScript Code** or **Python Code** field, or in the script field of any other language, reaches the interpreter exactly as you typed it. A JavaScript template literal such as `` `Hi ${name}` `` is your code, not a workflow expression, and this holds under every runner.
 
 Previously the source was passed through the workflow expression evaluator, and that is a breaking change if you relied on it: a bare `${name}` was substituted whenever the workflow context happened to carry a matching name, and anything more involved, such as `` `Total: ${a + b}` ``, a ternary or a function call, failed the whole task with `Invalid expression`, naming neither the script nor the property. Such a script now runs, and a script that did rely on the substitution receives a literal `${name}` instead of a value.
 
@@ -235,4 +292,4 @@ Workflow data reaches a script through the **Input** property, whose values *are
 Two limitations of the external runners are deliberate trade-offs, not oversights:
 
 - **A backgrounded descendant is not reaped under the Process runner.** A script whose shell command ends in something like `sleep 600 &` outlives the task: the task itself is bounded, since the wait for its output has a ceiling, but the orphaned descendant keeps running after the task ends. On a timeout the runner kills the process and its descendants. The Docker runner does not have this problem: removing the container takes everything running inside it with it.
-- **`stdout` and `stderr` in the result are truncated.** Each stream keeps the first and the last half of a byte budget, with the number of elided bytes written between them: 64 KiB per stream on the Process runner, and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and AWS Batch. The full, untruncated stream still reaches the server log, line by line, as it is produced.
+- **`stdout` and `stderr` in the result are truncated.** Each stream keeps the first and the last half of a byte budget, with the number of elided bytes written between them: 64 KiB per stream on the Process runner, and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and the cloud runners. The full, untruncated stream still reaches the server log, line by line, as it is produced.

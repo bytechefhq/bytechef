@@ -19,7 +19,10 @@ package com.bytechef.platform.component.runner.external;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.platform.component.runner.remote.DefaultImages;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -40,10 +43,21 @@ class ExternalLanguageTest {
     }
 
     @Test
-    void testTheInProcessOnlyLanguagesDoNotResolve() {
-        assertThat(ExternalLanguage.find("ruby")).isEmpty();
-        assertThat(ExternalLanguage.find("java")).isEmpty();
+    void testAnUnknownIdDoesNotResolve() {
+        assertThat(ExternalLanguage.find("cobol")).isEmpty();
         assertThat(ExternalLanguage.find("R")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ExternalLanguage.class)
+    void testEveryLanguageHasADefaultImage(ExternalLanguage externalLanguage) {
+        assertThat(DefaultImages.find(externalLanguage.getLanguageId())).isPresent();
+    }
+
+    @Test
+    void testZxRunsThroughNodeInItsImageAndThroughItsCommandOnAHost() {
+        assertThat(ExternalLanguage.ZX.getInterpreter()).containsExactly("zx");
+        assertThat(ExternalLanguage.ZX.getContainerInterpreter()).containsExactly("node", "/zx/build/cli.js");
     }
 
     @Test

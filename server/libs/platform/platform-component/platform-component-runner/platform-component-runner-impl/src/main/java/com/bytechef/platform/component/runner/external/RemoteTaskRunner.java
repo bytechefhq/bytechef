@@ -68,13 +68,7 @@ public class RemoteTaskRunner implements TaskRunner {
 
     private static final Logger log = LoggerFactory.getLogger(RemoteTaskRunner.class);
 
-    private static final int STDERR_BUFFER_SIZE = 8 * 1024;
-
-    private static final Map<ExternalLanguage, List<String>> DEFAULT_INTERPRETERS = Map.of(
-        ExternalLanguage.BASH, List.of("bash"),
-        ExternalLanguage.JAVASCRIPT, List.of("node"),
-        ExternalLanguage.PYTHON, List.of("python3"),
-        ExternalLanguage.SHELL, List.of("/bin/sh"));
+    private static final int STREAM_BUFFER_SIZE = 8 * 1024;
 
     private final RemoteTaskRunnerBackend backend;
     private final ApplicationProperties applicationProperties;
@@ -146,8 +140,6 @@ public class RemoteTaskRunner implements TaskRunner {
 
         RemoteTaskRunnerSettings.of(request, limits(), getType());
 
-        resolveInterpreter(request);
-
         backend.validate(request, context);
     }
 
@@ -206,10 +198,12 @@ public class RemoteTaskRunner implements TaskRunner {
 
         workingDirectory.writeSourceFile(sourceFileName, source);
 
+        String remoteWorkingDirectory = backend.getRemoteWorkingDirectory(
+            resolvedKey.key(), request.runnerParameters());
+
         RemoteJobSpec spec = new RemoteJobSpec(
             resolvedKey.key(), languageId, sourceFileName, resolveInterpreter(request),
-            environment(request, backend.getRemoteWorkingDirectory(), connectionsFileWritten),
-            backend.getRemoteWorkingDirectory(),
+            environment(request, remoteWorkingDirectory, connectionsFileWritten), remoteWorkingDirectory,
             settings.pullPolicy(), request.runnerParameters());
 
         Optional<RemoteJobHandle> found = resume ? backend.find(resolvedKey.key(), context) : Optional.empty();
@@ -322,25 +316,44 @@ public class RemoteTaskRunner implements TaskRunner {
             return;
         }
 
+        Path stdoutPath = workingDirectory.getPath()
+            .resolve(RemoteJobSpec.STDOUT_FILE_NAME);
+        Path stderrPath = workingDirectory.getPath()
+            .resolve(RemoteJobSpec.STDERR_FILE_NAME);
+
+        // An input file of the same name would otherwise be read back as the execution's own output.
+        deleteRegularFile(stdoutPath);
+        deleteRegularFile(stderrPath);
+
         try (InputStream inputStream = outputArchive) {
             ContainerArchive.extractTar(inputStream, workingDirectory.getPath(), limits.getMaxTransferBytes());
         }
 
-        Path stderrPath = workingDirectory.getPath()
-            .resolve(RemoteJobSpec.STDERR_FILE_NAME);
+        appendStream(stdoutPath, logSink::appendStdout);
+        appendStream(stderrPath, logSink::appendStderr);
+    }
 
-        if (Files.isRegularFile(stderrPath, LinkOption.NOFOLLOW_LINKS)) {
-            try (InputStream inputStream = Files.newInputStream(stderrPath, LinkOption.NOFOLLOW_LINKS)) {
-                byte[] buffer = new byte[STDERR_BUFFER_SIZE];
+    private static void appendStream(Path path, StreamAppender streamAppender) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
 
-                int read = inputStream.read(buffer);
+        try (InputStream inputStream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] buffer = new byte[STREAM_BUFFER_SIZE];
 
-                while (read != -1) {
-                    logSink.appendStderr(buffer, read);
+            int read = inputStream.read(buffer);
 
-                    read = inputStream.read(buffer);
-                }
+            while (read != -1) {
+                streamAppender.append(buffer, read);
+
+                read = inputStream.read(buffer);
             }
+        }
+    }
+
+    private static void deleteRegularFile(Path path) throws IOException {
+        if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            Files.delete(path);
         }
     }
 
@@ -404,17 +417,10 @@ public class RemoteTaskRunner implements TaskRunner {
             return entrypoint;
         }
 
-        String languageId = request.languageId();
+        ExternalLanguage externalLanguage = ExternalLanguage.of(request.languageId());
 
-        List<String> defaultInterpreter = DEFAULT_INTERPRETERS.get(ExternalLanguage.of(languageId));
-
-        if (defaultInterpreter == null) {
-            throw new IllegalArgumentException(
-                "The %s runner has no default interpreter for language '%s'; set an entrypoint on the task runner"
-                    .formatted(getType(), languageId));
-        }
-
-        return defaultInterpreter;
+        return backend.isContainerized()
+            ? externalLanguage.getContainerInterpreter() : externalLanguage.getInterpreter();
     }
 
     private static void checkInputSize(Path path, long maxTransferBytes, String type) throws IOException {
@@ -473,6 +479,12 @@ public class RemoteTaskRunner implements TaskRunner {
     enum Outcome {
 
         SUCCESS, FAILURE, TIMEOUT, INTERRUPTED, ERROR
+    }
+
+    @FunctionalInterface
+    private interface StreamAppender {
+
+        void append(byte[] buffer, int length);
     }
 
     private record ResolvedKey(RemoteJobKey key, boolean resumable) {

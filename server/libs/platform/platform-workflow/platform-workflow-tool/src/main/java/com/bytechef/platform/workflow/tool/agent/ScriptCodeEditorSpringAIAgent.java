@@ -39,6 +39,22 @@ public class ScriptCodeEditorSpringAIAgent extends CopilotSpringAIAgent {
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
 
+    static final String PLAIN_SCRIPT_RULES =
+        """
+            The language you have to assist with is {language}.
+
+            ## Plain Script Runtime
+
+            This script runs in a process or a container outside the server, NOT in GraalVM. The rules below replace everything said above about GraalVM, the `perform` function, `input`, `context` and unavailable APIs.
+
+            - The code is a complete script or program. There is no `perform` function and no `context`, so ByteChef components cannot be called.
+            - The language's standard library, the file system and the network are available. Do not assume that any other library is installed.
+            - Each input parameter is in the environment variable `INPUT_<name>`: a string as it is, any other value as JSON. All of them are also in the JSON file that `BYTECHEF_INPUT_FILE` names.
+            - Connection parameters, keyed by connection name, are in the JSON file that `BYTECHEF_CONNECTIONS_FILE` names.
+            - To return a result, write JSON to the file `output.json` in the directory that `BYTECHEF_OUTPUT_DIR` names.
+            - A non-zero exit code fails the task.
+            """;
+
     protected ScriptCodeEditorSpringAIAgent(Builder<ScriptCodeEditorSpringAIAgent> builder) throws AGUIException {
         super(builder);
     }
@@ -59,10 +75,27 @@ public class ScriptCodeEditorSpringAIAgent extends CopilotSpringAIAgent {
         String promptLanguage = switch ((String) parameters.get("language")) {
             case "javascript" -> "The language you have to assist with is Javascript.";
             case "python" -> "The language you have to assist with is Python.";
-            case "java" -> "The language you have to assist with is Java.";
+            case "csharp" -> getPlainScriptPrompt("C#");
+            case "fsharp" -> getPlainScriptPrompt("F#");
+            case "go" -> getPlainScriptPrompt("Go");
+            case "java" -> getPlainScriptPrompt("Java, JShell or Groovy; tell which from the code");
+            case "julia" -> getPlainScriptPrompt("Julia");
+            case "kotlin" -> getPlainScriptPrompt("Kotlin");
+            case "lua" -> getPlainScriptPrompt("Lua");
+            case "perl" -> getPlainScriptPrompt("Perl");
+            case "php" -> getPlainScriptPrompt("PHP");
+            case "powershell" -> getPlainScriptPrompt("PowerShell");
+            case "r" -> getPlainScriptPrompt("R");
+            case "ruby" -> getPlainScriptPrompt("Ruby");
+            case "shell" -> getPlainScriptPrompt("Bash");
+            case "typescript" -> getPlainScriptPrompt("TypeScript run by Deno, Bun or zx; tell which from the code");
             default -> throw new IllegalStateException("Unexpected value: " + parameters.get("language"));
         };
 
         return buildSystemMessage(state, contexts, promptLanguage, ADDITIONAL_RULES);
+    }
+
+    private static String getPlainScriptPrompt(String language) {
+        return PLAIN_SCRIPT_RULES.replace("{language}", language);
     }
 }

@@ -43,8 +43,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,8 +59,6 @@ class ProcessTaskRunnerTest {
     private static final Duration PROCESS_DEATH_TIMEOUT = Duration.ofSeconds(10);
 
     private static final Duration DRAIN_CEILING = Duration.ofSeconds(20);
-
-    private static final Pattern WORKING_DIRECTORY_PATTERN = Pattern.compile("\\S*bytechef-run-\\S+");
 
     private static final Set<String> NON_DISCRIMINATING_NAMES = Set.of(
         "HOME", "IFS", "OPTIND", "PATH", "PPID", "PS1", "PS2", "PS4", "PWD", "OLDPWD", "SHLVL", "_");
@@ -432,13 +428,28 @@ class ProcessTaskRunnerTest {
     @Test
     void testValidateRejectsALanguageTheBootstrapCannotExecute() {
         TaskRunnerRequest request = new TaskRunnerRequest(
-            "ruby", "puts 1", List.of(), Map.of(), Map.of(), Map.of(), List.of(),
-            ParametersFactory.create(Map.of()), ParametersFactory.create(Map.of("interpreter", "ruby")),
+            "cobol", "DISPLAY 1", List.of(), Map.of(), Map.of(), Map.of(), List.of(),
+            ParametersFactory.create(Map.of()), ParametersFactory.create(Map.of("interpreter", "cobc")),
             Duration.ofSeconds(5), Map.of(), mock(ActionContext.class));
 
         assertThatThrownBy(() -> processTaskRunner.validate(request))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("ruby");
+            .hasMessageContaining("cobol");
+    }
+
+    @Test
+    void testAnInterpreterOverrideKeepsTheArgumentsOfTheLanguage() {
+        assumeTrue(isExecutable("/bin/echo"));
+
+        TaskRunnerRequest request = new TaskRunnerRequest(
+            "go", "package main", List.of(), Map.of(), Map.of(), Map.of(), List.of(),
+            ParametersFactory.create(Map.of()), ParametersFactory.create(Map.of("interpreter", "/bin/echo")),
+            Duration.ofSeconds(30), Map.of(), mock(ActionContext.class));
+
+        TaskRunnerResult result = processTaskRunner.run(request);
+
+        assertThat(result.stdout()).startsWith("run ")
+            .contains("script.go");
     }
 
     @Test
@@ -552,14 +563,14 @@ class ProcessTaskRunnerTest {
     }
 
     private static void assertWorkingDirectoryRemoved(String text) throws IOException {
-        Matcher matcher = WORKING_DIRECTORY_PATTERN.matcher(text);
-
-        assertThat(matcher.find()).isTrue();
-
-        Path workingDirectoryPath = Path.of(matcher.group());
+        Path workingDirectoryPath = Stream.of(text.split("\\s+"))
+            .filter(word -> word.contains("bytechef-run-"))
+            .map(Path::of)
+            .findFirst()
+            .orElseThrow();
 
         assertThat(workingDirectoryPath).doesNotExist();
-        assertThat(TaskRunnerWorkingDirectoryTest.bytechefRunDirectories()).doesNotContain(workingDirectoryPath);
+        assertThat(workingDirectoryPath).isNotIn(TaskRunnerWorkingDirectoryTest.bytechefRunDirectories());
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

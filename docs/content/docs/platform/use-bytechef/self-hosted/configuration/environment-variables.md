@@ -586,16 +586,24 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_HOST` | Docker API the Docker runner uses, such as `tcp://docker:2375`. Empty means `DOCKER_HOST`, else the local socket | - |
 | `BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_ENABLED` | Enable the Kubernetes runner (Enterprise): tasks run as pods on the cluster their `kubernetes` connection names | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED` | Enable the AWS Batch runner (Enterprise): tasks run as Batch jobs in the account their `aws` connection names. Write the type without its dash; `AWS_BATCH` is ignored | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AZUREBATCH_ENABLED` | Enable the Azure Batch runner (Enterprise): tasks run as Batch jobs in the account their `azure` connection names. Write the type without its dash | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_GOOGLEBATCH_ENABLED` | Enable the Google Batch runner (Enterprise): tasks run as Google Batch jobs in the project their `googleCloud` connection names. Write the type without its dash | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_GOOGLECLOUDRUN_ENABLED` | Enable the Google Cloud Run runner (Enterprise): tasks run as Cloud Run jobs in the project their `googleCloud` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AWSEC2_ENABLED` | Enable the AWS EC2 runner (Enterprise): tasks run on EC2 instances in the account their `aws` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AWSLAMBDAMICROVM_ENABLED` | Enable the AWS Lambda MicroVM runner (Enterprise): tasks run on Lambda MicroVMs in the account their `aws` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AZUREVIRTUALMACHINE_ENABLED` | Enable the Azure Virtual Machine runner (Enterprise): tasks run on virtual machines in the subscription their `azure` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_GOOGLECOMPUTEENGINE_ENABLED` | Enable the Google Compute Engine runner (Enterprise): tasks run on virtual machines in the project their `googleCloud` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_HUAWEICCI_ENABLED` | Enable the Huawei Cloud Container Instance runner (Enterprise): tasks run on Cloud Container Instance pods in the project their `huaweiCloud` connection names. Write the type without its dashes | `false` |
 | `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_WAIT` | Per-runner override of `runner-limits.max-wait`, as an ISO-8601 duration | - |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_LOG_BYTES` | Per-runner override of `runner-limits.max-log-bytes` | - |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_TRANSFER_BYTES` | Per-runner override of `runner-limits.max-transfer-bytes` | - |
-| `BYTECHEF_SCRIPT_INJECT_CONNECTIONS` | Deliver a task's connections to the Process, Docker, Kubernetes and AWS Batch runners in `connections.json` and mask their values in the output. `true` in the shipped `application-bytechef.yml`; without that file the default is `false` | `true` |
-| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_WAIT` | Longest a worker waits on one Docker, Kubernetes or AWS Batch execution; caps the task's timeout | `PT1H` |
-| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_LOG_BYTES` | Bytes of each of stdout and stderr a Docker, Kubernetes or AWS Batch result keeps | `1MB` |
-| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_TRANSFER_BYTES` | Bytes that may move in or out of one Docker, Kubernetes or AWS Batch execution | `512MB` |
+| `BYTECHEF_SCRIPT_INJECT_CONNECTIONS` | Deliver a task's connections to the Process, Docker, Kubernetes and cloud runners in `connections.json` and mask their values in the output. `true` in the shipped `application-bytechef.yml`; without that file the default is `false` | `true` |
+| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_WAIT` | Longest a worker waits on one Docker, Kubernetes or cloud execution; caps the task's timeout | `PT1H` |
+| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_LOG_BYTES` | Bytes of each of stdout and stderr a Docker, Kubernetes or cloud result keeps | `1MB` |
+| `BYTECHEF_SCRIPT_RUNNER_LIMITS_MAX_TRANSFER_BYTES` | Bytes that may move in or out of one Docker, Kubernetes or cloud execution | `512MB` |
 
 When a runner is configured both in a YAML file and through environment variables, the two are merged and the environment variable wins.
 

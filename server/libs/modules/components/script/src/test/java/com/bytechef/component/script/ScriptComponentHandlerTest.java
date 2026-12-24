@@ -48,6 +48,7 @@ import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.Property.ObjectProperty;
 import com.bytechef.component.definition.Property.StringProperty;
+import com.bytechef.component.script.action.ScriptLanguage;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.runner.GraalVmTaskRunner;
 import com.bytechef.platform.component.runner.TaskRunnerRegistry;
@@ -68,9 +69,9 @@ import org.junit.jupiter.api.Test;
  */
 public class ScriptComponentHandlerTest {
 
-    private static final String BASH = "bash";
-
     private static final List<String> ALWAYS_VISIBLE_PROPERTY_NAMES = List.of("input", "script", TASK_RUNNER);
+
+    private static final List<String> GRAALVM_ACTION_NAMES = List.of("javascript", "python");
 
     private final ComponentDefinition componentDefinition = new ScriptComponentHandler(
         null, createTaskRunnerRegistry()).getDefinition();
@@ -81,13 +82,13 @@ public class ScriptComponentHandlerTest {
     }
 
     @Test
-    public void testEveryInlineScriptActionOffersEveryEnabledTaskRunner() {
+    public void testTheJavaScriptAndPythonActionsOfferEveryEnabledTaskRunner() {
         List<ActionDefinition> actionDefinitions = componentDefinition.getActions();
 
         assertThat(actionDefinitions).isNotEmpty();
 
         for (ActionDefinition actionDefinition : actionDefinitions) {
-            if (BASH.equals(actionDefinition.getName())) {
+            if (!GRAALVM_ACTION_NAMES.contains(actionDefinition.getName())) {
                 continue;
             }
 
@@ -99,17 +100,20 @@ public class ScriptComponentHandlerTest {
     }
 
     @Test
-    public void testTheBashActionOffersOnlyTheExternalTaskRunners() {
-        ActionDefinition actionDefinition = componentDefinition.getActions()
+    public void testEveryOtherActionOffersOnlyTheExternalTaskRunners() {
+        List<ActionDefinition> actionDefinitions = componentDefinition.getActions()
             .stream()
-            .filter(candidate -> BASH.equals(candidate.getName()))
-            .findFirst()
-            .orElseThrow();
+            .filter(actionDefinition -> !GRAALVM_ACTION_NAMES.contains(actionDefinition.getName()))
+            .toList();
 
-        StringProperty typeProperty = findTaskRunnerTypeProperty(actionDefinition);
+        assertThat(actionDefinitions).hasSize(ScriptLanguage.values().length + 1);
 
-        assertThat(optionValues(typeProperty)).containsExactly(DOCKER, PROCESS);
-        assertThat(typeProperty.getDefaultValue()).contains(PROCESS);
+        for (ActionDefinition actionDefinition : actionDefinitions) {
+            StringProperty typeProperty = findTaskRunnerTypeProperty(actionDefinition);
+
+            assertThat(optionValues(typeProperty)).containsExactly(DOCKER, PROCESS);
+            assertThat(typeProperty.getDefaultValue()).contains(PROCESS);
+        }
     }
 
     @Test

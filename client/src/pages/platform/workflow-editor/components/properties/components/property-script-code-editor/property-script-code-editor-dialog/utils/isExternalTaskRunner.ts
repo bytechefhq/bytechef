@@ -1,3 +1,5 @@
+import {isGraalVmLanguage} from './isGraalVmLanguage';
+
 const GRAALVM_TASK_RUNNER_TYPE = 'graalvm';
 
 const getTaskRunnerType = (parameters: Record<string, unknown> | undefined): string | undefined => {
@@ -13,7 +15,7 @@ const getTaskRunnerType = (parameters: Record<string, unknown> | undefined): str
 };
 
 export const isExternalTaskRunner = (language: string, parameters: Record<string, unknown> | undefined): boolean => {
-    if (language.toLowerCase() === 'shell') {
+    if (!isGraalVmLanguage(language)) {
         return true;
     }
 

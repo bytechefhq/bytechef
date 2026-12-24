@@ -31,15 +31,19 @@ import static org.mockito.Mockito.when;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.script.action.ScriptBashAction;
 import com.bytechef.component.script.action.ScriptJavaScriptAction;
+import com.bytechef.component.script.action.ScriptLanguage;
+import com.bytechef.component.script.action.ScriptLanguageAction;
 import com.bytechef.component.script.action.ScriptPythonAction;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.runner.TaskRunnerCapability;
 import com.bytechef.platform.component.runner.TaskRunnerRegistry;
+import com.bytechef.platform.component.runner.external.ExternalLanguage;
 import com.bytechef.platform.component.runner.external.ProcessTaskRunner;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,6 +52,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -96,6 +102,53 @@ class ScriptActionDefinitionProcessRunnerTest {
         assertThat(result)
             .containsEntry("exitCode", 0)
             .containsEntry("vars", Map.of("doubled", 42));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ScriptLanguage.class)
+    void testTheDefaultScriptOfEachLanguageRunsThroughTheProcessRunner(ScriptLanguage scriptLanguage)
+        throws Exception {
+
+        ExternalLanguage externalLanguage = ExternalLanguage.of(scriptLanguage.getName());
+
+        List<String> interpreter = externalLanguage.getInterpreter();
+
+        assumeTrue(isOnPath(interpreter.getFirst()));
+        assumeTrue(
+            scriptLanguage != ScriptLanguage.CSHARP || isDotnetAbleToRunAFile(),
+            "dotnet runs a single C# file since version 10");
+
+        when(taskRunnerRegistry.getTaskRunner(PROCESS)).thenReturn(processTaskRunner);
+
+        Object output = perform(
+            ScriptLanguageAction.of(scriptLanguage, taskRunnerRegistry), scriptLanguage.getDefaultScript());
+
+        assertThat(output).isInstanceOf(Map.class);
+
+        String greeting = "Hello from " + scriptLanguage.getTitle();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) output;
+
+        assertThat(result)
+            .containsEntry("exitCode", 0)
+            .containsEntry("stdout", greeting + "\n")
+            .containsEntry("vars", Map.of("greeting", greeting));
+    }
+
+    @Test
+    void testAnInputValueReachesAPlainScriptAsAnInputVariable() throws Exception {
+        assumeTrue(isOnPath("perl"));
+
+        when(taskRunnerRegistry.getTaskRunner(PROCESS)).thenReturn(processTaskRunner);
+
+        Object output = perform(
+            ScriptLanguageAction.of(ScriptLanguage.PERL, taskRunnerRegistry), "print $ENV{INPUT_value} * 2;");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) output;
+
+        assertThat(result).containsEntry("stdout", "42");
     }
 
     @Test
@@ -188,6 +241,16 @@ class ScriptActionDefinitionProcessRunnerTest {
             mock(ActionContext.class)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("bytechef.script.runners.process.enabled=true");
+    }
+
+    private static boolean isDotnetAbleToRunAFile() throws Exception {
+        Process process = new ProcessBuilder("dotnet", "--version").redirectErrorStream(true)
+            .start();
+
+        String version = new String(process.getInputStream()
+            .readAllBytes(), StandardCharsets.UTF_8).trim();
+
+        return process.waitFor() == 0 && version.matches("[1-9]\\d.*");
     }
 
     private static boolean isOnPath(String command) {

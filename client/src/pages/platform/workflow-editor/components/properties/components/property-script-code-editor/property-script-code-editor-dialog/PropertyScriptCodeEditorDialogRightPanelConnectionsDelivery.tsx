@@ -1,4 +1,5 @@
 import {isExternalTaskRunner} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/utils/isExternalTaskRunner';
+import {isGraalVmLanguage} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/utils/isGraalVmLanguage';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {TriangleAlertIcon} from 'lucide-react';
@@ -14,7 +15,7 @@ const PropertyScriptCodeEditorDialogRightPanelConnectionsDelivery = ({
     const injectConnections = useApplicationInfoStore((state) => state.script.injectConnections);
     const currentNodeParameters = useWorkflowNodeDetailsPanelStore((state) => state.currentNode?.parameters);
 
-    const shellScript = language.toLowerCase() === 'shell';
+    const graalVmLanguage = isGraalVmLanguage(language);
 
     const externalTaskRunner = useMemo(
         () => isExternalTaskRunner(language, currentNodeParameters),
@@ -34,9 +35,9 @@ const PropertyScriptCodeEditorDialogRightPanelConnectionsDelivery = ({
 
             <p>
                 This server does not pass connections to external task runners, so the script will not receive them.
-                {shellScript
-                    ? 'Turn on bytechef.script.inject-connections.'
-                    : 'Turn on bytechef.script.inject-connections or run the script in the GraalVM task runner.'}
+                {graalVmLanguage
+                    ? 'Turn on bytechef.script.inject-connections or run the script in the GraalVM task runner.'
+                    : 'Turn on bytechef.script.inject-connections.'}
             </p>
         </div>
     );
