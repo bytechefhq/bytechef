@@ -83,6 +83,10 @@ export function createFormats(format: string, locale?: string): ChartFormatsI {
         notation: 'scientific',
     });
 
+    const {maximumFractionDigits = 0} = plainFormat.resolvedOptions();
+
+    const smallValue = 10 ** (1 - maximumFractionDigits) / (format === 'percent' ? 100 : 1);
+
     const isScientific = (value: number) =>
         value !== 0 && (Math.abs(value) >= LARGE_VALUE || Math.abs(value) < TINY_VALUE);
 
@@ -93,11 +97,7 @@ export function createFormats(format: string, locale?: string): ChartFormatsI {
                 return scientificFormat.format(value);
             }
 
-            const text = plainFormat.format(value);
-
-            const isShownAsZero = text === plainFormat.format(0) || text === plainFormat.format(-0);
-
-            return value !== 0 && isShownAsZero ? smallFormat.format(value) : text;
+            return (value !== 0 && Math.abs(value) < smallValue ? smallFormat : plainFormat).format(value);
         },
     };
 }

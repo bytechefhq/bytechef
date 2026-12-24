@@ -137,5 +137,5 @@ function readSeries(series: unknown, length: number): ChartSeriesI | undefined {
         return undefined;
     }
 
-    return {color, label: cutText(label, MAXIMUM_LABEL_LENGTH), values};
+    return {color, label: cutText(label, MAXIMUM_LABEL_LENGTH), values: values.map((value) => (value === 0 ? 0 : value))};
 }

@@ -88,6 +88,7 @@ describe('readChartDescription', () => {
         ['an unknown format', {format: 'money'}],
         ['a format of small letters', {format: 'eur'}],
         ['a format of four letters', {format: 'EURO'}],
+        ['a format that is a list', {format: ['EUR']}],
         ['a pie with two categories', {type: 'pie'}],
     ])('refuses %s', (_, changes) => {
         expect(read(changes)).toBeUndefined();
@@ -116,6 +117,14 @@ describe('readChartDescription', () => {
             message: TOO_MANY_POINTS,
             title: '',
         });
+    });
+
+    it('reads a negative 0 as 0', () => {
+        const text = JSON.stringify(bar).replace(/"values":\[[^\]]*\]/g, '"values":[-0,-1e-999]');
+
+        const {series} = readChartDescription(text) as {series: {color: number; values: number[]}[]};
+
+        expect(series[0].values).toStrictEqual([0, 0]);
     });
 
     it('leaves out unknown fields', () => {

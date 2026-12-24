@@ -68,6 +68,15 @@ describe('createScale', () => {
         }
     });
 
+    it.each([
+        ['above', [5e-324, -1e308]],
+        ['below', [-5e-324, 1e308]],
+    ])('has a tick %s 0 for a value too small to divide', (side, values) => {
+        const {maximum, minimum} = createScale(values);
+
+        expect(side === 'above' ? maximum : -minimum).toBeGreaterThan(0);
+    });
+
     it.each(EXTREME_VALUES)('has only finite ticks and positions for %s', (_, values) => {
         const scale = createScale(values);
 
@@ -86,6 +95,13 @@ describe('createScale', () => {
 });
 
 describe('getPosition', () => {
+    it('keeps a value outside the scale at its edge', () => {
+        const scale = createScale([0, 10]);
+
+        expect(getPosition(-5, scale)).toBe(0);
+        expect(getPosition(50, scale)).toBe(1);
+    });
+
     it('is the share of the way from the minimum to the maximum', () => {
         const scale = createScale([-5, 15]);
 
@@ -100,14 +116,27 @@ describe('createFormats', () => {
         ['number', 1234.5, '1,234.5'],
         ['EUR', 1234.5, '\u20ac1,234.50'],
         ['percent', 0.256, '25.6%'],
+        ['percent', 0.25678, '25.68%'],
         ['number', 0, '0'],
+        ['EUR', 0, '\u20ac0.00'],
         ['number', 0.0002, '0.0002'],
+        ['number', 0.00012, '0.00012'],
+        ['number', 0.0006, '0.0006'],
+        ['number', 0.0014, '0.0014'],
+        ['number', 0.0123, '0.012'],
+        ['percent', 0.000056, '0.0056%'],
+        ['EUR', 0.006, '\u20ac0.006'],
+        ['EUR', 0.5, '\u20ac0.50'],
+        ['JPY', 0.6, '\u00a50.6'],
+        ['JPY', 1.4, '\u00a51.4'],
+        ['JPY', 12.4, '\u00a512'],
         ['number', -0.0002, '-0.0002'],
         ['percent', 0.000002, '0.0002%'],
         ['EUR', 0.0002, '\u20ac0.0002'],
         ['JPY', 0.2, '\u00a50.2'],
         ['number', 999_999_999_999_999, '999,999,999,999,999'],
         ['number', 1e15, '1E15'],
+        ['number', 1.23456e15, '1.235E15'],
         ['number', -1.5e15, '-1.5E15'],
         ['EUR', 1e15, '\u20ac1E15'],
         ['percent', 1e15, '1E17%'],
