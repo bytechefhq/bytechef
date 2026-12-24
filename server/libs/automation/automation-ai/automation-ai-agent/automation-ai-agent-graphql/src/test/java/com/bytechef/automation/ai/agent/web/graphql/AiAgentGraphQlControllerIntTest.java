@@ -183,12 +183,14 @@ class AiAgentGraphQlControllerIntTest {
             "slack", "Slack", "Reach the agent from a Slack channel", "path:assets/slack.svg", "slack/v1/newMessage",
             "slack/v1/sendChannelMessage", true, Map.of(), Map.of(), Set.of(), Set.of(),
             new ResolvedAgentChannel.Binding(
-                "conversationId", "message", null, "text", "channel", null, Map.of(), Map.of(), null, null, null),
+                "conversationId", "message", null, "text", "channel", null, Map.of(), Map.of(), null, null, null,
+                null),
             new ResolvedAgentChannel.ApprovalDelivery("slack", "slack", true, Set.of("channel")), null);
         ResolvedAgentChannel scheduleChannel = new ResolvedAgentChannel(
             "schedule", "Schedule", null, "path:assets/schedule.svg", "schedule/v1/cron", null, false, Map.of(),
             Map.of(), Set.of("expression", "timezone"), Set.of(),
-            new ResolvedAgentChannel.Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null),
+            new ResolvedAgentChannel.Binding(
+                null, null, null, null, null, null, Map.of(), Map.of(), null, null, null, null),
             null, null);
 
         when(agentFacade.getAgentChannelDefinitions()).thenReturn(List.of(slackChannel, scheduleChannel));
@@ -294,14 +296,15 @@ class AiAgentGraphQlControllerIntTest {
             "chat", "Chat", null, "path:assets/chat.svg", "chat/v1/newChatRequest", "chat/v1/responseToRequest", false,
             Map.of(), Map.of(), Set.of(), Set.of(),
             new ResolvedAgentChannel.Binding(
-                "conversationId", "message", null, "message", null, null, Map.of(), Map.of(), null, null, null),
+                "conversationId", "message", null, "message", null, null, Map.of(), Map.of(), null, null, null,
+                null),
             null, null);
         ResolvedAgentChannel workflowCallChannel = new ResolvedAgentChannel(
             "workflowCall", "Workflow Call", null, "path:assets/workflow.svg", "workflow/v1/newWorkflowCall",
             "workflow/v1/responseToWorkflowCall", false, Map.of(), Map.of(), Set.of(), Set.of(),
             new ResolvedAgentChannel.Binding(
                 "conversationId", "message", null, "response.message", null, null, Map.of(), Map.of(), null, null,
-                null),
+                null, null),
             null, null);
 
         when(agentFacade.getAgentChannelDefinitions()).thenReturn(List.of(chatChannel, workflowCallChannel));

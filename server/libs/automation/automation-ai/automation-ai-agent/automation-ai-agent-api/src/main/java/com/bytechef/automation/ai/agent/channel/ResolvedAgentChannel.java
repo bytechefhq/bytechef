@@ -48,7 +48,7 @@ public record ResolvedAgentChannel(
         @Nullable String replyMessageProperty, @Nullable String replyConversationIdProperty,
         @Nullable String replyAttachmentsProperty, Map<String, String> replyChannelParameters,
         Map<String, Object> replyFixedParameters, @Nullable String messageIdPath, @Nullable String threadIdPath,
-        @Nullable String replyThreadIdProperty) {
+        @Nullable String replyThreadIdProperty, @Nullable String personIdPath) {
 
         public Binding {
             replyChannelParameters = orderedCopyOf(replyChannelParameters);

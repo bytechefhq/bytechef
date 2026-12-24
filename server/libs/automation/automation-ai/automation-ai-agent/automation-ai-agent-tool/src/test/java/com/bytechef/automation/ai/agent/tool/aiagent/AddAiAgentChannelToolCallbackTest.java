@@ -188,8 +188,8 @@ class AddAiAgentChannelToolCallbackTest {
     private static ResolvedAgentChannel channelDefinition(String name, boolean connectionRequired) {
         return new ResolvedAgentChannel(
             name, name, null, null, name + "/v1/newMessage", null, connectionRequired, Map.of(), Map.of(), Set.of(),
-            Set.of(), new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null), null,
-            null);
+            Set.of(), new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null, null),
+            null, null);
     }
 
     private static AiAgentChannel channel() {

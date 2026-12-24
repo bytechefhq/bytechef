@@ -29,6 +29,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.AgentReplyDefinition;
@@ -264,6 +265,38 @@ public class ComponentIndexTest {
     }
 
     @Test
+    public void testLoadReadsAnAgentChannelWithoutAPersonPath() throws Exception {
+        Path root = writeIndex("personless", """
+            {"entries":[
+              {"name":"alpha","version":1,"providerClassName":"a.AlphaHandler","loaderKind":"default",
+               "triggers":[{"name":"onMessage"}],
+               "agentChannels":[{"name":"alpha","triggerName":"onMessage","conversationIdPath":"chat.id",
+                 "messagePath":"text","replyChannelParameters":{},"replyFixedParameters":{}}]}
+            ]}""");
+
+        try (URLClassLoader classLoader = classLoaderOf(root)) {
+            ComponentIndex componentIndex = ComponentIndex.load(classLoader)
+                .orElseThrow();
+
+            ComponentIndex.Entry alphaEntry = componentIndex.entries()
+                .getFirst();
+
+            ComponentDefinition stub = ComponentIndex.toStubComponentDefinition(alphaEntry);
+
+            AgentChannelDefinition stubAgentChannelDefinition = stub.getAgentChannels()
+                .getFirst();
+
+            TriggerDefinition stubTriggerDefinition = stubAgentChannelDefinition.getTrigger();
+
+            AgentRequestDefinition stubAgentRequestDefinition = stubTriggerDefinition.getAgentRequestDefinition()
+                .orElseThrow();
+
+            assertThat(stubAgentRequestDefinition.getConversationIdPath()).isEqualTo("chat.id");
+            assertThat(stubAgentRequestDefinition.getPersonIdPath()).isEmpty();
+        }
+    }
+
+    @Test
     public void testAgentChannelsRoundTripThroughStub() {
         ModifiableTriggerDefinition triggerDefinition = trigger("newAiAgentMessage")
             .type(TriggerType.STATIC_WEBHOOK)
@@ -276,6 +309,7 @@ public class ComponentIndexTest {
                                     string("id"),
                                     string("text"),
                                     string("threadId"),
+                                    string("userId"),
                                     array("files").items(fileEntry()),
                                     object("chat")
                                         .properties(string("id"))))))
@@ -286,6 +320,7 @@ public class ComponentIndexTest {
                     .message("message.text")
                     .attachments("message.files")
                     .messageId("message.id")
+                    .personId("message.userId")
                     .threadId("message.threadId"));
         ModifiableActionDefinition actionDefinition = action("sendAiAgentReply")
             .properties(string("response"))
@@ -305,8 +340,10 @@ public class ComponentIndexTest {
                     .typingIndicator("typing")
                     .triggerParameter("events", List.of("message")));
 
-        ComponentIndex.Entry entry =
-            ComponentIndexGenerator.toEntry(componentDefinition, "Provider", ComponentHandlerLoaderKind.DEFAULT);
+        ComponentIndex.Entry entry = JsonUtils.read(
+            JsonUtils.write(
+                ComponentIndexGenerator.toEntry(componentDefinition, "Provider", ComponentHandlerLoaderKind.DEFAULT)),
+            ComponentIndex.Entry.class);
         ComponentDefinition stub = ComponentIndex.toStubComponentDefinition(entry);
 
         assertThat(stub.getAgentChannels()).hasSize(1);
@@ -328,6 +365,7 @@ public class ComponentIndexTest {
         assertThat(stubAgentRequestDefinition.getMessagePath()).isEqualTo("message.text");
         assertThat(stubAgentRequestDefinition.getAttachmentsPath()).contains("message.files");
         assertThat(stubAgentRequestDefinition.getMessageIdPath()).contains("message.id");
+        assertThat(stubAgentRequestDefinition.getPersonIdPath()).contains("message.userId");
         assertThat(stubAgentRequestDefinition.getThreadIdPath()).contains("message.threadId");
         assertThat(stubAgentChannelDefinition.getTypingIndicatorName()).contains("typing");
 

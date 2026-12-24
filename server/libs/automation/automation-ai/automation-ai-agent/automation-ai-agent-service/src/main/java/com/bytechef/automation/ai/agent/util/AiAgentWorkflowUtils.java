@@ -106,6 +106,8 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TYPING_
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.VAR_SET_TYPE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WORKFLOW_COMPONENT;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_THREAD_ID;
 
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
@@ -392,32 +394,77 @@ public final class AiAgentWorkflowUtils {
         for (ChannelNode channelNode : buildChannelNodes(channels, channelResolver)) {
             AiAgentChannel channel = channelNode.channel();
 
-            Map<String, ?> channelParameters = channel.getParameters();
+            ApprovalDeliveryChannel deliveryChannel = AiAgentChannelType.SCHEDULE.equals(channel.getChannelType())
+                ? buildScheduleQuestionChannel(channelNode) : buildConversationQuestionChannel(channelNode);
 
-            if (!AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()) ||
-                !(channelParameters.get(SCHEDULE_QUESTION_CHANNEL_PARAM) instanceof Map<?, ?>)) {
-
-                continue;
+            if (deliveryChannel != null) {
+                deliveryChannels.add(deliveryChannel);
             }
-
-            Map<String, ?> questionChannel = MapUtils.getMap(
-                channelParameters, SCHEDULE_QUESTION_CHANNEL_PARAM, Map.<String, Object>of());
-
-            Map<String, Object> parameters = new LinkedHashMap<>(
-                MapUtils.getMap(questionChannel, QUESTION_CHANNEL_PARAMETERS, Map.<String, Object>of()));
-
-            parameters.put(QUESTION_TRIGGER_NAME_PARAM, channelNode.nodeName());
-
-            deliveryChannels.add(
-                new ApprovalDeliveryChannel(
-                    channel.getId(), channelNode.nodeName(),
-                    MapUtils.getRequiredString(questionChannel, QUESTION_CHANNEL_COMPONENT_NAME),
-                    MapUtils.getInteger(questionChannel, QUESTION_CHANNEL_COMPONENT_VERSION, 1),
-                    MapUtils.getRequiredString(questionChannel, QUESTION_CHANNEL_CLUSTER_ELEMENT_NAME),
-                    channel.getConnectionId() != null, parameters));
         }
 
         return deliveryChannels;
+    }
+
+    private static @Nullable ApprovalDeliveryChannel buildScheduleQuestionChannel(ChannelNode channelNode) {
+        AiAgentChannel channel = channelNode.channel();
+
+        Map<String, ?> channelParameters = channel.getParameters();
+
+        if (!(channelParameters.get(SCHEDULE_QUESTION_CHANNEL_PARAM) instanceof Map<?, ?>)) {
+            return null;
+        }
+
+        Map<String, ?> questionChannel = MapUtils.getMap(
+            channelParameters, SCHEDULE_QUESTION_CHANNEL_PARAM, Map.<String, Object>of());
+
+        Map<String, Object> parameters = new LinkedHashMap<>(
+            MapUtils.getMap(questionChannel, QUESTION_CHANNEL_PARAMETERS, Map.<String, Object>of()));
+
+        parameters.put(QUESTION_TRIGGER_NAME_PARAM, channelNode.nodeName());
+
+        return new ApprovalDeliveryChannel(
+            channel.getId(), channelNode.nodeName(),
+            MapUtils.getRequiredString(questionChannel, QUESTION_CHANNEL_COMPONENT_NAME),
+            MapUtils.getInteger(questionChannel, QUESTION_CHANNEL_COMPONENT_VERSION, 1),
+            MapUtils.getRequiredString(questionChannel, QUESTION_CHANNEL_CLUSTER_ELEMENT_NAME),
+            channel.getConnectionId() != null, parameters);
+    }
+
+    private static @Nullable ApprovalDeliveryChannel buildConversationQuestionChannel(ChannelNode channelNode) {
+        ResolvedAgentChannel definition = channelNode.definition();
+
+        ApprovalDelivery approvalDelivery = definition.approvalDelivery();
+        Binding binding = definition.binding();
+
+        String personIdPath = binding.personIdPath();
+
+        if (approvalDelivery == null || personIdPath == null) {
+            return null;
+        }
+
+        Set<String> propertyNames = approvalDelivery.propertyNames();
+
+        if (!propertyNames.contains(QUESTION_PERSON_ID)) {
+            return null;
+        }
+
+        Map<String, Object> parameters = buildApprovalDestinationParameters(channelNode, approvalDelivery);
+
+        parameters.put(QUESTION_TRIGGER_NAME_PARAM, channelNode.nodeName());
+
+        String threadIdPath = binding.threadIdPath();
+
+        if (threadIdPath != null && propertyNames.contains(QUESTION_THREAD_ID)) {
+            parameters.put(QUESTION_THREAD_ID, nodeExpression(channelNode.nodeName(), threadIdPath));
+        }
+
+        parameters.put(QUESTION_PERSON_ID, nodeExpression(channelNode.nodeName(), personIdPath));
+
+        AiAgentChannel channel = channelNode.channel();
+
+        return new ApprovalDeliveryChannel(
+            channel.getId(), channelNode.nodeName(), approvalDelivery.componentName(), 1,
+            approvalDelivery.elementName(), approvalDelivery.connectionRequired(), parameters);
     }
 
     private static Map<String, Object> buildApprovalDestinationParameters(
