@@ -54,14 +54,9 @@ export function useServerData<OptionsType extends object, StateType extends Serv
             };
 
             try {
-                if (serializedOptions === undefined) {
-                    throw new Error(
-                        `The options of ${hookName}('${key}') cannot be read. They take text, numbers, true, false, ` +
-                            'null and dates.'
-                    );
-                }
+                checkTableName(hookName, key);
 
-                const data = await load(key, JSON.parse(serializedOptions));
+                const data = await load(key, readOptions<OptionsType>(hookName, key, serializedOptions));
 
                 updateState((previousState) => ({...previousState, ...data, error: null, isLoading: false}));
             } catch (error) {
@@ -84,6 +79,27 @@ export function useServerData<OptionsType extends object, StateType extends Serv
     useEffect(() => loader.select({key, selection, send}), [key, loader, selection, send]);
 
     return {reload: loader.reload, state: keyedState.key === key ? keyedState.state : initialState};
+}
+
+export function checkTableName(hookName: string, key: string) {
+    if (key.trim() === '') {
+        throw new Error(`${hookName} needs the name of a table first, such as ${hookName}('requests').`);
+    }
+}
+
+export function readOptions<OptionsType>(hookName: string, key: string, serializedOptions?: string): OptionsType {
+    if (serializedOptions === undefined) {
+        throw new Error(
+            `The options of ${hookName}('${key}') cannot be read. Options hold plain values only: text, numbers, ` +
+                'true, false, null and dates.'
+        );
+    }
+
+    return JSON.parse(serializedOptions);
+}
+
+export function toTableName(key: unknown) {
+    return typeof key === 'string' ? key : '';
 }
 
 function createLoader(hookName: string, isOneAtATime: boolean) {
@@ -215,7 +231,7 @@ function createLoader(hookName: string, isOneAtATime: boolean) {
     };
 }
 
-function serialize(value: unknown) {
+export function serialize(value: unknown) {
     try {
         return JSON.stringify(value);
     } catch {
