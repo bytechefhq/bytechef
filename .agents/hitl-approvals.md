@@ -60,16 +60,20 @@ Tasks inbox section). Load-bearing pieces:
     `POST /internal/ai-agent-tests/{testId}/resume`, where `testId` is the job id, under the same rules: same user, in
     memory, 10 minutes, same bodies. A paused Playground run keeps the model, prompt and tools it paused with, so edits
     made while the card is open apply from the next message.
-  - The gate, `requestApproval` (step and tool) and `askUserQuestion` check `ActionContextAware.isPausableTestRun()` and
-    suspend with a `TEST_RUN_INTERACTION` map (`TestRunInteractions`), which the engine sends to the test chat. No link
-    is created, no channel runs, and `formUrl` and `APPROVAL_RESUME` are not set.
-  - The run pauses only on a suspend that carries that map. A Wait step completes as in any other test run and keeps
-    using its saved `resumed` sample output; `approval/` and `aiAgent/` steps ignore theirs.
+  - The gate, `requestApproval` (step and tool), `askAndWait` and `askUserQuestion` check
+    `ActionContextAware.isPausableTestRun()` and suspend with a `TEST_RUN_INTERACTION` map (`TestRunInteractions`),
+    which the engine sends to the test chat. No link is created, no channel runs, and `formUrl` and `APPROVAL_RESUME`
+    are not set.
+  - The run pauses only on a suspend that carries that map. The other Wait actions complete as in any other test run
+    and keep using their saved `resumed` sample output; `approval/`, `aiAgent/` and `wait/*/askAndWait` steps ignore
+    theirs.
   - The map names the configured channels, so the card can say where a deployed run sends the request. Channels marked
     `fallback` are left out unless every channel is one.
   - The map also carries the form `inputs`, so the card renders `ApprovalForm` from it instead of fetching the form.
     `TestWorkflowExecutorImpl` checks an answer with `ApprovalFormInputs`, as a deployed run does. An approval with a
     missing or invalid input answers 400 (`INVALID_APPROVAL_INPUT`) and the run stays paused.
+  - Ask and Wait uses the same event with `requestKind` `FORM`. Its answer has no `approved`: it is checked with
+    `QuestionFormInputs.resolveForm`, which drops undeclared keys, and gets `answered` `true`.
   - A File input is submitted as `{name, content}` with base64 content, on every card and on the hosted form
     (`encodeApprovalFiles`), because AI Hub sends the answer through GraphQL. `ApprovalFormInputs` accepts at most 10 MB
     and stores the file only once the whole answer is valid. A map without `content`, such as a reference to a stored
