@@ -809,8 +809,10 @@ Where each check lives:
     question or the bar appeared clicks what is under it then, and the window never sees that press. A mouse clicks a
     button only if the press was on it too, and such a press is always seen: the guard listens in a layout effect,
     before the question or the bar is painted. The `pointerType` alone is not enough, because the WebKit of Playwright
-    names the click of a tap `mouse`. The held touch is proved only in Chromium: Playwright can't hold one in Firefox or
-    WebKit, and nobody has tried it in Safari on an iPhone or iPad.
+    names the click of a tap `mouse`. The held touch is proved only in the headless shell of Chromium, in
+    `byteChefAppHeldTouch.spec.ts`. Full Chromium (`channel: 'chromium'`, the default of `byteChefAppTest`) sends the
+    viewer no click for a finger that went down in the frame of the app, so there is nothing to refuse there.
+    Playwright can't hold a touch in Firefox or WebKit, and nobody has tried it in Safari on an iPhone or iPad.
   - Open under a mouse also needs a movement of 10 px since the question appeared. Touch, pen and keys don't.
   - After a refused click on Open the question says "Move the pointer or wait a moment, then choose Open again." The
     line has its place from the start, so that Open never moves. Every second message ends with a non-breaking space,
