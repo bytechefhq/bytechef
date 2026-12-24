@@ -813,6 +813,7 @@ export type AppConfirmedNeed = {
   fillingId?: Maybe<Scalars['ID']['output']>;
   key: Scalars['String']['output'];
   kind: AppNeedKind;
+  movedLinkColumns: Array<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
   usedByLiveVersion: Scalars['Boolean']['output'];
@@ -995,6 +996,7 @@ export type AppInstance = {
   inVersion: Scalars['Boolean']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  movedLinks: Array<AppMovedLink>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
   projectDeploymentId?: Maybe<Scalars['ID']['output']>;
@@ -1043,6 +1045,12 @@ export type AppMissingNeed = {
   linkColumn?: Maybe<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
+};
+
+export type AppMovedLink = {
+  __typename?: 'AppMovedLink';
+  key: Scalars['String']['output'];
+  linkColumn: Scalars['String']['output'];
 };
 
 export type AppNeedChoiceInput = {

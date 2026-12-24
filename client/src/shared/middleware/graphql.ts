@@ -774,9 +774,9 @@ export type AppConfirmedNeedsQueryVariables = Exact<{
 }>;
 
 
-export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
+export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
-export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> };
+export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
 
 export type AppDraftQueryVariables = Exact<{
   appId: string | number;
@@ -829,9 +829,9 @@ export type AppPreviewQueryVariables = Exact<{
 }>;
 
 
-export type AppPreviewQuery = { appPreview: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
+export type AppPreviewQuery = { appPreview: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null, movedLinkColumns: Array<string> }> } } };
 
-export type AppPreviewFieldsFragment = { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } };
+export type AppPreviewFieldsFragment = { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null, movedLinkColumns: Array<string> }> } };
 
 export type AppReleasesQueryVariables = Exact<{
   appInstanceId: string | number;
@@ -930,7 +930,7 @@ export type ConfirmAppNeedsMutationVariables = Exact<{
 }>;
 
 
-export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
+export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type CreateAppMutationVariables = Exact<{
   projectId: string | number;
@@ -997,7 +997,7 @@ export type ProjectDeploymentAppsQueryVariables = Exact<{
 }>;
 
 
-export type ProjectDeploymentAppsQuery = { projectDeploymentApps: Array<{ id: string, workspaceId: string, environmentId: string, name: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, app: { id: string, name: string, status: Types.AppStatus }, currentDeployment: { id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } } | null, deployments: Array<{ id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } }> }> };
+export type ProjectDeploymentAppsQuery = { projectDeploymentApps: Array<{ id: string, workspaceId: string, environmentId: string, name: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, app: { id: string, name: string, status: Types.AppStatus }, currentDeployment: { id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } } | null, deployments: Array<{ id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } }>, movedLinks: Array<{ key: string, linkColumn: string }> }> };
 
 export type AppReleaseFieldsFragment = { id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } };
 
@@ -1071,7 +1071,7 @@ export type SetAppPreviewChoicesMutationVariables = Exact<{
 }>;
 
 
-export type SetAppPreviewChoicesMutation = { setAppPreviewChoices: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
+export type SetAppPreviewChoicesMutation = { setAppPreviewChoices: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null, movedLinkColumns: Array<string> }> } } };
 
 export type SetByteChefAppSourceDraftMutationVariables = Exact<{
   appId: string | number;
@@ -1143,7 +1143,7 @@ export type UpdateAppPreviewUserAuthMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAppPreviewUserAuthMutation = { updateAppPreviewUserAuth: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
+export type UpdateAppPreviewUserAuthMutation = { updateAppPreviewUserAuth: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null, movedLinkColumns: Array<string> }> } } };
 
 export type UpdateAppStatusMutationVariables = Exact<{
   id: string | number;
@@ -1169,7 +1169,7 @@ export type WithdrawAppNeedMutationVariables = Exact<{
 }>;
 
 
-export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
+export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type WorkspaceAppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4721,6 +4721,7 @@ export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    movedLinkColumns
     usedByLiveVersion
   }
 }
@@ -4793,6 +4794,7 @@ export const AppPreviewFieldsFragmentDoc = new TypedDocumentString(`
       key
       needHash
       fillingId
+      movedLinkColumns
     }
   }
   missingNeeds
@@ -7575,6 +7577,7 @@ export const AppConfirmedNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    movedLinkColumns
     usedByLiveVersion
   }
 }`);
@@ -7865,6 +7868,7 @@ export const AppPreviewDocument = new TypedDocumentString(`
       key
       needHash
       fillingId
+      movedLinkColumns
     }
   }
   missingNeeds
@@ -8396,6 +8400,7 @@ export const ConfirmAppNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    movedLinkColumns
     usedByLiveVersion
   }
 }`);
@@ -8677,6 +8682,10 @@ export const ProjectDeploymentAppsDocument = new TypedDocumentString(`
     deployments(limit: 1) {
       ...AppReleaseFields
     }
+    movedLinks {
+      key
+      linkColumn
+    }
   }
 }
     fragment AppReleaseFields on AppDeployment {
@@ -8946,6 +8955,7 @@ export const SetAppPreviewChoicesDocument = new TypedDocumentString(`
       key
       needHash
       fillingId
+      movedLinkColumns
     }
   }
   missingNeeds
@@ -9254,6 +9264,7 @@ export const UpdateAppPreviewUserAuthDocument = new TypedDocumentString(`
       key
       needHash
       fillingId
+      movedLinkColumns
     }
   }
   missingNeeds
@@ -9378,6 +9389,7 @@ export const WithdrawAppNeedDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    movedLinkColumns
     usedByLiveVersion
   }
 }`);
