@@ -35,6 +35,7 @@ src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/A
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppInstanceUpdateModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppInstanceUserAuthUpdateModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppKindModel.java
+src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppLinkNeedModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppMissingNeedModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/management/model/AppNeedChoicesModel.java
