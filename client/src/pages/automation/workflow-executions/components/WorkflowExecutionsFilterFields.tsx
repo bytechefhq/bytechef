@@ -5,45 +5,11 @@ import {Label} from '@/components/ui/label';
 import {useWorkflowExecutions} from '@/pages/automation/workflow-executions/hooks/useWorkflowExecutions';
 import {getProjectDeploymentLabel} from '@/pages/automation/workflow-executions/utils/workflowExecutionsFilters';
 import {getWorkflowExecutionsSources} from '@/pages/automation/workflow-executions/utils/workflowExecutionsSources';
+import {WORKFLOW_EXECUTIONS_JOB_STATUS_OPTIONS} from '@/shared/components/workflow-executions/workflowExecutionsJobStatusOptions';
 import {Project} from '@/shared/middleware/automation/configuration';
-import {
-    GetWorkflowExecutionsPageJobStatusEnum,
-    GetWorkflowExecutionsPageSourceEnum,
-} from '@/shared/middleware/automation/workflow/execution';
+import {GetWorkflowExecutionsPageSourceEnum} from '@/shared/middleware/automation/workflow/execution';
 
 const ANY_FILTER_OPTION = {label: 'Any', value: ''};
-
-export const jobStatusOptions = [
-    ANY_FILTER_OPTION,
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Started,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Started,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Completed,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Completed,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Created,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Created,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Waiting,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Waiting,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Stopped,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.Failed,
-        value: GetWorkflowExecutionsPageJobStatusEnum.Failed,
-    },
-    {
-        label: GetWorkflowExecutionsPageJobStatusEnum.PaymentRequired,
-        value: GetWorkflowExecutionsPageJobStatusEnum.PaymentRequired,
-    },
-];
 
 const ProjectLabel = ({project}: {project: Project}) => (
     <div className="flex items-center">
@@ -114,7 +80,11 @@ const WorkflowExecutionsFilterFields = ({
                 <div className="flex flex-col space-y-2">
                     <Label>Status</Label>
 
-                    <ComboBox items={jobStatusOptions} onChange={handleStatusChange} value={filterStatus} />
+                    <ComboBox
+                        items={WORKFLOW_EXECUTIONS_JOB_STATUS_OPTIONS}
+                        onChange={handleStatusChange}
+                        value={filterStatus}
+                    />
                 </div>
             )}
 
