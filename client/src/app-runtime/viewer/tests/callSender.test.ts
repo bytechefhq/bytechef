@@ -12,7 +12,7 @@ const toProblem = (status: number, detail?: unknown, headers: Record<string, str
 
 describe('createCallSender', () => {
     let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
-    let wait: ReturnType<typeof vi.fn<(milliseconds: number) => Promise<void>>>;
+    let wait: ReturnType<typeof vi.fn<(milliseconds: number, signal?: AbortSignal) => Promise<void>>>;
 
     beforeEach(() => {
         document.cookie = 'XSRF-TOKEN=token%2B1';
@@ -63,14 +63,14 @@ describe('createCallSender', () => {
             .mockResolvedValueOnce(new Response('{"runId":"run-1"}'));
 
         expect(await createCallSender('7', wait)({method: 'getRun', runId: 'run-1'})).toEqual({runId: 'run-1'});
-        expect(wait.mock.calls).toEqual([[7000], [60_000]]);
+        expect(wait.mock.calls.map(([milliseconds]) => milliseconds)).toEqual([7000, 60_000]);
 
         fetchMock.mockReset();
         fetchMock.mockImplementation(async () => toProblem(429, 'Too many calls', {'Retry-After': 'soon'}));
 
         await expect(createCallSender('7', wait)({method: 'getRun', runId: 'run-1'})).rejects.toThrow('Too many calls');
         expect(fetchMock).toHaveBeenCalledTimes(4);
-        expect(wait.mock.calls.slice(2)).toEqual([[1000], [1000], [1000]]);
+        expect(wait.mock.calls.slice(2).map(([milliseconds]) => milliseconds)).toEqual([1000, 1000, 1000]);
     });
 
     it('does not send a waiting call again after the app was stopped', async () => {
@@ -201,6 +201,22 @@ describe('createCallSender when no place for a summary is free', () => {
         expect(outcome.error).toEqual(new CallError('Too many summaries'));
     });
 
+    it.each([undefined, '0', '-5'])('waits a second when the server names the time %s', async (retryAfter) => {
+        fetchMock
+            .mockResolvedValueOnce(toProblem(429, 'Busy', retryAfter === undefined ? {} : {'Retry-After': retryAfter}))
+            .mockResolvedValue(new Response('{"groups":[]}'));
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(999);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(outcome.value).toEqual({groups: []});
+    });
+
     it('gives the answer of a later try', async () => {
         answerBusy('2');
 
@@ -269,9 +285,25 @@ describe('createCallSender when no place for a summary is free', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(outcome.error).toEqual(new Error('The app is stopped.'));
+        expect(vi.getTimerCount()).toBe(0);
 
         await vi.advanceTimersByTimeAsync(60_000);
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no waiting when the app was stopped before the answer', async () => {
+        const abortController = new AbortController();
+
+        answerBusy('30');
+
+        const outcome = send(SUMMARY, abortController.signal);
+
+        abortController.abort();
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(outcome.error).toEqual(new Error('The app is stopped.'));
+        expect(vi.getTimerCount()).toBe(0);
     });
 });

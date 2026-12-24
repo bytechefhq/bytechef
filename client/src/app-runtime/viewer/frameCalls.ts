@@ -118,7 +118,7 @@ export function toCallRequest(message: Record<string, unknown>): CallRequestI | 
 }
 
 function createListCheck(isItem: CheckType): CheckType {
-    return (value) => Array.isArray(value) && value.every(isItem);
+    return (value) => Array.isArray(value) && Array.from(value).every(isItem);
 }
 
 function createObjectCheck(fields: Record<string, CheckType>, requiredNames: string[] = []): CheckType {

@@ -115,6 +115,13 @@ describe('toCallRequest', () => {
         ['an unknown group field', toSummary({groupBy: [{column: 'a', sql: '1'}]})],
         ['a summary limit that is text', toSummary({limit: '20'})],
         ['a summary sort without a column', toSummary({sorts: [{direction: 'ASC'}]})],
+        [
+            'a measure column that is undefined',
+            toSummary({measures: [{column: undefined, function: 'COUNT', name: 'a'}]}),
+        ],
+        ['a unit that is undefined', toSummary({groupBy: [{column: 'createdAt', unit: undefined}]})],
+        ['a hole in the measures', toSummary({measures: new Array(1)})],
+        ['a hole in the conditions', {key: 'requests', method: 'list', query: {conditions: [new Array(1)]}}],
         ['a time zone that is no text', toSummary({timeZone: 2})],
     ])('refuses a call with %s', (_, fields) => {
         expect(toCallRequest(toMessage(fields))).toBeUndefined();
