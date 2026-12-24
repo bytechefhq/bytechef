@@ -26,6 +26,7 @@ import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
@@ -38,6 +39,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -84,6 +86,9 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
 
     @MockitoSpyBean
     private ProjectOwnershipService projectOwnershipService;
+
+    @Autowired
+    private AppDataTableService appDataTableService;
 
     @Autowired
     private EnvironmentPromotionContributor projectDeploymentPromotionContributor;
@@ -584,13 +589,116 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         assertThat(getAppChange(preview).detail()).isEmpty();
     }
 
-    private int publishTableNeeds(long appId, Map<String, TableNeed> tableNeeds) {
-        appDraftFacade.updateNeeds(
-            appId, new AppNeeds(Map.of(), tableNeeds, Map.of(), Map.of()), NeedsAcceptance.LEAVE_UNACCEPTED);
+    @Test
+    void testATableIsSuggestedOnlyWhenItsLinksPointToTheTablesOfTheNeed() {
+        long sourceDataTableId = 7001L;
+        long stagingDataTableId = 7002L;
 
-        acceptDraft(appId);
+        stubRequestsLinkedTo(sourceDataTableId, 7010L);
+        stubLinkedTable(7010L, "customers", "name");
 
-        return publishProject();
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(
+                List.of(
+                    new DataTableInfo(
+                        stagingDataTableId, "requests", null, null,
+                        List.of(new ColumnSpec("title", ColumnType.STRING), linkColumn("customer", 7020L)),
+                        Instant.now())));
+
+        long appId = createByteChefApp("Tables");
+
+        int projectVersion = publishTableNeeds(
+            appId, Map.of("requests", linkedRequestsNeed("customers", "name")));
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            new AppNeedChoices(Map.of("requests", sourceDataTableId), Map.of(), Map.of(), Map.of()));
+
+        String suggestion = "table requests (suggested table \"requests\")";
+        String noTable = "table requests (no table \"requests\" with its columns in Staging)";
+
+        stubLinkedTable(7020L, "customers", "name");
+
+        assertAppWarning(sourceProjectDeploymentId, suggestion);
+
+        stubLinkedTable(7020L, "suppliers", "name");
+
+        assertAppWarning(sourceProjectDeploymentId, noTable);
+
+        stubLinkedTable(7020L, "customers", "title");
+
+        assertAppWarning(sourceProjectDeploymentId, noTable);
+    }
+
+    @Test
+    void testTheIdsOfTheSourceStayInTheSourceAndAMovedLinkStopsThePromotion() {
+        long sourceDataTableId = 7001L;
+        long stagingDataTableId = 7002L;
+
+        stubRequestsLinkedTo(sourceDataTableId, 7010L);
+        stubLinkedTable(7010L, "customers", "name");
+
+        long appId = createByteChefApp("Tables");
+
+        int projectVersion = publishTableNeeds(
+            appId, Map.of("requests", linkedRequestsNeed("customers", "name")));
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            new AppNeedChoices(Map.of("requests", sourceDataTableId), Map.of(), Map.of(), Map.of()));
+
+        long targetAppInstanceId = getAppInstance(appId, promote(sourceProjectDeploymentId, null)).getId();
+
+        assertThat(appDataTableService.getConfirmedRows(targetAppInstanceId)).isEmpty();
+
+        stubRequestsLinkedTo(stagingDataTableId, 7020L);
+        stubLinkedTable(7020L, "customers", "name");
+
+        appConfirmedNeedsFacade.confirm(
+            targetAppInstanceId, projectVersion,
+            new AppNeedChoices(Map.of("requests", stagingDataTableId), Map.of(), Map.of(), Map.of()));
+
+        String destructiveChangesHash = preview(sourceProjectDeploymentId).destructiveChangesHash();
+
+        promote(sourceProjectDeploymentId, destructiveChangesHash);
+
+        assertThat(appDataTableService.getConfirmedRows(targetAppInstanceId)).singleElement()
+            .extracting(AppDataTable::getLinkedDataTableIds)
+            .isEqualTo(Map.of("customer", 7020L));
+
+        appInstanceFacade.enableAppInstance(targetAppInstanceId, true);
+
+        stubRequestsLinkedTo(stagingDataTableId, 7030L);
+        stubLinkedTable(7030L, "customers", "name");
+
+        int nextVersion = publishTableNeeds(appId, Map.of("requests", linkedRequestsNeed("customers", "name")));
+
+        changeVersion(sourceProjectDeploymentId, nextVersion);
+
+        assertAppWarning(sourceProjectDeploymentId, "not confirmed in Staging: table requests");
+        assertErrorType(
+            () -> promote(sourceProjectDeploymentId, null), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+
+        appConfirmedNeedsFacade.confirm(
+            targetAppInstanceId, nextVersion,
+            new AppNeedChoices(Map.of("requests", stagingDataTableId), Map.of(), Map.of(), Map.of()));
+
+        assertThat(preview(sourceProjectDeploymentId).destructiveChangesHash()).isNotEqualTo(destructiveChangesHash);
+
+        promote(sourceProjectDeploymentId, null);
+
+        assertThat(appDataTableService.getConfirmedRows(targetAppInstanceId)).singleElement()
+            .extracting(AppDataTable::getLinkedDataTableIds)
+            .isEqualTo(Map.of("customer", 7030L));
+    }
+
+    private void assertAppWarning(long sourceProjectDeploymentId, String warningPart) {
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(warningPart));
     }
 
     private static boolean isApp(PromotionChange change) {

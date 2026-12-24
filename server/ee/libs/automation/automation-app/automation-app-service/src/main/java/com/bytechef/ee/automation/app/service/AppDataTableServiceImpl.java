@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,9 @@ public class AppDataTableServiceImpl implements AppDataTableService {
     }
 
     @Override
-    public AppDataTable confirm(long appInstanceId, String key, TableNeed need, long dataTableId) {
+    public AppDataTable confirm(
+        long appInstanceId, String key, TableNeed need, long dataTableId, Map<String, Long> linkedDataTableIds) {
+
         String needHash = AppNeedRules.hash(need);
 
         AppDataTable appDataTable = appDataTableRepository
@@ -48,6 +51,7 @@ public class AppDataTableServiceImpl implements AppDataTableService {
         appDataTable.setAppInstanceId(appInstanceId);
         appDataTable.setDataTableId(dataTableId);
         appDataTable.setKey(key);
+        appDataTable.setLinkedDataTableIds(linkedDataTableIds);
         appDataTable.setNeed(JsonUtils.write(need), needHash);
 
         return appDataTableRepository.save(appDataTable);

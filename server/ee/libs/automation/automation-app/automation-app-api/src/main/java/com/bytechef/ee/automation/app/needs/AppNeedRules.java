@@ -135,29 +135,45 @@ public final class AppNeedRules {
         return match(need, filterFilled(confirmedNeeds, filled), AppNeedRules::isWithin);
     }
 
-    public static List<String> missing(AppNeeds needs, ConfirmedNeeds confirmedNeeds, UUID appProjectUuid) {
-        return missingNeeds(needs, confirmedNeeds, appProjectUuid).stream()
-            .map(MissingNeed::label)
-            .toList();
+    public static <T> boolean isSameFilling(T need, Confirmed<T> confirmed, Confirmed<T> otherConfirmed) {
+        if (!Objects.equals(confirmed.fillingId(), otherConfirmed.fillingId())) {
+            return false;
+        }
+
+        if (need instanceof TableNeed tableNeed) {
+            Map<String, LinkNeed> links = tableNeed.links();
+            Map<String, Long> linkedDataTableIds = confirmed.linkedDataTableIds();
+            Map<String, Long> otherLinkedDataTableIds = otherConfirmed.linkedDataTableIds();
+
+            for (String linkColumn : links.keySet()) {
+                if (!Objects.equals(linkedDataTableIds.get(linkColumn), otherLinkedDataTableIds.get(linkColumn))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     public static List<MissingNeed> missingNeeds(
-        AppNeeds needs, ConfirmedNeeds confirmedNeeds, UUID appProjectUuid) {
+        AppNeeds needs, ConfirmedNeeds confirmedNeeds, UUID appProjectUuid,
+        BiFunction<TableNeed, Confirmed<TableNeed>, @Nullable String> findMovedLinkColumn) {
 
         List<MissingNeed> missingNeeds = new ArrayList<>();
 
         addMissing(
             missingNeeds, WORKFLOW, "workflow", needs.workflows(), confirmedNeeds.workflows(),
-            (need, confirmedRows) -> match(need, confirmedRows, appProjectUuid), AppNeedRules::hash);
+            (need, confirmedRows) -> match(need, confirmedRows, appProjectUuid), AppNeedRules::hash,
+            (need, confirmed) -> null);
         addMissing(
             missingNeeds, TABLE, "table", needs.tables(), confirmedNeeds.tables(), AppNeedRules::match,
-            AppNeedRules::hash);
+            AppNeedRules::hash, findMovedLinkColumn);
         addMissing(
             missingNeeds, CONNECTION, "connection", needs.connections(), confirmedNeeds.connections(),
-            AppNeedRules::match, AppNeedRules::hash);
+            AppNeedRules::match, AppNeedRules::hash, (need, confirmed) -> null);
         addMissing(
             missingNeeds, API_COLLECTION, "API collection", needs.apiCollections(), confirmedNeeds.apiCollections(),
-            AppNeedRules::match, AppNeedRules::hash);
+            AppNeedRules::match, AppNeedRules::hash, (need, confirmed) -> null);
 
         return missingNeeds;
     }
@@ -165,7 +181,7 @@ public final class AppNeedRules {
     private static <T> void addMissing(
         List<MissingNeed> missingNeeds, String kind, String kindLabel, Map<String, T> needs,
         Map<String, List<Confirmed<T>>> confirmedNeeds, BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match,
-        Function<T, String> hash) {
+        Function<T, String> hash, BiFunction<T, Confirmed<T>, @Nullable String> findMovedLinkColumn) {
 
         for (Map.Entry<String, T> entry : new TreeMap<>(needs).entrySet()) {
             String key = entry.getKey();
@@ -173,8 +189,12 @@ public final class AppNeedRules {
 
             Optional<Confirmed<T>> confirmedNeed = match.apply(need, confirmedNeeds.getOrDefault(key, List.of()));
 
-            if (confirmedNeed.isEmpty()) {
-                missingNeeds.add(new MissingNeed(kind, key, hash.apply(need), need, kindLabel + " " + key));
+            String movedLinkColumn = confirmedNeed.isEmpty()
+                ? null : findMovedLinkColumn.apply(need, confirmedNeed.get());
+
+            if (confirmedNeed.isEmpty() || movedLinkColumn != null) {
+                missingNeeds.add(
+                    new MissingNeed(kind, key, hash.apply(need), need, kindLabel + " " + key, movedLinkColumn));
             }
         }
     }
@@ -426,13 +446,16 @@ public final class AppNeedRules {
                 .toList();
         }
 
-        Set<@Nullable Long> fillingIds = new HashSet<>();
-
-        for (Confirmed<T> candidate : candidates) {
-            fillingIds.add(candidate.fillingId());
+        if (candidates.isEmpty()) {
+            return Optional.empty();
         }
 
-        return fillingIds.size() == 1 ? Optional.of(candidates.getFirst()) : Optional.empty();
+        Confirmed<T> firstCandidate = candidates.getFirst();
+
+        boolean sameFilling = candidates.stream()
+            .allMatch(candidate -> isSameFilling(need, firstCandidate, candidate));
+
+        return sameFilling ? Optional.of(firstCandidate) : Optional.empty();
     }
 
     private static List<String> sort(Collection<String> values) {
@@ -445,6 +468,8 @@ public final class AppNeedRules {
         return AppHashes.toSha256(json.getBytes(StandardCharsets.UTF_8));
     }
 
-    public record MissingNeed(String kind, String key, String needHash, Object need, String label) {
+    public record MissingNeed(
+        String kind, String key, String needHash, Object need, String label, @Nullable String linkColumn) {
+
     }
 }

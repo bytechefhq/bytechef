@@ -30,6 +30,7 @@ import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -137,14 +138,20 @@ class AppPreviews {
             TableNeed need = acceptedNeeds.tables()
                 .get(row.getKey());
 
-            if (need == null || !Objects.equals(need.tableName(), readNeed(row.getNeed(), TableNeed.class)
-                .tableName()) ||
-                !appNeedFillings.fitsShape(preview, AppNeedFillings.TABLE, need, row.getDataTableId())) {
+            TableNeed rowNeed = readNeed(row.getNeed(), TableNeed.class);
 
-                appDataTableService.withdraw(previewId, row.getKey(), row.getNeedHash());
-            } else {
-                appDataTableService.withdraw(previewId, row.getKey(), row.getNeedHash());
-                appDataTableService.confirm(previewId, row.getKey(), need, row.getDataTableId());
+            Optional<Map<String, Long>> linkedDataTableIds = Optional.empty();
+
+            if (need != null && Objects.equals(need.tableName(), rowNeed.tableName())) {
+                linkedDataTableIds = appNeedFillings.fetchFittingLinkedTables(
+                    preview, need, row.getDataTableId(), row.getLinkedDataTableIds());
+            }
+
+            appDataTableService.withdraw(previewId, row.getKey(), row.getNeedHash());
+
+            if (linkedDataTableIds.isPresent()) {
+                appDataTableService.confirm(
+                    previewId, row.getKey(), need, row.getDataTableId(), linkedDataTableIds.get());
             }
         }
 

@@ -27,6 +27,11 @@ public record ConfirmedNeeds(
     Map<String, List<Confirmed<ConnectionNeed>>> connections,
     Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections) {
 
-    public record Confirmed<T>(T need, @Nullable Long fillingId) {
+    @SuppressFBWarnings("EI")
+    public record Confirmed<T>(T need, @Nullable Long fillingId, Map<String, Long> linkedDataTableIds) {
+
+        public Confirmed(T need, @Nullable Long fillingId) {
+            this(need, fillingId, Map.of());
+        }
     }
 }

@@ -262,7 +262,20 @@ final class ByteChefAppPlanTableReviewer {
         }
 
         try {
-            return AppDataTableBindingRules.getBindableDataTableInfo(appInstance, dataTableService, dataTableId);
+            DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
+                appInstance, dataTableService, dataTableId);
+
+            String listedLinkColumn = getListedLinkColumn(table, dataTableInfo);
+
+            if (listedLinkColumn != null) {
+                problems.add(
+                    "%s: Data table '%s' has the link column '%s' and cannot be bound".formatted(
+                        label, dataTableInfo.name(), listedLinkColumn));
+
+                return null;
+            }
+
+            return dataTableInfo;
         } catch (ConfigurationException configurationException) {
             ByteChefAppPlanProblems.add(problems, label, configurationException);
 
@@ -312,6 +325,28 @@ final class ByteChefAppPlanTableReviewer {
 
             if (existingColumns.containsKey(usedColumnKey) && !columnKeys.contains(usedColumnKey)) {
                 return "the column '%s' must also be listed in columns".formatted(usedColumn);
+            }
+        }
+
+        return null;
+    }
+
+    private static @Nullable String getListedLinkColumn(PlannedTable table, DataTableInfo dataTableInfo) {
+        Set<String> listedColumnKeys = new HashSet<>();
+
+        for (String column : table.columns()) {
+            if (column != null) {
+                listedColumnKeys.add(AppDataTableBindingRules.toColumnKey(column));
+            }
+        }
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            String columnName = columnSpec.name();
+
+            if (columnSpec.type() == ColumnType.LINK &&
+                listedColumnKeys.contains(AppDataTableBindingRules.toColumnKey(columnName))) {
+
+                return columnName;
             }
         }
 
