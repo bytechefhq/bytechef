@@ -633,6 +633,43 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
     }
 
     @Test
+    void testATableIsSuggestedForThePromotedNeedAndNotForTheWiderConfirmedOne() {
+        long sourceDataTableId = 7001L;
+
+        stubRequestsLinkedTo(sourceDataTableId, 7010L);
+        stubLinkedTable(7010L, "customers", "name", "city");
+        stubLinkedTable(7020L, "customers", "name");
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(
+                List.of(
+                    new DataTableInfo(
+                        7002L, "requests", null, null,
+                        List.of(new ColumnSpec("title", ColumnType.STRING), linkColumn("customer", 7020L)),
+                        Instant.now())));
+
+        long appId = createByteChefApp("Tables");
+
+        int widerVersion = publishTableNeeds(
+            appId, Map.of("requests", linkedRequestsNeed("customers", "name", "city")));
+
+        long sourceProjectDeploymentId = deploy(widerVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), widerVersion,
+            new AppNeedChoices(Map.of("requests", sourceDataTableId), Map.of(), Map.of(), Map.of()));
+
+        assertAppWarning(
+            sourceProjectDeploymentId, "table requests (no table \"requests\" with its columns in Staging)");
+
+        changeVersion(
+            sourceProjectDeploymentId,
+            publishTableNeeds(appId, Map.of("requests", linkedRequestsNeed("customers", "name"))));
+
+        assertAppWarning(sourceProjectDeploymentId, "table requests (suggested table \"requests\")");
+    }
+
+    @Test
     void testTheIdsOfTheSourceStayInTheSourceAndAMovedLinkStopsThePromotion() {
         long sourceDataTableId = 7001L;
         long stagingDataTableId = 7002L;

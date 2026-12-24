@@ -289,17 +289,17 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             needStates, WORKFLOW, needs.workflows(), targetNeeds.workflows(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.workflows(),
             (need, confirmedNeeds) -> AppNeedRules.match(need, confirmedNeeds, appProjectUuid),
-            sourceFilling -> suggestDeployment(sourceFilling, needContext));
+            (need, sourceFilling) -> suggestDeployment(sourceFilling, needContext));
         addNeedStates(
             needStates, TABLE, needs.tables(), targetNeeds.tables(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.tables(), AppNeedRules::match,
-            sourceFilling -> suggestTable(sourceFilling, needContext));
+            (need, sourceFilling) -> suggestTable(need, sourceFilling, needContext));
         addNeedStates(
             needStates, CONNECTION, needs.connections(), targetNeeds.connections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.connections(), AppNeedRules::match, sourceFilling -> null);
+            sourceConfirmedNeeds.connections(), AppNeedRules::match, (need, sourceFilling) -> null);
         addNeedStates(
             needStates, API_COLLECTION, needs.apiCollections(), targetNeeds.apiCollections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, sourceFilling -> null);
+            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, (need, sourceFilling) -> null);
 
         return needStates;
     }
@@ -340,7 +340,9 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
                 projectDeployment.getName(), PromotionEnvironmentUtils.displayName(needContext.targetEnvironment())));
     }
 
-    private @Nullable String suggestTable(Confirmed<TableNeed> sourceFilling, NeedContext needContext) {
+    private @Nullable String suggestTable(
+        TableNeed need, Confirmed<TableNeed> sourceFilling, NeedContext needContext) {
+
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
         Long sourceDataTableId = sourceFilling.fillingId();
 
@@ -360,7 +362,6 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         }
 
         DataTableInfo sourceDataTable = sourceDataTableInfo.get();
-        TableNeed need = sourceFilling.need();
 
         String tableName = sourceDataTable.name();
         Map<String, ColumnType> columns = need.columns();
@@ -391,7 +392,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         NeedStates needStates, String kind, Map<String, T> needs, Map<String, T> targetNeeds,
         BiPredicate<T, T> isWithin, Map<String, List<Confirmed<T>>> sourceConfirmedNeeds,
         BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match,
-        Function<Confirmed<T>, @Nullable String> suggest) {
+        BiFunction<T, Confirmed<T>, @Nullable String> suggest) {
 
         for (Map.Entry<String, T> entry : new TreeMap<>(needs).entrySet()) {
             T need = entry.getValue();
@@ -401,7 +402,8 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
                 Optional<Confirmed<T>> sourceFilling = match.apply(
                     need, sourceConfirmedNeeds.getOrDefault(entry.getKey(), List.of()));
 
-                String suggestion = sourceFilling.map(suggest)
+                String suggestion = sourceFilling
+                    .map(confirmed -> suggest.apply(need, confirmed))
                     .orElse(null);
 
                 needStates.addMissingNeed(label, suggestion);

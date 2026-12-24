@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +136,25 @@ public final class AppNeedRules {
         return match(need, filterFilled(confirmedNeeds, filled), AppNeedRules::isWithin);
     }
 
+    public static Map<String, Long> getLinkedDataTableIds(TableNeed need, Confirmed<TableNeed> confirmed) {
+        Map<String, Long> confirmedDataTableIds = confirmed.linkedDataTableIds();
+        TableNeed confirmedNeed = confirmed.need();
+        Map<String, LinkNeed> confirmedLinks = confirmedNeed.links();
+        Map<String, Long> linkedDataTableIds = new HashMap<>();
+        Map<String, LinkNeed> links = need.links();
+
+        for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
+            String linkColumn = entry.getKey();
+            Long confirmedDataTableId = confirmedDataTableIds.get(linkColumn);
+
+            if (confirmedDataTableId != null && isLinkWithin(entry.getValue(), confirmedLinks.get(linkColumn))) {
+                linkedDataTableIds.put(linkColumn, confirmedDataTableId);
+            }
+        }
+
+        return linkedDataTableIds;
+    }
+
     public static <T> boolean isSameFilling(T need, Confirmed<T> confirmed, Confirmed<T> otherConfirmed) {
         if (!Objects.equals(confirmed.fillingId(), otherConfirmed.fillingId())) {
             return false;
@@ -210,10 +230,7 @@ public final class AppNeedRules {
 
     private static boolean areLinksWithin(Map<String, LinkNeed> links, Map<String, LinkNeed> confirmedLinks) {
         for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
-            LinkNeed link = entry.getValue();
-            LinkNeed confirmedLink = confirmedLinks.get(entry.getKey());
-
-            if (link == null || confirmedLink == null || !isLinkWithin(link, confirmedLink)) {
+            if (!isLinkWithin(entry.getValue(), confirmedLinks.get(entry.getKey()))) {
                 return false;
             }
         }
@@ -231,7 +248,11 @@ public final class AppNeedRules {
             .toList();
     }
 
-    private static boolean isLinkWithin(LinkNeed link, LinkNeed confirmedLink) {
+    private static boolean isLinkWithin(@Nullable LinkNeed link, @Nullable LinkNeed confirmedLink) {
+        if (link == null || confirmedLink == null) {
+            return false;
+        }
+
         Map<String, ColumnType> columns = link.columns();
         Map<String, ColumnType> confirmedColumns = confirmedLink.columns();
 

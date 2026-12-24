@@ -719,6 +719,39 @@ class AppNeedRulesTest {
         }
     }
 
+    @Test
+    void testOnlyTheTablesOfLinksWithinTheConfirmedOnesCount() {
+        Map<String, LinkNeed> confirmedLinks = new LinkedHashMap<>();
+
+        confirmedLinks.put("customer", CUSTOMER_LINK);
+        confirmedLinks.put("supplier", null);
+
+        Confirmed<TableNeed> confirmedNeed = new Confirmed<>(
+            withLinks(confirmedLinks), 1L, Map.of("customer", 10L, "supplier", 30L));
+
+        LinkNeed narrowerLink = new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name");
+        LinkNeed widerLink = new LinkNeed(
+            "customers",
+            Map.of("name", ColumnType.STRING, "city", ColumnType.STRING, "phone", ColumnType.STRING), "name");
+        LinkNeed otherTableLink = new LinkNeed("suppliers", CUSTOMER_LINK.columns(), "name");
+        LinkNeed otherLabelLink = new LinkNeed("customers", CUSTOMER_LINK.columns(), "city");
+
+        for (LinkNeed link : List.of(CUSTOMER_LINK, narrowerLink)) {
+            assertThat(
+                AppNeedRules.getLinkedDataTableIds(
+                    withLinks(Map.of("customer", link, "supplier", CUSTOMER_LINK)), confirmedNeed))
+                        .isEqualTo(Map.of("customer", 10L));
+        }
+
+        for (LinkNeed link : List.of(widerLink, otherTableLink, otherLabelLink)) {
+            assertThat(AppNeedRules.getLinkedDataTableIds(withCustomerLink(link), confirmedNeed)).isEmpty();
+        }
+
+        assertThat(
+            AppNeedRules.getLinkedDataTableIds(
+                withCustomerLink(CUSTOMER_LINK), new Confirmed<>(withCustomerLink(CUSTOMER_LINK), 1L))).isEmpty();
+    }
+
     private static List<String> getMissingLabels(AppNeeds needs, ConfirmedNeeds confirmedNeeds, UUID appProjectUuid) {
         return AppNeedRules.missingNeeds(needs, confirmedNeeds, appProjectUuid, (need, confirmed) -> null)
             .stream()

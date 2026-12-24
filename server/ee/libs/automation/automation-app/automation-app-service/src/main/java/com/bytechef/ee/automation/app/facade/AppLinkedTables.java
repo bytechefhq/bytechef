@@ -106,8 +106,8 @@ public class AppLinkedTables {
 
         try {
             dataTableInfo = fetchDataTableInfo(workspaceId, environmentId, dataTableId);
-        } catch (RuntimeException runtimeException) {
-            log.warn("The links of data table {} could not be compared", dataTableId, runtimeException);
+        } catch (UnsupportedOperationException unsupportedOperationException) {
+            log.warn("The links of data table {} could not be compared", dataTableId, unsupportedOperationException);
 
             return null;
         }

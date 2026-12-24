@@ -34,6 +34,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppInstanceEnvironmentResolver;
@@ -320,6 +321,71 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testChoosingTheSameTableAgainKeepsARenamedLinkedTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+        stubLinkedTable(CUSTOMERS_ID, "clients", "name");
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
+    }
+
+    @Test
+    void testAVersionWithFewerLinksLeavesTheOtherLinkedTablesOut() {
+        long appId = createByteChefApp("Linked");
+        long suppliersId = 130L;
+
+        TableNeed customerNeed = linkedRequestsNeed("customers", "name");
+
+        Map<String, LinkNeed> customerLinks = customerNeed.links();
+
+        TableNeed customerAndSupplierNeed = new TableNeed(
+            "requests",
+            Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK, "supplier", ColumnType.LINK),
+            customerNeed.operations(), null, List.of(), Map.of(),
+            Map.of(
+                "customer", customerLinks.get("customer"), "supplier",
+                new LinkNeed("suppliers", Map.of("title", ColumnType.STRING), "title")));
+        TableNeed ownedNeed = new TableNeed(
+            "suppliers", REQUEST_COLUMNS, Set.of(AppDataTableOperation.READ), "requester", List.of(), Map.of());
+
+        stubTable(
+            REQUESTS_ID, "requests", new ColumnSpec("title", ColumnType.STRING), linkColumn("customer", CUSTOMERS_ID),
+            linkColumn("supplier", suppliersId));
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+        stubLinkedTable(suppliersId, "suppliers", "requester", "title");
+
+        int projectVersion = publishRequestsNeed(appId, customerAndSupplierNeed);
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        int narrowerVersion = publishTableNeeds(appId, Map.of("mine", ownedNeed, "requests", customerNeed));
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, narrowerVersion,
+            new AppNeedChoices(Map.of("mine", suppliersId), Map.of(), Map.of(), Map.of()));
+        changeVersion(projectDeploymentId, narrowerVersion);
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactlyInAnyOrder(
+            Map.of("customer", CUSTOMERS_ID, "supplier", suppliersId), Map.of("customer", CUSTOMERS_ID), Map.of());
+    }
+
+    @Test
     void testAVersionNeverTakesTheLinkedTableOfAnotherRow() {
         long appId = createByteChefApp("Linked");
 
@@ -419,6 +485,7 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         changeVersion(projectDeploymentId, sameNeedVersion);
 
         when(dataTableService.fetchDataTableInfo(eq(REQUESTS_ID), anyLong())).thenReturn(Optional.empty());
+        when(dataTableService.fetchDataTableInfo(eq(CUSTOMERS_ID), anyLong())).thenReturn(Optional.empty());
 
         int widerVersion = publishTableNeeds(appId, Map.of("requests", requestsNeed, ITEMS, itemsNeed));
 
@@ -433,6 +500,8 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
             .thenThrow(new UnsupportedOperationException());
 
         assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, widerVersion)).isEmpty();
+
+        changeVersion(projectDeploymentId, sameNeedVersion);
     }
 
     @Test
