@@ -135,7 +135,7 @@ list only once; copy it to send it twice.
 - `Dialog {open, title, onClose, actions?}`, `Tabs {tabs: {label, value}[], value, onChange(value)}`, `Stat {label, value}`,
   `Spinner {label?}`
 - `Chart {type: 'bar' | 'line' | 'pie', summary | data, x, series: {key, label}[], splitBy?, title, format?}`: `x` is the
-  column with the categories, each `key` one with numbers.
+  column with the categories, each `key` a measure or a column with numbers.
 
       const perMonth = useSummary('requests', {
           groupBy: {column: 'created', unit: 'month'},
@@ -145,13 +145,14 @@ list only once; copy it to send it twice.
       <Chart type="bar" title="Requests per month" summary={perMonth} x="created"
           series={[{key: 'total', label: 'Requests'}]} />
 
-    - Pass the whole result of `useSummary` as `summary`, not its groups as `data`. Then the chart adds missing periods, says
-      when groups are missing, and shows loading, errors and "Nothing to show yet" itself.
-    - Use `data` only for small lists of your own, never for the rows of `useTable`, which are one page: when more
-      rows match, the chart says so. `data` shows no sign while it loads.
-    - `title` is required. It stands above the chart and names it for screen readers.
-    - `splitBy` is the second column of `groupBy` and draws one series for each of its values. Write one entry in `series`
-      then, and also for a pie.
+    - Pass the whole result of `useSummary` as `summary`, unchanged. Then the chart adds missing periods and shows by
+      itself that groups are missing, that it loads, an error, or "Nothing to show yet".
+    - `data` is a small list of your own, one row per category, `[]` until you have it; never the rows of `useTable`, which
+      are one page. Rows you calculate from `groups`, such as a share for `'percent'`, are `data` too: show
+      `isLoading`, `error` and `isTruncated` yourself.
+    - `title` is required and stands above the chart; its card needs none.
+    - `splitBy` is the second column of `groupBy` and draws one series for each of its values. With it, and in a
+      pie, `series` has one entry.
     - `format` is `'number'`, `'percent'` (0.25 is 25%) or a currency code such as `'EUR'`.
-    - For a chart per day set `limit: 500` in `useSummary`; the default holds only 100 groups.
+    - For a chart per day, or with `splitBy`, set `limit: 500` in `useSummary`; 100 groups are the default.
     - Put charts in a card, a stack or columns. A chart has no click events.
