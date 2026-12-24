@@ -10,18 +10,18 @@ package com.bytechef.ee.automation.app.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
-import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.exception.ConfigurationException;
@@ -76,7 +76,7 @@ public class ByteChefAppCallApiController {
     private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
     private final ByteChefAppPublishFacade byteChefAppPublishFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
-    private final ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
+    private final AppTableExecutionFacade appTableExecutionFacade;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
@@ -84,7 +84,7 @@ public class ByteChefAppCallApiController {
         ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
         ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade,
         ByteChefAppPublishFacade byteChefAppPublishFacade, ByteChefAppSourceFacade byteChefAppSourceFacade,
-        ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade, ObjectMapper objectMapper) {
+        AppTableExecutionFacade appTableExecutionFacade, ObjectMapper objectMapper) {
 
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
@@ -92,7 +92,7 @@ public class ByteChefAppCallApiController {
         this.byteChefAppPreviewReportFacade = byteChefAppPreviewReportFacade;
         this.byteChefAppPublishFacade = byteChefAppPublishFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
-        this.byteChefAppTableExecutionFacade = byteChefAppTableExecutionFacade;
+        this.appTableExecutionFacade = appTableExecutionFacade;
     }
 
     @PostMapping(path = "/{id}/calls", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -176,20 +176,20 @@ public class ByteChefAppCallApiController {
     private Object call(ByteChefAppCallRequest byteChefAppCallRequest) {
         return switch (byteChefAppCallRequest) {
             case ByteChefAppCallRequest.DeleteRow(String key, long rowId) -> {
-                byteChefAppTableExecutionFacade.delete(key, rowId);
+                appTableExecutionFacade.delete(key, rowId);
 
                 yield Map.of();
             }
             case ByteChefAppCallRequest.GetRun(String runId) ->
                 toRun(appWorkflowExecutionFacade.getWorkflowRun(runId));
             case ByteChefAppCallRequest.InsertRow(String key, Map<String, Object> values) ->
-                byteChefAppTableExecutionFacade.insert(key, values);
+                appTableExecutionFacade.insert(key, values);
             case ByteChefAppCallRequest.ListRows listRows ->
-                toPage(byteChefAppTableExecutionFacade.list(listRows.key(), listRows.query()));
+                toPage(appTableExecutionFacade.list(listRows.key(), listRows.query()));
             case ByteChefAppCallRequest.RunWorkflow(String key, Map<String, Object> input) ->
                 toRun(appWorkflowExecutionFacade.executeWorkflow(key, input, null));
             case ByteChefAppCallRequest.UpdateRow(String key, long rowId, Map<String, Object> values) ->
-                byteChefAppTableExecutionFacade.update(key, rowId, values);
+                appTableExecutionFacade.update(key, rowId, values);
         };
     }
 
@@ -224,11 +224,11 @@ public class ByteChefAppCallApiController {
         return toResponse(problemDetail, httpHeaders);
     }
 
-    private static Map<String, Object> toPage(ByteChefAppTablePageDTO byteChefAppTablePageDTO) {
+    private static Map<String, Object> toPage(AppTablePageDTO appTablePageDTO) {
         Map<String, Object> page = new LinkedHashMap<>();
 
-        page.put("rows", byteChefAppTablePageDTO.rows());
-        page.put("total", byteChefAppTablePageDTO.total());
+        page.put("rows", appTablePageDTO.rows());
+        page.put("total", appTablePageDTO.total());
 
         return page;
     }

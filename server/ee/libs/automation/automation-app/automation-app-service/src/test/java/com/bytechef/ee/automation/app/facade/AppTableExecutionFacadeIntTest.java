@@ -27,8 +27,8 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
@@ -122,9 +122,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(classes = AppIntTestConfiguration.class)
 @Import({
     PostgreSQLContainerConfiguration.class,
-    ByteChefAppTableExecutionFacadeIntTest.CommittedDataTableWebhookEvents.class
+    AppTableExecutionFacadeIntTest.CommittedDataTableWebhookEvents.class
 })
-class ByteChefAppTableExecutionFacadeIntTest {
+class AppTableExecutionFacadeIntTest {
 
     private static final int ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
     private static final String KEY = "requests";
@@ -156,7 +156,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
+    private AppTableExecutionFacade appTableExecutionFacade;
 
     @Autowired
     private CommittedDataTableWebhookEvents committedDataTableWebhookEvents;
@@ -215,7 +215,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     @Test
     void testInsertRefusesNonWritableColumn() {
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "status", "Approved")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "status", "Approved")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'status'");
 
         assertThat(countRows()).isZero();
@@ -234,10 +234,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
         Map<String, Object> values = Map.of(columnName, "42");
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            () -> appTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
             "'" + columnName + "'");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, values),
+            () -> appTableExecutionFacade.update(KEY, rowId, values),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
 
         assertThat(countRows()).isEqualTo(1);
@@ -255,10 +255,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         for (Map<String, Object> sentValues : List.of(Map.<String, Object>of("TITLE", "Desk"), values)) {
             assertRefused(
-                () -> byteChefAppTableExecutionFacade.insert(KEY, sentValues),
+                () -> appTableExecutionFacade.insert(KEY, sentValues),
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
             assertRefused(
-                () -> byteChefAppTableExecutionFacade.update(KEY, rowId, sentValues),
+                () -> appTableExecutionFacade.update(KEY, rowId, sentValues),
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
         }
 
@@ -277,9 +277,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
             () -> list(KEY, List.of(List.of(filter("ID", Operation.EQUALS, 1)))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'ID' doesn't exist, use 'id'");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
+            () -> appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort("Created_At", DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'Created_At' doesn't exist, use 'created_at'");
     }
@@ -330,7 +330,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testInsertAppliesServerSetValues() {
-        Map<String, Object> row = byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "amount", 12));
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "amount", 12));
 
         assertThat(row)
             .containsEntry("title", "Laptop")
@@ -361,7 +361,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
                     "created_by", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null),
                     "created_on", new AppServerSetValue(AppServerSetValueType.NOW, null))));
 
-        Map<String, Object> row = byteChefAppTableExecutionFacade.insert("numbers", Map.of("title", "Laptop"));
+        Map<String, Object> row = appTableExecutionFacade.insert("numbers", Map.of("title", "Laptop"));
 
         assertThat(String.valueOf(row.get("owner_id"))).startsWith("41");
         assertThat(String.valueOf(row.get("created_by"))).startsWith("41");
@@ -372,13 +372,13 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         assertThat(countListed("numbers", null)).isZero();
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.delete("numbers", (long) row.get("id")),
+            () -> appTableExecutionFacade.delete("numbers", (long) row.get("id")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
     @Test
     void testInsertWithoutValuesStoresOwnerAndServerSetValues() {
-        Map<String, Object> row = byteChefAppTableExecutionFacade.insert(KEY, Map.of());
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of());
 
         assertThat(row)
             .containsEntry("title", null)
@@ -389,16 +389,16 @@ class ByteChefAppTableExecutionFacadeIntTest {
     @Test
     void testInsertRefusesValueTheColumnCannotHold() {
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("amount", "secret-value")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("amount", "secret-value")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "amount");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", List.of("a"))),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", List.of("a"))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "title");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "a\u0000b")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "a\u0000b")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("amount", "1e200")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("amount", "1e200")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         assertThat(countRows()).isZero();
@@ -415,7 +415,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         insertRowOf(USER_B_ID, "Phone");
         insertRow(Map.of("title", "Ownerless"));
 
-        ByteChefAppTablePageDTO page = list(KEY, List.of(List.of(filter("title", Operation.NOT_EMPTY, null))));
+        AppTablePageDTO page = list(KEY, List.of(List.of(filter("title", Operation.NOT_EMPTY, null))));
 
         assertThat(page.total()).isEqualTo(1);
         assertThat(page.rows()).hasSize(1);
@@ -476,9 +476,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "c");
         insertRowOf(USER_A_ID, "a");
 
-        ByteChefAppTablePageDTO page = byteChefAppTableExecutionFacade.list(
+        AppTablePageDTO page = appTableExecutionFacade.list(
             KEY,
-            new ByteChefAppTableQueryDTO(
+            new AppTableQueryDTO(
                 null, List.of(new DataTableRowSort("title", DataTableRowSort.Direction.DESC)), 1, 1));
 
         assertThat(page.total()).isEqualTo(3);
@@ -499,9 +499,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "a4");
 
         for (Object value : List.of(lastSeenRowId, String.valueOf(lastSeenRowId))) {
-            ByteChefAppTablePageDTO page = byteChefAppTableExecutionFacade.list(
+            AppTablePageDTO page = appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     List.of(List.of(filter("id", Operation.GREATER, value))),
                     List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 200, 0));
 
@@ -530,9 +530,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
         insertRowOf(USER_B_ID, "Phone");
 
         assertThat(listRows(KEY, null)).containsExactly(Map.of("id", rowId, "title", "Laptop"));
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
             .isEqualTo(Map.of("id", rowId, "title", "Desk"));
-        assertThat(byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Chair")))
+        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Chair")))
             .containsOnlyKeys("id", "title");
     }
 
@@ -549,15 +549,15 @@ class ByteChefAppTableExecutionFacadeIntTest {
             () -> list(KEY, List.of(List.of(filter(columnName, Operation.NOT_EMPTY, null)))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
+            () -> appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
         assertOnlyTitles(
-            byteChefAppTableExecutionFacade.list(
+            appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     List.of(List.of(filter("title", Operation.EQUALS, "Laptop"))),
                     List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 10, 0)),
             "Laptop");
@@ -572,9 +572,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
             () -> list(KEY, List.of(List.of(filter("ſtatus", Operation.EQUALS, "x")))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
+            () -> appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort("ctid", DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'ctid'");
     }
@@ -588,8 +588,8 @@ class ByteChefAppTableExecutionFacadeIntTest {
             () -> list(KEY, List.of(List.of(filter("amount", Operation.EQUALS, "secret-value")))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
-                KEY, new ByteChefAppTableQueryDTO(null, Arrays.asList((DataTableRowSort) null), 10, 0)),
+            () -> appTableExecutionFacade.list(
+                KEY, new AppTableQueryDTO(null, Arrays.asList((DataTableRowSort) null), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         for (ExternalInvocationEvent event : captureRecordedEvents()) {
@@ -603,8 +603,8 @@ class ByteChefAppTableExecutionFacadeIntTest {
     })
     void testListRefusesLimitAndOffsetOutOfRange(int limit, int offset) {
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
-                KEY, new ByteChefAppTableQueryDTO(null, null, limit, offset)),
+            () -> appTableExecutionFacade.list(
+                KEY, new AppTableQueryDTO(null, null, limit, offset)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
     }
 
@@ -615,8 +615,8 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testListAcceptsLimitInRange(int limit) {
         insertRowOf(USER_A_ID, "Laptop");
 
-        ByteChefAppTablePageDTO page = byteChefAppTableExecutionFacade.list(
-            KEY, new ByteChefAppTableQueryDTO(null, null, limit, 0));
+        AppTablePageDTO page = appTableExecutionFacade.list(
+            KEY, new AppTableQueryDTO(null, null, limit, 0));
 
         assertOnlyOwnTitles(page, "Laptop");
     }
@@ -632,7 +632,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         expectedValues.put("title", "Desk");
 
-        Map<String, Object> row = byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"));
+        Map<String, Object> row = appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"));
 
         assertThat(row)
             .containsEntry("id", rowId)
@@ -649,7 +649,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         values.put("title", null);
 
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, values)).containsEntry("title", null);
+        assertThat(appTableExecutionFacade.update(KEY, rowId, values)).containsEntry("title", null);
         assertThat(getRowValues(rowId)).containsEntry("title", null);
     }
 
@@ -660,10 +660,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         DataTableRow before = getRow(rowId);
 
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of())).containsEntry("title", "Laptop");
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of())).containsEntry("title", "Laptop");
         assertThat(getRow(rowId)).isEqualTo(before);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, otherRowId, Map.of()),
+            () -> appTableExecutionFacade.update(KEY, otherRowId, Map.of()),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
@@ -674,10 +674,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
         DataTableRow before = getRow(rowId);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, 987654L, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, 987654L, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRow(rowId)).isEqualTo(before);
@@ -697,7 +697,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRowValues(rowId))
@@ -717,7 +717,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
@@ -726,12 +726,12 @@ class ByteChefAppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
         long otherOwnRowId = insertRowOf(USER_A_ID, "Desk");
 
-        byteChefAppTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, rowId);
 
         assertThat(dataTableRowService.getRow(requestsTableId, rowId, ENVIRONMENT_ID)).isNull();
         assertThat(getRow(otherOwnRowId)).isNotNull();
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
     @Test
@@ -741,7 +741,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         DataTableRow before = getRow(rowId);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRow(rowId)).isEqualTo(before);
     }
@@ -758,10 +758,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
         assertThat(countListed(KEY, null)).isEqualTo(2);
         assertThat(countListed(KEY, List.of(List.of()))).isEqualTo(2);
         assertThat(countListed(KEY, List.of(List.of(filter("title", Operation.EQUALS, "Phone"))))).isEqualTo(1);
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
             .containsEntry("title", "Desk");
 
-        byteChefAppTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, rowId);
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(getRowValues(otherRowId)).containsEntry("title", "Laptop");
@@ -789,7 +789,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             AppTestFixture.INSTANCE_PROJECT_VERSION + 1, appInstance.getProjectDeploymentId());
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertThat(list(KEY, null)).isNotNull();
         assertThat(countRows()).isEqualTo(1);
     }
@@ -801,16 +801,16 @@ class ByteChefAppTableExecutionFacadeIntTest {
         bind(AppDataTableOperation.READ, AppDataTableOperation.CREATE);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
 
         bind(AppDataTableOperation.UPDATE);
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
 
         assertThat(getRowValues(rowId)).containsEntry("title", "Laptop");
@@ -821,15 +821,15 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testWithoutReadOnlyTheRowIdIsReturned() {
         bind(AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE);
 
-        Map<String, Object> insertedRow = byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
+        Map<String, Object> insertedRow = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
 
         assertThat(insertedRow).containsOnlyKeys("id");
 
         long rowId = (long) insertedRow.get("id");
 
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
             .isEqualTo(Map.of("id", rowId));
-        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of())).isEqualTo(Map.of("id", rowId));
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of())).isEqualTo(Map.of("id", rowId));
         assertThat(getRowValues(rowId)).containsEntry("title", "Desk");
     }
 
@@ -851,10 +851,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
         setMaxSizeBytes(1);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "A much longer title")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "A much longer title")),
             AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
 
         assertThat(countRows()).isEqualTo(1);
@@ -933,7 +933,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
@@ -946,10 +946,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
         dataTableService.removeColumn(requestsTableId, "amount", ENVIRONMENT_ID);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk", "amount", 5)),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk", "amount", 5)),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
-        assertThat(byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk"))).containsEntry("title", "Desk");
+        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Desk"))).containsEntry("title", "Desk");
         assertOnlyOwnTitles(list(KEY, null), "Desk");
     }
 
@@ -965,7 +965,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         appService.updateStatus(appInstance.getAppId(), AppStatus.SUSPENDED);
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")), AppErrorType.APP_DISABLED);
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")), AppErrorType.APP_DISABLED);
 
         assertThat(countRows()).isZero();
     }
@@ -1012,9 +1012,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         switch (operation) {
             case READ -> list(KEY, List.of(List.of(filter("title", Operation.EQUALS, "secret-value"))));
-            case CREATE -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "secret-value"));
-            case UPDATE -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "secret-value"));
-            case DELETE -> byteChefAppTableExecutionFacade.delete(KEY, rowId);
+            case CREATE -> appTableExecutionFacade.insert(KEY, Map.of("title", "secret-value"));
+            case UPDATE -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "secret-value"));
+            case DELETE -> appTableExecutionFacade.delete(KEY, rowId);
             default -> throw new IllegalStateException("Unexpected operation " + operation);
         }
 
@@ -1043,7 +1043,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     @Test
     void testRefusedCallIsRecordedAsErrorWithoutValues() {
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("status", "secret-value")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("status", "secret-value")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         List<ExternalInvocationEvent> events = captureRecordedEvents();
@@ -1067,7 +1067,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         assertRefusedWithName(
             () -> list(name, null), AppErrorType.APP_DATA_TABLE_NOT_FOUND, expectedName);
         assertRefusedWithName(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of(name, "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of(name, "Desk")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, expectedName);
         assertRefusedWithName(
             () -> list(KEY, List.of(List.of(filter(name, Operation.EQUALS, "Desk")))),
@@ -1105,7 +1105,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
                     "created_at", new AppServerSetValue(AppServerSetValueType.CONSTANT, "2026-02-30 10:00:00"))));
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1113,7 +1113,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testInsertStartsWorkflowsOnceItIsStored() {
-        Map<String, Object> row = byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
 
         assertThat(committedDataTableWebhookEvents.getRows())
             .extracting(DataTableRow::id)
@@ -1128,7 +1128,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         beforeInsertRow(() -> dataTableService.renameColumn(requestsTableId, columnName, "renamed", ENVIRONMENT_ID));
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1140,7 +1140,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         beforeInsertRow(() -> dataTableService.removeColumn(requestsTableId, "requester", ENVIRONMENT_ID));
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1152,12 +1152,12 @@ class ByteChefAppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+            () -> appTableExecutionFacade.insert(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, null),
+            () -> appTableExecutionFacade.update(KEY, rowId, null),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+            () -> appTableExecutionFacade.list(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(captureRecordedEvents()).hasSize(3);
@@ -1178,9 +1178,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
             () -> list(KEY, List.of(List.of(filter(columnName, Operation.STARTS_WITH, "ext")))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "' is not a column of the data table");
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.list(
+            () -> appTableExecutionFacade.list(
                 KEY,
-                new ByteChefAppTableQueryDTO(
+                new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "' is not a column of the data table");
     }
@@ -1221,14 +1221,14 @@ class ByteChefAppTableExecutionFacadeIntTest {
         assertThat(getRow(rowId)).isEqualTo(before);
     }
 
-    private static void assertOnlyOwnTitles(ByteChefAppTablePageDTO page, String... titles) {
+    private static void assertOnlyOwnTitles(AppTablePageDTO page, String... titles) {
         assertThat(page.rows())
             .allSatisfy(row -> assertThat(row).containsEntry("requester", String.valueOf(USER_A_ID)))
             .extracting(row -> row.get("title"))
             .containsExactly((Object[]) titles);
     }
 
-    private static void assertOnlyTitles(ByteChefAppTablePageDTO page, String... titles) {
+    private static void assertOnlyTitles(AppTablePageDTO page, String... titles) {
         assertThat(page.rows()).extracting(row -> row.get("title"))
             .containsExactly((Object[]) titles);
     }
@@ -1260,8 +1260,8 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     private void assertUnavailableWithoutValues(Map<String, Object> values) {
         assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
-        assertThatThrownBy(() -> byteChefAppTableExecutionFacade.insert(KEY, values))
+            () -> appTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        assertThatThrownBy(() -> appTableExecutionFacade.insert(KEY, values))
             .hasMessageNotContainingAny("Hidden", "constant", "not a number");
 
         assertThat(captureRecordedEvents())
@@ -1311,7 +1311,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     private long countListed(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
-        ByteChefAppTablePageDTO page = list(key, conditions);
+        AppTablePageDTO page = list(key, conditions);
 
         return page.total();
     }
@@ -1389,9 +1389,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     private List<ThrowingCallable> getEveryCall(long rowId) {
         return List.of(
-            () -> list(KEY, null), () -> byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
-            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId));
+            () -> list(KEY, null), () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.delete(KEY, rowId));
     }
 
     private Map<String, Object> getExpectedRow(long rowId) {
@@ -1430,12 +1430,12 @@ class ByteChefAppTableExecutionFacadeIntTest {
         return insertRow(Map.of("title", title, "requester", String.valueOf(userId)));
     }
 
-    private ByteChefAppTablePageDTO list(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
-        return byteChefAppTableExecutionFacade.list(key, new ByteChefAppTableQueryDTO(conditions, null, 100, 0));
+    private AppTablePageDTO list(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
+        return appTableExecutionFacade.list(key, new AppTableQueryDTO(conditions, null, 100, 0));
     }
 
     private List<Map<String, Object>> listRows(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
-        ByteChefAppTablePageDTO page = list(key, conditions);
+        AppTablePageDTO page = list(key, conditions);
 
         return page.rows();
     }
@@ -1468,7 +1468,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
                 new ByteChefAppCallApiController(
                     callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
                     Mockito.mock(ByteChefAppPreviewReportFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
-                    Mockito.mock(ByteChefAppSourceFacade.class), byteChefAppTableExecutionFacade, objectMapper))
+                    Mockito.mock(ByteChefAppSourceFacade.class), appTableExecutionFacade, objectMapper))
             .build();
 
         return mockMvc.perform(

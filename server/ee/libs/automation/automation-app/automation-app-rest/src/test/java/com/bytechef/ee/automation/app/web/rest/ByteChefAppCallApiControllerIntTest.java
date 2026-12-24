@@ -33,6 +33,8 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
@@ -40,14 +42,12 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
-import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppUser;
@@ -201,7 +201,7 @@ class ByteChefAppCallApiControllerIntTest {
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @MockitoBean
-    private ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
+    private AppTableExecutionFacade appTableExecutionFacade;
 
     @MockitoBean(name = "corsConfigurationSource")
     private CorsConfigurationSource corsConfigurationSource;
@@ -241,8 +241,8 @@ class ByteChefAppCallApiControllerIntTest {
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(), 0));
+        when(appTableExecutionFacade.list(anyString(), any()))
+            .thenReturn(new AppTablePageDTO(List.of(), 0));
     }
 
     @Test
@@ -311,8 +311,8 @@ class ByteChefAppCallApiControllerIntTest {
 
     @Test
     void testList() throws Exception {
-        when(byteChefAppTableExecutionFacade.list(eq("requests"), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(Map.of("id", 7L, "status", "Waiting")), 41));
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "status", "Waiting")), 41));
 
         call(
             session("viewer"),
@@ -328,7 +328,7 @@ class ByteChefAppCallApiControllerIntTest {
                             JsonCompareMode.STRICT));
 
         assertThat(captureQuery()).isEqualTo(
-            new ByteChefAppTableQueryDTO(
+            new AppTableQueryDTO(
                 List.of(
                     List.of(
                         new DataTableRowFilter(
@@ -345,7 +345,7 @@ class ByteChefAppCallApiControllerIntTest {
     void testListWithoutQueryReadsTheFirstFiftyRows(String body) throws Exception {
         call(session("viewer"), body).andExpect(status().isOk());
 
-        assertThat(captureQuery()).isEqualTo(new ByteChefAppTableQueryDTO(List.of(), List.of(), 50, 0));
+        assertThat(captureQuery()).isEqualTo(new AppTableQueryDTO(List.of(), List.of(), 50, 0));
     }
 
     @Test
@@ -356,7 +356,7 @@ class ByteChefAppCallApiControllerIntTest {
         values.put("amount", 12.5);
         values.put("note", null);
 
-        when(byteChefAppTableExecutionFacade.insert("requests", values))
+        when(appTableExecutionFacade.insert("requests", values))
             .thenReturn(Map.of("id", 8L, "title", "Laptop"));
 
         call(
@@ -372,7 +372,7 @@ class ByteChefAppCallApiControllerIntTest {
         "9007199254740993", "\"9007199254740993\""
     })
     void testUpdateTakesTheRowIdAsANumberOrAsText(String rowId) throws Exception {
-        when(byteChefAppTableExecutionFacade.update("requests", 9007199254740993L, Map.of("title", "Phone")))
+        when(appTableExecutionFacade.update("requests", 9007199254740993L, Map.of("title", "Phone")))
             .thenReturn(Map.of("id", 9007199254740993L, "title", "Phone"));
 
         call(
@@ -390,7 +390,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(content().string("{}"));
 
-        verify(byteChefAppTableExecutionFacade).delete("requests", 7L);
+        verify(appTableExecutionFacade).delete("requests", 7L);
     }
 
     @Test
@@ -410,8 +410,8 @@ class ByteChefAppCallApiControllerIntTest {
         row.put("tooManyDigits", new BigDecimal("1234567890.123456789"));
         row.put("negative", new BigDecimal("-12345678901234567890.5"));
 
-        when(byteChefAppTableExecutionFacade.list(eq("requests"), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(row), 1));
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(row), 1));
 
         call(session("viewer"), LIST_BODY)
             .andExpect(status().isOk())
@@ -452,7 +452,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"));
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -474,7 +474,7 @@ class ByteChefAppCallApiControllerIntTest {
             missingScopeBody.replace("/12/", "/99999999999999999999/"));
         assertThat(getForbiddenBody("abc")).isEqualTo(missingScopeBody.replace("/12/", "/abc/"));
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -492,7 +492,7 @@ class ByteChefAppCallApiControllerIntTest {
 
         assertThat(getForbiddenBody("12")).isEqualTo(missingScopeBody);
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -506,14 +506,14 @@ class ByteChefAppCallApiControllerIntTest {
 
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), any());
     }
 
     @Test
     void testProductionInstanceTakesCallsWithAppUseOnly() throws Exception {
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), any());
         verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE");
     }
 
@@ -530,7 +530,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(requestBuilder.cookie(new Cookie("XSRF-TOKEN", CSRF_TOKEN)))
             .andExpect(status().isForbidden());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -538,7 +538,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(callRequest(LIST_BODY))
             .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -552,7 +552,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(callRequest(LIST_BODY).header("X-App-Key", appKey))
             .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -652,7 +652,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andReturn();
 
         assertNothingInternal(mvcResult);
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
 
         call(session("viewer"), largestBody).andExpect(status().isOk());
     }
@@ -680,7 +680,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(requestBuilder)
             .andExpect(status().isUnsupportedMediaType());
 
-        verifyNoInteractions(byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appTableExecutionFacade);
     }
 
     @Test
@@ -695,7 +695,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(appInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(appInstanceId))
             .thenReturn(Optional.of(appInstance(appInstanceId, AppHostingTarget.BYTECHEF)));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
 
         bytechefHosting.setCallsPerMinute(2);
 
@@ -749,7 +749,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("appErrors")
     void testAppErrorsAnswerTheirStatusAndName(AppErrorType errorType, int expectedStatus) throws Exception {
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", new SQLException("SELECT secret"), errorType));
 
         MvcResult mvcResult = call(session("viewer"), LIST_BODY)
@@ -768,7 +768,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("unexpectedExceptions")
     void testUnexpectedExceptionIs500WithAGeneralMessage(Exception exception) throws Exception {
-        doThrow(exception).when(byteChefAppTableExecutionFacade)
+        doThrow(exception).when(appTableExecutionFacade)
             .delete(anyString(), anyLong());
 
         MvcResult mvcResult = call(session("viewer"), DELETE_BODY)
@@ -796,7 +796,7 @@ class ByteChefAppCallApiControllerIntTest {
             appPrincipalReference.set(AppPrincipal.getCurrent());
 
             return null;
-        }).when(byteChefAppTableExecutionFacade)
+        }).when(appTableExecutionFacade)
             .delete(anyString(), anyLong());
 
         try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
@@ -829,14 +829,14 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(otherAppInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(otherAppInstanceId))
             .thenReturn(Optional.of(appInstance(otherAppInstanceId, AppHostingTarget.BYTECHEF)));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenAnswer(invocation -> {
+        when(appTableExecutionFacade.list(anyString(), any())).thenAnswer(invocation -> {
             cyclicBarrier.await(30, TimeUnit.SECONDS);
 
             AppPrincipal appPrincipal = AppPrincipal.getCurrent();
 
             cyclicBarrier.await(30, TimeUnit.SECONDS);
 
-            return new ByteChefAppTablePageDTO(List.of(), appPrincipal.appInstanceId());
+            return new AppTablePageDTO(List.of(), appPrincipal.appInstanceId());
         });
 
         try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
@@ -861,7 +861,7 @@ class ByteChefAppCallApiControllerIntTest {
     void testSessionStillWorksAfterAFailedCall() throws Exception {
         MockHttpSession session = session("viewer");
 
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
 
         call(session, LIST_BODY).andExpect(status().isInternalServerError());
 
@@ -1237,7 +1237,7 @@ class ByteChefAppCallApiControllerIntTest {
         assertThat(response.getContentAsString()).hasSizeLessThan(400)
             .doesNotContain(MARKER);
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     private static void assertNothingInternal(MvcResult mvcResult) throws Exception {
@@ -1282,11 +1282,11 @@ class ByteChefAppCallApiControllerIntTest {
                 .content(body));
     }
 
-    private ByteChefAppTableQueryDTO captureQuery() {
-        ArgumentCaptor<ByteChefAppTableQueryDTO> queryArgumentCaptor = ArgumentCaptor.forClass(
-            ByteChefAppTableQueryDTO.class);
+    private AppTableQueryDTO captureQuery() {
+        ArgumentCaptor<AppTableQueryDTO> queryArgumentCaptor = ArgumentCaptor.forClass(
+            AppTableQueryDTO.class);
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
+        verify(appTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
 
         return queryArgumentCaptor.getValue();
     }
