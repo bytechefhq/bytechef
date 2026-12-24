@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.clearInvocations;
@@ -43,19 +44,30 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Operation;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort.Direction;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
+import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -73,12 +85,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -1883,6 +1901,148 @@ class DataTableRowServiceIntTest {
 
     private static DataTableRowConditions toConditions(List<DataTableRowFilter> filters) {
         return filters.isEmpty() ? DataTableRowConditions.matchAll() : DataTableRowConditions.of(filters);
+    }
+
+    @Nested
+    class Summaries {
+
+        private TimeZone defaultTimeZone;
+
+        private Long summariesId;
+
+        @AfterEach
+        void afterEach() throws SQLException {
+            DataTableRowSummaryCases.setDefaultTimeZone(defaultTimeZone, dataSource);
+        }
+
+        @BeforeEach
+        void beforeEach() throws SQLException {
+            defaultTimeZone = TimeZone.getDefault();
+
+            DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("America/New_York"), dataSource);
+
+            summariesId = dataTableService.createTable(
+                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(itemsId), DEV_ENVIRONMENT_ID);
+        }
+
+        @ParameterizedTest
+        @MethodSource("com.bytechef.platform.data.table.execution.service.DataTableRowSummaryCases#all")
+        void testSummarizeRows(DataTableRowSummaryCases.SummaryCase summaryCase) {
+            summaryCase.verify(
+                new DataTableRowSummaryCases(new JdbcTemplate(dataSource)), dataTableRowService, summariesId);
+        }
+
+        @Test
+        @SuppressFBWarnings("SQL_INJECTION_JDBC")
+        void testSummarizeRowsStopsAtTheTimeout() throws SQLException {
+            DataTableRowSummary summary = createSummary(List.of());
+
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection
+                .createStatement()) {
+
+                connection.setAutoCommit(false);
+
+                try {
+                    statement.execute(
+                        "LOCK TABLE \"" + DataTablePhysicalNameUtils.getPhysicalName(DEV_ENVIRONMENT_ID, summariesId)
+                            + "\" IN ACCESS EXCLUSIVE MODE");
+
+                    assertTimeout(
+                        Duration.ofSeconds(3),
+                        () -> assertThrows(
+                            QueryTimeoutException.class,
+                            () -> dataTableRowService.summarizeRows(
+                                summariesId, DataTableRowConditions.matchAll(), summary, Duration.ofSeconds(1),
+                                DEV_ENVIRONMENT_ID)));
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+            }
+
+            DataTableRowGroups dataTableRowGroups = dataTableRowService.summarizeRows(
+                summariesId, DataTableRowConditions.matchAll(), summary, Duration.ofSeconds(1), DEV_ENVIRONMENT_ID);
+
+            assertEquals(1, dataTableRowGroups.groups()
+                .size());
+        }
+
+        @Test
+        void testSummarizeRowsRejectsATimeoutThatIsNotPositive() {
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> dataTableRowService.summarizeRows(
+                    summariesId, DataTableRowConditions.matchAll(), createSummary(List.of()), Duration.ZERO,
+                    DEV_ENVIRONMENT_ID));
+        }
+
+        @Test
+        void testSummarizeRowsReportsAnUnknownTimeZoneOnlyForQueriesWithOne() {
+            for (String sqlState : List.of("22023", "90008")) {
+                DataTableRowService refusingDataTableRowService = createRefusingDataTableRowService(sqlState);
+
+                DataTableUnknownTimeZoneException dataTableUnknownTimeZoneException = assertThrows(
+                    DataTableUnknownTimeZoneException.class,
+                    () -> refusingDataTableRowService.summarizeRows(
+                        summariesId, DataTableRowConditions.matchAll(), createSummary(List.of("at")),
+                        Duration.ofSeconds(10), DEV_ENVIRONMENT_ID));
+
+                assertTrue(
+                    dataTableUnknownTimeZoneException.getMessage()
+                        .contains("Europe/Zagreb"));
+
+                assertThrows(
+                    DataAccessException.class,
+                    () -> refusingDataTableRowService.summarizeRows(
+                        summariesId, DataTableRowConditions.matchAll(), createSummary(List.of("day")),
+                        Duration.ofSeconds(10), DEV_ENVIRONMENT_ID));
+            }
+
+            DataTableRowService refusingDataTableRowService = createRefusingDataTableRowService("22012");
+
+            assertThrows(
+                DataAccessException.class,
+                () -> refusingDataTableRowService.summarizeRows(
+                    summariesId, DataTableRowConditions.matchAll(), createSummary(List.of("at")),
+                    Duration.ofSeconds(10), DEV_ENVIRONMENT_ID));
+        }
+
+        @Test
+        void testSummarizeRowsReportsATimeZoneThatTheDatabaseDoesNotKnow() {
+            DataTableRowSummaryCases.verifyUnknownTimeZone(
+                new DataTableRowServiceImpl(
+                    applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository,
+                    DataTableRowSummaryCases.createJdbcTemplateWithUnknownTimeZones(dataSource)),
+                summariesId);
+        }
+
+        private DataTableRowService createRefusingDataTableRowService(String sqlState) {
+            JdbcTemplate refusingJdbcTemplate = new JdbcTemplate(dataSource) {
+
+                @Override
+                @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+                public <T> List<T> query(
+                    String sql, PreparedStatementSetter preparedStatementSetter, RowMapper<T> rowMapper) {
+
+                    if (sql.contains("summary_rows")) {
+                        throw new DataIntegrityViolationException("refused", new SQLException("refused", sqlState));
+                    }
+
+                    return super.query(sql, preparedStatementSetter, rowMapper);
+                }
+            };
+
+            return new DataTableRowServiceImpl(
+                applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository, refusingJdbcTemplate);
+        }
+
+        private static DataTableRowSummary createSummary(List<String> columns) {
+            return new DataTableRowSummary(
+                columns.stream()
+                    .map(column -> new GroupColumn(column, null))
+                    .toList(),
+                List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, ZoneId.of("Europe/Zagreb"));
+        }
     }
 
     @Nested

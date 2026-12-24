@@ -71,6 +71,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -1141,6 +1143,45 @@ class DataTableRowServiceH2IntTest {
 
     private static DataTableRowConditions toConditions(List<DataTableRowFilter> filters) {
         return filters.isEmpty() ? DataTableRowConditions.matchAll() : DataTableRowConditions.of(filters);
+    }
+
+    @Nested
+    class Summaries {
+
+        private TimeZone defaultTimeZone;
+
+        private Long summariesId;
+
+        @AfterEach
+        void afterEach() throws SQLException {
+            DataTableRowSummaryCases.setDefaultTimeZone(defaultTimeZone, dataSource);
+        }
+
+        @BeforeEach
+        void beforeEach() throws SQLException {
+            defaultTimeZone = TimeZone.getDefault();
+
+            DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("America/New_York"), dataSource);
+
+            summariesId = dataTableService.createTable(
+                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(itemsId), DEV_ENVIRONMENT_ID);
+        }
+
+        @ParameterizedTest
+        @MethodSource("com.bytechef.platform.data.table.execution.service.DataTableRowSummaryCases#all")
+        void testSummarizeRows(DataTableRowSummaryCases.SummaryCase summaryCase) {
+            summaryCase.verify(
+                new DataTableRowSummaryCases(new JdbcTemplate(dataSource)), dataTableRowService, summariesId);
+        }
+
+        @Test
+        void testSummarizeRowsReportsATimeZoneThatTheDatabaseDoesNotKnow() {
+            DataTableRowSummaryCases.verifyUnknownTimeZone(
+                new DataTableRowServiceImpl(
+                    mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+                    DataTableRowSummaryCases.createJdbcTemplateWithUnknownTimeZones(dataSource)),
+                summariesId);
+        }
     }
 
     @Nested

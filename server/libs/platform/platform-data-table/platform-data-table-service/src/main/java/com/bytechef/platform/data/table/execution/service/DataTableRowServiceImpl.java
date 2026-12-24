@@ -35,11 +35,14 @@ import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRow;
@@ -57,6 +60,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -121,6 +125,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private static final Set<String> FOREIGN_KEY_VIOLATION_SQL_STATES = Set.of("23503", "23506");
 
+    private static final Set<String> UNKNOWN_TIME_ZONE_SQL_STATES = Set.of("22023", "90008");
+
     private static final Set<DataTableRowFilter.Operation> LINK_FILTER_OPERATIONS = EnumSet.of(
         DataTableRowFilter.Operation.EQUALS, DataTableRowFilter.Operation.NOT_EQUALS,
         DataTableRowFilter.Operation.IN, DataTableRowFilter.Operation.EMPTY, DataTableRowFilter.Operation.NOT_EMPTY);
@@ -130,7 +136,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private final DataTableRepository dataTableRepository;
     private final JdbcTemplate jdbcTemplate;
 
-    private Boolean returningSupported;
+    private Boolean h2;
 
     @SuppressFBWarnings("EI")
     public DataTableRowServiceImpl(
@@ -840,6 +846,56 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             });
 
         return count == null ? 0L : count;
+    }
+
+    @Override
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    public DataTableRowGroups summarizeRows(
+        long dataTableId, DataTableRowConditions conditions, DataTableRowSummary summary, Duration timeout,
+        long environmentId) {
+
+        Objects.requireNonNull(conditions, "conditions");
+        Objects.requireNonNull(summary, "summary");
+
+        int timeoutSeconds = toTimeoutSeconds(timeout);
+
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
+
+        checkHasId(dataTableId, physicalName);
+
+        List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
+
+        DataTableSummaryQuery summaryQuery = new DataTableSummaryQuery(
+            columnSpecs, summary, isH2(), this::escapeIdentifier);
+        WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
+
+        List<String> zoneParameters = summaryQuery.zoneParameters();
+
+        try {
+            List<DataTableRowGroups.Group> groups = jdbcTemplate.query(
+                summaryQuery.toSql(escapeIdentifier(physicalName), whereClause.sql()),
+                preparedStatement -> {
+                    preparedStatement.setQueryTimeout(timeoutSeconds);
+
+                    int index = 1;
+
+                    for (String zoneParameter : zoneParameters) {
+                        preparedStatement.setString(index++, zoneParameter);
+                    }
+
+                    index = setFilterParameters(preparedStatement, index, whereClause.filterParameters());
+
+                    preparedStatement.setInt(index, summary.limit() + 1);
+                }, (resultSet, rowNum) -> summaryQuery.readGroup(resultSet));
+
+            return summaryQuery.toDataTableRowGroups(groups);
+        } catch (DataAccessException dataAccessException) {
+            if (!zoneParameters.isEmpty() && isUnknownTimeZone(dataAccessException)) {
+                throw new DataTableUnknownTimeZoneException(summary.timeZone(), dataAccessException);
+            }
+
+            throw dataAccessException;
+        }
     }
 
     @Override
@@ -1773,7 +1829,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             .findFirst();
     }
 
-    private static ColumnSpec getColumnSpec(List<ColumnSpec> columnSpecs, String columnName) {
+    static ColumnSpec getColumnSpec(List<ColumnSpec> columnSpecs, String columnName) {
         return findColumnSpec(columnSpecs, columnName)
             .orElseThrow(() -> new IllegalArgumentException(
                 "Unknown column: %s; available columns: %s".formatted(
@@ -1822,16 +1878,20 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 continue;
             }
 
-            Object value = resultSet.getObject(columnName);
-
-            if (value instanceof Timestamp) {
-                value = resultSet.getTimestamp(columnName, Calendar.getInstance(UTC_TIME_ZONE));
-            }
-
-            values.put(columnName, value);
+            values.put(columnName, readValue(resultSet, columnName));
         }
 
         return new DataTableRow(resultSet.getLong("id"), externalId, values);
+    }
+
+    static @Nullable Object readValue(ResultSet resultSet, String columnName) throws SQLException {
+        Object value = resultSet.getObject(columnName);
+
+        if (value instanceof Timestamp) {
+            return resultSet.getTimestamp(columnName, Calendar.getInstance(UTC_TIME_ZONE));
+        }
+
+        return value;
     }
 
     private List<ColumnSpec> listColumns(long dataTableId, String physicalName, long environmentId) {
@@ -2561,20 +2621,46 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return deletedRowCount == 0 ? null : dataTableRow;
     }
 
-    private boolean isReturningSupported() {
-        if (returningSupported != null) {
-            return returningSupported;
+    private boolean isH2() {
+        if (h2 == null) {
+            h2 = jdbcTemplate.execute((ConnectionCallback<Boolean>) connection -> {
+                DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+                String databaseProductName = databaseMetaData.getDatabaseProductName();
+
+                databaseProductName = databaseProductName.toLowerCase(Locale.ROOT);
+
+                return databaseProductName.contains("h2");
+            });
         }
 
-        Optional<Boolean> resolvedReturningSupported = resolveReturningSupported();
+        return h2;
+    }
 
-        if (resolvedReturningSupported.isEmpty()) {
+    private boolean isReturningSupported() {
+        try {
+            return !isH2();
+        } catch (DataAccessException dataAccessException) {
+            log.warn(
+                "Unable to determine the database product name, writing without RETURNING", dataAccessException);
+
             return false;
         }
+    }
 
-        returningSupported = resolvedReturningSupported.get();
+    private static boolean isUnknownTimeZone(DataAccessException dataAccessException) {
+        return dataAccessException.getMostSpecificCause() instanceof SQLException sqlException
+            && UNKNOWN_TIME_ZONE_SQL_STATES.contains(sqlException.getSQLState());
+    }
 
-        return returningSupported;
+    private static int toTimeoutSeconds(Duration timeout) {
+        if (timeout.isNegative() || timeout.isZero()) {
+            throw new IllegalArgumentException("timeout must be positive, got " + timeout);
+        }
+
+        long seconds = timeout.toSeconds();
+
+        return Math.toIntExact(timeout.getNano() > 0 ? seconds + 1 : seconds);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
@@ -2616,25 +2702,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         return getRow(dataTableId, generatedKey.longValue(), environmentId);
-    }
-
-    private Optional<Boolean> resolveReturningSupported() {
-        try {
-            return Optional.ofNullable(jdbcTemplate.execute((ConnectionCallback<Boolean>) connection -> {
-                DatabaseMetaData databaseMetaData = connection.getMetaData();
-
-                String databaseProductName = databaseMetaData.getDatabaseProductName();
-
-                databaseProductName = databaseProductName.toLowerCase(Locale.ROOT);
-
-                return !databaseProductName.contains("h2");
-            }));
-        } catch (DataAccessException dataAccessException) {
-            log.warn(
-                "Unable to determine the database product name, writing without RETURNING", dataAccessException);
-
-            return Optional.empty();
-        }
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
