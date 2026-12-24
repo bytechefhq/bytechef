@@ -125,7 +125,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private static final Pattern LINK_CONSTRAINT_PATTERN =
         Pattern.compile("fk_dt_link_(\\d+)", Pattern.CASE_INSENSITIVE);
 
-    private static final Set<String> FOREIGN_KEY_VIOLATION_SQL_STATES = Set.of("23503", "23506");
+    private static final Set<String> FOREIGN_KEY_VIOLATION_SQL_STATES = Set.of("23001", "23503", "23506");
 
     private static final Set<String> UNKNOWN_TIME_ZONE_SQL_STATES = Set.of("22023", "90008");
 

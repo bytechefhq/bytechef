@@ -48,7 +48,9 @@ import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -86,6 +88,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
@@ -139,6 +147,7 @@ class AppTableExecutionFacadeIntTest {
     private static final Measure COUNT_MEASURE = new Measure("rows", Function.COUNT, null);
     private static final int ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
     private static final String KEY = "requests";
+    private static final int OTHER_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final long OTHER_WORKSPACE_ID = 2L;
     private static final String TENANT_ID = "public";
     private static final long USER_A_ID = 41L;
@@ -961,10 +970,109 @@ class AppTableExecutionFacadeIntTest {
 
         appTableExecutionFacade.delete(KEY, rowId);
 
-        dataTableService.changeLinkColumn(
-            linkingTableId, "request", new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null), ENVIRONMENT_ID);
+        changeDeleteRuleToClear(linkingTableId);
 
         assertOnlyDeleteIsRefused(linkingTableId);
+    }
+
+    @Test
+    void testDeleteIsRefusedWhenOnlyTheSecondLinkWouldBeCleared() {
+        createLinkingTable(LinkDeleteRule.BLOCK);
+
+        assertOnlyDeleteIsRefused(createLinkingTable(LinkDeleteRule.CLEAR));
+    }
+
+    @Test
+    void testDeleteWorksWhenALinkWouldBeClearedOnlyInAnotherEnvironment() {
+        DataTable requestsDataTable = dataTableService.getDataTable(requestsTableId);
+
+        dataTableService.createTable(
+            WORKSPACE_ID, requestsDataTable.getName(), null, List.of(new ColumnSpec("title", ColumnType.STRING)),
+            OTHER_ENVIRONMENT_ID);
+
+        long linkingTableId = dataTableService.createTable(
+            WORKSPACE_ID, "app_call_other_environment", null,
+            List.of(
+                new ColumnSpec(
+                    "request", ColumnType.LINK, new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null))),
+            OTHER_ENVIRONMENT_ID);
+
+        try {
+            long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+            appTableExecutionFacade.delete(KEY, rowId);
+
+            assertThat(countRows()).isZero();
+        } finally {
+            dataTableService.dropTable(linkingTableId, OTHER_ENVIRONMENT_ID);
+            dataTableService.dropTable(requestsTableId, OTHER_ENVIRONMENT_ID);
+        }
+    }
+
+    @Test
+    void testDeleteIsRolledBackWhenTheRuleOfALinkChangesWhileItWaits() throws Exception {
+        long linkingTableId = createLinkingTable(LinkDeleteRule.BLOCK);
+
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+        long linkingRowId = insertLinkingRow(linkingTableId, rowId);
+        CountDownLatch ruleChangedLatch = new CountDownLatch(1);
+
+        committedDataTableWebhookEvents.clear();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<?> ruleChange = executorService.submit(() -> inNewTransaction(() -> {
+                changeDeleteRuleToClear(linkingTableId);
+
+                ruleChangedLatch.countDown();
+
+                waitUntilAnotherSessionWaitsForThisTransaction();
+            }));
+
+            assertThat(ruleChangedLatch.await(30, TimeUnit.SECONDS)).isTrue();
+
+            assertRefusedWithExactMessage(
+                () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED,
+                "Rows of this table cannot be deleted here, because other data would change.");
+
+            ruleChange.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(countRows()).isEqualTo(1);
+        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(rowId);
+        assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
+    }
+
+    @Test
+    void testRuleOfALinkCannotChangeBetweenADeleteAndItsCommit() throws Exception {
+        long linkingTableId = createLinkingTable(LinkDeleteRule.BLOCK);
+
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            List<Future<?>> ruleChanges = new ArrayList<>();
+
+            inNewTransaction(() -> {
+                appTableExecutionFacade.delete(KEY, rowId);
+
+                ruleChanges.add(executorService.submit(() -> changeDeleteRuleToClear(linkingTableId)));
+
+                waitUntilAnotherSessionWaitsForThisTransaction();
+
+                assertThat(dataTableService.getLinksTo(requestsTableId, ENVIRONMENT_ID))
+                    .extracting(DataTableLinkColumn::getOnDelete)
+                    .containsExactly(LinkDeleteRule.BLOCK);
+            });
+
+            for (Future<?> ruleChange : ruleChanges) {
+                ruleChange.get(30, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(countRows()).isZero();
+        assertThat(dataTableService.getLinksTo(requestsTableId, ENVIRONMENT_ID))
+            .extracting(DataTableLinkColumn::getOnDelete)
+            .containsExactly(LinkDeleteRule.CLEAR);
     }
 
     @Test
@@ -1692,6 +1800,11 @@ class AppTableExecutionFacadeIntTest {
         return Objects.requireNonNull(createdInstance.getId());
     }
 
+    private void changeDeleteRuleToClear(long linkingTableId) {
+        dataTableService.changeLinkColumn(
+            linkingTableId, "request", new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null), ENVIRONMENT_ID);
+    }
+
     private long createDataTable(long workspaceId, ColumnSpec... columnSpecs) {
         long dataTableId = dataTableService.createTable(
             workspaceId, "app_call_table_" + (++tableCounter), null, List.of(columnSpecs), ENVIRONMENT_ID);
@@ -1751,6 +1864,24 @@ class AppTableExecutionFacadeIntTest {
         Map<String, Object> values = linkingRow.values();
 
         return values.get("request");
+    }
+
+    private void waitUntilAnotherSessionWaitsForThisTransaction() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        long waitingLockCount = 0;
+
+        while (waitingLockCount == 0) {
+            assertThat(System.nanoTime() - deadline)
+                .as("No other session waits for this transaction")
+                .isNegative();
+
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+
+            waitingLockCount = Objects.requireNonNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))",
+                    Long.class));
+        }
     }
 
     private void inNewTransaction(Runnable runnable) {

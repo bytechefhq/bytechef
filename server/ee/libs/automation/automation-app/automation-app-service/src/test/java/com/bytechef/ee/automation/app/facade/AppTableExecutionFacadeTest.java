@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
@@ -583,8 +584,10 @@ class AppTableExecutionFacadeTest {
                 assertThat(event.getLevel()).isEqualTo(Level.INFO);
                 assertThat(event.getFormattedMessage()).isEqualTo(
                     "The data table call of app instance 2 under 'requests' was refused");
-                assertThat(event.getThrowableProxy()
-                    .getMessage()).isEqualTo(cause.getMessage());
+
+                IThrowableProxy throwableProxy = event.getThrowableProxy();
+
+                assertThat(throwableProxy.getMessage()).isEqualTo(cause.getMessage());
             });
 
         assertRecordedMessage(message);
