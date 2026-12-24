@@ -124,6 +124,7 @@ class DataTableRowSummaryCases {
             Named.of("the limit between equal labels", DataTableRowSummaryCases::verifyLimitBetweenEqualLabels),
             Named.of("a cut inside a link", DataTableRowSummaryCases::verifyCutInsideLink),
             Named.of("conditions with a link", DataTableRowSummaryCases::verifyConditionsWithLink),
+            Named.of("a link after a month in a time zone", DataTableRowSummaryCases::verifyLinkAfterMonthInTimeZone),
             Named.of("refused links", DataTableRowSummaryCases::verifyRefusedLinks));
     }
 
@@ -156,7 +157,8 @@ class DataTableRowSummaryCases {
     static List<ColumnSpec> customerColumnSpecs() {
         return List.of(
             new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("status", ColumnType.STRING),
-            new ColumnSpec("quantity", ColumnType.INTEGER));
+            new ColumnSpec("quantity", ColumnType.INTEGER), new ColumnSpec("k0", ColumnType.STRING),
+            new ColumnSpec("l1", ColumnType.STRING));
     }
 
     static List<ColumnSpec> columnSpecs(long customersId) {
@@ -824,6 +826,35 @@ class DataTableRowSummaryCases {
                 DataTableRowConditions.of(List.of(new DataTableRowFilter("customer", Operation.EQUALS, 3))), UTC,
                 groupColumns, List.of(), 100, ROWS),
             "smith#3: 1");
+    }
+
+    private void verifyLinkAfterMonthInTimeZone(DataTableRowService dataTableRowService, long tableId) {
+        insertCustomer(dataTableRowService, 1, Map.of("name", "smith", "k0", "b", "l1", "a"));
+        insertCustomer(dataTableRowService, 2, Map.of("name", "adams", "k0", "a", "l1", "b"));
+
+        insertRow(
+            dataTableRowService, tableId, Map.of("at", "2026-11-30T23:30:00", "customer", 1, "status", "open"));
+        insertRow(
+            dataTableRowService, tableId, Map.of("at", "2026-11-30T22:30:00", "customer", 2, "status", "open"));
+        insertRow(
+            dataTableRowService, tableId, Map.of("at", "2026-12-10T10:00:00", "customer", 2, "status", "open"));
+        insertRow(
+            dataTableRowService, tableId, Map.of("at", "2026-12-11T10:00:00", "customer", 1, "status", "done"));
+        insertRow(
+            dataTableRowService, tableId, Map.of("at", "2026-12-12T10:00:00", "customer", 1, "status", "open"));
+
+        Table table = new Table(dataTableRowService, tableId);
+        DataTableRowConditions conditions = DataTableRowConditions.of(
+            List.of(new DataTableRowFilter("status", Operation.EQUALS, "open")));
+        List<GroupColumn> groupColumns = List.of(
+            new GroupColumn("at", Unit.MONTH), new GroupColumn("customer", null, "name"));
+
+        assertGroups(
+            table.summarize(conditions, ZAGREB, groupColumns, List.of(), 100, ROWS), "2026-11-01 | adams#2: 1",
+            "2026-12-01 | adams#2: 1", "2026-12-01 | smith#1: 2");
+        assertTruncatedGroups(
+            table.summarize(conditions, ZAGREB, groupColumns, List.of(), 2, ROWS), "2026-12-01 | adams#2: 1",
+            "2026-12-01 | smith#1: 2");
     }
 
     private void verifyRefusedLinks(DataTableRowService dataTableRowService, long tableId) {
