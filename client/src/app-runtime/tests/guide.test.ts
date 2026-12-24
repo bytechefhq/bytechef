@@ -52,11 +52,13 @@ describe('guide', () => {
     it('says what a chart takes and what it does itself', () => {
         const words = guide.replace(/\s+/g, ' ');
 
-        expect(words).toContain('Pass the whole result of `useSummary` as `summary`, not its groups as `data`');
-        expect(words).toContain('Use `data` only for small lists of your own, never for the rows of `useTable`');
+        expect(words).toContain('Pass the whole result of `useSummary` as `summary`, unchanged');
+        expect(words).toContain('never the rows of `useTable`');
+        expect(words).toContain('show `isLoading`, `error` and `isTruncated` yourself');
+        expect(words).toContain('`[]` until you have it');
         expect(words).toContain('`title` is required');
         expect(words).toContain("a currency code such as `'EUR'`");
-        expect(words).toContain('set `limit: 500` in `useSummary`');
+        expect(words).toContain('For a chart per day, or with `splitBy`, set `limit: 500`');
         expect(words).toContain('A chart has no click events.');
         expect(words).toContain('no `img`, `iframe`, `script` or `svg`');
     });
