@@ -290,6 +290,7 @@ th {
     white-space: nowrap;
 }
 .chart-legend {
+    contain: inline-size;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 16px;

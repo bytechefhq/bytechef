@@ -165,6 +165,106 @@ describe('createChart', () => {
         expect(sizes.countDrawings()).toBe(2);
     });
 
+    describe('when the width goes away and comes back between two frames', () => {
+        const createShownChart = (width: number) => {
+            const testedChart = createTestedChart(width);
+
+            sizes.showFrame();
+
+            return {
+                ...testedChart,
+                changeWidth: (nextWidth: number) => sizes.changeWidth(testedChart.container, nextWidth),
+            };
+        };
+
+        const readDrawing = (container: Element) => ({
+            bars: container.querySelectorAll('svg path').length,
+            width: container.querySelector('svg')?.getAttribute('width'),
+        });
+
+        it.each([
+            ['hidden', 0],
+            ['narrow', 300],
+        ])('shows a description that came while it was %s', (_, width) => {
+            const {askToRedraw, changeWidth, container, show} = createShownChart(900);
+
+            changeWidth(width);
+
+            show(createTestChart({categoryCount: 7}));
+
+            changeWidth(900);
+
+            sizes.showFrame();
+
+            vi.advanceTimersByTime(100);
+
+            expect(readDrawing(container)).toEqual({bars: 7, width: '900'});
+            expect(askToRedraw).toHaveBeenCalledTimes(1);
+        });
+
+        it('has the last width when it was drawn again in between', () => {
+            const {changeWidth, container, setWidth} = createShownChart(300);
+
+            setWidth(900);
+
+            changeWidth(500);
+
+            vi.advanceTimersByTime(100);
+
+            expect(readDrawing(container).width).toBe('500');
+
+            changeWidth(900);
+
+            sizes.showFrame();
+
+            vi.advanceTimersByTime(100);
+
+            expect(readDrawing(container).width).toBe('900');
+        });
+
+        it('has the last width when the old one was back only while it looked', () => {
+            const {changeWidth, container, setWidth} = createShownChart(300);
+
+            setWidth(900);
+
+            changeWidth(300);
+
+            vi.advanceTimersByTime(100);
+
+            changeWidth(900);
+
+            sizes.showFrame();
+
+            vi.advanceTimersByTime(100);
+
+            expect(readDrawing(container).width).toBe('900');
+        });
+
+        it('is quiet again after one more report', () => {
+            const {askToRedraw, changeWidth, setWidth, show} = createShownChart(900);
+
+            expect(sizes.showFrame()).toBe(0);
+
+            setWidth(300);
+
+            vi.advanceTimersByTime(100);
+
+            expect(sizes.showFrame()).toBe(1);
+            expect(sizes.showFrame()).toBe(0);
+
+            changeWidth(0);
+
+            show(createTestChart({categoryCount: 7}));
+
+            sizes.showFrame();
+
+            expect(sizes.showFrame()).toBe(0);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(askToRedraw).toHaveBeenCalledTimes(1);
+            expect(sizes.countDrawings()).toBe(2);
+        });
+    });
+
     it('does nothing after it was removed', () => {
         const {askToRedraw, chart, setWidth} = createTestedChart(300);
 
@@ -300,6 +400,39 @@ describe('createChart', () => {
         show(createTestPie([2, 0]));
 
         expect(countShapes()).toEqual({circle: 1, path: 0, rect: 0});
+    });
+
+    it('rounds the corners of a bar at the end of its value', () => {
+        const {container} = createTestedChart(
+            600,
+            createTestChart({categoryCount: 2, series: [{color: 0, label: 'Total', values: [5, -5]}]})
+        );
+
+        const directions = [...container.querySelectorAll('svg path')].map((path) =>
+            [...path.getAttribute('d')!.matchAll(/A4,4 0 0 (\d) /g)].map(([, direction]) => direction)
+        );
+
+        expect(directions).toEqual([
+            ['1', '1'],
+            ['0', '0'],
+        ]);
+    });
+
+    it('draws slices shorter than 4 px last, the smallest on top, with a border in their own color', () => {
+        const {container} = createTestedChart(600, createTestPie([1, 10_000, 50, 200]));
+
+        const borders = [...container.querySelectorAll('svg path')].map((path) => [
+            path.getAttribute('fill'),
+            path.getAttribute('stroke'),
+            path.getAttribute('stroke-width'),
+        ]);
+
+        expect(borders).toEqual([
+            ['#851973', '#fff', '2'],
+            ['#416413', '#fff', '2'],
+            ['#ce7761', '#ce7761', '1'],
+            ['#2563eb', '#2563eb', '1'],
+        ]);
     });
 
     it('draws a slice that is almost the whole circle in two arcs', () => {
