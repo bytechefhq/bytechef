@@ -7,8 +7,10 @@ import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
 import {clearTestRunStops} from '@/shared/util/createTestRunStop';
 import {AppendMessage, DataMessagePartProps, useExternalStoreRuntime} from '@assistant-ui/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -38,7 +40,8 @@ vi.mock('@/shared/hooks/useSSE', () => ({
     })),
 }));
 
-vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
+vi.mock('@/shared/mutations/platform/resumeJobs.mutations', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/mutations/platform/resumeJobs.mutations')>()),
     useResumeJobMutation: () => ({mutateAsync: vi.fn()}),
 }));
 
@@ -404,6 +407,8 @@ describe('AiAgentTestRuntimeProvider', () => {
 
         let server: ReturnType<typeof createTestRunServer>;
 
+        const queryClient = new QueryClient();
+
         const Messages = () => {
             const messages = useAiAgentTestingChatStore((state) => state.messages);
 
@@ -413,10 +418,13 @@ describe('AiAgentTestRuntimeProvider', () => {
                         ? message.content
                         : message.content.map((part, partIndex) =>
                               part.type === 'data-approval-request' && 'data' in part ? (
-                                  <ApprovalRequestMessage
-                                      key={partIndex}
-                                      {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
-                                  />
+                                  <QueryClientProvider client={queryClient} key={partIndex}>
+                                      <MemoryRouter>
+                                          <ApprovalRequestMessage
+                                              {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
+                                          />
+                                      </MemoryRouter>
+                                  </QueryClientProvider>
                               ) : (
                                   'text' in part && part.text
                               )
@@ -613,6 +621,32 @@ describe('AiAgentTestRuntimeProvider', () => {
             expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
             expect(getErrors()).toEqual([]);
             expect(server.stoppedUrls).toEqual([]);
+        });
+
+        it('keeps an answered form as answered in the chat', async () => {
+            const formEvent = {
+                ...APPROVAL_EVENT,
+                inputs: [{fieldLabel: 'Reason', fieldName: 'reason', fieldType: 6, required: true}],
+                requestKind: 'FORM',
+            };
+
+            await startPausedRun(formEvent);
+
+            fireEvent.change(screen.getByLabelText(/^Reason/), {target: {value: 'Snow'}});
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', {name: 'Send'}));
+            });
+
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            expect(server.streamRequests[1]).toMatchObject({body: {reason: 'Snow'}, url: RESUME_URL});
+
+            await waitFor(() =>
+                expect(JSON.stringify(useAiAgentTestingChatStore.getState().messages)).toContain('"answered":true')
+            );
+
+            expect(JSON.stringify(useAiAgentTestingChatStore.getState().messages)).not.toContain('"approved"');
         });
 
         it('resumes the run and shows its result in a new message', async () => {
