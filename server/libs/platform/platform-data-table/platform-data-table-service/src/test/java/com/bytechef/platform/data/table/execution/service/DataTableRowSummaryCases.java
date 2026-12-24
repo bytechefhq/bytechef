@@ -78,10 +78,12 @@ class DataTableRowSummaryCases {
     private static final ZoneId UTC = ZoneId.of("UTC");
     private static final ZoneId ZAGREB = ZoneId.of("Europe/Zagreb");
 
+    private final long customersId;
     private final JdbcTemplate jdbcTemplate;
 
-    DataTableRowSummaryCases(JdbcTemplate jdbcTemplate) {
+    DataTableRowSummaryCases(JdbcTemplate jdbcTemplate, long customersId) {
         this.jdbcTemplate = jdbcTemplate;
+        this.customersId = customersId;
     }
 
     static List<Named<SummaryCase>> all() {
@@ -114,7 +116,15 @@ class DataTableRowSummaryCases {
             Named.of("a cut that drops nothing", DataTableRowSummaryCases::verifyCutThatDropsNothing),
             Named.of("refused columns", DataTableRowSummaryCases::verifyRefusedColumns),
             Named.of("measure names that differ in a dotless i", DataTableRowSummaryCases::verifySortOfSimilarNames),
-            Named.of("a hostile measure name", DataTableRowSummaryCases::verifyHostileMeasureName));
+            Named.of("a hostile measure name", DataTableRowSummaryCases::verifyHostileMeasureName),
+            Named.of("a link", DataTableRowSummaryCases::verifyLink),
+            Named.of("sorts by a link", DataTableRowSummaryCases::verifyOrderByLink),
+            Named.of("a link after a month", DataTableRowSummaryCases::verifyLinkAfterMonth),
+            Named.of("two links to the same table", DataTableRowSummaryCases::verifyTwoLinksToTheSameTable),
+            Named.of("the limit between equal labels", DataTableRowSummaryCases::verifyLimitBetweenEqualLabels),
+            Named.of("a cut inside a link", DataTableRowSummaryCases::verifyCutInsideLink),
+            Named.of("conditions with a link", DataTableRowSummaryCases::verifyConditionsWithLink),
+            Named.of("refused links", DataTableRowSummaryCases::verifyRefusedLinks));
     }
 
     static JdbcTemplate createJdbcTemplateWithUnknownTimeZones(DataSource dataSource) {
@@ -143,13 +153,20 @@ class DataTableRowSummaryCases {
         assertGroups(table.summarize(ZAGREB, List.of(new GroupColumn("day", null)), ROWS), "2026-12-01: 1");
     }
 
-    static List<ColumnSpec> columnSpecs(long linkedTableId) {
+    static List<ColumnSpec> customerColumnSpecs() {
+        return List.of(
+            new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("status", ColumnType.STRING),
+            new ColumnSpec("quantity", ColumnType.INTEGER));
+    }
+
+    static List<ColumnSpec> columnSpecs(long customersId) {
         return List.of(
             new ColumnSpec("at", ColumnType.DATE_TIME), new ColumnSpec("day", ColumnType.DATE),
             new ColumnSpec("amount", ColumnType.NUMBER), new ColumnSpec("pieces", ColumnType.NUMBER),
             new ColumnSpec("status", ColumnType.STRING), new ColumnSpec("quantity", ColumnType.INTEGER),
             new ColumnSpec("active", ColumnType.BOOLEAN),
-            new ColumnSpec("customer", ColumnType.LINK, new LinkSpec(linkedTableId, LinkDeleteRule.BLOCK, null)));
+            new ColumnSpec("customer", ColumnType.LINK, new LinkSpec(customersId, LinkDeleteRule.BLOCK, null)),
+            new ColumnSpec("seller", ColumnType.LINK, new LinkSpec(customersId, LinkDeleteRule.BLOCK, null)));
     }
 
     static void setDefaultTimeZone(TimeZone timeZone, DataSource dataSource) throws SQLException {
@@ -630,9 +647,6 @@ class DataTableRowSummaryCases {
             table, List.of(), new Measure("last", Function.MAXIMUM, "customer"), "customer",
             "NUMBER, INTEGER, DATE, DATE_TIME");
         assertRefused(table, List.of(new GroupColumn("status", Unit.DAY)), ROWS, "status", "DATE, DATE_TIME");
-        assertRefused(
-            table, List.of(new GroupColumn("customer", null)), ROWS, "customer",
-            "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
         assertRefused(table, List.of(new GroupColumn("missing", null)), ROWS, "missing", "status");
         assertRefused(table, List.of(), new Measure("total", Function.SUM, "missing"), "missing", "status");
     }
@@ -670,6 +684,194 @@ class DataTableRowSummaryCases {
 
             assertTrue(values.containsKey(name));
         }
+    }
+
+    private void verifyLink(DataTableRowService dataTableRowService, long tableId) {
+        insertRequests(dataTableRowService, tableId);
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(new GroupColumn("customer", null, "name"));
+
+        assertGroups(
+            table.summarize(UTC, groupColumns, ROWS, new Measure("total", Function.SUM, "quantity")), "4#4: 1 | 3",
+            "5#5: 1 | 7", "adams#2: 1 | 5", "smith#1: 2 | 3", "smith#3: 1 | 4", "null: 1 | 6");
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.matchAll(), UTC, groupColumns,
+                List.of(new DataTableRowSort("rows", Direction.DESC)), 100, ROWS),
+            "smith#1: 2", "4#4: 1", "5#5: 1", "adams#2: 1", "smith#3: 1", "null: 1");
+        assertGroups(
+            table.summarize(UTC, List.of(new GroupColumn("CUSTOMER", null, "NAME")), ROWS), "4#4: 1", "5#5: 1",
+            "adams#2: 1", "smith#1: 2", "smith#3: 1", "null: 1");
+    }
+
+    private void verifyOrderByLink(DataTableRowService dataTableRowService, long tableId) {
+        insertRequests(dataTableRowService, tableId);
+
+        Table table = new Table(dataTableRowService, tableId);
+        DataTableRowSort customerSort = new DataTableRowSort("customer", Direction.DESC);
+
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.matchAll(), UTC, List.of(new GroupColumn("customer", null, "name")),
+                List.of(customerSort), 100, ROWS),
+            "smith#1: 2", "smith#3: 1", "adams#2: 1", "5#5: 1", "4#4: 1", "null: 1");
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.matchAll(), UTC,
+                List.of(new GroupColumn("customer", null, "name"), new GroupColumn("quantity", null)),
+                List.of(customerSort, new DataTableRowSort("quantity", Direction.DESC)), 100, ROWS),
+            "smith#1 | 2: 1", "smith#1 | 1: 1", "smith#3 | 4: 1", "adams#2 | 5: 1", "5#5 | 7: 1", "4#4 | 3: 1",
+            "null | 6: 1");
+    }
+
+    private void verifyLinkAfterMonth(DataTableRowService dataTableRowService, long tableId) {
+        insertCustomers(dataTableRowService);
+
+        insertRow(dataTableRowService, tableId, Map.of("day", "2026-01-05", "customer", 1));
+        insertRow(dataTableRowService, tableId, Map.of("day", "2026-02-05", "customer", 3));
+        insertRow(dataTableRowService, tableId, Map.of("day", "2026-02-06", "customer", 1));
+        insertRow(dataTableRowService, tableId, Map.of("day", "2026-02-07", "customer", 2));
+        insertRow(dataTableRowService, tableId, Map.of("day", "2026-02-08"));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 2));
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(
+            new GroupColumn("day", Unit.MONTH), new GroupColumn("customer", null, "name"));
+
+        assertGroups(
+            table.summarize(UTC, groupColumns, ROWS), "2026-01-01 | smith#1: 1", "2026-02-01 | adams#2: 1",
+            "2026-02-01 | smith#1: 1", "2026-02-01 | smith#3: 1", "2026-02-01 | null: 1", "null | adams#2: 1");
+        assertTruncatedGroups(
+            table.summarize(DataTableRowConditions.matchAll(), UTC, groupColumns, List.of(), 5, ROWS),
+            "2026-02-01 | adams#2: 1", "2026-02-01 | smith#1: 1", "2026-02-01 | smith#3: 1", "2026-02-01 | null: 1",
+            "null | adams#2: 1");
+    }
+
+    private void verifyTwoLinksToTheSameTable(DataTableRowService dataTableRowService, long tableId) {
+        insertCustomers(dataTableRowService);
+
+        insertRow(dataTableRowService, tableId, Map.of("customer", 1, "seller", 2));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 1, "seller", 3));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 2, "seller", 1));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 3));
+
+        Table table = new Table(dataTableRowService, tableId);
+
+        assertGroups(
+            table.summarize(
+                UTC, List.of(new GroupColumn("customer", null, "name"), new GroupColumn("seller", null, "status")),
+                ROWS),
+            "adams#2 | gold#1: 1", "smith#1 | open#3: 1", "smith#1 | silver#2: 1", "smith#3 | null: 1");
+    }
+
+    private void verifyLimitBetweenEqualLabels(DataTableRowService dataTableRowService, long tableId) {
+        insertRequests(dataTableRowService, tableId);
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(new GroupColumn("customer", null, "name"));
+
+        assertTruncatedGroups(
+            table.summarize(DataTableRowConditions.matchAll(), UTC, groupColumns, List.of(), 4, ROWS), "4#4: 1",
+            "5#5: 1", "adams#2: 1", "smith#1: 2");
+    }
+
+    private void verifyCutInsideLink(DataTableRowService dataTableRowService, long tableId) {
+        insertCustomers(dataTableRowService);
+
+        for (int customerId : List.of(3, 1)) {
+            for (String status : List.of("b", "a")) {
+                insertRow(dataTableRowService, tableId, Map.of("customer", customerId, "status", status));
+            }
+        }
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(
+            new GroupColumn("customer", null, "name"), new GroupColumn("status", null));
+
+        assertTruncatedGroups(
+            table.summarize(DataTableRowConditions.matchAll(), UTC, groupColumns, List.of(), 3, ROWS),
+            "smith#1 | a: 1", "smith#1 | b: 1");
+        assertTruncatedGroups(
+            table.summarize(
+                DataTableRowConditions.matchAll(), UTC, groupColumns,
+                List.of(
+                    new DataTableRowSort("customer", Direction.DESC), new DataTableRowSort("status", Direction.DESC)),
+                3, ROWS),
+            "smith#1 | b: 1", "smith#1 | a: 1");
+        assertTruncatedGroups(
+            table.summarize(DataTableRowConditions.matchAll(), UTC, groupColumns, List.of(), 1, ROWS),
+            "smith#1 | a: 1");
+    }
+
+    private void verifyConditionsWithLink(DataTableRowService dataTableRowService, long tableId) {
+        insertRequests(dataTableRowService, tableId);
+
+        Table table = new Table(dataTableRowService, tableId);
+        List<GroupColumn> groupColumns = List.of(new GroupColumn("customer", null, "name"));
+
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.of(List.of(new DataTableRowFilter("status", Operation.EQUALS, "open"))), UTC,
+                groupColumns, List.of(), 100, ROWS),
+            "adams#2: 1", "smith#1: 1");
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.of(List.of(new DataTableRowFilter("status", Operation.EQUALS, "gold"))), UTC,
+                groupColumns, List.of(), 100, ROWS));
+        assertGroups(
+            table.summarize(
+                DataTableRowConditions.of(List.of(new DataTableRowFilter("customer", Operation.EQUALS, 3))), UTC,
+                groupColumns, List.of(), 100, ROWS),
+            "smith#3: 1");
+    }
+
+    private void verifyRefusedLinks(DataTableRowService dataTableRowService, long tableId) {
+        Table table = new Table(dataTableRowService, tableId);
+
+        assertRefused(table, List.of(new GroupColumn("customer", null)), ROWS, "customer", "label");
+        assertRefused(table, List.of(new GroupColumn("status", null, "name")), ROWS, "status", "LINK");
+        assertRefused(table, List.of(new GroupColumn("customer", null, "quantity")), ROWS, "quantity", "STRING");
+        assertRefused(table, List.of(new GroupColumn("customer", null, "missing")), ROWS, "missing", "Unknown column");
+        assertRefused(
+            table, List.of(new GroupColumn("customer", null, "name\" FROM t; --")), ROWS, "name\" FROM t; --",
+            "Unknown column");
+        assertRefused(table, List.of(new GroupColumn("customer", Unit.DAY, "name")), ROWS, "customer",
+            "DATE, DATE_TIME");
+
+        for (Function function : List.of(Function.AVERAGE, Function.MAXIMUM, Function.MINIMUM, Function.SUM)) {
+            assertRefused(table, List.of(), new Measure("value", function, "customer"), "customer", "NUMBER, INTEGER");
+        }
+    }
+
+    private void insertCustomers(DataTableRowService dataTableRowService) {
+        insertCustomer(dataTableRowService, 1, Map.of("name", "smith", "status", "gold"));
+        insertCustomer(dataTableRowService, 2, Map.of("name", "adams", "status", "silver"));
+        insertCustomer(dataTableRowService, 3, Map.of("name", "smith", "status", "open"));
+        insertCustomer(dataTableRowService, 4, Map.of("name", ""));
+        insertCustomer(dataTableRowService, 5, Map.of());
+    }
+
+    private void insertCustomer(
+        DataTableRowService dataTableRowService, long expectedCustomerId, Map<String, Object> values) {
+
+        DataTableRow dataTableRow = insertRow(dataTableRowService, customersId, values);
+        Map<String, Object> storedValues = dataTableRow.values();
+
+        assertEquals(expectedCustomerId, dataTableRow.id());
+        assertEquals(values.get("name"), storedValues.get("name"));
+    }
+
+    private void insertRequests(DataTableRowService dataTableRowService, long tableId) {
+        insertCustomers(dataTableRowService);
+
+        insertRow(dataTableRowService, tableId, Map.of("customer", 1, "quantity", 1, "status", "open"));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 1, "quantity", 2));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 4, "quantity", 3));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 3, "quantity", 4));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 2, "quantity", 5, "status", "open"));
+        insertRow(dataTableRowService, tableId, Map.of("quantity", 6));
+        insertRow(dataTableRowService, tableId, Map.of("customer", 5, "quantity", 7));
     }
 
     private void insertMainRows(DataTableRowService dataTableRowService, long tableId) {
@@ -784,6 +986,7 @@ class DataTableRowSummaryCases {
             }
             case String text -> text;
             case LocalDate localDate -> String.valueOf(localDate);
+            case DataTableRowGroups.LinkKey linkKey -> linkKey.label() + "#" + linkKey.id();
             default -> throw new AssertionError("Unexpected value of " + value.getClass() + ": " + value);
         };
     }

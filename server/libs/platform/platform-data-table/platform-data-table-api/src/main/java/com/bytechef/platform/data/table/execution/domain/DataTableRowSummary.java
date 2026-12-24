@@ -93,7 +93,7 @@ public record DataTableRowSummary(
         return name.toLowerCase(Locale.ROOT);
     }
 
-    public record GroupColumn(String column, @Nullable Unit unit) {
+    public record GroupColumn(String column, @Nullable Unit unit, @Nullable String labelColumn) {
 
         public GroupColumn {
             Objects.requireNonNull(column, "column must not be null");
@@ -101,6 +101,15 @@ public record DataTableRowSummary(
             if (column.isBlank()) {
                 throw new IllegalArgumentException("The column of a group must not be blank");
             }
+
+            if (labelColumn != null && labelColumn.isBlank()) {
+                throw new IllegalArgumentException(
+                    "The label column of group column '%s' must not be blank".formatted(column));
+            }
+        }
+
+        public GroupColumn(String column, @Nullable Unit unit) {
+            this(column, unit, null);
         }
     }
 

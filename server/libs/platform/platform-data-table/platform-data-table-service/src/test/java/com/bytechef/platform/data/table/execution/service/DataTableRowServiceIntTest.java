@@ -386,6 +386,13 @@ class DataTableRowServiceIntTest {
     }
 
     @Test
+    void testFindRowsSearchesForPlainText() {
+        DataTableRowSearchCases dataTableRowSearchCases = new DataTableRowSearchCases(dataTableRowService, rowsId);
+
+        dataTableRowSearchCases.verify();
+    }
+
+    @Test
     void testFindRowsComparesNumbersGivenAsText() {
         assertEquals(
             List.of(itemIds.get(2), itemIds.get(3), itemIds.get(4)),
@@ -1970,6 +1977,8 @@ class DataTableRowServiceIntTest {
 
         private TimeZone defaultTimeZone;
 
+        private Long customersId;
+
         private Long summariesId;
 
         @AfterEach
@@ -1983,15 +1992,18 @@ class DataTableRowServiceIntTest {
 
             DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("America/New_York"), dataSource);
 
+            customersId = dataTableService.createTable(
+                null, "customers", null, DataTableRowSummaryCases.customerColumnSpecs(), DEV_ENVIRONMENT_ID);
             summariesId = dataTableService.createTable(
-                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(itemsId), DEV_ENVIRONMENT_ID);
+                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(customersId), DEV_ENVIRONMENT_ID);
         }
 
         @ParameterizedTest
         @MethodSource("com.bytechef.platform.data.table.execution.service.DataTableRowSummaryCases#all")
         void testSummarizeRows(DataTableRowSummaryCases.SummaryCase summaryCase) {
             summaryCase.verify(
-                new DataTableRowSummaryCases(new JdbcTemplate(dataSource)), dataTableRowService, summariesId);
+                new DataTableRowSummaryCases(new JdbcTemplate(dataSource), customersId), dataTableRowService,
+                summariesId);
         }
 
         @Test
