@@ -1,12 +1,21 @@
 import {
     type ButtonHTMLAttributes,
     type InputHTMLAttributes,
+    type MouseEvent,
     type ReactNode,
     type Ref,
     type SelectHTMLAttributes,
     type TextareaHTMLAttributes,
+    useEffect,
     useId,
+    useState,
 } from 'react';
+
+import {WRONG_ADDRESS_MESSAGE, parseLinkAddress} from '../shared/linkAddress';
+import {type ContentType, sendDownload, toDownloadContent} from './downloads';
+import {getErrorMessage, reportError} from './errors';
+
+type ButtonVariantType = 'danger' | 'ghost' | 'primary' | 'secondary';
 
 interface FieldProps {
     error?: ReactNode;
@@ -30,6 +39,8 @@ interface LabelValueI {
     label: string;
     value: number | string;
 }
+
+const MISTAKEN_ADDRESS_PATTERN = /^[#./?]/;
 
 const FieldFrame = ({children, error, hint, id, label}: FieldFrameProps) => (
     <div className="app-field">
@@ -78,7 +89,7 @@ export const Button = ({
     ...buttonProps
 }: {
     ref?: Ref<HTMLButtonElement>;
-    variant?: 'danger' | 'ghost' | 'primary' | 'secondary';
+    variant?: ButtonVariantType;
 } & ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...buttonProps} className={`app-button app-${variant}`} type={type}>
         {children}
@@ -170,6 +181,65 @@ export const Dialog = ({
     );
 };
 
+export const DownloadButton = ({
+    children,
+    disabled,
+    fileName,
+    getContent,
+    variant = 'secondary',
+}: {
+    children?: ReactNode;
+    disabled?: boolean;
+    fileName: string;
+    getContent: () => ContentType | Promise<ContentType>;
+    variant?: ButtonVariantType;
+}) => {
+    const [errorMessage, setErrorMessage] = useState('');
+    const [isPreparing, setIsPreparing] = useState(false);
+
+    const prepareContent = async () => {
+        try {
+            return toDownloadContent(fileName, await getContent());
+        } catch (error) {
+            reportError(error, 'event');
+
+            throw error;
+        }
+    };
+
+    const handleClick = async () => {
+        setErrorMessage('');
+        setIsPreparing(true);
+
+        try {
+            await sendDownload(await prepareContent());
+        } catch (error) {
+            setErrorMessage(getErrorMessage(error));
+        } finally {
+            setIsPreparing(false);
+        }
+    };
+
+    return (
+        <>
+            <Button
+                aria-busy={isPreparing || undefined}
+                disabled={disabled || isPreparing}
+                onClick={() => void handleClick()}
+                variant={variant}
+            >
+                {children}
+            </Button>
+
+            {errorMessage && (
+                <small className="app-field-error" role="alert">
+                    {errorMessage}
+                </small>
+            )}
+        </>
+    );
+};
+
 export const Form = ({children, onSubmit}: {children?: ReactNode; onSubmit?: (event: unknown) => void}) => (
     <form className="app-stack" onSubmit={(event) => onSubmit?.(event)}>
         {children}
@@ -192,6 +262,33 @@ export const Input = ({
             <input {...inputProps} aria-invalid={error ? true : undefined} id={inputId} />
         </FieldFrame>
     );
+};
+
+export const Link = ({children, href}: {children?: ReactNode; href?: null | string}) => {
+    const address = typeof href === 'string' ? href : '';
+
+    const isMistake = MISTAKEN_ADDRESS_PATTERN.test(address);
+    const text = children || address;
+
+    useEffect(() => {
+        if (isMistake) {
+            reportError(new Error(WRONG_ADDRESS_MESSAGE), 'render');
+        }
+    }, [isMistake]);
+
+    if (!parseLinkAddress(address)) {
+        return <>{text}</>;
+    }
+
+    const linkProps = {
+        className: 'app-link',
+        linkAddress: address,
+        onClick: (event: MouseEvent) => event.stopPropagation(),
+        role: 'link',
+        tabIndex: 0,
+    };
+
+    return <a {...linkProps}>{text}</a>;
 };
 
 export const Page = ({

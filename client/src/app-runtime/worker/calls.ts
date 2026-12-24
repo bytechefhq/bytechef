@@ -35,7 +35,7 @@ export function sendRequest(request: RequestType): Promise<unknown> {
     });
 }
 
-export function settleCall({error, id, value}: ResultMessageI) {
+export function settleRequest({error, id, value}: ResultMessageI) {
     const pendingRequest = pendingRequests.get(id);
 
     if (!pendingRequest) {

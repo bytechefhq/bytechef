@@ -10,6 +10,14 @@ const reportedErrors = new Set<string>();
 let firstAppLine = Infinity;
 let windowStartedAt = -Infinity;
 
+export function getErrorMessage(error: unknown) {
+    try {
+        return (error instanceof Error && error.message) || String(error);
+    } catch {
+        return 'Unknown error';
+    }
+}
+
 export function setFirstAppLine(line: number) {
     firstAppLine = line;
 }
@@ -17,7 +25,7 @@ export function setFirstAppLine(line: number) {
 export function reportError(error: unknown, where: ErrorPlaceType) {
     const errorMessage: ErrorMessageI = {
         kind: 'error',
-        message: getMessage(error).slice(0, MAXIMUM_MESSAGE_LENGTH),
+        message: getErrorMessage(error).slice(0, MAXIMUM_MESSAGE_LENGTH),
         version: PROTOCOL_VERSION,
         where,
     };
@@ -61,12 +69,4 @@ function findAppLine(error: unknown) {
     }
 
     return undefined;
-}
-
-function getMessage(error: unknown) {
-    try {
-        return (error instanceof Error && error.message) || String(error);
-    } catch {
-        return 'Unknown error';
-    }
 }

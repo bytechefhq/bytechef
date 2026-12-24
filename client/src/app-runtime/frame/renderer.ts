@@ -1,4 +1,4 @@
-import {parseLinkAddress} from '../shared/linkAddress';
+import {WRONG_ADDRESS_MESSAGE, parseLinkAddress} from '../shared/linkAddress';
 import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
 import {DATE_TYPES, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
 import {
@@ -39,9 +39,6 @@ const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
 const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
 const FOCUS_GUARD_TIME = 500;
-const WRONG_ADDRESS_MESSAGE =
-    'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters and no user ' +
-    'name or password.';
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
     const dom = captureDomFunctions();

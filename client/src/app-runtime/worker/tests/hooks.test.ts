@@ -2,6 +2,7 @@ import {act, render, renderHook, waitFor} from '@testing-library/react';
 import {StrictMode, createElement, useEffect, useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import type {TableOptionsI} from '../hooks';
 import type {CallMessageI} from '../protocol';
 
 const PAGE = {rows: [{id: 1, item: 'Chair'}], total: 1};
@@ -9,16 +10,16 @@ const PAGE = {rows: [{id: 1, item: 'Chair'}], total: 1};
 describe('hooks', () => {
     let calls: CallMessageI[];
     let hooks: typeof import('../hooks');
-    let settleCall: (typeof import('../calls'))['settleCall'];
+    let settleRequest: (typeof import('../calls'))['settleRequest'];
 
     const getCalls = (method: string) => calls.filter((call) => call.method === method);
 
     const answer = async (call: CallMessageI, value: unknown) => {
-        await act(async () => settleCall({id: call.id, kind: 'result', value, version: 1}));
+        await act(async () => settleRequest({id: call.id, kind: 'result', value, version: 1}));
     };
 
     const refuse = async (call: CallMessageI, error: string) => {
-        await act(async () => settleCall({error, id: call.id, kind: 'result', version: 1}));
+        await act(async () => settleRequest({error, id: call.id, kind: 'result', version: 1}));
     };
 
     const advance = async (milliseconds: number) => {
@@ -38,7 +39,7 @@ describe('hooks', () => {
 
         hooks = await import('../hooks');
 
-        ({settleCall} = await import('../calls'));
+        ({settleRequest} = await import('../calls'));
     });
 
     afterEach(() => {
@@ -238,11 +239,24 @@ describe('hooks', () => {
                 hooks.useTable('requests', {filter: {status: 'Waiting'}, sort: {column: 'id', direction: 'desc'}})
             );
 
-            const {insert, reload, remove, update} = result.current;
+            const {insert, loadAll, reload, remove, update} = result.current;
 
             rerender();
 
             expect(calls).toHaveLength(1);
+            expect(result.current).toMatchObject({insert, loadAll, reload, remove, update});
+        });
+
+        it('keeps the functions that write and reload when the filter changes', () => {
+            const {rerender, result} = renderHook(({status}) => hooks.useTable('requests', {filter: {status}}), {
+                initialProps: {status: 'Waiting'},
+            });
+
+            const {insert, reload, remove, update} = result.current;
+
+            rerender({status: 'Approved'});
+
+            expect(calls).toHaveLength(2);
             expect(result.current).toMatchObject({insert, reload, remove, update});
         });
 
@@ -615,6 +629,183 @@ describe('hooks', () => {
 
             expect(result.current.error!.message).toBe("Unknown filter operation 'like' for the column 'item'.");
             expect(calls).toEqual([]);
+        });
+    });
+
+    describe('loadAll', () => {
+        const LIMIT_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
+
+        const createPage = (firstId: number, count: number, total: number) => ({
+            rows: Array.from({length: count}, (_, index) => ({id: firstId + index})),
+            total,
+        });
+
+        const startLoadAll = async (options?: TableOptionsI) => {
+            const {result} = renderHook(() => hooks.useTable('requests', options));
+
+            await answer(calls[0], PAGE);
+
+            calls.length = 0;
+
+            const settled = vi.fn();
+
+            const promise = result.current.loadAll();
+
+            promise.then(settled, settled);
+
+            return {promise, result, settled};
+        };
+
+        const loadSorted = async (rows: unknown[], sort: TableOptionsI['sort']) => {
+            const {promise} = await startLoadAll({sort});
+
+            await answer(calls[0], {rows, total: rows.length});
+
+            const sortedRows = await promise;
+
+            return sortedRows.map(({id}) => id);
+        };
+
+        it('loads page after page by id with the filter and without limit and offset', async () => {
+            const {promise} = await startLoadAll({
+                filter: {status: 'Waiting'},
+                limit: 5,
+                offset: 10,
+                sort: {column: 'status', direction: 'desc'},
+            });
+
+            const statusCondition = {column: 'status', operation: 'EQUALS', value: 'Waiting'};
+            const sorts = [{column: 'id', direction: 'ASC'}];
+
+            expect(calls).toHaveLength(1);
+            expect(calls[0]).toMatchObject({key: 'requests', method: 'list'});
+            expect(calls[0].query).toEqual({conditions: [[statusCondition]], limit: 200, sorts});
+
+            await answer(calls[0], createPage(1, 200, 201));
+
+            expect(calls).toHaveLength(2);
+            expect(calls[1].query).toEqual({
+                conditions: [[statusCondition, {column: 'id', operation: 'GREATER', value: 200}]],
+                limit: 200,
+                sorts,
+            });
+
+            await answer(calls[1], createPage(201, 1, 1));
+
+            const rows = await promise;
+
+            expect(rows.map(({id}) => id)).toEqual(Array.from({length: 201}, (_, index) => index + 1));
+            expect(calls).toHaveLength(2);
+        });
+
+        it('passes an id that came as text back as text, also without a filter', async () => {
+            const {promise} = await startLoadAll();
+
+            const {rows} = createPage(1, 199, 200);
+
+            await answer(calls[0], {rows: [...rows, {id: '9007199254740993'}], total: 200});
+
+            expect(calls[1].query!.conditions).toEqual([
+                [{column: 'id', operation: 'GREATER', value: '9007199254740993'}],
+            ]);
+
+            await answer(calls[1], {rows: [], total: 0});
+
+            await expect(promise).resolves.toHaveLength(200);
+        });
+
+        it('refuses a total above 5,000 without another page', async () => {
+            const {promise, settled} = await startLoadAll();
+
+            await answer(calls[0], createPage(1, 200, 5001));
+
+            expect(settled).toHaveBeenCalled();
+            await expect(promise).rejects.toThrow(LIMIT_MESSAGE);
+            expect(calls).toHaveLength(1);
+        });
+
+        it.each([0, 1])('takes 5,000 rows, and %i more that came on the way', async (additionalCount) => {
+            const {promise, settled} = await startLoadAll();
+
+            for (let page = 0; page < 25; page++) {
+                await answer(calls[page], createPage(page * 200 + 1, 200, 5000 - page * 200));
+            }
+
+            expect(calls).toHaveLength(26);
+            expect(settled).not.toHaveBeenCalled();
+
+            await answer(calls[25], createPage(5001, additionalCount, additionalCount));
+
+            if (additionalCount === 0) {
+                await expect(promise).resolves.toHaveLength(5000);
+            } else {
+                await expect(promise).rejects.toThrow(LIMIT_MESSAGE);
+            }
+
+            expect(calls).toHaveLength(26);
+        });
+
+        it.each([
+            ['asc', [3, 5, 2, 1, 4]],
+            ['desc', [1, 2, 5, 3, 4]],
+        ] as const)('sorts a column with a number by value, %s', async (direction, ids) => {
+            const rows = [
+                {amount: '1234567890.123456789', id: 1},
+                {amount: 10, id: 2},
+                {amount: -5, id: 3},
+                {amount: null, id: 4},
+                {amount: 9, id: 5},
+            ];
+
+            await expect(loadSorted(rows, {column: 'amount', direction})).resolves.toEqual(ids);
+        });
+
+        it.each([
+            ['asc', [2, 1, 5, 3, 4]],
+            ['desc', [3, 1, 5, 2, 4]],
+        ] as const)('sorts digits in a text column as text and keeps equal ones by id, %s', async (direction, ids) => {
+            const rows = [
+                {code: '20', id: 1},
+                {code: '100', id: 2},
+                {code: '3', id: 3},
+                {code: null, id: 4},
+                {code: '20', id: 5},
+            ];
+
+            await expect(loadSorted(rows, {column: 'code', direction})).resolves.toEqual(ids);
+        });
+
+        it('sorts ascending without a direction', async () => {
+            const rows = [
+                {id: 1, item: 'Desk'},
+                {id: 2, item: 'chair'},
+            ];
+
+            await expect(loadSorted(rows, {column: 'item'})).resolves.toEqual([2, 1]);
+        });
+
+        it('changes nothing on screen and loads nothing again', async () => {
+            const {promise, result} = await startLoadAll();
+
+            const {isLoading, rows, total} = result.current;
+
+            await answer(calls[0], createPage(1, 3, 3));
+            await promise;
+
+            expect(result.current).toMatchObject({error: null, isLoading, total});
+            expect(result.current.rows).toBe(rows);
+            expect(calls).toHaveLength(1);
+        });
+
+        it('rejects with the message of a failed page and leaves the table alone', async () => {
+            const {promise, result, settled} = await startLoadAll();
+
+            await answer(calls[0], createPage(1, 200, 300));
+            await refuse(calls[1], 'The call failed');
+
+            expect(settled).toHaveBeenCalledWith(new Error('The call failed'));
+            await expect(promise).rejects.toThrow('The call failed');
+            expect(result.current).toMatchObject({...PAGE, error: null});
         });
     });
 
