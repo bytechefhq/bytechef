@@ -47,7 +47,7 @@ test.describe('Request Approval lifecycle', () => {
 
             expect(restartResponse.status()).toBe(409);
             expect(await restartResponse.text()).toContain(
-                `Job ${approvalRun.jobId} is waiting on an approval; resolve the approval or stop the job instead of restarting it`
+                `Job ${approvalRun.jobId} is waiting and continues when its wait ends; stop it before restarting it`
             );
 
             expect(await countTaskExecutions(authenticatedPage, approvalRun.jobId)).toBe(taskExecutionCount);
@@ -81,7 +81,7 @@ test.describe('Request Approval lifecycle', () => {
 
             expect(firstRestartResponse.status()).toBe(204);
             expect(secondRestartResponse.status()).toBe(400);
-            expect(await secondRestartResponse.text()).toContain(`can't resume job ${failingJob.id} as it is STARTED`);
+            expect(await secondRestartResponse.text()).toContain(`can't restart job ${failingJob.id} as it is STARTED`);
         });
     });
 
@@ -98,10 +98,10 @@ test.describe('Request Approval lifecycle', () => {
             page: authenticatedPage,
         });
 
-        await test.step('Stop cancels the run and expires its approval task', async () => {
+        await test.step('Stop ends the run as stopped and expires its approval task', async () => {
             expect((await stopJob(authenticatedPage, approvalRun.jobId)).status()).toBe(204);
 
-            await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'CANCELLED');
+            await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'STOPPED');
 
             await waitForApprovalTaskStatus(authenticatedPage, formTitle, 'EXPIRED');
 
@@ -126,13 +126,22 @@ test.describe('Request Approval lifecycle', () => {
             expect(await mattermostResponse.text()).toContain('This approval is no longer available.');
         });
 
-        await test.step('A cancelled run cannot be restarted', async () => {
-            const restartResponse = await restartJob(authenticatedPage, approvalRun.jobId);
+        await test.step('Restarting the stopped run suspends it on a new approval', async () => {
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
 
-            expect(restartResponse.status()).toBe(400);
-            expect(await restartResponse.text()).toContain(`can't resume job ${approvalRun.jobId} as it is CANCELLED`);
+            expect((await restartJob(authenticatedPage, approvalRun.jobId)).status()).toBe(204);
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('CANCELLED');
+            await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'WAITING');
+
+            const newToken = await getApprovalTokenForJob(authenticatedPage, approvalRun.jobId);
+
+            expect(newToken).not.toBe(approvalRun.token);
+
+            expect((await restartJob(authenticatedPage, approvalRun.jobId)).status()).toBe(409);
+            expect((await resumeJob({body: {approved: true}, request, token: approvalRun.token})).status()).toBe(410);
+            expect((await resumeJob({body: {approved: true}, request, token: newToken})).status()).toBe(204);
+
+            await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'COMPLETED');
         });
     });
 
@@ -184,7 +193,7 @@ test.describe('Request Approval lifecycle', () => {
         await test.step('A20: restarting the expiry-failed run suspends it on a new approval', async () => {
             expect((await restartJob(authenticatedPage, approvalRun.jobId)).status()).toBe(204);
 
-            const restartedJob = await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'STOPPED');
+            const restartedJob = await waitForJobStatus(authenticatedPage, approvalRun.jobId, 'WAITING');
 
             expect(getJobErrorMessage(restartedJob)).toBe('');
 

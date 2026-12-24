@@ -58,7 +58,7 @@ test.describe('Approval channel delivery', () => {
         });
 
         await test.step('The run is suspended and the mail is delivered despite Slack failing', async () => {
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
 
             await waitForMailpitMessage(request, recipientQuery(recipient));
         });

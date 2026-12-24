@@ -73,7 +73,7 @@ test.describe('Request Approval resolution', () => {
 
             await expect(approvalFormPage.confirmApprovalButton).toBeVisible();
 
-            expect((await getJob(authenticatedPage, jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, jobId)).status).toBe('WAITING');
         });
 
         await test.step('Confirm approves the run', async () => {
@@ -194,7 +194,7 @@ test.describe('Request Approval resolution', () => {
             expect(emptyAmountResponse.status()).toBe(400);
             expect(await emptyAmountResponse.text()).toContain("'Amount' is required.");
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         const anonymousPage = await newAnonymousPage(browser);
@@ -293,7 +293,7 @@ test.describe('Request Approval resolution', () => {
                 expect(headResponse.status()).toBe(200);
             }
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('The one-click page waits for an explicit Confirm', async () => {
@@ -305,7 +305,7 @@ test.describe('Request Approval resolution', () => {
 
             await expect(approvalFormPage.approvedHeading).toBeHidden();
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('A POST still resolves the approval', async () => {
@@ -364,7 +364,7 @@ test.describe('Request Approval resolution', () => {
                 expect(tamperedResponse.status(), tamperedToken).toBe(400);
             }
 
-            expect((await getJob(authenticatedPage, pendingRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, pendingRun.jobId)).status).toBe('WAITING');
             expect(await countTaskExecutions(authenticatedPage, pendingRun.jobId)).toBe(taskExecutionCount);
 
             expect((await resumeJob({body: {approved: true}, request, token: pendingRun.token})).status()).toBe(204);
@@ -446,7 +446,7 @@ test.describe('Request Approval resolution', () => {
                 expect(invalidResponse.status(), JSON.stringify(invalidBody)).toBe(400);
             }
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('A valid decision still resolves it', async () => {
@@ -478,7 +478,7 @@ test.describe('Request Approval resolution', () => {
 
             expect(rawResponse.status()).toBe(400);
 
-            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, approvalRun.jobId)).status).toBe('WAITING');
 
             expect((await resumeJob({body: {approved: true}, request, token: approvalRun.token})).status()).toBe(204);
         });
@@ -494,7 +494,7 @@ test.describe('Request Approval resolution', () => {
 
                 const waitJob = await deployer.triggerWebhookAndWaitForJob(waitProject);
 
-                await waitForJobStatus(authenticatedPage, waitJob.id, 'STOPPED');
+                await waitForJobStatus(authenticatedPage, waitJob.id, 'WAITING');
 
                 const caughtRequest = await requestCatcher.waitForRequest('/wait');
 

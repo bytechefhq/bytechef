@@ -108,7 +108,7 @@ async function startGatedWebhookRun(
 ) {
     const startedJob = await deployer.triggerWebhookAndWaitForJob(deployedProject, {message});
 
-    const job = await waitForJobStatus(page, startedJob.id, 'STOPPED', 2 * JOB_TIMEOUT);
+    const job = await waitForJobStatus(page, startedJob.id, 'WAITING', 2 * JOB_TIMEOUT);
 
     return {jobId: job.id, token: await getApprovalTokenForJob(page, job.id)};
 }
@@ -145,7 +145,7 @@ test.describe('AI agent approval gate', () => {
 
             expectExpiryAfter(approvalRequest.expiresAt, 60 * DAY_MILLISECONDS);
 
-            await waitForJobStatus(authenticatedPage, getStartedJobId(sentChatStream.events), 'STOPPED');
+            await waitForJobStatus(authenticatedPage, getStartedJobId(sentChatStream.events), 'WAITING');
 
             return sentChatStream;
         });
@@ -344,7 +344,7 @@ test.describe('AI agent approval gate', () => {
         await test.step('A bare GET answers 405 and resolves nothing', async () => {
             expect((await request.get(`/job/resume/${firstRun.token}`)).status()).toBe(405);
 
-            expect((await getJob(authenticatedPage, firstRun.jobId)).status).toBe('STOPPED');
+            expect((await getJob(authenticatedPage, firstRun.jobId)).status).toBe('WAITING');
         });
 
         await test.step('Confirming the mail link runs the tool and completes the task', async () => {
