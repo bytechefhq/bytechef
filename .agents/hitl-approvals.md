@@ -10,6 +10,7 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
+  A typed Slack reply can answer a question, never an approval or a form.
   In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
   ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
   without an answer.
@@ -17,7 +18,8 @@ Tasks inbox section). Load-bearing pieces:
   (`AiAgentUtilsAskUserQuestionTool.askOverChannels`) with `requestKind: QUESTION`, and suspends once at least one
   channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
   `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
-  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way. Slack (`SlackQuestionBlocks`, `signingSecret`),
+  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack agent (see
+  "Questions in a Slack conversation"). Slack (`SlackQuestionBlocks`, `signingSecret`),
   Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken`), Discord (`DiscordQuestionComponents`, public key) and
   the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message; anything they cannot show,
   and every other channel, links to the hosted form. Editor runs, synchronous runs and subagents never use the channels.
@@ -26,7 +28,8 @@ Tasks inbox section). Load-bearing pieces:
   and `SYNC_EXECUTION` are not among `AGENT_LINK_KEYS`) and gets its own trigger name. So under a streamed chat or a
   synchronous caller it uses no channels, and it cannot ask in the caller's chat either, because the chat's SSE
   bridges are registered for the caller's job id only (`SseStreamBridgeRegistry`). Otherwise it uses
-  only channels on its own tool without a `questionTriggerName`: a schedule's `questionChannel` does not carry over.
+  only channels on its own tool without a `questionTriggerName`: a schedule's `questionChannel` and a Slack
+  conversation do not carry over.
   With no channels, or when
   every channel fails, the model is told so and the run does not suspend.
   A question suspend sets `QUESTION_RESUME`, never `APPROVAL_RESUME` (read it with `JobSuspends.isAwaitingQuestion` and
@@ -205,8 +208,9 @@ Tasks inbox section). Load-bearing pieces:
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
 - **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
   `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,
-  connectionIds)` and calls `checkResponder`, `resumeJob`, `resumeJobWithChoices`, `resumeJobWithAnswers` or
-  `fetchQuestionTextFields`; `ResponderAccessResolver` answers ALLOWED, REFUSED, UNREADABLE or UNRESTRICTED. A
+  connectionIds)` and calls `checkResponder`, `resumeJob`, `resumeJobWithChoices`, `resumeJobWithAnswers`,
+  `resumeJobWithReply` or `fetchQuestionTextFields`; `ResponderAccessResolver` answers ALLOWED, REFUSED, UNREADABLE or
+  UNRESTRICTED. A
   refused responder gets `NOT_ALLOWED` and the request stays open. Slack, Telegram, WhatsApp and Teams Bot entries
   match only when the press came through a connection the request was sent with; ByteChef and Discord entries do not
   need one. Unsigned resume ids are refused for approvals and questions. The list never satisfies a component rule's
@@ -265,7 +269,8 @@ Tasks inbox section). Load-bearing pieces:
 - **Distributed EE limits.** execution-app has no session login, so a restricted request always answers 401 there,
   and the remote `resumeRestrictedJob` throws `UnsupportedOperationException`. configuration-app's remote
   `UserService` cannot `fetchUserByLogin`, so `decideApprovalTask` cannot decide an approval that has a list.
-  Requests without a list are unaffected; in-place channels work.
+  Requests without a list are unaffected; in-place channels work. In webhook-app `ApprovalResolutionLookup.isQueued` is
+  always false, because `RemoteJobServiceClient.fetchJob` is not supported there.
 - **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form) and
   `ApprovalTaskFacadeImpl.decideApprovalTask` look up the account behind the session's login and compare its email with
   the list, ignoring case. The login is only the recorded name (`approvedBy`/`answeredBy`). An account that is missing,
@@ -344,7 +349,96 @@ Tasks inbox section). Load-bearing pieces:
 
 - **Only approval and question sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run
   timeout and no retention monitor. A run that never resolves its approval ends only through expiry or stop; a run
-  that waits on a question continues when the question expires, or ends through stop.
+  that waits on a question continues when the question expires, or ends through stop. `OpenQuestionCleanupMonitor` only
+  deletes old `open_question` rows and never touches a run.
+
+## Questions in a Slack conversation
+
+An agent that a Slack message starts asks in the conversation of that message, and a typed reply there answers the
+question. Only Slack does this. Not tried in a real Slack workspace.
+
+- **The channel.** With Ask user question on, `AiAgentWorkflowUtils.buildConversationQuestionChannel` adds a question
+  channel for each agent channel whose trigger declares a person (`agentRequest().personId(path)`) and whose approval
+  element declares `questionPersonId`. For Slack that is `<trigger>_question`, such as `slack_1_question`, with the
+  trigger's `conversationId`, `threadId` and `userId`, and `questionTriggerName`. The definition is generated again at
+  publish (`prepareProjectPublish`), so an agent gets the channel at its next publish. It is one more connection of the
+  deployment. The deployment dialog fills it from the test connection when that connection is available in the
+  environment; otherwise it is chosen by hand.
+- **The message.** `questionThreadId` and `questionPersonId` are hidden properties of the Slack element, and are used
+  only for `REQUEST_KIND_QUESTION`. The element must not declare `thread_ts`: `buildApprovalDestinationParameters`
+  would then move the agent's approvals into the thread. When the starting message was not in a thread, the question is
+  a new message in the conversation and people reply in its thread.
+- **The receipt.** `SlackApprovalChannel` returns a `DeliveryReceipt(conversationId, threadId, messageId)` only for a
+  question with a `questionPersonId` that is shown with its fields. That needs the Signing Secret. A message with only
+  a link gives no receipt, so typing cannot answer it. The channel cannot see whether the app has its Interactivity
+  Request URL: without it the button does not work, but typing does.
+- **The `open_question` table** (`platform-open-question`). `AiAgentUtilsAskUserQuestionTool` stores one row for each
+  receipt before the run suspends: component, connection, conversation, thread, message, person, `resume_id` (the
+  signed token, as in `approval_task`), job, `expires_at`, `answer_message_id` (the claim) and `closed`. A row that
+  cannot be stored is logged, and the question can still be answered with the button. The table lives in server-app and
+  execution-app; worker-app and webhook-app use `RemoteOpenQuestionServiceClient`.
+- **It is not `approval_task`.** That table has no conversation, thread, message, person or connection, is the inbox
+  that users see, and lives in another app.
+- **Who can answer by typing.** Without a Who Can Answer list, only the person whose message started the run. With a
+  list, the row has no person and the list decides. The Agents page has no such list, and in the workflow editor the
+  Slack channel has no `questionPersonId`, so a workflow's own Slack channel takes no typed answers. The button and the
+  page are open to everyone who sees the message, unless there is a list.
+- **The answer.** `JobResumeFacade.resumeJobWithReply` takes one text for all questions. With one question, a reply
+  equal to an option label (ignoring case and outer spaces) selects that option, and any other text is the answer. With
+  several, the agent gets `{reply, questions}`. Both get `answeredBy`. It refuses approvals and forms. The public form
+  route drops a submitted `reply` key.
+
+`WebhookTriggerController` passes every POST to `/webhooks/{id}` with an `X-Slack-Signature` to
+`SlackTypedAnswerHandler`, after the pending-enable check and before the disabled check, so a disabled workflow still
+gets its answers. `PASSED_ON` means that the trigger handles the message as usual. Order in the handler:
+
+1. Pass on when the signature is missing or the timestamp is more than 5 minutes off, and when the event is not a
+   `message` with a user and text. Bot messages and every subtype except `thread_broadcast` pass on, so a message with
+   a file (`file_share`) starts a run, also when it has text.
+2. Read the unexpired rows of the conversation. Keep those whose own connection's Signing Secret verifies the raw body.
+   When none is left, pass on: nothing is written or posted.
+3. A closed row with this message id: `ANSWERED` (200). This is a repeat of the message that answered it.
+4. Keep the open rows that were asked before this message (Slack `ts` compared as numbers), in this place (a direct
+   message, or a reply in the row's thread, or in the thread of the question when the row has no thread) and of this
+   person.
+5. None left: `PASSED_ON`. More than one: post a note that asks to use the button, `ANSWERED`.
+6. Claim the row: an atomic update writes the message id to `answer_message_id`. When another message holds the claim
+   or the row is closed, pass on.
+7. Resume, and act on the outcome. The outcome is the truth, not the row:
+
+| Outcome | Row | Slack | Result |
+|---|---|---|---|
+| `OK` | closed with the message id | the question becomes "Answered by @person" | `ANSWERED` 200 |
+| `NOT_YET_SUSPENDED` | claim released | nothing | `RETRY` 503, so Slack sends the message again |
+| `NOT_YET_SUSPENDED` on Slack's third retry, or with a row older than 10 minutes | claim released | nothing | `PASSED_ON` |
+| `NOT_ALLOWED` | claim released | nothing | `PASSED_ON` |
+| `INVALID_ID`, question queued | claim released | note: another step waits first, answer again later | `ANSWERED` 200 |
+| anything else, claimed by an earlier delivery of this message, or the row is now closed with this message id | unchanged | nothing | `ANSWERED` 200 |
+| anything else (`GONE`, `JOB_FAILED`, ...) | closed without a message id | nothing | `PASSED_ON` |
+| exception | claim kept, released on the third retry | nothing | `RETRY` 503 |
+
+An exception keeps the claim because the run may have resumed before the answer got lost. The repeat then finds its own
+claim and starts no run. A failed row lookup answers `RETRY`, and `PASSED_ON` on the third retry. A Slack call that
+fails after `OK` is only logged. When the connections cannot be read and nothing matched, the same rule applies.
+
+- **Rows close** in the handler and in `OpenQuestionCloseListener`, after commit. The listener keeps the claim:
+  - `JobResumedEvent` (answered with the button or on the page, or expired): the row of that question, and the expired
+    rows of the job.
+  - `JobApprovalClosedEvent`, `StopJobEvent` and a job status of COMPLETED, FAILED or CANCELLED: all rows of the job.
+- **Rows are deleted** by `OpenQuestionCleanupMonitor`, every hour in every tenant, one day after `expires_at`. An
+  expired row is never read as open, so a row that stayed open does no harm after that.
+- **Cost.** Every signed Slack `message` event of a tenant does one indexed row lookup.
+- **Known limits:**
+  - Distributed EE cannot see that a question is queued. A typed answer to it closes the row and starts a run; the
+    button stays.
+  - Distributed EE does not close rows on COMPLETED, on an ordinary FAILED, on a stop raised in coordinator-app or when
+    the coordinator's sweep fails an approval, because coordinator-app publishes those events and the listener runs in
+    execution-app. The rows expire. Until then a leftover row can cause the "more than one open question" note.
+  - A question that is stored after its run was stopped keeps its row until it expires.
+  - A message written just after the question was posted, but before the person saw it, counts as the answer.
+  - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
+  - When the resume still throws on Slack's last retry, the message is lost.
+- **Not built:** typed answers in other messengers, to Ask and Wait and to the questions of a schedule.
 
 ## AI-agent approval gate
 
