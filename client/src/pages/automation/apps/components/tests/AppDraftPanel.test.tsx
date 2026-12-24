@@ -250,6 +250,32 @@ describe('AppDraftPanel', () => {
         });
     });
 
+    it('says after a refused accept who reaches the rows of a changed table of a standalone app', async () => {
+        const standaloneDraft = {...changedDraft, kind: 'STANDALONE', sourceSha256: null};
+
+        hoisted.draft = standaloneDraft;
+
+        render(<AppDraftPanel app={standaloneApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        hoisted.draft = {
+            ...standaloneDraft,
+            needs: {...emptyNeeds, tables: [{...tableNeed, operations: ['READ', 'UPDATE', 'DELETE']}]},
+            needsSha256: 'm'.repeat(64),
+        };
+
+        act(() => {
+            acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        expect(
+            within(screen.getByRole('alert')).getByText(
+                'Whoever the app lets in can see, change and delete these rows.'
+            )
+        ).toBeInTheDocument();
+    });
+
     it('announces a draft that a refetch replaced while it was shown', () => {
         const {rerender} = render(<AppDraftPanel app={byteChefApp} />);
 
