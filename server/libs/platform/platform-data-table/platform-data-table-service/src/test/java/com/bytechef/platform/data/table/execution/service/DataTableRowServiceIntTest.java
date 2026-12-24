@@ -67,6 +67,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -80,6 +81,7 @@ import java.util.TimeZone;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -95,8 +97,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.PreparedStatementSetter;
-import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -1963,8 +1964,9 @@ class DataTableRowServiceIntTest {
             DataTableRowGroups dataTableRowGroups = dataTableRowService.summarizeRows(
                 summariesId, DataTableRowConditions.matchAll(), summary, Duration.ofSeconds(1), DEV_ENVIRONMENT_ID);
 
-            assertEquals(1, dataTableRowGroups.groups()
-                .size());
+            List<DataTableRowGroups.Group> groups = dataTableRowGroups.groups();
+
+            assertEquals(1, groups.size());
         }
 
         @Test
@@ -1987,9 +1989,9 @@ class DataTableRowServiceIntTest {
                         summariesId, DataTableRowConditions.matchAll(), createSummary(List.of("at")),
                         Duration.ofSeconds(10), DEV_ENVIRONMENT_ID));
 
-                assertTrue(
-                    dataTableUnknownTimeZoneException.getMessage()
-                        .contains("Europe/Zagreb"));
+                String message = dataTableUnknownTimeZoneException.getMessage();
+
+                assertTrue(message.contains("Europe/Zagreb"), message);
 
                 assertThrows(
                     DataAccessException.class,
@@ -2016,19 +2018,57 @@ class DataTableRowServiceIntTest {
                 summariesId);
         }
 
+        @Test
+        void testSummarizeRowsRefusesZonesThatPostgreSqlReadsWithOtherRules() {
+            List<String> zones = List.of(
+                "SystemV/AST4ADT", "SystemV/CST6CDT", "SystemV/EST5EDT", "SystemV/MST7MDT", "SystemV/PST8PDT",
+                "SystemV/YST9YDT");
+
+            for (String zone : zones) {
+                DataTableRowSummary summary = createSummary(List.of("at"), ZoneId.of(zone));
+
+                assertThrows(
+                    DataTableUnknownTimeZoneException.class,
+                    () -> dataTableRowService.summarizeRows(
+                        summariesId, DataTableRowConditions.matchAll(), summary, Duration.ofSeconds(10),
+                        DEV_ENVIRONMENT_ID));
+            }
+
+            DataTableRowGroups dataTableRowGroups = dataTableRowService.summarizeRows(
+                summariesId, DataTableRowConditions.matchAll(),
+                createSummary(List.of("at"), ZoneId.of("SystemV/EST5")), Duration.ofSeconds(10), DEV_ENVIRONMENT_ID);
+
+            assertEquals(List.of(), dataTableRowGroups.groups());
+        }
+
+        @Test
+        void testSummarizeRowsKeepsADayThatTheTimeZoneOfTheSessionSkipped() throws SQLException {
+            dataTableRowService.insertRow(summariesId, Map.of("day", "2011-12-30"), DEV_ENVIRONMENT_ID);
+
+            DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("Pacific/Apia"), dataSource);
+
+            DataTableRowGroups dataTableRowGroups = dataTableRowService.summarizeRows(
+                summariesId, DataTableRowConditions.matchAll(), createSummary(List.of("day")), Duration.ofSeconds(10),
+                DEV_ENVIRONMENT_ID);
+
+            List<DataTableRowGroups.Group> groups = dataTableRowGroups.groups();
+
+            DataTableRowGroups.Group group = groups.getFirst();
+
+            assertEquals(Map.of("day", LocalDate.of(2011, 12, 30)), group.keys());
+        }
+
         private DataTableRowService createRefusingDataTableRowService(String sqlState) {
             JdbcTemplate refusingJdbcTemplate = new JdbcTemplate(dataSource) {
 
                 @Override
                 @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-                public <T> List<T> query(
-                    String sql, PreparedStatementSetter preparedStatementSetter, RowMapper<T> rowMapper) {
-
+                public <T> @Nullable T execute(String sql, PreparedStatementCallback<T> preparedStatementCallback) {
                     if (sql.contains("summary_rows")) {
                         throw new DataIntegrityViolationException("refused", new SQLException("refused", sqlState));
                     }
 
-                    return super.query(sql, preparedStatementSetter, rowMapper);
+                    return super.execute(sql, preparedStatementCallback);
                 }
             };
 
@@ -2037,11 +2077,15 @@ class DataTableRowServiceIntTest {
         }
 
         private static DataTableRowSummary createSummary(List<String> columns) {
+            return createSummary(columns, ZoneId.of("Europe/Zagreb"));
+        }
+
+        private static DataTableRowSummary createSummary(List<String> columns, ZoneId timeZone) {
             return new DataTableRowSummary(
                 columns.stream()
                     .map(column -> new GroupColumn(column, null))
                     .toList(),
-                List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, ZoneId.of("Europe/Zagreb"));
+                List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, timeZone);
         }
     }
 

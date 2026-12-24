@@ -43,7 +43,8 @@ class DataTableRowSummaryTest {
     @Test
     void testKeepsValidValues() {
         List<Measure> measures = createMeasures(5);
-        List<GroupColumn> groupColumns = new ArrayList<>(List.of(STATUS, new GroupColumn("due", Unit.MONTH)));
+        List<GroupColumn> expectedGroupColumns = List.of(STATUS, new GroupColumn("due", Unit.MONTH));
+        List<GroupColumn> groupColumns = new ArrayList<>(expectedGroupColumns);
         List<DataTableRowSort> sorts = List.of(
             new DataTableRowSort("STATUS", Direction.DESC), new DataTableRowSort("Measure 1", Direction.ASC));
 
@@ -52,8 +53,7 @@ class DataTableRowSummaryTest {
 
         groupColumns.clear();
 
-        assertEquals(2, dataTableRowSummary.groupColumns()
-            .size());
+        assertEquals(expectedGroupColumns, dataTableRowSummary.groupColumns());
         assertEquals(measures, dataTableRowSummary.measures());
         assertEquals(sorts, dataTableRowSummary.sorts());
         assertEquals(500, dataTableRowSummary.limit());
