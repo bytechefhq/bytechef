@@ -65,8 +65,12 @@ vi.mock('@/pages/automation/apps/components/AppNeedsConfirmDialog', () => ({
     ),
 }));
 
-const {useEnableAppInstanceMutation, useProjectDeploymentAppsQuery, useRetryAppReleaseMutation} =
-    await import('@/shared/middleware/graphql');
+const {
+    useAppMissingNeedsQuery,
+    useEnableAppInstanceMutation,
+    useProjectDeploymentAppsQuery,
+    useRetryAppReleaseMutation,
+} = await import('@/shared/middleware/graphql');
 
 const enableMutation = stubMutation(vi.mocked(useEnableAppInstanceMutation));
 const retryMutation = stubMutation(vi.mocked(useRetryAppReleaseMutation));
@@ -97,6 +101,7 @@ const appInstance = (overrides: Record<string, unknown>) => ({
     hostingTarget: 'BYTECHEF',
     id: '10',
     inVersion: true,
+    movedLinks: [],
     name: 'Billing Production',
     projectDeploymentId: '50',
     projectVersion: 7,
@@ -205,6 +210,71 @@ describe('ProjectDeploymentApps', () => {
 
         expect(within(oldRow).getByText('Not in this version')).toBeInTheDocument();
         expect(within(oldRow).getByRole('switch', {name: 'Enable app Old screen'})).toBeDisabled();
+    });
+
+    it('says on the row of a live app which link moved and lets a manager confirm it again', async () => {
+        hoisted.missingNeeds['11'] = [
+            {key: 'requests', kind: 'TABLE', label: 'table requests', need: {}, needHash: 'hash-requests'},
+        ];
+        hoisted.appInstances = [
+            appInstance({
+                app: {id: '1', name: 'Invoice approvals', status: 'ACTIVE'},
+                id: '11',
+                movedLinks: [
+                    {key: 'requests', linkColumn: 'customer'},
+                    {key: 'requests', linkColumn: 'supplier'},
+                ],
+            }),
+        ];
+
+        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+
+        const invoiceRow = within(getRow('Invoice approvals'));
+
+        expect(invoiceRow.getByText('v7 live')).toBeInTheDocument();
+        expect(invoiceRow.getByRole('switch')).toBeEnabled();
+        expect(
+            invoiceRow.getByText(
+                'Table "requests": the columns customer and supplier no longer link to the confirmed tables. The app cannot use the table until you confirm it again.'
+            )
+        ).toBeInTheDocument();
+
+        await userEvent.click(invoiceRow.getByRole('button', {name: 'Confirm again'}));
+
+        expect(screen.getByTestId('app-needs-confirm-dialog')).toHaveTextContent('7: table requests');
+    });
+
+    it('tells someone who may not manage apps who can confirm a moved link again', () => {
+        hoisted.scopes = ['APP_VIEW'];
+        hoisted.appInstances = [
+            appInstance({
+                app: {id: '1', name: 'Invoice approvals', status: 'ACTIVE'},
+                id: '11',
+                movedLinks: [{key: 'requests', linkColumn: 'customer'}],
+            }),
+        ];
+
+        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+
+        const invoiceRow = within(getRow('Invoice approvals'));
+
+        expect(
+            invoiceRow.getByText(
+                /^Table "requests": the column customer no longer links to the confirmed table\. .*APP_MANAGE there\.$/
+            )
+        ).toBeInTheDocument();
+        expect(invoiceRow.queryByRole('button', {name: 'Confirm again'})).not.toBeInTheDocument();
+    });
+
+    it('asks for no missing needs of a live app without a moved link', () => {
+        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+
+        const askedAppInstanceIds = vi
+            .mocked(useAppMissingNeedsQuery)
+            .mock.calls.filter(([, options]) => options?.enabled)
+            .map(([variables]) => variables.appInstanceId);
+
+        expect(new Set(askedAppInstanceIds)).toEqual(new Set(['12']));
     });
 
     it('calls no app live and opens none while the deployment is switched off', () => {

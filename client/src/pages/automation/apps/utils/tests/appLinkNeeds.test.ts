@@ -5,7 +5,6 @@ import {
     addLink,
     chooseDataTable,
     getLinkableColumns,
-    getMovedLinkColumns,
     removeLink,
     toLinkNeeds,
     toggleLinkedColumn,
@@ -134,16 +133,6 @@ describe('toggleLinkedColumn', () => {
 
         expect(changedLink.columns.map(({name}) => name)).toEqual(['code', 'name', 'gone']);
         expect(toggle(changedLink, 'gone', false).columns.map(({name}) => name)).toEqual(['code', 'name']);
-    });
-});
-
-describe('getMovedLinkColumns', () => {
-    it('names the only link of the need', () => {
-        expect(getMovedLinkColumns([link])).toEqual(['customer']);
-    });
-
-    it('names none of several links, as it cannot tell which one moved', () => {
-        expect(getMovedLinkColumns([link, {...link, column: 'supplier'}])).toEqual([]);
     });
 });
 

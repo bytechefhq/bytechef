@@ -95,6 +95,7 @@ const standaloneInstance = {
     hostingTarget: 'VERCEL',
     id: '13',
     inVersion: true,
+    movedLinks: [],
     name: 'Billing Production',
     projectDeploymentId: '50',
     projectVersion: 7,
@@ -137,6 +138,7 @@ describe('DeployedAppPanel', () => {
                 fillingId: '40',
                 key: 'stock',
                 kind: 'TABLE',
+                movedLinkColumns: [],
                 need: {
                     columns: {name: 'STRING'},
                     operations: ['READ'],
@@ -153,6 +155,7 @@ describe('DeployedAppPanel', () => {
                 fillingId: '91',
                 key: 'notify',
                 kind: 'WORKFLOW',
+                movedLinkColumns: [],
                 need: {projectUuid: 'project-4', workflowUuid: 'notify-workflow'},
                 needHash: 'hash-notify',
                 usedByLiveVersion: false,
@@ -273,6 +276,36 @@ describe('DeployedAppPanel', () => {
                 "With each row, the app also shows name of its entry in 'cust<U+202E>omers; all' (column 'customer')."
             )
         ).toBeInTheDocument();
+    });
+
+    it.each([
+        [true, /cannot use the table until you confirm it again/],
+        [false, /someone who may manage apps in Production confirms it again: a workspace admin there/],
+    ])('names a moved link and who confirms it again (manager: %s)', (canManage, confirmAgainText) => {
+        const link = {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'};
+
+        hoisted.confirmedNeeds = [
+            {
+                ...hoisted.confirmedNeeds[0],
+                movedLinkColumns: ['supplier'],
+                need: {
+                    columns: {customer: 'LINK', supplier: 'LINK'},
+                    links: {customer: link, supplier: {...link, tableName: 'suppliers'}},
+                    operations: ['READ'],
+                    tableName: 'stock',
+                    writableColumns: [],
+                },
+            },
+        ];
+
+        renderPanel({canManage});
+
+        const stockItem = within(screen.getByRole('listitem', {name: 'table stock'}));
+
+        expect(stockItem.getByText(/^The column 'supplier' no longer links to the table/)).toBeInTheDocument();
+        expect(stockItem.getByText(confirmAgainText)).toBeInTheDocument();
+        expect(stockItem.getByText(/of its entry in 'customers'/)).toBeInTheDocument();
+        expect(stockItem.queryByText(/of its entry in 'suppliers'/)).not.toBeInTheDocument();
     });
 
     it('warns that withdrawing a need the live version uses makes its calls fail at once', async () => {
