@@ -14,6 +14,7 @@ describe('startAppSession', () => {
     let frame: HTMLIFrameElement;
     let frameWindow: Window;
     let isAnsweringPings: boolean;
+    let openedLinks: string[];
     let renderedCount: number;
     let reports: AppReportI[];
     let sendCall: ReturnType<typeof vi.fn<(call: CallRequestI) => Promise<unknown>>>;
@@ -39,6 +40,7 @@ describe('startAppSession', () => {
         container = document.body.appendChild(document.createElement('div'));
         ends = [];
         isAnsweringPings = true;
+        openedLinks = [];
         renderedCount = 0;
         reports = [];
         sendCall = vi.fn(async () => ({rows: [], total: 0}));
@@ -49,6 +51,7 @@ describe('startAppSession', () => {
             frameDocument: '<!doctype html><title>app</title>',
             onCallError: (error) => callErrors.push(error),
             onEnd: (end) => ends.push(end),
+            onOpenLink: (address) => openedLinks.push(address),
             onRendered: () => renderedCount++,
             onReport: (report) => reports.push(report),
             sendCall,
@@ -170,6 +173,39 @@ describe('startAppSession', () => {
 
         expect(renderedCount).toBe(0);
     });
+
+    it('passes the address of a link on while the app runs', () => {
+        const message = {address: 'https://example.com', kind: 'openLink', version: 1};
+
+        receive(message);
+
+        expect(openedLinks).toEqual([]);
+
+        receiveReady();
+        receive(message, window);
+
+        expect(openedLinks).toEqual([]);
+
+        receive(message);
+
+        expect(openedLinks).toEqual(['https://example.com']);
+
+        session.stop();
+
+        receive(message);
+
+        expect(openedLinks).toEqual(['https://example.com']);
+    });
+
+    it.each([undefined, null, 5, {}, ['https://example.com']])(
+        'ignores the address %j of a link, which is not text',
+        (address) => {
+            receiveReady();
+            receive({address, kind: 'openLink', version: 1});
+
+            expect(openedLinks).toEqual([]);
+        }
+    );
 
     it('sends calls with their known fields and gives the answer back unchanged', async () => {
         const answer = {rows: [{amount: '1234567890.123456789', id: '9007199254740993'}], total: 1};

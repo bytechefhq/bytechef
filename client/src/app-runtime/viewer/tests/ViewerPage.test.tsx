@@ -287,6 +287,142 @@ describe('ViewerPage', () => {
         );
     });
 
+    describe('links', () => {
+        const openLink = (options: AppSessionOptionsI, address: string) => {
+            act(() => options.onOpenLink(address));
+            act(() => {
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersByTime(600);
+            });
+        };
+
+        const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
+
+        beforeEach(() => {
+            vi.useFakeTimers({toFake: ['cancelAnimationFrame', 'performance', 'requestAnimationFrame']});
+            vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => performance.now());
+
+            vi.stubGlobal('location', {...window.location, origin: 'http://localhost:3000'});
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        });
+
+        it.each(['https://example.com/a', 'mailto:ana@example.com'])(
+            'opens %s after the person agrees',
+            async (address) => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                openLink(options, address);
+
+                expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent(address);
+                expect(window.open).not.toHaveBeenCalled();
+
+                clickButton('Open');
+
+                expect(vi.mocked(window.open).mock.calls).toEqual([[address, '_blank', 'noopener,noreferrer']]);
+                expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            }
+        );
+
+        it('opens nothing when the person cancels, and never restarts the app', async () => {
+            renderPage();
+
+            const session = await waitForSession();
+
+            openLink(session.options, 'https://example.com/a');
+            clickButton('Cancel');
+
+            expect(window.open).not.toHaveBeenCalled();
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            openLink(session.options, 'https://example.com/b');
+            clickButton('Open');
+
+            expect(vi.mocked(window.open).mock.calls).toEqual([
+                ['https://example.com/b', '_blank', 'noopener,noreferrer'],
+            ]);
+            expect(startAppSession).toHaveBeenCalledTimes(1);
+            expect(session.isStopped).toBe(false);
+        });
+
+        it('keeps the first address while the person decides', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            openLink(options, 'https://example.com/first');
+            openLink(options, 'https://example.com/second');
+
+            expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent('https://example.com/first');
+
+            clickButton('Open');
+
+            expect(vi.mocked(window.open).mock.calls).toEqual([
+                ['https://example.com/first', '_blank', 'noopener,noreferrer'],
+            ]);
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        });
+
+        it.each(['http://localhost:9555/x', 'https://bytechef.example.com/automation'])(
+            'refuses %s, an address of ByteChef, and reports it',
+            async (address) => {
+                vi.mocked(loadApp).mockResolvedValue({...APP, publicUrl: 'https://bytechef.example.com'});
+
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                openLink(options, address);
+
+                expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+                expect(
+                    screen.getByText(/A link to the address of ByteChef cannot be opened from an app\./)
+                ).toBeInTheDocument();
+            }
+        );
+
+        it('ignores an address that no link can have', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            openLink(options, 'javascript:alert(1)');
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            expect(screen.queryByText(/The app reported/)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            [
+                'the person stops the app',
+                () => fireEvent.click(screen.getByRole('button', {hidden: true, name: 'Stop'})),
+            ],
+            ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'overflow'}))],
+        ])('closes the question when %s', async (_, end) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            openLink(options, 'https://example.com/a');
+            end(options);
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            clickButton('Start again');
+
+            await waitForSession(2);
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            expect(window.open).not.toHaveBeenCalled();
+        });
+    });
+
     describe('reports to the server', () => {
         let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -390,6 +526,30 @@ describe('ViewerPage', () => {
             });
 
             unmount();
+        });
+
+        it('reports a refused link of the preview', async () => {
+            vi.mocked(loadApp).mockResolvedValue({...APP, publicUrl: 'https://bytechef.example.com'});
+
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            await act(async () => options.onOpenLink('https://bytechef.example.com/automation'));
+
+            expect(getReports()).toEqual([
+                {
+                    errors: [
+                        {
+                            code: 'event',
+                            detail: 'A link to the address of ByteChef cannot be opened from an app.',
+                            place: 'RUNTIME',
+                        },
+                    ],
+                    sha256: APP.sha256,
+                    state: 'FAILED',
+                },
+            ]);
         });
 
         it('reports nothing when the person stops the preview', async () => {
