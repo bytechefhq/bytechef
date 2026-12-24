@@ -649,8 +649,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         checkedAt = now;
     }
 
-    function wasFocusedByApp({focusedAt}: ElementNodeI) {
-        return focusedAt !== undefined && performance.now() - focusedAt < FOCUS_GUARD_TIME;
+    function wasFocusedByApp({focusedAt}: ElementNodeI, time: number) {
+        return focusedAt !== undefined && time - focusedAt < FOCUS_GUARD_TIME;
     }
 
     function withLock(elementNode: ElementNodeI, attributes: ReadonlyMap<string, string>) {

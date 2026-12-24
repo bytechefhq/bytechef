@@ -1,4 +1,4 @@
-import {fireEvent} from '@testing-library/dom';
+import {createEvent, fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type EventMessageI, isEventMessage} from '../../worker/protocol';
@@ -398,49 +398,118 @@ describe('events', () => {
             ]);
         });
 
-        it('opens nothing right after the app moved the focus to the link', () => {
+        const fireAt = (event: Event, element: Element, time: number) => {
+            Object.defineProperty(event, 'timeStamp', {value: time});
+
+            fireEvent(element, event);
+        };
+
+        it.each([
+            ['a click', (link: Element) => createEvent.click(link)],
+            ['the Enter key', (link: Element) => createEvent.keyDown(link, {key: 'Enter'})],
+        ])('compares the time of %s with the time when the app moved the focus to the link', (_, createLinkEvent) => {
             vi.useFakeTimers({toFake: ['performance']});
             vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
 
-            const {draw, link, openLink} = drawLink();
+            const {draw, events, link, openLink} = drawLink();
+
+            vi.advanceTimersByTime(1000);
 
             draw([['focus', 1]]);
 
-            fireEvent.click(link);
-            fireEvent.keyDown(link, {key: 'Enter'});
+            const focusedAt = performance.now();
 
-            vi.advanceTimersByTime(499);
+            vi.advanceTimersByTime(4000);
 
-            fireEvent.click(link);
-            fireEvent.keyDown(link, {key: 'Enter'});
+            fireAt(createLinkEvent(link), link, focusedAt - 100);
+            fireAt(createLinkEvent(link), link, focusedAt);
+            fireAt(createLinkEvent(link), link, focusedAt + 499);
 
             expect(openLink).not.toHaveBeenCalled();
+            expect(events.filter(({type}) => type !== 'focusin')).toHaveLength(3);
 
-            vi.advanceTimersByTime(1);
+            fireAt(createLinkEvent(link), link, focusedAt + 500);
 
-            fireEvent.click(link);
-            fireEvent.keyDown(link, {key: 'Enter'});
-
-            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS], [LINK_ADDRESS]]);
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
         });
 
-        it('opens nothing by a click on a part that the app just moved the focus to', () => {
+        it('opens nothing by a click on a summary that the app just moved the focus to', () => {
             vi.useFakeTimers({toFake: ['performance']});
             vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
 
-            const {button, draw, openLink} = drawLink();
+            const {draw, openLink, root} = drawLink();
 
-            draw([['focus', 4]]);
+            draw([
+                ['create', 5, 'details'],
+                ['append', 1, 5],
+                ['create', 6, 'summary'],
+                ['append', 5, 6],
+                ['focus', 6],
+            ]);
 
-            fireEvent.click(button);
+            const focusedAt = performance.now();
+            const summary = root.querySelector('summary')!;
+
+            fireAt(createEvent.click(summary), summary, focusedAt + 499);
 
             expect(openLink).not.toHaveBeenCalled();
 
-            vi.advanceTimersByTime(500);
-
-            fireEvent.click(button);
+            fireAt(createEvent.click(summary), summary, focusedAt + 500);
 
             expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+        });
+
+        it.each([
+            ['button', {}],
+            ['input', {type: 'checkbox'}],
+            ['input', {type: 'radio'}],
+            ['input', {}],
+            ['label', {}],
+            ['select', {}],
+            ['textarea', {}],
+        ])('opens nothing by a click on a form control inside the link: %s %j', (tag, attributes) => {
+            const {draw, getTypes, link, openLink} = drawLink();
+
+            draw([
+                ['create', 5, tag],
+                ['attributes', 5, attributes],
+                ['append', 1, 5],
+            ]);
+
+            fireEvent.click(link.lastElementChild!);
+
+            expect(openLink).not.toHaveBeenCalled();
+            expect(getTypes()).toContainEqual(['click', 5]);
+        });
+
+        it('opens nothing by a click on a part of a form control inside the link', () => {
+            const {button, draw, getTypes, openLink} = drawLink();
+
+            draw([
+                ['create', 5, 'span'],
+                ['append', 4, 5],
+            ]);
+
+            fireEvent.click(button.querySelector('span')!);
+
+            expect(openLink).not.toHaveBeenCalled();
+            expect(getTypes()).toEqual([['click', 5]]);
+        });
+
+        it('opens a link that is itself inside a label', () => {
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'label'],
+                ['create', 2, 'a'],
+                ['attributes', 2, {linkAddress: LINK_ADDRESS}],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            fireEvent.click(frame.root.querySelector('a')!);
+
+            expect(frame.openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
         });
     });
 
