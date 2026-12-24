@@ -217,11 +217,13 @@ describe('the renderer with the runtime of the worker', () => {
 
             const renderer = createRenderer(root, (message) => refusals.push(message));
 
-            listenToEvents(root, renderer, (message: EventMessageI) => {
+            const sendEvent = (message: EventMessageI) => {
                 ({sequence} = message);
 
                 post(message);
-            });
+            };
+
+            listenToEvents(root, renderer, sendEvent, () => undefined);
 
             return {
                 apply: renderer.apply,

@@ -1,6 +1,9 @@
+import {fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type FrameMessageType} from '../frameProtocol';
+
+vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
 
 class TestWorker {
     isTerminated = false;
@@ -171,6 +174,45 @@ describe('main', () => {
         worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[1]], version: 1});
 
         expect(getRenderedCount()).toBe(1);
+    });
+
+    const drawLink = [
+        ['create', 1, 'a'],
+        ['attributes', 1, {linkAddress: 'https://example.com/a'}],
+        ['append', 0, 1],
+    ];
+
+    it('tells the viewer that a person opened a link, until the app has ended', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: drawLink, version: 1});
+
+        const link = document.querySelector('a')!;
+
+        messages = [];
+
+        fireEvent.click(link);
+
+        expect(messages).toEqual([{address: 'https://example.com/a', kind: 'openLink', version: 1}]);
+
+        worker.send({
+            acknowledgedSequence: 0,
+            kind: 'ui',
+            operations: Array(5001).fill(['createText', 2, 'x']),
+            version: 1,
+        });
+
+        messages = [];
+
+        fireEvent.click(link);
+
+        expect(messages).toEqual([]);
+    });
+
+    it('does not let the app open a link', () => {
+        startApp().send({address: 'https://example.com/a', kind: 'openLink', version: 1});
+
+        expect(messages.slice(1)).toEqual([]);
     });
 
     it('passes calls up and results down without changing them', () => {

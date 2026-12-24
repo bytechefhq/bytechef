@@ -1,23 +1,33 @@
 import {fireEvent} from '@testing-library/dom';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type EventMessageI, isEventMessage} from '../../worker/protocol';
 import {listenToEvents} from '../events';
+import {isPersonEvent} from '../personEvents';
 import {createTestRenderer} from './testRenderer';
+
+vi.mock('../personEvents', () => ({isPersonEvent: vi.fn()}));
 
 function createEventFrame() {
     const frame = createTestRenderer();
 
     const events: EventMessageI[] = [];
 
-    listenToEvents(frame.root, frame.renderer, (message) => events.push(message));
+    const openLink = vi.fn();
 
-    return {...frame, events, getTypes: () => events.map(({nodeId, type}) => [type, nodeId])};
+    listenToEvents(frame.root, frame.renderer, (message) => events.push(message), openLink);
+
+    return {...frame, events, getTypes: () => events.map(({nodeId, type}) => [type, nodeId]), openLink};
 }
 
 describe('events', () => {
+    beforeEach(() => {
+        vi.mocked(isPersonEvent).mockReturnValue(true);
+    });
+
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.useRealTimers();
 
         document.body.replaceChildren();
     });
@@ -298,6 +308,140 @@ describe('events', () => {
             ['dblclick', 1],
             ['focusout', 1],
         ]);
+    });
+
+    describe('links', () => {
+        const LINK_ADDRESS = 'https://example.com/a';
+
+        const drawLink = (attributes: Record<string, unknown> = {linkAddress: LINK_ADDRESS}) => {
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'a'],
+                ['attributes', 1, {...attributes, tabIndex: 0}],
+                ['create', 2, 'span'],
+                ['append', 1, 2],
+                ['create', 3, 'input'],
+                ['append', 1, 3],
+                ['create', 4, 'button'],
+                ['append', 1, 4],
+                ['append', 0, 1],
+            ]);
+
+            return {
+                ...frame,
+                button: frame.root.querySelector('button')!,
+                input: frame.root.querySelector('input')!,
+                label: frame.root.querySelector('span')!,
+                link: frame.root.querySelector('a')!,
+            };
+        };
+
+        it('opens the address by a click on the link or a part of it', () => {
+            const {getTypes, label, link, openLink} = drawLink();
+
+            fireEvent.click(link);
+
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+
+            fireEvent.click(label);
+
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS], [LINK_ADDRESS]]);
+            expect(getTypes()).toEqual([
+                ['click', 1],
+                ['click', 2],
+            ]);
+        });
+
+        it('opens the address by the Enter key on the link', () => {
+            const {getTypes, link, openLink} = drawLink();
+
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+            expect(getTypes()).toEqual([['keydown', 1]]);
+        });
+
+        it('opens nothing by other keys or in a field inside the link', () => {
+            const {events, input, link, openLink} = drawLink();
+
+            fireEvent.keyDown(link, {key: 'Enter', repeat: true});
+            fireEvent.keyDown(link, {isComposing: true, key: 'Enter'});
+            fireEvent.keyDown(link, {key: ' '});
+            fireEvent.keyDown(input, {key: 'Enter'});
+
+            expect(openLink).not.toHaveBeenCalled();
+            expect(events).toHaveLength(4);
+        });
+
+        it('opens nothing without an address', () => {
+            const {link, openLink} = drawLink({});
+
+            fireEvent.click(link);
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            expect(openLink).not.toHaveBeenCalled();
+        });
+
+        it('opens nothing by an event that no person caused', () => {
+            vi.mocked(isPersonEvent).mockReturnValue(false);
+
+            const {getTypes, link, openLink} = drawLink();
+
+            fireEvent.click(link);
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            expect(openLink).not.toHaveBeenCalled();
+            expect(getTypes()).toEqual([
+                ['click', 1],
+                ['keydown', 1],
+            ]);
+        });
+
+        it('opens nothing right after the app moved the focus to the link', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, link, openLink} = drawLink();
+
+            draw([['focus', 1]]);
+
+            fireEvent.click(link);
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            vi.advanceTimersByTime(499);
+
+            fireEvent.click(link);
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            expect(openLink).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(1);
+
+            fireEvent.click(link);
+            fireEvent.keyDown(link, {key: 'Enter'});
+
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS], [LINK_ADDRESS]]);
+        });
+
+        it('opens nothing by a click on a part that the app just moved the focus to', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {button, draw, openLink} = drawLink();
+
+            draw([['focus', 4]]);
+
+            fireEvent.click(button);
+
+            expect(openLink).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(500);
+
+            fireEvent.click(button);
+
+            expect(openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+        });
     });
 
     describe('an insertion into a field near its limit', () => {
