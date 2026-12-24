@@ -1,0 +1,200 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {DOWNLOAD_TOO_LARGE_MESSAGE, MAXIMUM_DOWNLOAD_BYTES} from '../../shared/download';
+import {saveFile, toCsv, toDownloadFile, toFileName} from '../downloadFile';
+
+const readBytes = (blob: Blob) =>
+    new Promise<Uint8Array>((resolve) => {
+        const reader = new FileReader();
+
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+
+        reader.readAsArrayBuffer(blob);
+    });
+
+const readText = async (blob: Blob) => {
+    const bytes = await readBytes(blob);
+
+    return new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes);
+};
+
+describe('toCsv', () => {
+    it('writes a header and rows, and quotes only where needed', () => {
+        expect(
+            toCsv(
+                ['Item', 'Price'],
+                [
+                    ['Desk, white', 12.5],
+                    ['He said "no"', -3],
+                    ['two\nlines', null],
+                    [true, '007'],
+                ]
+            )
+        ).toBe('Item,Price\r\n"Desk, white",12.5\r\n"He said ""no""",-3\r\n"two\nlines",\r\ntrue,007\r\n');
+    });
+
+    it.each([
+        ['=SUM(A1)', "'=SUM(A1)"],
+        ['+x', "'+x"],
+        ['-x', "'-x"],
+        ['@x', "'@x"],
+        ['\tx', "'\tx"],
+        ['\rx', '"\'\rx"'],
+        ['\nx', '"\'\nx"'],
+        ['\uff1d1', "'\uff1d1"],
+        ['\uff0b1', "'\uff0b1"],
+        ['\uff0d1', "'\uff0d1"],
+        ['\uff201', "'\uff201"],
+        ['=HYPERLINK("a","b")', '"\'=HYPERLINK(""a"",""b"")"'],
+        ['-12,5', '"\'-12,5"'],
+        ['-1-1', "'-1-1"],
+        ['-0x10', "'-0x10"],
+        ['-Infinity', "'-Infinity"],
+        ['+385 1 234', "'+385 1 234"],
+        ['-5\n', '"\'-5\n"'],
+    ])('keeps a spreadsheet from running %j, in cells and headers', (text, field) => {
+        expect(toCsv([text], [[text]])).toBe(`${field}\r\n${field}\r\n`);
+    });
+
+    it.each(['-12.50', '+5', '-.5', '12345678901234567890', '-1e5', 'a=b', ''])('leaves the text %j as it is', (text) =>
+        expect(toCsv([text], [[text]])).toBe(`${text}\r\n${text}\r\n`)
+    );
+
+    it('reads a long row of digits in a short time', () => {
+        const text = `+${'1'.repeat(200_000)}x`;
+
+        const startTime = performance.now();
+
+        expect(toCsv([text], [])).toBe(`'${text}\r\n`);
+        expect(performance.now() - startTime).toBeLessThan(1000);
+    });
+
+    it('leaves numbers and booleans as they are', () => {
+        expect(toCsv(['A', 'B', 'C'], [[-1e-7, -5, false]])).toBe('A,B,C\r\n-1e-7,-5,false\r\n');
+    });
+});
+
+describe('toDownloadFile', () => {
+    it('creates a CSV file with a byte order mark', async () => {
+        const {blob, name} = toDownloadFile({columns: ['Item'], fileName: 'requests', rows: [['\u0160kare']]});
+
+        const bytes = await readBytes(blob);
+
+        expect(name).toBe('requests.csv');
+        expect(blob.type).toBe('text/csv;charset=utf-8');
+        expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        expect(await readText(blob)).toBe('\ufeffItem\r\n\u0160kare\r\n');
+    });
+
+    it.each([
+        ['notes', 'notes.txt', 'text/plain'],
+        ['notes.txt', 'notes.txt', 'text/plain'],
+        ['x.JSON', 'x.json', 'application/json'],
+        ['x.csv', 'x.csv.txt', 'text/plain'],
+        ['x.html', 'x.html.txt', 'text/plain'],
+    ])('saves text named %s as %s, unchanged', async (fileName, expectedName, type) => {
+        const {blob, name} = toDownloadFile({fileName, text: '=1 "\u20ac"'});
+
+        expect(name).toBe(expectedName);
+        expect(blob.type).toBe(type);
+        expect(await readText(blob)).toBe('=1 "\u20ac"');
+    });
+
+    it('counts bytes and not characters', () => {
+        expect(() => toDownloadFile({fileName: 'a', text: '\u20ac'.repeat(2_000_000)})).toThrow(
+            DOWNLOAD_TOO_LARGE_MESSAGE
+        );
+        expect(() => toDownloadFile({fileName: 'a', text: 'a'.repeat(MAXIMUM_DOWNLOAD_BYTES + 1)})).toThrow(
+            DOWNLOAD_TOO_LARGE_MESSAGE
+        );
+        expect(toDownloadFile({fileName: 'a', text: 'a'.repeat(MAXIMUM_DOWNLOAD_BYTES)}).blob.size).toBe(
+            MAXIMUM_DOWNLOAD_BYTES
+        );
+    });
+
+    it('counts the bytes that a CSV adds', () => {
+        expect(() => toDownloadFile({columns: ['A'], fileName: 'a', rows: [['"'.repeat(3_000_000)]]})).toThrow(
+            DOWNLOAD_TOO_LARGE_MESSAGE
+        );
+    });
+});
+
+describe('toFileName', () => {
+    it.each([
+        ['requests', 'requests.csv'],
+        ['requests.csv', 'requests.csv'],
+        ['requests.CSV', 'requests.csv'],
+        ['report.exe', 'report.exe.csv'],
+        ['a/b\\c:d*e?f"g<h>i|j', 'a_b_c_d_e_f_g_h_i_j.csv'],
+        ['a\u0000b\nc\u007fd\u0085e', 'abcde.csv'],
+        ['a\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069b', 'ab.csv'],
+        ['..hidden', 'hidden.csv'],
+        ['\u200e..hidden', 'hidden.csv'],
+        ['../../etc', '_.._etc.csv'],
+        ['requests. . ', 'requests.csv'],
+        ['requests.csv. ', 'requests.csv'],
+        ['requests .csv', 'requests.csv'],
+        ['', 'download.csv'],
+        [' . ', 'download.csv'],
+        ['.csv', 'download.csv'],
+        ['\u202e', 'download.csv'],
+        ['\ud83d', 'download.csv'],
+        ['a\udc00', 'a.csv'],
+        ['\ud83d\ude00', '\ud83d\ude00.csv'],
+    ])('turns %j into %j', (name, fileName) => {
+        expect(toFileName(name, 'csv')).toBe(fileName);
+    });
+
+    it('limits a name with its ending to 100 characters', () => {
+        expect(toFileName('a'.repeat(200), 'csv')).toBe(`${'a'.repeat(96)}.csv`);
+        expect(toFileName(`${'a'.repeat(200)}.json`, 'json')).toBe(`${'a'.repeat(95)}.json`);
+        expect(toFileName(`${'a'.repeat(90)}${' '.repeat(20)}b`, 'csv')).toBe(`${'a'.repeat(90)}.csv`);
+    });
+
+    it('never cuts a surrogate pair in half', () => {
+        expect(toFileName(`${'a'.repeat(95)}\ud83d\ude00`, 'csv')).toBe(`${'a'.repeat(95)}.csv`);
+        expect(toFileName(`${'a'.repeat(94)}\ud83d\ude00`, 'csv')).toBe(`${'a'.repeat(94)}\ud83d\ude00.csv`);
+    });
+});
+
+describe('saveFile', () => {
+    let clickedLinks: {download: string; href: string}[];
+    let createObjectURL: ReturnType<typeof vi.fn<(blob: Blob) => string>>;
+    let revokeObjectURL: ReturnType<typeof vi.fn<(address: string) => void>>;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+
+        clickedLinks = [];
+        createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:file');
+        revokeObjectURL = vi.fn<(address: string) => void>();
+
+        vi.stubGlobal('URL', Object.assign(class extends URL {}, {createObjectURL, revokeObjectURL}));
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            clickedLinks.push({download: this.download, href: this.href});
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it('clicks a link to the file once and releases its address after 60 seconds', () => {
+        const blob = new Blob(['a']);
+
+        saveFile({blob, name: 'requests.csv'});
+
+        expect(createObjectURL.mock.calls).toEqual([[blob]]);
+        expect(clickedLinks).toEqual([{download: 'requests.csv', href: 'blob:file'}]);
+
+        vi.advanceTimersByTime(59_999);
+
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+
+        expect(revokeObjectURL.mock.calls).toEqual([['blob:file']]);
+    });
+});
