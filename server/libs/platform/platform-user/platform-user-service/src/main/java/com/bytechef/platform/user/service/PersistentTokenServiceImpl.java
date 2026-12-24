@@ -59,6 +59,15 @@ public class PersistentTokenServiceImpl implements PersistentTokenService {
     }
 
     @Override
+    public boolean refresh(PersistentToken token) {
+        int updatedCount = persistentTokenRepository.refresh(
+            token.getSeries(), token.getTokenValue(), token.getTokenDate(), token.getIpAddress(),
+            token.getUserAgent());
+
+        return updatedCount > 0;
+    }
+
+    @Override
     public PersistentToken save(PersistentToken token) {
         return persistentTokenRepository.save(token);
     }

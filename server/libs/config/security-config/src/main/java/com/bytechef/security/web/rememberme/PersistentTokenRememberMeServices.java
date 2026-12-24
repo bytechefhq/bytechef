@@ -37,6 +37,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
@@ -169,21 +170,27 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
                 token.setIpAddress(request.getRemoteAddr());
                 token.setUserAgent(request.getHeader("User-Agent"));
 
+                boolean multiTenantEnabled = tenantService.isMultiTenantEnabled();
+                boolean refreshed;
+
                 try {
-                    if (tenantService.isMultiTenantEnabled()) {
-                        TenantContext.runWithTenantId(tenantId, () -> {
-                            persistentTokenService.save(token);
-
-                            addCookie(token, TenantContext.getCurrentTenantId(), request, response);
-                        });
+                    if (multiTenantEnabled) {
+                        refreshed = TenantContext.callWithTenantId(
+                            tenantId, () -> persistentTokenService.refresh(token));
                     } else {
-                        persistentTokenService.save(token);
-
-                        addCookie(token, TenantContext.getCurrentTenantId(), request, response);
+                        refreshed = persistentTokenService.refresh(token);
                     }
                 } catch (DataAccessException e) {
                     throw new RememberMeAuthenticationException("Autologin failed due to data access problem", e);
                 }
+
+                if (!refreshed) {
+                    throw new RememberMeAuthenticationException(
+                        "Remember-me login was removed while it was refreshed");
+                }
+
+                addCookie(
+                    token, multiTenantEnabled ? tenantId : TenantContext.getCurrentTenantId(), request, response);
 
                 upgradedTokenCache.put(
                     getUpgradedTokenCacheKey(cookieTokens), new UpgradedRememberMeToken(cookieTokens, login));
@@ -281,9 +288,9 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         Optional<User> optionalUser;
 
         if (multiTenantEnabled) {
-            optionalUser = TenantContext.callWithTenantId(tenantId, () -> getUserService().fetchUserByLogin(login));
+            optionalUser = TenantContext.callWithTenantId(tenantId, () -> fetchStoredUser(login));
         } else {
-            optionalUser = getUserService().fetchUserByLogin(login);
+            optionalUser = fetchStoredUser(login);
         }
 
         User user = optionalUser.orElseThrow(
@@ -454,6 +461,11 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         } else {
             persistentTokenService.delete(token.getSeries());
         }
+    }
+
+    private Optional<User> fetchStoredUser(String login) {
+        return getUserService().fetchUserByLogin(login)
+            .flatMap(cachedUser -> getUserService().fetchUser(Objects.requireNonNull(cachedUser.getId())));
     }
 
     private void addCookie(

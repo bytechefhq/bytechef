@@ -476,6 +476,7 @@ class SecurityConfigurationIntTest {
             when(tenantService.isMultiTenantEnabled()).thenReturn(true);
             when(tenantService.getTenantIdsByUserLogin("jane")).thenReturn(List.of(FIRST_TENANT_ID));
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
+            when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
@@ -516,6 +517,7 @@ class SecurityConfigurationIntTest {
 
             when(tenantService.isMultiTenantEnabled()).thenReturn(false);
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
+            when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
@@ -649,6 +651,7 @@ class SecurityConfigurationIntTest {
             user.setLogin(LOGIN);
             user.setTotpEnabled(true);
 
+            when(userService.fetchUser(1L)).thenReturn(Optional.of(user));
             when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
             when(userService.verifyTotpCode(LOGIN, CODE)).thenReturn(true);
             when(userDetailsService.loadUserByUsername(LOGIN)).thenReturn(

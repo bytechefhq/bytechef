@@ -36,6 +36,17 @@ public interface PersistentTokenRepository extends ListCrudRepository<Persistent
     List<PersistentToken> findAllByTokenDateBefore(LocalDate localDate);
 
     @Modifying
+    @Query("""
+        UPDATE persistent_token
+        SET token_value = :tokenValue, token_date = :tokenDate, ip_address = :ipAddress, user_agent = :userAgent
+        WHERE series = :series
+        """)
+    int refresh(
+        @Param("series") String series, @Param("tokenValue") String tokenValue,
+        @Param("tokenDate") LocalDate tokenDate, @Param("ipAddress") String ipAddress,
+        @Param("userAgent") String userAgent);
+
+    @Modifying
     @Query("UPDATE persistent_token SET two_factor_verified = FALSE WHERE user_id = :userId")
     void resetTwoFactorVerified(@Param("userId") long userId);
 }
