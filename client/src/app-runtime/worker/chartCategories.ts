@@ -1,6 +1,6 @@
 import {type ColumnValueI, NO_VALUE, isWithoutValue, listColumnValues, readField, toPeriodValue} from './chartColumns';
-import {type ChartRowType, isSortedByMeasure} from './chartOptions';
-import {countPeriods, formatPeriod, isPeriod, listPeriods} from './chartPeriods';
+import {type ChartRowType, isSameName, isSortedByMeasure} from './chartOptions';
+import {countPeriods, formatPeriod, isPeriod, listPeriods, toFirstDay} from './chartPeriods';
 import {NOT_ALL_GROUPS_NOTE, type RememberedSummaryI} from './summaries';
 
 import type {SummaryUnitType} from './protocol';
@@ -26,7 +26,7 @@ export function findUnit(
 
     const values = groups.map((group) => readField(group, columnName)).filter((value) => !isWithoutValue(value));
 
-    const areDays = values.length > 0 && values.every((value) => typeof value === 'string' && isPeriod(value));
+    const areDays = values.length > 0 && values.every(isDay);
 
     return areDays ? 'DAY' : undefined;
 }
@@ -40,7 +40,7 @@ export function isMissingPairEmpty(groups: ChartRowType[], {isTruncated, query}:
 
     const [{column: firstColumn}] = groupBy;
 
-    const isInFirstOrder = sorts.length === 0 || sorts[0].column === firstColumn;
+    const isInFirstOrder = sorts.length === 0 || isSameName(sorts[0].column, firstColumn);
 
     return isInFirstOrder && listColumnValues(groups, firstColumn).length > 1;
 }
@@ -110,6 +110,10 @@ export function sortColumnValues(
     return [...namedValues, ...values.filter((value) => value === NO_VALUE)];
 }
 
+function isDay(value: unknown) {
+    return typeof value === 'string' && isPeriod(value) && toFirstDay(value, 'DAY') === value;
+}
+
 function isSortedDescending(columnName: string, {query}: RememberedSummaryI) {
-    return !!query.sorts?.some(({column, direction}) => column === columnName && direction === 'DESC');
+    return !!query.sorts?.some(({column, direction}) => isSameName(column, columnName) && direction === 'DESC');
 }

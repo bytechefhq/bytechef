@@ -92,6 +92,16 @@ describe('chartPeriods', () => {
         expect(formatPeriod(period, unit, 'en')).toBe(text);
     });
 
+    it.each([
+        ['fa-IR', '\u06f2\u06f0\u06f2\u06f6'],
+        ['th-TH', '2026'],
+    ])('writes the year of the Gregorian calendar in %s', (locale, year) => {
+        expect(formatPeriod('2026-01-01', 'YEAR', locale)).toContain(year);
+        expect(formatPeriod('2026-12-01', 'MONTH', locale)).toContain(year);
+        expect(formatPeriod('2026-12-01', 'DAY', locale)).toContain(year);
+        expect(formatPeriod('2026-10-01', 'QUARTER', locale)).toContain(year);
+    });
+
     it('writes in the given language, else in the one of the browser', () => {
         const format = new Intl.DateTimeFormat(undefined, {month: 'short', timeZone: 'UTC', year: 'numeric'});
 

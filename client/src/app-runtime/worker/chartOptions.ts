@@ -118,10 +118,14 @@ export function isAdditive(functionName?: SummaryFunctionType) {
     return functionName !== undefined && ADDITIVE_FUNCTIONS.includes(functionName);
 }
 
+export function isSameName(firstName: string, secondName: string) {
+    return firstName.toLowerCase() === secondName.toLowerCase();
+}
+
 export function isSortedByMeasure({groupBy = [], sorts = []}: SummaryQueryI) {
     const [sort] = sorts;
 
-    return sort !== undefined && !groupBy.some(({column}) => column === sort.column);
+    return sort !== undefined && !groupBy.some(({column}) => isSameName(column, sort.column));
 }
 
 export function readFormat(format?: string | null) {
@@ -205,6 +209,12 @@ function checkQuery(query: SummaryQueryI, options: ChartOptionsI) {
     if (otherColumn && splitBy !== otherColumn) {
         throw new ChartMistakeError(
             `The summary is grouped by ${toNames(groupColumns)}. Write splitBy: '${otherColumn}'.`
+        );
+    }
+
+    if (!otherColumn && splitBy === x) {
+        throw new ChartMistakeError(
+            "'splitBy' must name another column than 'x'. Leave it out or group by two columns."
         );
     }
 
