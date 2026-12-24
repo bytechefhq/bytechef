@@ -16,6 +16,10 @@ const FILTER_OPERATIONS = new Set([
 
 const MAXIMUM_NAME_LENGTH = 1000;
 
+const SUMMARY_FUNCTIONS = new Set(['AVERAGE', 'COUNT', 'MAXIMUM', 'MINIMUM', 'SUM']);
+
+const SUMMARY_UNITS = new Set(['DAY', 'MONTH', 'QUARTER', 'WEEK', 'YEAR']);
+
 const MESSAGE_FIELDS = ['id', 'kind', 'method', 'version'];
 
 const isName: CheckType = (value) =>
@@ -24,16 +28,39 @@ const isName: CheckType = (value) =>
 const isRowId: CheckType = (value) =>
     (Number.isSafeInteger(value) && (value as number) >= 0) || (typeof value === 'string' && /^\d{1,38}$/.test(value));
 
-const isCondition = createObjectCheck({
-    column: isName,
-    operation: (value) => typeof value === 'string' && FILTER_OPERATIONS.has(value),
-    value: () => true,
-});
+const isCondition = createObjectCheck(
+    {
+        column: isName,
+        operation: (value) => typeof value === 'string' && FILTER_OPERATIONS.has(value),
+        value: () => true,
+    },
+    ['column', 'operation']
+);
 
-const isSort = createObjectCheck({
-    column: isName,
-    direction: (value) => value === 'ASC' || value === 'DESC',
-});
+const isSort = createObjectCheck(
+    {
+        column: isName,
+        direction: (value) => value === 'ASC' || value === 'DESC',
+    },
+    ['column', 'direction']
+);
+
+const isGroupColumn = createObjectCheck(
+    {
+        column: isName,
+        unit: (value) => typeof value === 'string' && SUMMARY_UNITS.has(value),
+    },
+    ['column']
+);
+
+const isMeasure = createObjectCheck(
+    {
+        column: isName,
+        function: (value) => typeof value === 'string' && SUMMARY_FUNCTIONS.has(value),
+        name: isName,
+    },
+    ['function', 'name']
+);
 
 const isQuery = createObjectCheck({
     conditions: createListCheck(createListCheck(isCondition)),
@@ -42,12 +69,25 @@ const isQuery = createObjectCheck({
     sorts: createListCheck(isSort),
 });
 
+const isSummaryQuery = createObjectCheck(
+    {
+        conditions: createListCheck(createListCheck(isCondition)),
+        groupBy: createListCheck(isGroupColumn),
+        limit: Number.isSafeInteger,
+        measures: createListCheck(isMeasure),
+        sorts: createListCheck(isSort),
+        timeZone: isName,
+    },
+    ['measures']
+);
+
 const METHOD_FIELDS = new Map<string, Record<string, CheckType>>([
     ['delete', {key: isName, rowId: isRowId}],
     ['getRun', {runId: isName}],
     ['insert', {key: isName, values: isRecord}],
     ['list', {key: isName, query: isQuery}],
     ['runWorkflow', {input: isRecord, key: isName}],
+    ['summarize', {key: isName, query: isSummaryQuery}],
     ['update', {key: isName, rowId: isRowId, values: isRecord}],
 ]);
 
@@ -81,7 +121,9 @@ function createListCheck(isItem: CheckType): CheckType {
     return (value) => Array.isArray(value) && value.every(isItem);
 }
 
-function createObjectCheck(fields: Record<string, CheckType>): CheckType {
+function createObjectCheck(fields: Record<string, CheckType>, requiredNames: string[] = []): CheckType {
     return (value) =>
-        isRecord(value) && Object.keys(value).every((name) => Object.hasOwn(fields, name) && fields[name](value[name]));
+        isRecord(value) &&
+        requiredNames.every((name) => Object.hasOwn(value, name)) &&
+        Object.keys(value).every((name) => Object.hasOwn(fields, name) && fields[name](value[name]));
 }

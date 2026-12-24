@@ -11,6 +11,27 @@ const QUERY = {
     sorts: [{column: 'createdAt', direction: 'DESC'}],
 };
 
+const SUMMARY_QUERY = {
+    conditions: [[{column: 'status', operation: 'EQUALS', value: 'Waiting'}]],
+    groupBy: [{column: 'status'}, {column: 'createdAt', unit: 'MONTH'}],
+    limit: 20,
+    measures: [
+        {function: 'COUNT', name: 'requests'},
+        {column: 'amount', function: 'SUM', name: 'total'},
+        {column: 'amount', function: 'AVERAGE', name: 'average'},
+        {column: 'amount', function: 'MINIMUM', name: 'lowest'},
+        {column: 'amount', function: 'MAXIMUM', name: 'highest'},
+    ],
+    sorts: [{column: 'total', direction: 'DESC'}],
+    timeZone: 'Europe/Zagreb',
+};
+
+const toSummary = (query: Record<string, unknown>) => ({
+    key: 'requests',
+    method: 'summarize',
+    query: {measures: [{function: 'COUNT', name: 'requests'}], ...query},
+});
+
 describe('toCallRequest', () => {
     it.each([
         [{key: 'requests', method: 'list', query: QUERY}],
@@ -20,6 +41,9 @@ describe('toCallRequest', () => {
         [{key: 'requests', method: 'delete', rowId: '9007199254740993'}],
         [{input: {amount: 12}, key: 'approve', method: 'runWorkflow'}],
         [{method: 'getRun', runId: 'run-1'}],
+        [{key: 'requests', method: 'summarize', query: SUMMARY_QUERY}],
+        [toSummary({})],
+        [toSummary({groupBy: ['DAY', 'WEEK', 'QUARTER', 'YEAR'].map((unit) => ({column: 'createdAt', unit}))})],
     ])('takes the call %j as the runtime sends it, without its message fields', (call) => {
         const message = toMessage(call);
 
@@ -72,6 +96,26 @@ describe('toCallRequest', () => {
         ['a negative row id text', {key: 'requests', method: 'delete', rowId: '-1'}],
         ['input that is text', {input: 'x', key: 'approve', method: 'runWorkflow'}],
         ['no input', {key: 'approve', method: 'runWorkflow'}],
+        ['a condition without a column', {key: 'requests', method: 'list', query: {conditions: [[{}]]}}],
+        ['a sort without a direction', {key: 'requests', method: 'list', query: {sorts: [{column: 'a'}]}}],
+        ['groupBy in a list call', {key: 'requests', method: 'list', query: {groupBy: [{column: 'a'}]}}],
+        ['measures in a list call', {key: 'requests', method: 'list', query: {measures: []}}],
+        ['no query for summarize', {key: 'requests', method: 'summarize'}],
+        ['a summary without measures', {key: 'requests', method: 'summarize', query: {groupBy: [{column: 'a'}]}}],
+        ['an offset in a summary', toSummary({offset: 0})],
+        ['an unknown summary field', toSummary({having: []})],
+        ['measures that are no list', toSummary({measures: {function: 'COUNT', name: 'a'}})],
+        ['an unknown function', toSummary({measures: [{column: 'a', function: 'MEDIAN', name: 'a'}]})],
+        ['a measure without a function', toSummary({measures: [{name: 'a'}]})],
+        ['a measure without a name', toSummary({measures: [{function: 'COUNT'}]})],
+        ['a measure column that is no text', toSummary({measures: [{column: 7, function: 'SUM', name: 'a'}]})],
+        ['an unknown measure field', toSummary({measures: [{function: 'COUNT', name: 'a', sql: '1'}]})],
+        ['an unknown unit', toSummary({groupBy: [{column: 'createdAt', unit: 'HOUR'}]})],
+        ['a group without a column', toSummary({groupBy: [{unit: 'DAY'}]})],
+        ['an unknown group field', toSummary({groupBy: [{column: 'a', sql: '1'}]})],
+        ['a summary limit that is text', toSummary({limit: '20'})],
+        ['a summary sort without a column', toSummary({sorts: [{direction: 'ASC'}]})],
+        ['a time zone that is no text', toSummary({timeZone: 2})],
     ])('refuses a call with %s', (_, fields) => {
         expect(toCallRequest(toMessage(fields))).toBeUndefined();
     });
