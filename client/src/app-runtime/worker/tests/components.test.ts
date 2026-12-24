@@ -252,6 +252,30 @@ describe('components', () => {
         expect(screen.getAllByRole('cell').map(({textContent}) => textContent)).toEqual(['smith', 'smith', '']);
     });
 
+    it('Table keeps the row of a linked row in rowKey when the order changes', async () => {
+        const {screen} = await renderView(`
+            <Button onClick={() => setValue('turned')}>Turn</Button>
+            <Table
+                columns={[{key: 'customer', title: 'Customer'}]}
+                rowKey="customer"
+                rows={[
+                    {customer: {id: 1, label: 'smith', values: {}}},
+                    {customer: {id: 3, label: 'adams', values: {}}},
+                ][value === 'turned' ? 'reverse' : 'slice']()}
+            />
+        `);
+
+        const adams = screen.getByRole('cell', {name: 'adams'});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Turn'}));
+
+        await waitFor(() =>
+            expect(screen.getAllByRole('cell').map(({textContent}) => textContent)).toEqual(['adams', 'smith'])
+        );
+
+        expect(screen.getByRole('cell', {name: 'adams'})).toBe(adams);
+    });
+
     it('Table says when it has no rows', async () => {
         const {screen} = await renderView(
             `<Table columns={[]} rows={[]} /><Table columns={[]} empty="No requests" rows={[]} />`

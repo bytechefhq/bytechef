@@ -333,7 +333,7 @@ describe('events', () => {
             expect(countSubmits(frame)).toBe(0);
         });
 
-        it('submits nothing while the key stays down and the app changes the field or moves the focus', () => {
+        it('submits nothing while the key stays down and the app changes the field or moves the focus to another field', () => {
             const frame = createEventFrame();
 
             const {item, search} = drawFields(frame);

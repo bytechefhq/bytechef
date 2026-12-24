@@ -924,16 +924,21 @@ describe('hooks', () => {
             await expect(loadSorted(rows, {column: 'code', direction})).resolves.toEqual(ids);
         });
 
-        it('sorts linked rows by their labels', async () => {
+        it.each([
+            ['asc', [3, 5, 1, 4, 2]],
+            ['desc', [4, 1, 5, 3, 2]],
+        ] as const)('sorts linked rows by their labels, %s', async (direction, ids) => {
             const toLink = (id: number, label: string) => ({id, label, values: {}});
 
             const rows = [
                 {customer: toLink(1, 'smith'), id: 1},
                 {customer: null, id: 2},
                 {customer: toLink(9, 'adams'), id: 3},
+                {customer: toLink(2, 'young'), id: 4},
+                {customer: toLink(5, 'baker'), id: 5},
             ];
 
-            await expect(loadSorted(rows, {column: 'customer'})).resolves.toEqual([3, 1, 2]);
+            await expect(loadSorted(rows, {column: 'customer', direction})).resolves.toEqual(ids);
         });
 
         it('sorts ascending without a direction', async () => {
@@ -1078,6 +1083,23 @@ describe('hooks', () => {
                 {created: '2026-12-01', customer: 'smith', customerId: '3', total: 1},
                 {created: null, customer: null, customerId: null, total: 4},
             ]);
+        });
+
+        it('leaves a measure alone that has the name of an id beside dates without a value', async () => {
+            const {result} = renderHook(() =>
+                hooks.useSummary('requests', {
+                    groupBy: {column: 'created', unit: 'day'},
+                    measures: {createdId: 'count'},
+                })
+            );
+
+            await answer(calls[0], {
+                groups: [{keys: {created: null}, values: {createdId: 4}}],
+                isTruncated: false,
+                timeZone: TIME_ZONE,
+            });
+
+            expect(result.current.groups).toEqual([{created: null, createdId: 4}]);
         });
 
         it('gives the id null when no row has a link', async () => {
@@ -1500,7 +1522,11 @@ describe('hooks', () => {
 
             await answer(calls[0], toAnswer(1));
 
-            const expected = {isTruncated: false, query: expect.objectContaining({groupBy: [{column: 'status'}]})};
+            const expected = {
+                isTruncated: false,
+                linkColumns: [],
+                query: expect.objectContaining({groupBy: [{column: 'status'}]}),
+            };
 
             expect(summaries.findSummary(result.current.groups)).toEqual(expected);
 

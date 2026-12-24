@@ -1,7 +1,27 @@
-import {type ChangeEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState} from 'react';
+import {
+    type ChangeEvent,
+    type KeyboardEvent,
+    type MouseEvent,
+    type ReactNode,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 
+import {Button} from './components';
 import {cutText} from './cutText';
-import {type LinkChoicesI, type LinkValueI, followLinkChoices, getLinkLabel, isRowId} from './links';
+import {
+    type LinkChoicesI,
+    type LinkValueI,
+    followLinkChoices,
+    getLinkLabel,
+    isRowId,
+    joinSpaces,
+    retryLinkChoices,
+    toShortLinkLabel,
+} from './links';
 
 import type {RowIdType} from './protocol';
 
@@ -32,6 +52,7 @@ interface ShownOptionI {
 const INITIAL_CHOICES: ChoicesStateI = {
     error: null,
     hasSearch: false,
+    isLoading: true,
     isTruncated: false,
     knownOptions: new Map(),
     options: [],
@@ -59,11 +80,15 @@ const LinkSelectField = ({
     const [search, setSearch] = useState('');
     const [searchText, setSearchText] = useState('');
 
+    const isRetryFocusedRef = useRef(false);
+    const selectRef = useRef<HTMLSelectElement>(null);
+
     const id = useId();
 
     const {hasSearch, knownOptions, leftOption, options} = choices;
 
-    const isLoading = choices.search !== search;
+    const canRetry = Boolean(choices.error);
+    const isLoading = choices.isLoading || choices.search !== search;
 
     const chosenOption = useMemo(() => toChosenOption(value, knownOptions), [knownOptions, value]);
     const shownOptions = useMemo(
@@ -99,13 +124,19 @@ const LinkSelectField = ({
         }
     };
 
+    const handleRetryClick = (event: MouseEvent) => {
+        event.stopPropagation();
+
+        retryLinkChoices({column, search, tableKey});
+    };
+
     const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
         event.stopPropagation();
 
         setSearchText(event.target.value);
     };
 
-    const handleSearchKeyDown = (event: KeyboardEvent) => {
+    const handleEnterKeyDown = (event: KeyboardEvent) => {
         if (event.key === 'Enter') {
             event.stopPropagation();
         }
@@ -127,6 +158,14 @@ const LinkSelectField = ({
         [column, search, tableKey]
     );
 
+    useEffect(() => {
+        if (!canRetry && isRetryFocusedRef.current) {
+            isRetryFocusedRef.current = false;
+
+            selectRef.current?.focus();
+        }
+    }, [canRetry]);
+
     return (
         <fieldset className="app-field" disabled={disabled}>
             <legend id={`${id}legend`}>{label}</legend>
@@ -138,7 +177,7 @@ const LinkSelectField = ({
                     form=""
                     maxLength={MAXIMUM_SEARCH_LENGTH}
                     onChange={handleSearchChange}
-                    onKeyDown={handleSearchKeyDown}
+                    onKeyDown={handleEnterKeyDown}
                     placeholder="Search"
                     type="search"
                     value={searchText}
@@ -146,10 +185,11 @@ const LinkSelectField = ({
             )}
 
             <select
-                aria-describedby={`${id}status ${id}hint ${id}error`}
+                aria-describedby={`${id}status ${id}hint ${id}error ${id}loadError`}
                 aria-invalid={error ? true : undefined}
                 aria-labelledby={`${id}legend`}
                 onChange={handleChange}
+                ref={selectRef}
                 required={required}
                 value={chosenOption ? String(chosenOption.id) : ''}
             >
@@ -174,10 +214,33 @@ const LinkSelectField = ({
 
             {hint && <small id={`${id}hint`}>{hint}</small>}
 
-            {(error || loadError) && (
+            {error && (
                 <small className="app-field-error" id={`${id}error`} role="alert">
-                    {error || loadError?.message}
+                    {error}
                 </small>
+            )}
+
+            {loadError && (
+                <small className="app-field-error" id={`${id}loadError`} role="alert">
+                    {loadError.message}
+                </small>
+            )}
+
+            {canRetry && (
+                <Button
+                    aria-describedby={`${id}legend ${id}loadError`}
+                    onBlur={() => {
+                        isRetryFocusedRef.current = false;
+                    }}
+                    onClick={handleRetryClick}
+                    onFocus={() => {
+                        isRetryFocusedRef.current = true;
+                    }}
+                    onKeyDown={handleEnterKeyDown}
+                    variant="secondary"
+                >
+                    Try again
+                </Button>
             )}
         </fieldset>
     );
@@ -219,16 +282,17 @@ function hasOption(options: LinkValueI[], {id}: LinkValueI) {
 
 function mergeChoices(
     previousChoices: ChoicesStateI,
-    {error, isTruncated, options}: LinkChoicesI,
+    {error, isLoading, isTruncated, options}: LinkChoicesI,
     search: string
 ): ChoicesStateI {
     if (error) {
-        return {...previousChoices, error, search};
+        return {...previousChoices, error, isLoading, search};
     }
 
     return {
         error,
         hasSearch: previousChoices.hasSearch || isTruncated,
+        isLoading,
         isTruncated,
         knownOptions: new Map([
             ...previousChoices.knownOptions,
@@ -286,11 +350,11 @@ function toShownOptions(options: LinkValueI[], chosenOption?: LinkValueI, leftOp
 }
 
 function toShortText({id, label}: LinkValueI) {
-    return cutText(getLinkLabel(id, label), MAXIMUM_LABEL_LENGTH);
+    return toShortLinkLabel(id, label, MAXIMUM_LABEL_LENGTH);
 }
 
 function toValueText(value: unknown) {
     return ['boolean', 'number', 'string'].includes(typeof value)
-        ? cutText(String(value).trim(), MAXIMUM_LABEL_LENGTH)
+        ? cutText(joinSpaces(String(value)), MAXIMUM_LABEL_LENGTH)
         : '';
 }

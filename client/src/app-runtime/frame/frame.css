@@ -97,6 +97,10 @@ fieldset.app-field {
     margin-bottom: 4px;
     padding: 0;
 }
+.app-field .app-button {
+    align-self: flex-start;
+    margin-bottom: 8px;
+}
 input,
 select,
 textarea {

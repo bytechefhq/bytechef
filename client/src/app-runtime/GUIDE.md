@@ -79,14 +79,15 @@ update(id, values), remove(id), loadAll()}`.
 
 A link column holds a row of another table, or `null`:
 `customer: {id: 3, label: 'smith', values: {city: 'berlin'}}`. Show `row.customer?.label`; `values` has only the columns
-listed for the link. `LinkSelect` lets a person choose the row:
+listed for the link. `LinkSelect` lets a person choose the row. It works only for a link the app may write
+(`writable`), also in a filter.
 
     <LinkSelect tableKey="requests" column="customer" label="Customer" required
         value={customer} onChange={(id, option) => setCustomer(option)} />
 
-- `tableKey` and `column` name the table with the link and its column, not the linked table. The list, its search, loading
-  and errors are done for you. `option` is an object like `row.customer`, or `null`.
-- Pass `row.customer` as `value`, not only its id: an id outside of the loaded choices shows as "Entry 3".
+- `tableKey` and `column` name the table with the link and its column, not the linked table. Search,
+  loading and errors are built in. `option` is an object like `row.customer`, or `null`.
+- Pass `row.customer` as `value`, not only its id: an id outside of the choices shows as "Entry 3".
 - Write its `id` or the object itself: `insert({customer})`. `null` removes the link.
 - Filter by `{customer: row.customer}`, `{customer: {ne: row.customer}}` or `null`; other comparisons are refused.
   Rows can't be sorted by a link.

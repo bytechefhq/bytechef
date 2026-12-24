@@ -197,6 +197,159 @@ describe('LinkSelect', () => {
         });
     });
 
+    describe('trying again', () => {
+        const getButton = () => screen.getByRole('button', {name: 'Try again'});
+
+        it('loads the choices after a failed first load, without submitting the form around it', async () => {
+            const onClick = vi.fn();
+            const onKeyDown = vi.fn();
+            const onSubmit = vi.fn();
+
+            render(
+                <form onClick={onClick} onKeyDown={onKeyDown} onSubmit={onSubmit}>
+                    {createElement({required: true})}
+                </form>
+            );
+
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+            await refuse(calls[0], 'The server could not be reached');
+
+            expect(getButton()).toHaveAttribute('type', 'button');
+            expect(getButton()).toHaveAccessibleDescription('Customer The server could not be reached');
+
+            fireEvent.keyDown(getButton(), {key: 'Enter'});
+            fireEvent.click(getButton());
+
+            expect(calls).toHaveLength(2);
+            expect(calls[1]).toMatchObject({column: 'customer', key: 'requests', method: 'options', search: ''});
+
+            await answer(calls[1], [ADAMS, SMITH]);
+
+            expect(getShownTexts()).toEqual(['Choose…', 'adams', 'smith']);
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect([onClick, onKeyDown, onSubmit].map(({mock}) => mock.calls.length)).toEqual([0, 0, 0]);
+        });
+
+        it('announces the loading and the next error, and sends one call at a time', async () => {
+            renderPicker();
+
+            await refuse(calls[0], 'Busy');
+
+            const button = getButton();
+
+            button.focus();
+
+            fireEvent.click(button);
+
+            expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(getButton()).toBe(button);
+            expect(button).toHaveFocus();
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            await refuse(calls[1], 'Busy');
+
+            expect(screen.getByRole('alert')).toHaveTextContent('Busy');
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+            expect(button).toHaveFocus();
+            expect(calls).toHaveLength(2);
+        });
+
+        it('moves the focus from the button to the list', async () => {
+            renderPicker();
+
+            await refuse(calls[0], 'Busy');
+
+            getButton().focus();
+
+            fireEvent.click(getButton());
+
+            await answer(calls[1], [ADAMS]);
+
+            expect(getSelect()).toHaveFocus();
+        });
+
+        it('leaves the focus where the person went meanwhile', async () => {
+            render(
+                <>
+                    {createElement()}
+                    <input aria-label="Note" />
+                </>
+            );
+
+            await refuse(calls[0], 'Busy');
+
+            getButton().focus();
+
+            fireEvent.click(getButton());
+
+            screen.getByLabelText('Note').focus();
+
+            await answer(calls[1], [ADAMS]);
+
+            expect(screen.getByLabelText('Note')).toHaveFocus();
+        });
+
+        it('shows the error of the app and that of the load', async () => {
+            const {update} = renderPicker({error: 'Choose a customer'});
+
+            await refuse(calls[0], 'Busy');
+
+            expect(screen.getAllByRole('alert').map(({textContent}) => textContent)).toEqual([
+                'Choose a customer',
+                'Busy',
+            ]);
+            expect(getSelect()).toHaveAccessibleDescription(expect.stringContaining('Choose a customer Busy'));
+
+            update({});
+
+            expect(screen.getByRole('alert')).toHaveTextContent('Busy');
+        });
+
+        it('serves every picker that shares the load', async () => {
+            render(
+                <>
+                    {createElement()}
+                    {createElement()}
+                </>
+            );
+
+            await refuse(calls[0], 'Busy');
+
+            fireEvent.click(screen.getAllByRole('button')[1]);
+
+            expect(screen.getAllByRole('status').map(({textContent}) => textContent)).toEqual(['Loading…', 'Loading…']);
+
+            await answer(calls[1], [ADAMS]);
+
+            expect(screen.getAllByRole('option', {name: 'adams'})).toHaveLength(2);
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        });
+
+        it('loads the search that failed', async () => {
+            renderPicker();
+
+            await answer(calls[0], [ADAMS], true);
+
+            type('smi');
+
+            await advance(300);
+            await refuse(calls[1], 'Busy');
+
+            fireEvent.click(getButton());
+
+            expect(calls[2].search).toBe('smi');
+
+            await answer(calls[2], [SMITH]);
+
+            expect(getShownTexts()).toEqual(['No entry', 'smith']);
+        });
+    });
+
     describe('the value', () => {
         it('is always an option, also before the choices come and when it is not among them', async () => {
             const {update} = renderPicker({value: SMITH});
@@ -400,6 +553,12 @@ describe('LinkSelect', () => {
             await answer(calls[0], [SMITH, toOption(3, 'smith')], true);
 
             expect(getShownTexts()).toEqual(['No entry', 'smith (9)', 'smith (1)', 'smith (3)']);
+        });
+
+        it('are also those that differ only in spaces', async () => {
+            await expect(
+                getTexts([toOption(1, 'ana maria', {city: 'berlin'}), toOption(2, ' ana  maria ', {city: 'graz'})])
+            ).resolves.toEqual(['ana maria (berlin)', 'ana maria (graz)']);
         });
 
         it('are not made by cutting long labels, and blank ones get a name', async () => {
@@ -710,6 +869,27 @@ describe('LinkSelect', () => {
 
             expect(getShownTexts()).toEqual(['No entry', 'adams', 'smith']);
             expect(calls).toHaveLength(3);
+        });
+
+        it('tells the pickers nothing when the answer is the same', async () => {
+            const {followLinkChoices} = await import('../links');
+
+            const listener = vi.fn();
+
+            const unfollow = followLinkChoices({column: 'customer', search: '', tableKey: 'requests'}, listener);
+
+            await answer(calls[0], [ADAMS]);
+            await write('customers');
+            await answer(calls[1], [ADAMS]);
+
+            expect(listener).toHaveBeenCalledTimes(1);
+
+            await write('customers');
+            await answer(calls[2], [SMITH]);
+
+            expect(listener).toHaveBeenCalledTimes(2);
+
+            unfollow();
         });
 
         it('does not make the write wait', async () => {

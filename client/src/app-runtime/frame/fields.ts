@@ -46,7 +46,13 @@ export function createFields(
 
         const property = dom.fieldValues.get(tag);
 
-        if (property && property.read(node) !== value && work(value.length / CHARACTERS_PER_CHANGE)) {
+        const isEmptyChoice = tag === 'select' && value === '';
+
+        if (
+            property &&
+            (isEmptyChoice || property.read(node) !== value) &&
+            work(value.length / CHARACTERS_PER_CHANGE)
+        ) {
             property.write(node, value);
         }
     };

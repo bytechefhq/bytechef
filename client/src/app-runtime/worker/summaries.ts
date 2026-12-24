@@ -1,7 +1,7 @@
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
-import {toIdName} from './links';
+import {rememberLink, toIdName} from './links';
 
 import type {RowIdType, SummaryFunctionType, SummaryQueryI, SummaryUnitType} from './protocol';
 
@@ -29,6 +29,7 @@ interface SummaryAnswerI {
 
 export interface RememberedSummaryI {
     isTruncated: boolean;
+    linkColumns: string[];
     query: SummaryQueryI;
 }
 
@@ -91,9 +92,11 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
 
     const {isTruncated, timeZone} = answer;
 
-    const groups = toGroups(answer, query);
+    const linkColumns = listLinkColumns(answer, query);
 
-    rememberSummary(groups, query, isTruncated);
+    const groups = toGroups(answer, linkColumns);
+
+    rememberSummary(groups, query, isTruncated, linkColumns);
 
     return {groups, isTruncated, timeZone};
 }
@@ -114,8 +117,13 @@ export function rememberPartialRows(rows: unknown[], note: string) {
     }
 }
 
-export function rememberSummary(groups: SummaryGroupType[], query: SummaryQueryI, isTruncated: boolean) {
-    summariesByGroups.set(groups, {isTruncated, query});
+export function rememberSummary(
+    groups: SummaryGroupType[],
+    query: SummaryQueryI,
+    isTruncated: boolean,
+    linkColumns: string[] = []
+) {
+    summariesByGroups.set(groups, {isTruncated, linkColumns, query});
 
     if (isTruncated) {
         rememberPartialRows(groups, NOT_ALL_GROUPS_NOTE);
@@ -175,6 +183,14 @@ function isMissing(value: unknown): value is null | undefined {
     return value === undefined || value === null;
 }
 
+function listLinkColumns({groups}: SummaryAnswerI, {groupBy = []}: SummaryQueryI) {
+    const linkColumns = groupBy.filter(
+        ({column, unit}) => !unit && groups.every(({keys}) => typeof keys[column] === 'object')
+    );
+
+    return linkColumns.map(({column}) => column);
+}
+
 function toGroupColumn(groupColumn: GroupColumnType) {
     const {column, unit, ...unknownOptions} =
         typeof groupColumn === 'string' ? {column: groupColumn} : {unit: undefined, ...groupColumn};
@@ -211,19 +227,19 @@ function toGroupColumns(groupBy: SummaryOptionsI['groupBy'] | null) {
     return groupColumns.map(toGroupColumn);
 }
 
-function toGroups({groups}: SummaryAnswerI, {groupBy = []}: SummaryQueryI) {
-    const linkColumns = groupBy.filter(
-        ({column, unit}) => !unit && groups.every(({keys}) => typeof keys[column] === 'object')
-    );
-
+function toGroups({groups}: SummaryAnswerI, linkColumns: string[]) {
     return groups.map(({keys, values}) => {
         const group = {...keys, ...values};
 
-        for (const {column} of linkColumns) {
+        for (const column of linkColumns) {
             const link = keys[column] as {id: RowIdType; label: string} | null;
 
             group[column] = link && link.label;
             group[toIdName(column)] = link && link.id;
+
+            if (link) {
+                rememberLink(column, link);
+            }
         }
 
         return group;

@@ -137,6 +137,26 @@ describe('renderer', () => {
             }
         );
 
+        it('shows an empty choice that is the only one of a list and disabled', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'select'],
+                ['attributes', 1, {required: true, value: ''}],
+                ['create', 2, 'option'],
+                ['attributes', 2, {disabled: true, hidden: true, value: ''}],
+                ['createText', 3, 'Choose'],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const select = frame.root.querySelector('select')!;
+
+            expect(select.selectedOptions[0]).toHaveTextContent('Choose');
+            expect(select).toBeInvalid();
+        });
+
         it('takes a field out of every form by an empty attribute form, and back in without it', () => {
             const frame = createTestRenderer();
 
