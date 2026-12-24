@@ -3,7 +3,7 @@ import {StrictMode, createElement, useEffect, useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {TableOptionsI} from '../hooks';
-import type {CallMessageI} from '../protocol';
+import type {CallMessageI, TableQueryI} from '../protocol';
 
 const PAGE = {rows: [{id: 1, item: 'Chair'}], total: 1};
 
@@ -485,7 +485,7 @@ describe('hooks', () => {
                 await advance(20);
             }
 
-            expect(getCalls('list').map(({query}) => query?.offset)).toEqual(
+            expect(getCalls('list').map(({query}) => (query as TableQueryI | undefined)?.offset)).toEqual(
                 Array.from({length: 31}, (_, page) => page * 50)
             );
             expect((calls as unknown as {kind: string}[]).filter(({kind}) => kind === 'error')).toEqual([]);
