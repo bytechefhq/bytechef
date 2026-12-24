@@ -172,6 +172,30 @@ class RemoteJobResumeFacadeClientTest {
     }
 
     @Test
+    void testResumeJobWithReplySendsTheReplyAndTheResponder() {
+        RestClient.Builder restClientBuilder = RestClient.builder()
+            .baseUrl("http://localhost");
+
+        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
+            .build();
+
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            new LoadBalancedRestClient(restClientBuilder));
+
+        mockRestServiceServer
+            .expect(requestTo("http://execution-app/remote/job-resume-facade/resume-job-with-reply"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(content().json("{\"id\":\"token\",\"reply\":\"Both\",\"responder\":" + ANA_JSON + "}"))
+            .andRespond(withSuccess("\"NOT_ALLOWED\"", MediaType.APPLICATION_JSON));
+
+        JobResumeOutcome jobResumeOutcome = remoteJobResumeFacadeClient.resumeJobWithReply("token", "Both", ANA);
+
+        assertThat(jobResumeOutcome).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
     void testFetchQuestionTextFieldsReadsTheTextFields() {
         RestClient.Builder restClientBuilder = RestClient.builder()
             .baseUrl("http://localhost");

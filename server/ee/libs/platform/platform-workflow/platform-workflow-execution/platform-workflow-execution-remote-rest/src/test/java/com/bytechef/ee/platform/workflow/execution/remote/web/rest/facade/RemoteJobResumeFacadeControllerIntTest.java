@@ -129,6 +129,19 @@ class RemoteJobResumeFacadeControllerIntTest {
     }
 
     @Test
+    void testResumeJobWithReplyPassesTheReplyAndTheResponder() throws Exception {
+        when(jobResumeFacade.resumeJobWithReply("token", "Both", ANA)).thenReturn(JobResumeOutcome.NOT_YET_SUSPENDED);
+
+        mockMvc
+            .perform(
+                post("/remote/job-resume-facade/resume-job-with-reply")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"id\":\"token\",\"reply\":\"Both\",\"responder\":" + ANA_JSON + "}"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("\"NOT_YET_SUSPENDED\""));
+    }
+
+    @Test
     void testFetchQuestionTextFieldsReturnsTheTextFields() throws Exception {
         when(jobResumeFacade.fetchQuestionTextFields("token", ANA))
             .thenReturn(

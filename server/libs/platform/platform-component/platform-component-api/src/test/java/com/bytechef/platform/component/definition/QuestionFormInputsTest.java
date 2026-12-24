@@ -217,6 +217,54 @@ class QuestionFormInputsTest {
     }
 
     @Test
+    void testReplyIsKeptWithThePersonOnly() {
+        Resolution resolution = QuestionFormInputs.resolveReply(
+            INPUTS, " Both ", Map.of("answeredBy", "@ana", "approved", true, "question_0", "option_1"));
+
+        assertThat(resolution.isValid()).isTrue();
+        assertThat(resolution.data()).isEqualTo(Map.of("reply", " Both ", "answeredBy", "@ana"));
+    }
+
+    @Test
+    void testBlankReplyIsRefused() {
+        Resolution resolution = QuestionFormInputs.resolveReply(INPUTS, " \n ", Map.of("answeredBy", "@ana"));
+
+        assertThat(resolution.errors()).containsExactly("Answer at least one question");
+    }
+
+    @Test
+    void testReplyWithoutAStoredQuestionIsRefused() {
+        for (Object inputs : new Object[] {
+            null, "unreadable", List.of(), FORM_INPUTS
+        }) {
+            Resolution resolution = QuestionFormInputs.resolveReply(inputs, "Both", Map.of());
+
+            assertThat(resolution.errors()).containsExactly("Answer at least one question");
+        }
+    }
+
+    @Test
+    void testSubmittedReplyIsDropped() {
+        Resolution resolution = QuestionFormInputs.resolve(INPUTS, Map.of("question_0", "option_1", "reply", "forged"));
+
+        assertThat(resolution.isValid()).isTrue();
+        assertThat(resolution.data()).doesNotContainKey("reply");
+
+        assertThat(QuestionFormInputs.resolve(INPUTS, Map.of("reply", "forged"))
+            .errors()).containsExactly("Answer at least one question");
+        assertThat(resolveForm(FORM_INPUTS, Map.of("reason", "ok", "reply", "forged"))
+            .data()).doesNotContainKey("reply");
+    }
+
+    @Test
+    void testFormFieldNamedReplyIsKept() {
+        Resolution resolution = resolveForm(
+            List.of(Map.of("fieldName", "reply", "fieldLabel", "Reply", "fieldType", 5)), Map.of("reply", "ok"));
+
+        assertThat(resolution.data()).isEqualTo(Map.of("reply", "ok"));
+    }
+
+    @Test
     void testFormNeedsItsRequiredFields() {
         Resolution resolution = resolveForm(FORM_INPUTS, Map.of("plan", "pro"));
 

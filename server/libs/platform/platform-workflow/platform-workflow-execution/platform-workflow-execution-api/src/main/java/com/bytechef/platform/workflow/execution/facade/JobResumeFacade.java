@@ -116,6 +116,8 @@ public interface JobResumeFacade {
     JobResumeOutcome resumeJobWithAnswers(
         String id, Map<Integer, List<Integer>> choices, Map<Integer, String> texts, Responder responder);
 
+    JobResumeOutcome resumeJobWithReply(String id, String reply, Responder responder);
+
     JobResumeOutcome resumeJobStreaming(String id, Map<String, Object> data, LongConsumer jobIdConsumer);
 
     JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder);

@@ -102,6 +102,18 @@ public class RemoteJobResumeFacadeController {
                 resumeJobWithAnswersRequest.texts(), resumeJobWithAnswersRequest.responder()));
     }
 
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = "/resume-job-with-reply")
+    public ResponseEntity<JobResumeOutcome> resumeJobWithReply(
+        @Valid @RequestBody ResumeJobWithReplyRequest resumeJobWithReplyRequest) {
+
+        return ResponseEntity.ok(
+            jobResumeFacade.resumeJobWithReply(
+                resumeJobWithReplyRequest.id(), resumeJobWithReplyRequest.reply(),
+                resumeJobWithReplyRequest.responder()));
+    }
+
     public record CheckResponderRequest(String id, Responder responder) {
     }
 
@@ -123,5 +135,8 @@ public class RemoteJobResumeFacadeController {
     @SuppressFBWarnings("EI")
     public record ResumeJobWithChoicesRequest(
         String id, Map<Integer, List<Integer>> choices, Responder responder) {
+    }
+
+    public record ResumeJobWithReplyRequest(String id, String reply, Responder responder) {
     }
 }
