@@ -17,7 +17,6 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
-import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -70,14 +69,6 @@ public final class AppDataTableBindingRules {
             .orElseThrow(() -> newNotFoundException(dataTableId));
 
         checkNoLinkColumns(dataTableInfo);
-
-        List<DataTableLinkColumn> linksToDataTable =
-            dataTableService.getLinksTo(dataTableId, appInstance.getEnvironmentId());
-
-        if (!linksToDataTable.isEmpty()) {
-            throw newInvalidException(
-                "Data table '%s' is the target of a link column and cannot be bound".formatted(dataTableInfo.name()));
-        }
 
         return dataTableInfo;
     }

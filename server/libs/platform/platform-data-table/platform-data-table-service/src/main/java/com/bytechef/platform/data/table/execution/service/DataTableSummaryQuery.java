@@ -26,6 +26,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Fun
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.ResultSet;
@@ -239,7 +240,8 @@ final class DataTableSummaryQuery {
 
     private static void checkType(ColumnSpec columnSpec, String subject, Set<ColumnType> columnTypes) {
         if (!columnTypes.contains(columnSpec.type())) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "%s does not fit column '%s' of type %s; it fits columns of type %s".formatted(
                     subject, columnSpec.name(), columnSpec.type(),
                     columnTypes.stream()

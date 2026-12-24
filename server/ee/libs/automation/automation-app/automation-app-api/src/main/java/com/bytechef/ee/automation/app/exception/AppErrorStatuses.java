@@ -59,6 +59,8 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_ROW_IN_USE.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey() ||

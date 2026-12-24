@@ -918,14 +918,66 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testTableTargetedByLinkColumnAfterBindingRefusesEveryCall() {
-        long rowId = insertRowOf(USER_A_ID, "Laptop");
+    void testDeleteIsRefusedWhenALinkWouldBeCleared() {
+        long linkingTableId = createLinkingTable(LinkDeleteRule.CLEAR);
 
-        createDataTable(
-            WORKSPACE_ID, new ColumnSpec("name", ColumnType.STRING),
-            new ColumnSpec("request", ColumnType.LINK, new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null)));
+        bind(AppDataTableOperation.values());
 
-        assertEveryCallIsUnavailable(rowId);
+        assertOnlyDeleteIsRefused(linkingTableId);
+    }
+
+    @Test
+    void testDeleteIsRefusedWhenALinkThatWouldBeClearedIsAddedAfterBinding() {
+        assertOnlyDeleteIsRefused(createLinkingTable(LinkDeleteRule.CLEAR));
+    }
+
+    @Test
+    void testDeleteIsRefusedWhenTheRuleOfALinkIsChangedAfterBinding() {
+        long linkingTableId = createLinkingTable(LinkDeleteRule.BLOCK);
+
+        bind(AppDataTableOperation.values());
+
+        long rowId = insertRowOf(USER_A_ID, "Phone");
+
+        appTableExecutionFacade.delete(KEY, rowId);
+
+        dataTableService.changeLinkColumn(
+            linkingTableId, "request", new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null), ENVIRONMENT_ID);
+
+        assertOnlyDeleteIsRefused(linkingTableId);
+    }
+
+    @Test
+    void testDeleteOfALinkedRowIsRefusedWhileTheLinkBlocksIt() {
+        long linkingTableId = createLinkingTable(LinkDeleteRule.BLOCK);
+
+        long linkedRowId = insertRowOf(USER_A_ID, "Laptop");
+        long otherUsersRowId = insertRowOf(USER_B_ID, "Phone");
+        long freeRowId = insertRowOf(USER_A_ID, "Desk");
+
+        long linkingRowId = insertLinkingRow(linkingTableId, linkedRowId);
+
+        insertLinkingRow(linkingTableId, otherUsersRowId);
+
+        committedDataTableWebhookEvents.clear();
+
+        assertRefusedWithExactMessage(
+            () -> appTableExecutionFacade.delete(KEY, linkedRowId), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
+            "This row is still used by other data and cannot be deleted.");
+        assertRefused(
+            () -> appTableExecutionFacade.delete(KEY, otherUsersRowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+
+        assertThat(countRows()).isEqualTo(3);
+        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(linkedRowId);
+        assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
+
+        appTableExecutionFacade.delete(KEY, freeRowId);
+
+        assertThat(countRows()).isEqualTo(2);
+        assertOnlyOwnTitles(list(KEY, null), "Laptop");
+        assertThat(appTableExecutionFacade.update(KEY, linkedRowId, Map.of("title", "Chair")))
+            .containsEntry("title", "Chair");
+        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
     }
 
     @Test
@@ -1408,6 +1460,34 @@ class AppTableExecutionFacadeIntTest {
         assertThat(getRow(rowId)).isEqualTo(before);
     }
 
+    private void assertOnlyDeleteIsRefused(long linkingTableId) {
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+        long unlinkedRowId = insertRowOf(USER_A_ID, "Desk");
+        long linkingRowId = insertLinkingRow(linkingTableId, rowId);
+
+        DataTableRow before = getRow(rowId);
+
+        committedDataTableWebhookEvents.clear();
+
+        for (long refusedRowId : List.of(rowId, unlinkedRowId, 987654L)) {
+            assertRefusedWithExactMessage(
+                () -> appTableExecutionFacade.delete(KEY, refusedRowId),
+                AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED,
+                "Rows of this table cannot be deleted here, because other data would change.");
+        }
+
+        assertThat(countRows()).isEqualTo(2);
+        assertThat(getRow(rowId)).isEqualTo(before);
+        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(rowId);
+        assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
+
+        assertOnlyOwnTitles(list(KEY, null), "Laptop", "Desk");
+        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
+        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Chair")))
+            .containsEntry("title", "Chair");
+        assertThat(summarize(null, null)).isNotNull();
+    }
+
     private static void assertOnlyOwnTitles(AppTablePageDTO page, String... titles) {
         assertThat(page.rows())
             .allSatisfy(row -> assertThat(row).containsEntry("requester", String.valueOf(USER_A_ID)))
@@ -1430,6 +1510,16 @@ class AppTableExecutionFacadeIntTest {
                     assertThat(exception).hasMessageContaining(messagePart);
                 }
             })
+            .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
+            .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
+    }
+
+    private static void assertRefusedWithExactMessage(
+        ThrowingCallable throwingCallable, AppErrorType appErrorType, String message) {
+
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(message)
             .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
             .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
     }
@@ -1591,6 +1681,12 @@ class AppTableExecutionFacadeIntTest {
         return dataTableId;
     }
 
+    private long createLinkingTable(LinkDeleteRule linkDeleteRule) {
+        return createDataTable(
+            WORKSPACE_ID, new ColumnSpec("name", ColumnType.STRING),
+            new ColumnSpec("request", ColumnType.LINK, new LinkSpec(requestsTableId, linkDeleteRule, null)));
+    }
+
     private long createRequestsTable(long workspaceId) {
         return createDataTable(
             workspaceId, new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER),
@@ -1628,12 +1724,28 @@ class AppTableExecutionFacadeIntTest {
         return dataTableRow.values();
     }
 
+    private Object getLinkedRowId(long linkingTableId, long linkingRowId) {
+        DataTableRow linkingRow = Objects.requireNonNull(
+            dataTableRowService.getRow(linkingTableId, linkingRowId, ENVIRONMENT_ID));
+
+        Map<String, Object> values = linkingRow.values();
+
+        return values.get("request");
+    }
+
     private void inNewTransaction(Runnable runnable) {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
         transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         transactionTemplate.executeWithoutResult(status -> runnable.run());
+    }
+
+    private long insertLinkingRow(long linkingTableId, long rowId) {
+        DataTableRow linkingRow = dataTableRowService.insertRow(
+            linkingTableId, Map.of("name", "Order", "request", rowId), ENVIRONMENT_ID);
+
+        return linkingRow.id();
     }
 
     private long insertRow(Map<String, Object> values) {

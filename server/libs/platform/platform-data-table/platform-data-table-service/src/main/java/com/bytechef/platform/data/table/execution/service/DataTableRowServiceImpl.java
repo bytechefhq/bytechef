@@ -42,6 +42,7 @@ import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import de.siegmar.fastcsv.reader.CsvReader;
@@ -1632,7 +1633,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         if (operation.textOnly() && columnType != ColumnType.STRING) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Filter operation %s is only supported on text columns, but column '%s' is %s".formatted(
                     operation, columnSpec.name(), columnType));
         }
@@ -1675,7 +1677,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 Object upperValue = coerceFilterValue(columnSpec, values.getLast());
 
                 if (columnType != ColumnType.STRING && isGreater(lowerValue, upperValue)) {
-                    throw new IllegalArgumentException(
+                    throw new DataTableColumnException(
+                        columnSpec.name(),
                         "Filter on column '%s' with operation BETWEEN has Value %s after To Value %s".formatted(
                             columnSpec.name(), values.getFirst(), values.getLast()));
                 }
@@ -1756,7 +1759,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         if (rawValue instanceof Collection<?> || rawValue instanceof Map<?, ?> || isArray(rawValue)) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value for column '%s' must be a single value, not a list or an object".formatted(columnSpec.name()));
         }
 
@@ -1770,7 +1774,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 return dateValue;
             }
 
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value '%s' is not a valid %s for column '%s'; use an ISO format such as %s".formatted(
                     toMessageValue(rawValue), columnType == ColumnType.DATE ? "date" : "date_time", columnSpec.name(),
                     columnType == ColumnType.DATE ? "2026-01-31" : "2026-01-31T08:00:00"));
@@ -1786,7 +1791,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         };
 
         if (coercedValue == null) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value '%s' is not a valid %s for column '%s'".formatted(
                     toMessageValue(rawValue), columnType.name()
                         .toLowerCase(Locale.ROOT),
