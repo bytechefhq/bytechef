@@ -24,6 +24,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ClusterElementContext;
@@ -44,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -454,11 +459,28 @@ class SlackApprovalChannelTest {
             Map.<String, Object>of("ok", true, "channel", "C9"),
             Map.<String, Object>of("ok", true, "ts", "1710.0002"))) {
 
-            Delivery delivery = deliver(
-                conversationQuestion("C1", THREAD_ID, "U1"), SIGNED_CONNECTION, slackResponse);
+            LoggedDelivery loggedDelivery = deliverAndCaptureLog(
+                conversationQuestion("C1", THREAD_ID, "U1"), slackResponse);
+
+            Delivery delivery = loggedDelivery.delivery();
 
             assertThat(delivery.result()).isEqualTo(slackResponse);
+            assertThat(loggedDelivery.warnings()).singleElement()
+                .asString()
+                .contains("cannot be answered with a typed reply")
+                .doesNotContain("Which one?", "secret", FORM_URL);
         }
+    }
+
+    @Test
+    void testNoWarningWhenATypedAnswerIsPossibleOrNotExpected() throws Exception {
+        LoggedDelivery answerableDelivery = deliverAndCaptureLog(
+            conversationQuestion("C1", THREAD_ID, "U1"), SLACK_RESPONSE);
+        LoggedDelivery personlessDelivery = deliverAndCaptureLog(
+            conversationQuestion("C1", THREAD_ID, null), Map.of("ok", true));
+
+        assertThat(answerableDelivery.warnings()).isEmpty();
+        assertThat(personlessDelivery.warnings()).isEmpty();
     }
 
     @Test
@@ -584,6 +606,29 @@ class SlackApprovalChannelTest {
         Body body = bodyArgumentCaptor.getValue();
 
         return new Delivery((Map<String, Object>) body.getContent(), result);
+    }
+
+    private static LoggedDelivery deliverAndCaptureLog(
+        Map<String, Object> inputParameters, Map<String, Object> slackResponse) throws Exception {
+
+        Logger logger = (Logger) LoggerFactory.getLogger(SlackApprovalChannel.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        try {
+            Delivery delivery = deliver(inputParameters, SIGNED_CONNECTION, slackResponse);
+
+            return new LoggedDelivery(
+                delivery, listAppender.list.stream()
+                    .filter(loggingEvent -> Level.WARN.equals(loggingEvent.getLevel()))
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList());
+        } finally {
+            logger.detachAppender(listAppender);
+        }
     }
 
     @Test
@@ -764,5 +809,8 @@ class SlackApprovalChannelTest {
         private List<Map<String, Object>> blocks() {
             return (List<Map<String, Object>>) content.get("blocks");
         }
+    }
+
+    private record LoggedDelivery(Delivery delivery, List<String> warnings) {
     }
 }

@@ -50,6 +50,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -95,6 +97,8 @@ public class SlackApprovalChannel {
     private static final String MESSAGE_ID = "ts";
     private static final String PLACE = "SLACK";
     private static final String SHORTENED_MARKER = "...\n\nThis request is shortened.";
+
+    private static final Logger log = LoggerFactory.getLogger(SlackApprovalChannel.class);
 
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -263,6 +267,10 @@ public class SlackApprovalChannel {
 
             return new DeliveryReceipt(conversationId, threadId, messageId);
         }
+
+        log.warn(
+            "Slack did not return the channel and the timestamp of a question it accepted, so the question cannot be " +
+                "answered with a typed reply");
 
         return response;
     }
