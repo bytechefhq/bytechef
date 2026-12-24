@@ -31,6 +31,8 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
+import com.bytechef.platform.user.exception.LastAdministratorException;
+import com.bytechef.platform.user.exception.SelfDeletionException;
 import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthorities;
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -246,11 +248,68 @@ class UserManagementFacadeIntTest {
         assertThat(getAuthorityNames("promoted")).containsExactly(AuthorityConstants.ADMIN);
     }
 
+    @Test
+    void testDeleteUserRefusesTheCurrentUser() {
+        User currentUser = saveUser(
+            "test-" + AuthorityConstants.ADMIN, "self@example.com", AuthorityConstants.ADMIN);
+
+        saveUser("other-admin", "other-admin@example.com", AuthorityConstants.ADMIN);
+
+        assertThatThrownBy(() -> userManagementFacade.deleteUser(currentUser.getLogin()))
+            .isInstanceOf(SelfDeletionException.class);
+
+        assertThat(userRepository.findByLogin(currentUser.getLogin())).isPresent();
+    }
+
+    @Test
+    void testLastActiveAdministratorCannotBeDeletedOrLoseTheRole() {
+        deactivateAdministrators();
+
+        saveUser("last-admin", "last-admin@example.com", AuthorityConstants.ADMIN);
+
+        User invitedAdministrator = saveUser(
+            "invited-admin", "invited-admin@example.com", AuthorityConstants.ADMIN);
+
+        invitedAdministrator.setActivated(false);
+
+        userRepository.save(invitedAdministrator);
+
+        assertThatThrownBy(() -> userManagementFacade.deleteUser("last-admin"))
+            .isInstanceOf(LastAdministratorException.class);
+        assertThatThrownBy(() -> userManagementFacade.updateUserRole("last-admin", AuthorityConstants.USER))
+            .isInstanceOf(LastAdministratorException.class);
+
+        assertThat(getAuthorityNames("last-admin")).containsExactly(AuthorityConstants.ADMIN);
+
+        userManagementFacade.updateUserRole("last-admin", AuthorityConstants.ADMIN);
+
+        saveUser("second-admin", "second-admin@example.com", AuthorityConstants.ADMIN);
+
+        userManagementFacade.updateUserRole("last-admin", AuthorityConstants.USER);
+
+        assertThat(getAuthorityNames("last-admin")).containsExactly(AuthorityConstants.USER);
+    }
+
     private static void authenticateAs(String authority) {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(
                     "test-" + authority, null, List.of(new SimpleGrantedAuthority(authority))));
+    }
+
+    private void deactivateAdministrators() {
+        Authority authority = authorityRepository.findByName(AuthorityConstants.ADMIN)
+            .orElseThrow();
+
+        for (User user : userRepository.findAll()) {
+            List<Long> authorityIds = user.getAuthorityIds();
+
+            if (authorityIds.contains(authority.getId())) {
+                user.setActivated(false);
+
+                userRepository.save(user);
+            }
+        }
     }
 
     private List<String> getAuthorityNames(String login) {
@@ -266,7 +325,11 @@ class UserManagementFacadeIntTest {
     }
 
     private User saveUser(String login, String email) {
-        Authority userAuthority = authorityRepository.findByName(AuthorityConstants.USER)
+        return saveUser(login, email, AuthorityConstants.USER);
+    }
+
+    private User saveUser(String login, String email, String authorityName) {
+        Authority userAuthority = authorityRepository.findByName(authorityName)
             .orElseThrow();
 
         User user = new User();

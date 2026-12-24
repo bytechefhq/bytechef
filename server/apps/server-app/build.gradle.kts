@@ -463,6 +463,7 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
+    testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
     testImplementation(project(":server:libs:platform:platform-api"))

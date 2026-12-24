@@ -87,6 +87,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public boolean existsOtherActivatedUser(String login, String authorityName) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Optional<User> fetchCurrentUser() {
         Optional<String> currentUserLoginOptional = SecurityUtils.fetchCurrentUserLogin();
 

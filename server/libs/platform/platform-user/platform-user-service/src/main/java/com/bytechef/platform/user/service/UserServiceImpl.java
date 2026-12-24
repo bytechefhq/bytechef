@@ -321,6 +321,12 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean existsOtherActivatedUser(String login, String authorityName) {
+        return userRepository.countOtherActivatedUsers(login, authorityName) > 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<User> fetchCurrentUser() {
         return SecurityUtils.fetchCurrentUserLogin()
             .flatMap(userRepository::findByLogin);

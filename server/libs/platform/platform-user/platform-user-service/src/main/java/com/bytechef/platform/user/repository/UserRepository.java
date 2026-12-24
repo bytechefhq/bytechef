@@ -47,6 +47,14 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     long countAllByActivatedIsTrue();
 
+    @Query("""
+        SELECT COUNT(*) FROM "user"
+        JOIN user_authority ON user_authority.user_id = "user".id
+        JOIN authority ON authority.id = user_authority.authority_id
+        WHERE "user".activated = TRUE AND "user".login <> :login AND authority.name = :authorityName
+        """)
+    long countOtherActivatedUsers(@Param("login") String login, @Param("authorityName") String authorityName);
+
     List<User> findAllByActivatedIsFalseAndActivationKeyIsNotNullAndCreatedDateBefore(LocalDateTime dateTime);
 
     List<User> findAllByExternalIdOrderById(String externalId);
