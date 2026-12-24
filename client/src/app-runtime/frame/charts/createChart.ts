@@ -70,11 +70,7 @@ export function createChart(
 
         const width = readWidth();
 
-        if (!isObserved) {
-            isObserved = true;
-
-            dom.observe(observer, container);
-        }
+        observeAgain();
 
         if (width === 0) {
             isWaitingForWidth = true;
@@ -94,9 +90,13 @@ export function createChart(
 
         clearTimeout(timer);
 
+        if (!hasNewWidth()) {
+            return;
+        }
+
         if (isWaitingForWidth) {
             redraw();
-        } else if (hasNewWidth()) {
+        } else {
             timer = setTimeout(redraw, STILL_DELAY);
         }
     }
@@ -107,12 +107,24 @@ export function createChart(
         return width > 0 && (isWaitingForWidth || Math.abs(width - drawnWidth) >= 1);
     }
 
+    function observeAgain() {
+        if (isObserved) {
+            dom.unobserve(observer, container);
+        }
+
+        isObserved = true;
+
+        dom.observe(observer, container);
+    }
+
     function readWidth() {
         return dom.getBoundingClientRect(container).width;
     }
 
     function redraw() {
         if (!hasNewWidth()) {
+            observeAgain();
+
             return;
         }
 

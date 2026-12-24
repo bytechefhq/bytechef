@@ -813,6 +813,127 @@ describe('budgets', () => {
                 expect(frame.getBudgets()).toEqual([]);
             });
 
+            it('reports nothing when places come back later in the same message', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 3)));
+
+                const isDrawn = frame.draw([
+                    ...createCharts(5, describeChart(500, 3, 'New'), 11),
+                    ...[1, 2, 3, 4, 5].map((nodeId) => ['remove', nodeId]),
+                ]);
+
+                expect(isDrawn).toBe(true);
+                expect(frame.messages).toEqual([]);
+                expect(countPlots(frame.root)).toBe(5);
+                expect(frame.root.textContent).not.toContain(TOO_MANY_CHARTS);
+            });
+
+            it('reports a chart only in the message that brought it', () => {
+                const frame = createTestRenderer();
+
+                expect(frame.draw(createCharts(51))).toBe(false);
+                expect(frame.getErrors()).toHaveLength(1);
+
+                vi.advanceTimersByTime(61_000);
+
+                expect(frame.draw([['attributes', 1, {chart: describeChart(3, 1, 'Costs')}]])).toBe(true);
+                expect(frame.getErrors()).toHaveLength(1);
+            });
+
+            it('gives no place to a waiting chart that was removed', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(60));
+                frame.draw([...Array.from({length: 10}, (_, index) => ['remove', index + 51]), ['remove', 1]]);
+                frame.draw(createCharts(1, describeChart(), 100));
+
+                expect(countPlots(frame.root)).toBe(50);
+            });
+
+            it('keeps no place for a chart that was refused for its marks', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(499, 4)));
+                frame.draw(createCharts(45, describeChart(500), 10));
+                frame.draw(createCharts(20, describeChart(1), 100));
+
+                expect(countPlots(frame.root)).toBe(25);
+            });
+
+            it('does not go back to the description that a chart had while it waited', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(51));
+                frame.draw([['remove', 1]]);
+                frame.draw([['attributes', 51, {chart: describeChart(4, 1, 'New')}]]);
+                frame.draw([['remove', 2]]);
+
+                expect(frame.root.lastElementChild!.querySelector('.chart-title')!.textContent).toBe('New');
+                expect(frame.root.lastElementChild!.querySelectorAll('path')).toHaveLength(4);
+            });
+
+            it('takes work for each sentence it draws', () => {
+                const frame = createTestRenderer();
+
+                const describeSentence = (message: string) => JSON.stringify({message, title: ''});
+
+                frame.draw(createCharts(1000, describeSentence('a')));
+
+                vi.advanceTimersByTime(2000);
+
+                for (let count = 0; count < 60 && frame.getBudgets().length === 0; count++) {
+                    frame.draw(
+                        Array.from({length: 1000}, (_, index) => [
+                            'attributes',
+                            index + 1,
+                            {chart: describeSentence(count % 2 ? 'a' : 'b')},
+                        ])
+                    );
+                }
+
+                expect(frame.getBudgets()).toEqual(['work']);
+            });
+
+            it('takes work for each waiting chart it tries again', () => {
+                const frame = createTestRenderer();
+
+                for (const firstId of [1, 1301, 2601]) {
+                    frame.draw(createCharts(1300, describeChart(1), firstId));
+
+                    vi.advanceTimersByTime(2000);
+                }
+
+                for (let count = 0; count < 290 && frame.getBudgets().length === 0; count++) {
+                    frame.draw([['attributes', 1, {chart: describeChart(1, 1, count % 2 ? 'a' : 'b')}]]);
+                }
+
+                expect(frame.getBudgets()).toEqual(['work']);
+            });
+
+            it('draws no more charts when the time is used up', () => {
+                const {createElementNS} = Document.prototype;
+
+                vi.spyOn(Document.prototype, 'createElementNS').mockImplementation(function (
+                    this: Document,
+                    namespace: string | null,
+                    name: string
+                ) {
+                    if (name === 'svg') {
+                        vi.advanceTimersByTime(3000);
+                    }
+
+                    return createElementNS.call(this, namespace, name);
+                } as typeof createElementNS);
+
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5));
+
+                expect(frame.getBudgets()).toEqual(['time']);
+                expect(sizes.countDrawings()).toBe(2);
+            });
+
             it('does not try waiting charts again before places come back', () => {
                 const frame = createTestRenderer();
 

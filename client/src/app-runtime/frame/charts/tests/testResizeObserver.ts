@@ -10,7 +10,7 @@ export function installTestResizeObserver(startWidth = 0) {
     let drawingCount = 0;
 
     class TestResizeObserver {
-        readonly targets = new Set<Element>();
+        readonly targets = new Map<Element, number | undefined>();
 
         constructor(readonly callback: () => void) {
             observers.add(this);
@@ -21,7 +21,9 @@ export function installTestResizeObserver(startWidth = 0) {
         }
 
         observe(target: Element) {
-            this.targets.add(target);
+            if (!this.targets.has(target)) {
+                this.targets.set(target, undefined);
+            }
         }
 
         unobserve(target: Element) {
@@ -29,10 +31,30 @@ export function installTestResizeObserver(startWidth = 0) {
         }
     }
 
+    const readWidth = (target: Element) => (target.isConnected ? (widths.get(target) ?? defaultWidth) : 0);
+
+    const showFrame = () => {
+        let reportCount = 0;
+
+        for (const {callback, targets} of observers) {
+            const changedTargets = [...targets].filter(([target, width]) => readWidth(target) !== width);
+
+            changedTargets.forEach(([target]) => targets.set(target, readWidth(target)));
+
+            if (changedTargets.length > 0) {
+                reportCount++;
+
+                callback();
+            }
+        }
+
+        return reportCount;
+    };
+
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-        return new DOMRect(0, 0, this.isConnected ? (widths.get(this) ?? defaultWidth) : 0, 0);
+        return new DOMRect(0, 0, readWidth(this), 0);
     });
 
     Document.prototype.createElementNS = function (this: Document, namespace: string | null, name: string) {
@@ -42,6 +64,9 @@ export function installTestResizeObserver(startWidth = 0) {
     } as typeof createElementNS;
 
     return {
+        changeWidth: (element: Element, width: number) => {
+            widths.set(element, width);
+        },
         countDrawings: () => drawingCount,
         countObserved: () => [...observers].reduce((sum, {targets}) => sum + targets.size, 0),
         setAllWidths: (width: number) => {
@@ -49,12 +74,13 @@ export function installTestResizeObserver(startWidth = 0) {
 
             widths.clear();
 
-            observers.forEach(({callback, targets}) => targets.size > 0 && callback());
+            showFrame();
         },
         setWidth: (element: Element, width: number) => {
             widths.set(element, width);
 
-            observers.forEach(({callback, targets}) => targets.has(element) && callback());
+            showFrame();
         },
+        showFrame,
     };
 }

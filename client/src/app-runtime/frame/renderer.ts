@@ -352,6 +352,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             hasFreePlaces = false;
         }
 
+        if ([...changedCharts].some((elementNode) => waitingCharts.has(elementNode))) {
+            report('attributes', `${TOO_MANY_CHARTS_MESSAGE}.`);
+        }
+
         for (const elementNode of changedCharts) {
             const {chart, chartMarks} = elementNode;
 
@@ -720,8 +724,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             waitingCharts.set(elementNode, description);
 
             showInChart(elementNode, {message: TOO_MANY_CHARTS_MESSAGE, title: description.title});
-
-            report('attributes', `${TOO_MANY_CHARTS_MESSAGE}.`);
         }
     }
 

@@ -3,6 +3,7 @@ import {
     type ChartLayoutI,
     type ChartPieI,
     type ChartSliceI,
+    DOT_RADIUS,
     type DrawnChartType,
     PLOT_HEIGHT,
     TICK_GAP,
@@ -32,11 +33,12 @@ export interface ChartPartsI {
 const COLORS = ['#2563eb', '#851973', '#ce7761', '#416413', '#f32eb3', '#630ec6', '#ca0e4a', '#9f7ae4', '#6b7280'];
 
 const CORNER_RADIUS = 4;
-const DOT_RADIUS = 4;
 const GRID_COLOR = '#e3e6ea';
 const LINE_WIDTH = 2;
+const MINIMUM_SPACED_ARC = 4;
 const NO_VALUE = 'No value';
 const SLICE_GAP = 2;
+const SMALL_SLICE_BORDER = 1;
 const SURFACE_COLOR = '#fff';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
@@ -85,7 +87,7 @@ export function drawLayout(dom: DomFunctionsType, {drawing}: ChartPartsI, layout
             })
         ),
         ...dots.map(({color, x, y}) => createShape(dom, 'circle', {cx: x, cy: y, fill: COLORS[color], r: DOT_RADIUS})),
-        ...(pie ? slices.map((slice) => createSlice(dom, slice, pie, slices.length)) : []),
+        ...(pie ? createSlices(dom, slices, pie) : []),
     ];
 
     const image = createShape(dom, 'svg', {height: PLOT_HEIGHT, width}, shapes);
@@ -192,13 +194,12 @@ function createShape(
     return shape;
 }
 
-function createSlice(dom: DomFunctionsType, {color, end, start}: ChartSliceI, pie: ChartPieI, sliceCount: number) {
-    const {radius, x, y} = pie;
-
-    if (sliceCount === 1) {
-        return createShape(dom, 'circle', {cx: x, cy: y, fill: COLORS[color], r: radius});
-    }
-
+function createSlice(
+    dom: DomFunctionsType,
+    {color, end, start}: ChartSliceI,
+    {radius, x, y}: ChartPieI,
+    isSmall: boolean
+) {
     const toEdge = (share: number) => {
         const angle = share * 2 * Math.PI;
 
@@ -210,10 +211,29 @@ function createSlice(dom: DomFunctionsType, {color, end, start}: ChartSliceI, pi
     return createShape(dom, 'path', {
         d: `M${toPoint(x, y)}L${toEdge(start)}${arc}${toEdge((start + end) / 2)}${arc}${toEdge(end)}Z`,
         fill: COLORS[color],
-        stroke: SURFACE_COLOR,
+        stroke: isSmall ? COLORS[color] : SURFACE_COLOR,
         'stroke-linejoin': 'round',
-        'stroke-width': SLICE_GAP,
+        'stroke-width': isSmall ? SMALL_SLICE_BORDER : SLICE_GAP,
     });
+}
+
+function createSlices(dom: DomFunctionsType, slices: ChartSliceI[], pie: ChartPieI) {
+    const {radius, x, y} = pie;
+
+    if (slices.length === 1) {
+        return [createShape(dom, 'circle', {cx: x, cy: y, fill: COLORS[slices[0].color], r: radius})];
+    }
+
+    const getArc = ({end, start}: ChartSliceI) => (end - start) * 2 * Math.PI * radius;
+    const isSmall = (slice: ChartSliceI) => getArc(slice) < MINIMUM_SPACED_ARC;
+
+    const smallSlices = slices.filter(isSmall).sort((first, second) => getArc(second) - getArc(first));
+    const largeSlices = slices.filter((slice) => !isSmall(slice));
+
+    return [
+        ...largeSlices.map((slice) => createSlice(dom, slice, pie, false)),
+        ...smallSlices.map((slice) => createSlice(dom, slice, pie, true)),
+    ];
 }
 
 function createTableContent(dom: DomFunctionsType, {categories, series, type}: DrawnChartType, formats: ChartFormatsI) {

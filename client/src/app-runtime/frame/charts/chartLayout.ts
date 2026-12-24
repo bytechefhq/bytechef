@@ -69,6 +69,7 @@ export interface ChartLayoutI {
     width: number;
 }
 
+export const DOT_RADIUS = 4;
 export const PLOT_HEIGHT = 240;
 export const TICK_GAP = 8;
 
@@ -147,7 +148,9 @@ function createLines(description: DrawnChartType, layout: ChartLayoutI, getY: (v
 
         const endLine = () => {
             if (points.length === 1) {
-                layout.dots.push({...points[0], color});
+                const [{x, y}] = points;
+
+                layout.dots.push({color, x: Math.min(x, layout.area.right - DOT_RADIUS), y});
             } else if (points.length > 1) {
                 layout.lines.push({color, points});
             }

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {type ChartLabelI, PLOT_HEIGHT, getCategoryCenter, layoutChart, measureLabel} from '../chartLayout';
+import {type ChartLabelI, DOT_RADIUS, PLOT_HEIGHT, getCategoryCenter, layoutChart, measureLabel} from '../chartLayout';
 import {createTestChart, createTestPie} from './testCharts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -150,6 +150,18 @@ describe('layoutChart', () => {
 
             expect(layout.lines.map(({points}) => points.length)).toEqual([2, 3]);
             expect(layout.dots.map(({x}) => x)).toEqual([getCategoryCenter(layout, 3)]);
+        });
+
+        it.each([40, 320, 900])('keeps the first and the last of 500 dots whole at a width of %i', (width) => {
+            const values = Array.from({length: 500}, (_, index) => (index === 0 || index === 499 ? 1 : null));
+
+            const {area, dots} = layoutChart({...withValues(values), type: 'line'}, width);
+
+            expect(dots).toHaveLength(2);
+
+            expect(dots[0].x - DOT_RADIUS).toBeGreaterThanOrEqual(0);
+            expect(dots[0].x).toBeGreaterThanOrEqual(area.left);
+            expect(dots[1].x + DOT_RADIUS).toBeLessThanOrEqual(width);
         });
 
         it('shows the only point of a line as a dot', () => {
