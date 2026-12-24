@@ -145,7 +145,13 @@ public interface DataTableRowService {
         long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
         int offset, List<String> expand, long environmentId);
 
+    List<DataTableRow> findRows(
+        long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
+        int offset, Duration timeout, long environmentId);
+
     long countRows(long dataTableId, DataTableRowConditions conditions, long environmentId);
+
+    long countRows(long dataTableId, DataTableRowConditions conditions, Duration timeout, long environmentId);
 
     DataTableRowGroups summarizeRows(
         long dataTableId, DataTableRowConditions conditions, DataTableRowSummary summary, Duration timeout,

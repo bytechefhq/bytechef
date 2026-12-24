@@ -12,12 +12,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -97,6 +99,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -137,6 +140,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -2406,6 +2410,29 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
+    void testOptionsOverTheTimeoutAreRefused() {
+        insertCustomer("smith", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        doThrow(new QueryTimeoutException("SELECT secret")).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), eq(Duration.ofSeconds(10)), anyLong());
+
+        assertRefused(
+            () -> options(null), AppErrorType.APP_DATA_TABLE_TIMEOUT,
+            "Loading the options took too long. Try again.");
+
+        Mockito.reset(dataTableRowService);
+
+        doThrow(new QueryTimeoutException("SELECT secret")).when(dataTableRowService)
+            .countRows(anyLong(), any(), eq(Duration.ofSeconds(10)), anyLong());
+
+        assertRefused(
+            () -> options(null), AppErrorType.APP_DATA_TABLE_TIMEOUT,
+            "Loading the options took too long. Try again.");
+    }
+
+    @Test
     void testOptionsArePagedWithoutGaps() {
         List<Long> expectedIds = new ArrayList<>();
         List<Long> namelessIds = new ArrayList<>();
@@ -2439,7 +2466,7 @@ class AppTableExecutionFacadeIntTest {
         }
 
         AppTableOptionsDTO options = appTableExecutionFacade.options(
-            TICKETS_KEY, "customer", null, 50, Integer.MAX_VALUE);
+            TICKETS_KEY, "customer", null, 50, 10_000);
 
         assertThat(options).isEqualTo(new AppTableOptionsDTO(List.of(), false));
     }
@@ -2523,7 +2550,7 @@ class AppTableExecutionFacadeIntTest {
         }
 
         verify(dataTableRowService, never()).findRows(
-            eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+            eq(customersTableId), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
     }
 
     @Test
@@ -2555,13 +2582,16 @@ class AppTableExecutionFacadeIntTest {
             () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, 50, -1),
             "offset must not be negative");
         assertRefusedWithMessage(
+            () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, 50, 10_001),
+            "offset must be at most 10000");
+        assertRefusedWithMessage(
             () -> options("a".repeat(201)), "search must have at most 200 characters");
         assertRefused(
             () -> appTableExecutionFacade.options("missing", "customer", null, 50, 0),
             AppErrorType.APP_DATA_TABLE_NOT_FOUND);
 
         verify(dataTableRowService, never()).findRows(
-            eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+            eq(customersTableId), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
     }
 
     @Test
@@ -2598,7 +2628,7 @@ class AppTableExecutionFacadeIntTest {
         confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
 
         doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
-            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
 
         assertRefused(() -> options(search), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
@@ -2612,7 +2642,7 @@ class AppTableExecutionFacadeIntTest {
         doAnswer(
             runThenCall(() -> dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID)))
                 .when(dataTableRowService)
-                .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
+                .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
 
         assertRefusedWithExactMessage(
             () -> options(null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
@@ -2641,7 +2671,7 @@ class AppTableExecutionFacadeIntTest {
                 dataTableService.addColumn(
                     customersTableId, new ColumnSpec("name", ColumnType.NUMBER), ENVIRONMENT_ID);
             })).when(dataTableRowService)
-                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
 
         assertRefusedWithExactMessage(
             () -> options("an"), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The request could not be carried out.");
@@ -2691,7 +2721,7 @@ class AppTableExecutionFacadeIntTest {
         insertTicket(USER_A_ID, "Desk", null);
 
         doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
-            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong());
 
         assertRefused(() -> list(TICKETS_KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
@@ -2703,7 +2733,7 @@ class AppTableExecutionFacadeIntTest {
         insertTicket(USER_A_ID, "Desk", null);
 
         doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
-            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong());
 
         assertRefused(() -> list(TICKETS_KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
@@ -2720,7 +2750,7 @@ class AppTableExecutionFacadeIntTest {
         insertTicket(USER_A_ID, "Laptop", customerId);
 
         doAnswer(runThenCall(this::removeCustomerLink)).when(dataTableRowService)
-            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong());
 
         List<List<DataTableRowFilter>> conditions = filtered
             ? customerConditions(Operation.EQUALS, customerId) : null;
@@ -2783,7 +2813,7 @@ class AppTableExecutionFacadeIntTest {
                 replaceCustomerNameByALink();
                 moveCustomerLinkInTheDatabase();
             })).when(dataTableRowService)
-                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+                .findRows(eq(customersTableId), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
 
         assertRefused(() -> options("an"), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }

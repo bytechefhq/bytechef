@@ -107,6 +107,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final int MAX_OPTIONS_LIMIT = 50;
+    private static final int MAX_OPTIONS_OFFSET = 10_000;
     private static final int MAX_SEARCH_LENGTH = 200;
     private static final String OPTIONS_OPERATION_NAME = "OPTIONS";
     private static final String ROW_IN_USE_MESSAGE = "This row is still used by other data and cannot be deleted.";
@@ -249,6 +250,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                         tableCall,
                         () -> findOptionRows(
                             tableCall, column, linkedRows.fetchLabelColumn(column), search, limit + 1, offset));
+                } catch (QueryTimeoutException queryTimeoutException) {
+                    throw new ConfigurationException(
+                        "Loading the options took too long. Try again.", queryTimeoutException,
+                        AppErrorType.APP_DATA_TABLE_TIMEOUT);
                 } catch (IllegalArgumentException illegalArgumentException) {
                     throw newRefusal(
                         tableCall, CALL_REFUSED_MESSAGE, illegalArgumentException,
@@ -423,6 +428,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             throw newRequestInvalidException("offset must not be negative");
         }
 
+        if (offset > MAX_OPTIONS_OFFSET) {
+            throw newRequestInvalidException("offset must be at most %s".formatted(MAX_OPTIONS_OFFSET));
+        }
+
         if (search == null) {
             return;
         }
@@ -595,7 +604,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, tableReach.key());
 
             long labeledRowCount = dataTableRowService.countRows(
-                tableCall.linkedDataTableId(linkColumn), labeledConditions, tableCall.environmentId());
+                tableCall.linkedDataTableId(linkColumn), labeledConditions, getSummaryTimeout(),
+                tableCall.environmentId());
 
             dataTableRows.addAll(
                 findOptionRows(
@@ -618,7 +628,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             ? List.of() : List.of(new DataTableRowSort(sortColumn, DataTableRowSort.Direction.ASC));
 
         return dataTableRowService.findRows(
-            tableCall.linkedDataTableId(linkColumn), conditions, sorts, limit, offset, tableCall.environmentId());
+            tableCall.linkedDataTableId(linkColumn), conditions, sorts, limit, offset, getSummaryTimeout(),
+            tableCall.environmentId());
     }
 
     private static List<TableReach> getAllowedTableReaches(

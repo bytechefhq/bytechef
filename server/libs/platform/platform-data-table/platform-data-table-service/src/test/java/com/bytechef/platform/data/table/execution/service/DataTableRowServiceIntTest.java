@@ -2043,6 +2043,47 @@ class DataTableRowServiceIntTest {
         }
 
         @Test
+        @SuppressFBWarnings("SQL_INJECTION_JDBC")
+        void testFindRowsAndCountRowsStopAtTheTimeout() throws SQLException {
+            DataTableRowConditions conditions = DataTableRowConditions.matchAll();
+            Duration timeout = Duration.ofSeconds(1);
+
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection
+                .createStatement()) {
+
+                connection.setAutoCommit(false);
+
+                try {
+                    statement.execute(
+                        "LOCK TABLE \"" + DataTablePhysicalNameUtils.getPhysicalName(DEV_ENVIRONMENT_ID, summariesId)
+                            + "\" IN ACCESS EXCLUSIVE MODE");
+
+                    assertTimeout(
+                        Duration.ofSeconds(3),
+                        () -> assertThrows(
+                            QueryTimeoutException.class,
+                            () -> dataTableRowService.findRows(
+                                summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID)));
+                    assertTimeout(
+                        Duration.ofSeconds(3),
+                        () -> assertThrows(
+                            QueryTimeoutException.class,
+                            () -> dataTableRowService.countRows(
+                                summariesId, conditions, timeout, DEV_ENVIRONMENT_ID)));
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+            }
+
+            assertEquals(
+                List.of(),
+                dataTableRowService.findRows(
+                    summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID));
+            assertEquals(0, dataTableRowService.countRows(summariesId, conditions, timeout, DEV_ENVIRONMENT_ID));
+        }
+
+        @Test
         void testSummarizeRowsRejectsATimeoutThatIsNotPositive() {
             assertThrows(
                 IllegalArgumentException.class,
