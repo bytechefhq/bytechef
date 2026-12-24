@@ -185,10 +185,8 @@ one. File backends check this before writing rather than atomically, so two writ
 moment can both land, and two agents creating a memory with the same name at the same moment can both
 succeed. There is no migration path between providers - switching does not move existing memories.
 
-Memory is stored only by the ByteChef server application. In a microservices (Enterprise Edition)
-deployment the Auto Memory tool is still offered to agents, but every call returns an error explaining
-that the installation runs as microservices, which do not store memory, and that memory requires the
-ByteChef server application.
+In a microservices (Enterprise Edition) deployment `configuration-app` stores the memories, and the
+agents that run on `worker-app` read and write them through it. Set the provider on `configuration-app`.
 
 ---
 

@@ -1,6 +1,6 @@
 spring:
   liquibase:
-    contexts: configuration,connection
+    contexts: configuration,connection,execution
 
 bytechef:
   webhook-url: /webhooks/{id}

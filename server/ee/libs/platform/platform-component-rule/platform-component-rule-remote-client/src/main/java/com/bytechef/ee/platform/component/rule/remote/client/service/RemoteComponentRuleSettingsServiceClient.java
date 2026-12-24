@@ -8,10 +8,13 @@
 package com.bytechef.ee.platform.component.rule.remote.client.service;
 
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleSettingsRemoteServiceGrpc;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleSettingsRemoteServiceGrpc.ComponentRuleSettingsRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleSettingsRequest;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleSettingsResponse;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -28,15 +31,13 @@ import org.springframework.stereotype.Component;
 public class RemoteComponentRuleSettingsServiceClient implements ComponentRuleSettingsService {
 
     private static final String CONFIGURATION_APP = "configuration-app";
-    private static final String COMPONENT_RULE_SETTINGS_SERVICE = "/remote/component-rule-settings-service";
 
     private static final Logger log = LoggerFactory.getLogger(RemoteComponentRuleSettingsServiceClient.class);
 
-    private final LoadBalancedRestClient loadBalancedRestClient;
+    private final GrpcChannels grpcChannels;
 
-    @SuppressFBWarnings("EI")
-    public RemoteComponentRuleSettingsServiceClient(LoadBalancedRestClient loadBalancedRestClient) {
-        this.loadBalancedRestClient = loadBalancedRestClient;
+    public RemoteComponentRuleSettingsServiceClient(GrpcChannels grpcChannels) {
+        this.grpcChannels = grpcChannels;
     }
 
     @Override
@@ -47,13 +48,18 @@ public class RemoteComponentRuleSettingsServiceClient implements ComponentRuleSe
     @Override
     public ComponentRuleSettings getSettings(@Nullable Long workspaceId) {
         try {
-            return loadBalancedRestClient.get(
-                uriBuilder -> uriBuilder
-                    .host(CONFIGURATION_APP)
-                    .path(COMPONENT_RULE_SETTINGS_SERVICE + "/get-settings")
-                    .queryParamIfPresent("workspaceId", Optional.ofNullable(workspaceId))
-                    .build(),
-                ComponentRuleSettings.class);
+            ComponentRuleSettingsRemoteServiceBlockingStub stub =
+                ComponentRuleSettingsRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
+
+            ComponentRuleSettingsRequest.Builder builder = ComponentRuleSettingsRequest.newBuilder();
+
+            if (workspaceId != null) {
+                builder.setWorkspaceId(workspaceId);
+            }
+
+            ComponentRuleSettingsResponse response = stub.getSettings(builder.build());
+
+            return new ComponentRuleSettings(response.getObserveMode(), response.getApprovalExpiresInHours());
         } catch (RuntimeException exception) {
             log.warn(
                 "Could not read component rule settings; falling back to the default (observe mode off)",

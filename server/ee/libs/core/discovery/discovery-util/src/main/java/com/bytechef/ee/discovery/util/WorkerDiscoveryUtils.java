@@ -10,12 +10,15 @@ package com.bytechef.ee.discovery.util;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -23,13 +26,27 @@ import org.springframework.cloud.client.ServiceInstance;
 import tools.jackson.core.type.TypeReference;
 
 /**
+ * Routes calls to the worker instances that advertise components in their discovery metadata. Each distinct
+ * {@code components} metadata value is parsed once, so a changed registration is picked up as soon as discovery returns
+ * it.
+ *
  * @version ee
  *
  * @author Ivica Cardic
  */
 public class WorkerDiscoveryUtils {
 
-    public static ServiceInstance filterServiceInstance(
+    /**
+     * Set by a worker that also serves the components administrators create at run time (custom components and API
+     * connectors). Those have no name in the worker's metadata, because they can appear after the worker registered.
+     */
+    public static final String DYNAMIC_COMPONENTS_METADATA_KEY = "dynamicComponents";
+
+    private static final Cache<String, List<String>> COMPONENT_NAMES_CACHE = Caffeine.newBuilder()
+        .maximumSize(1_000)
+        .build();
+
+    public static Optional<ServiceInstance> fetchServiceInstance(
         List<ServiceInstance> serviceInstances, String componentName) {
 
         for (ServiceInstance serviceInstance : serviceInstances) {
@@ -39,12 +56,29 @@ public class WorkerDiscoveryUtils {
 
             for (String curComponentName : componentNames) {
                 if (curComponentName.equalsIgnoreCase(componentName)) {
-                    return serviceInstance;
+                    return Optional.of(serviceInstance);
                 }
             }
         }
 
-        throw new IllegalArgumentException("None od worker instances contains component: %s".formatted(componentName));
+        return Optional.empty();
+    }
+
+    public static Optional<ServiceInstance> fetchDynamicComponentsServiceInstance(
+        List<ServiceInstance> serviceInstances) {
+
+        return serviceInstances.stream()
+            .filter(WorkerDiscoveryUtils::servesDynamicComponents)
+            .findFirst();
+    }
+
+    public static ServiceInstance filterServiceInstance(
+        List<ServiceInstance> serviceInstances, String componentName) {
+
+        Optional<ServiceInstance> serviceInstance = fetchServiceInstance(serviceInstances, componentName);
+
+        return serviceInstance.orElseThrow(
+            () -> new IllegalArgumentException("No worker instance offers component %s".formatted(componentName)));
     }
 
     public static Set<ServiceInstance> filterServiceInstances(List<ServiceInstance> serviceInstances) {
@@ -64,13 +98,23 @@ public class WorkerDiscoveryUtils {
             String componentsString = metadataMap.get("components");
 
             if (StringUtils.isNotBlank(componentsString)) {
-                List<Map<String, String>> components = JsonUtils.read(componentsString, new TypeReference<>() {});
-
-                return CollectionUtils.map(components, componentMap -> MapUtils.getString(componentMap, "name"));
+                return COMPONENT_NAMES_CACHE.get(componentsString, WorkerDiscoveryUtils::readComponentNames);
             }
         }
 
         return List.of();
+    }
+
+    private static List<String> readComponentNames(String componentsString) {
+        List<Map<String, String>> components = JsonUtils.read(componentsString, new TypeReference<>() {});
+
+        return CollectionUtils.map(components, componentMap -> MapUtils.getString(componentMap, "name"));
+    }
+
+    private static boolean servesDynamicComponents(ServiceInstance serviceInstance) {
+        Map<String, String> metadataMap = serviceInstance.getMetadata();
+
+        return metadataMap != null && Boolean.parseBoolean(metadataMap.get(DYNAMIC_COMPONENTS_METADATA_KEY));
     }
 
     private static Set<String> toUniqueInstanceIds(List<ServiceInstance> serviceInstances) {

@@ -8,7 +8,7 @@
 package com.bytechef.ee.platform.data.storage.db.remote.client.config;
 
 import com.bytechef.ee.platform.data.storage.db.remote.client.service.RemoteJdbcDataStorageServiceClient;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.annotation.ConditionalOnDataStorageProviderJdbc;
@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -46,8 +47,8 @@ public class RemoteJdbcDataStorageClientConfiguration {
     }
 
     @Bean
-    JdbcDataStorageService jdbcDataStorageService(LoadBalancedRestClient loadBalancedRestClient) {
-        return new RemoteJdbcDataStorageServiceClient(loadBalancedRestClient);
+    JdbcDataStorageService jdbcDataStorageService(GrpcChannels grpcChannels, ObjectMapper objectMapper) {
+        return new RemoteJdbcDataStorageServiceClient(grpcChannels, objectMapper);
     }
 
     private record DataStorageImpl(JdbcDataStorageService jdbcDataStorageService) implements DataStorage {

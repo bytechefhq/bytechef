@@ -12,6 +12,12 @@ import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowCopyDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowReferenceDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowReferenceValuesDTO;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceFacade;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserWorkflowReferenceFacadeRemoteServiceGrpc;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserWorkflowReferenceFacadeRemoteServiceGrpc.ConnectedUserWorkflowReferenceFacadeRemoteServiceBlockingStub;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteConnectedUserProjectWorkflow;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteConnectedUserProjectWorkflows;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -29,6 +35,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class RemoteConnectedUserWorkflowReferenceFacadeClient implements ConnectedUserWorkflowReferenceFacade {
 
+    private static final String CONFIGURATION_APP = "configuration-app";
+
+    private final GrpcChannels grpcChannels;
+
+    public RemoteConnectedUserWorkflowReferenceFacadeClient(GrpcChannels grpcChannels) {
+        this.grpcChannels = grpcChannels;
+    }
+
     @Override
     public void deleteReference(String externalUserId, String automationUuid, Environment environment) {
         throw new UnsupportedOperationException();
@@ -43,7 +57,15 @@ public class RemoteConnectedUserWorkflowReferenceFacadeClient implements Connect
 
     @Override
     public List<ConnectedUserProjectWorkflow> getConnectedUserWorkflows(long connectedUserId) {
-        throw new UnsupportedOperationException();
+        RemoteConnectedUserProjectWorkflows remoteConnectedUserProjectWorkflows = getStub().getConnectedUserWorkflows(
+            IdRequest.newBuilder()
+                .setId(connectedUserId)
+                .build());
+
+        return remoteConnectedUserProjectWorkflows.getConnectedUserProjectWorkflowsList()
+            .stream()
+            .map(RemoteConnectedUserWorkflowReferenceFacadeClient::toConnectedUserProjectWorkflow)
+            .toList();
     }
 
     @Override
@@ -104,5 +126,67 @@ public class RemoteConnectedUserWorkflowReferenceFacadeClient implements Connect
         String externalUserId, String automationUuid, Map<String, ?> inputs, Environment environment) {
 
         throw new UnsupportedOperationException();
+    }
+
+    private ConnectedUserWorkflowReferenceFacadeRemoteServiceBlockingStub getStub() {
+        return ConnectedUserWorkflowReferenceFacadeRemoteServiceGrpc.newBlockingStub(
+            grpcChannels.getChannel(CONFIGURATION_APP));
+    }
+
+    private static ConnectedUserProjectWorkflow toConnectedUserProjectWorkflow(
+        RemoteConnectedUserProjectWorkflow remoteConnectedUserProjectWorkflow) {
+
+        ConnectedUserProjectWorkflow connectedUserProjectWorkflow = new ConnectedUserProjectWorkflow();
+
+        connectedUserProjectWorkflow.setDangling(remoteConnectedUserProjectWorkflow.getDangling());
+        connectedUserProjectWorkflow.setEnabled(remoteConnectedUserProjectWorkflow.getEnabled());
+        connectedUserProjectWorkflow.setVersion(remoteConnectedUserProjectWorkflow.getVersion());
+
+        if (remoteConnectedUserProjectWorkflow.hasId()) {
+            connectedUserProjectWorkflow.setId(
+                remoteConnectedUserProjectWorkflow.getId());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasConnectedUserProjectId()) {
+            connectedUserProjectWorkflow.setConnectedUserProjectId(
+                remoteConnectedUserProjectWorkflow.getConnectedUserProjectId());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasProjectWorkflowId()) {
+            connectedUserProjectWorkflow.setProjectWorkflowId(
+                remoteConnectedUserProjectWorkflow.getProjectWorkflowId());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasWorkflowVersion()) {
+            connectedUserProjectWorkflow.setWorkflowVersion(
+                remoteConnectedUserProjectWorkflow.getWorkflowVersion());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasAutomationUuid()) {
+            connectedUserProjectWorkflow.setAutomationUuid(
+                remoteConnectedUserProjectWorkflow.getAutomationUuid());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasCopiedFromWorkflowUuid()) {
+            connectedUserProjectWorkflow.setCopiedFromWorkflowUuid(
+                remoteConnectedUserProjectWorkflow.getCopiedFromWorkflowUuid());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasProjectDeploymentId()) {
+            connectedUserProjectWorkflow.setProjectDeploymentId(
+                remoteConnectedUserProjectWorkflow.getProjectDeploymentId());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasDanglingReason()) {
+            connectedUserProjectWorkflow.setDanglingReason(
+                remoteConnectedUserProjectWorkflow.getDanglingReason());
+        }
+
+        if (remoteConnectedUserProjectWorkflow.hasProvisionedBy()) {
+            connectedUserProjectWorkflow.setProvisionedBy(
+                remoteConnectedUserProjectWorkflow.getProvisionedBy());
+        }
+
+        return connectedUserProjectWorkflow;
     }
 }

@@ -88,7 +88,7 @@ Memory is kept per owner and per environment:
 - Connected-user embedded workflows run as automation workflows, so their memory belongs to the connected user's project deployment. It is not shown on the [Memories](/platform/settings/ai/memories) page.
 - Embedded integration workflows keep memory per integration instance.
 
-During editor test runs the tool is offered, but every call returns an error saying that memory works only once the workflow is deployed. In a microservices deployment every call returns an error saying that memory requires the ByteChef server application.
+During editor test runs the tool is offered, but every call returns an error saying that memory works only once the workflow is deployed.
 
 ### Skills
 

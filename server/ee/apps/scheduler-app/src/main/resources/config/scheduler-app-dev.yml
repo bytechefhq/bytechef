@@ -1,0 +1,18 @@
+server:
+  port: 7555
+
+spring:
+  grpc:
+    server:
+      port: 17555
+  devtools:
+    livereload:
+      port: 35732
+
+#####
+
+bytechef:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/bytechef
+    username: postgres
+    password: postgres

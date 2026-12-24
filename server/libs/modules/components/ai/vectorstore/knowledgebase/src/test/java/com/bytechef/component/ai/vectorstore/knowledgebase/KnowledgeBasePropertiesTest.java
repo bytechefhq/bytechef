@@ -136,7 +136,7 @@ class KnowledgeBasePropertiesTest {
 
     private static Stream<Arguments> entryPoints() {
         ComponentDefinition componentDefinition = new KnowledgeBaseComponentHandler(
-            null, null, null, null, null, null, null, null, null, null).getDefinition();
+            null, null, null, null, null, null, null, null, null).getDefinition();
 
         List<? extends ActionDefinition> actionDefinitions = componentDefinition.getActions();
         List<? extends ClusterElementDefinition<?>> clusterElementDefinitions =

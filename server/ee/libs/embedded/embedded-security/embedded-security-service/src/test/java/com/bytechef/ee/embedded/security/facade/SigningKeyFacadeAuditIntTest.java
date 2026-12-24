@@ -26,7 +26,7 @@ import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -65,7 +65,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "bytechef.edition=ee",
         "bytechef.audit.enabled=true",
         "spring.liquibase.change-log=classpath:config/liquibase/embedded-security-audit-testint.xml",
-        "spring.liquibase.contexts=configuration"
+        "spring.liquibase.contexts=configuration,execution"
     })
 @Import(PostgreSQLContainerConfiguration.class)
 @MockitoBean(types = {
@@ -218,7 +218,7 @@ class SigningKeyFacadeAuditIntTest {
 
     @Configuration
     @Import({
-        AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class
+        AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class
     })
     static class AuditConfiguration {
 

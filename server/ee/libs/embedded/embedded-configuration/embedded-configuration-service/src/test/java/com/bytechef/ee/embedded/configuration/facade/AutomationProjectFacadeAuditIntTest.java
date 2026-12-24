@@ -50,7 +50,7 @@ import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -125,7 +125,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "bytechef.audit.enabled=true",
         "bytechef.workflow.repository.jdbc.enabled=true",
         "bytechef.webhook-url=/webhooks/{id}",
-        "spring.liquibase.contexts=configuration,user",
+        "spring.liquibase.contexts=configuration,user,execution",
         "spring.main.allow-bean-definition-overriding=true"
     })
 @Import(PostgreSQLContainerConfiguration.class)
@@ -470,7 +470,7 @@ class AutomationProjectFacadeAuditIntTest {
     @ComponentScan("com.bytechef.ee.embedded.connected.user.service")
     @EnableMethodSecurity
     @Import({
-        AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class
+        AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class
     })
     static class AuditConfiguration {
 

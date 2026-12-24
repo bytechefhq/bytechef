@@ -8,13 +8,19 @@
 package com.bytechef.ee.embedded.configuration.remote.client.service;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceWorkflow;
+import com.bytechef.ee.embedded.configuration.remote.grpc.EmbeddedConfigurationProtoMapper;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceWorkflowRemoteServiceGrpc;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceWorkflowRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceWorkflowResult;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceWorkflows;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -26,13 +32,13 @@ import org.springframework.stereotype.Component;
 public class RemoteIntegrationInstanceWorkflowServiceClient implements IntegrationInstanceWorkflowService {
 
     private static final String CONFIGURATION_APP = "configuration-app";
-    private static final String PROJECT_SERVICE = "/remote/integration-instance-workflow-service";
 
-    private final LoadBalancedRestClient loadBalancedRestClient;
+    private final EmbeddedConfigurationProtoMapper embeddedConfigurationProtoMapper;
+    private final GrpcChannels grpcChannels;
 
-    @SuppressFBWarnings("EI")
-    public RemoteIntegrationInstanceWorkflowServiceClient(LoadBalancedRestClient loadBalancedRestClient) {
-        this.loadBalancedRestClient = loadBalancedRestClient;
+    public RemoteIntegrationInstanceWorkflowServiceClient(GrpcChannels grpcChannels, ObjectMapper objectMapper) {
+        this.embeddedConfigurationProtoMapper = new EmbeddedConfigurationProtoMapper(objectMapper);
+        this.grpcChannels = grpcChannels;
     }
 
     @Override
@@ -68,24 +74,36 @@ public class RemoteIntegrationInstanceWorkflowServiceClient implements Integrati
     public Optional<IntegrationInstanceWorkflow> fetchIntegrationInstanceWorkflow(
         long integrationInstanceId, String workflowId) {
 
-        throw new UnsupportedOperationException();
+        IntegrationInstanceWorkflowResult integrationInstanceWorkflowResult =
+            getStub().fetchIntegrationInstanceWorkflow(
+                toRequest(integrationInstanceId, workflowId));
+
+        if (!integrationInstanceWorkflowResult.hasIntegrationInstanceWorkflow()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            embeddedConfigurationProtoMapper.toIntegrationInstanceWorkflow(
+                integrationInstanceWorkflowResult.getIntegrationInstanceWorkflow()));
     }
 
     @Override
     public IntegrationInstanceWorkflow getIntegrationInstanceWorkflow(
         long integrationInstanceId, String workflowId) {
 
-        return loadBalancedRestClient.get(
-            uriBuilder -> uriBuilder
-                .host(CONFIGURATION_APP)
-                .path(PROJECT_SERVICE + "/get-integration/instance-workflow/{integrationInstanceId}/{workflowId}")
-                .build(integrationInstanceId, workflowId),
-            IntegrationInstanceWorkflow.class);
+        return embeddedConfigurationProtoMapper.toIntegrationInstanceWorkflow(
+            getStub().getIntegrationInstanceWorkflow(toRequest(integrationInstanceId, workflowId)));
     }
 
     @Override
     public List<IntegrationInstanceWorkflow> getIntegrationInstanceWorkflows(long integrationInstanceId) {
-        throw new UnsupportedOperationException();
+        RemoteIntegrationInstanceWorkflows remoteIntegrationInstanceWorkflows =
+            getStub().getIntegrationInstanceWorkflows(
+                IdRequest.newBuilder()
+                    .setId(integrationInstanceId)
+                    .build());
+
+        return embeddedConfigurationProtoMapper.toIntegrationInstanceWorkflows(remoteIntegrationInstanceWorkflows);
     }
 
     @Override
@@ -108,5 +126,17 @@ public class RemoteIntegrationInstanceWorkflowServiceClient implements Integrati
         long id, long integrationInstanceConfigurationWorkflowId) {
 
         throw new UnsupportedOperationException();
+    }
+
+    private IntegrationInstanceWorkflowRemoteServiceGrpc.IntegrationInstanceWorkflowRemoteServiceBlockingStub
+        getStub() {
+        return IntegrationInstanceWorkflowRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
+    }
+
+    private static IntegrationInstanceWorkflowRequest toRequest(long integrationInstanceId, String workflowId) {
+        return IntegrationInstanceWorkflowRequest.newBuilder()
+            .setIntegrationInstanceId(integrationInstanceId)
+            .setWorkflowId(workflowId)
+            .build();
     }
 }

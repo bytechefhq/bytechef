@@ -7,18 +7,81 @@
 
 package com.bytechef.ee.webhook;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.test.config.testcontainers.RabbitMqContainerConfiguration;
+import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@Import(RedisContainerConfiguration.class)
 @SpringBootTest(classes = WebhookApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class WebhookApplicationIntTest {
 
+    @Autowired
+    private ApprovalTokens approvalTokens;
+
+    @Autowired
+    private ObjectProvider<AuditEventRepository> auditEventRepositoryProvider;
+
+    @Autowired
+    private Environment environment;
+
+    @Test
+    void testApprovalLinksCanBeSigned() {
+        assertThat(approvalTokens.toSignedTokenIfConfigured("resume-id")).isPresent();
+    }
+
+    @Test
+    void testAuditEventsAreSentToExecutionApp() {
+        AuditEventRepository auditEventRepository = auditEventRepositoryProvider.getIfAvailable();
+
+        assertThat(auditEventRepository).isNotNull();
+
+        Class<?> auditEventRepositoryClass = AopUtils.getTargetClass(auditEventRepository);
+
+        assertThat(auditEventRepositoryClass.getName()).isEqualTo(
+            "com.bytechef.ee.platform.audit.remote.client.RemoteAuditEventRepositoryClient");
+    }
+
     @Test
     public void testContextLoads() {
+    }
+
+    @Test
+    public void testSharedAndAppConfigurationLoad() {
+        assertThat(environment.getProperty("spring.task.execution.thread-name-prefix")).isEqualTo("webhook-app-task-");
+        assertThat(environment.getProperty("docs.documentation-url")).isEqualTo("https://docs.bytechef.io");
+    }
+
+    @Nested
+    @Import(RabbitMqContainerConfiguration.class)
+    @TestPropertySource(properties = "bytechef.message-broker.provider=amqp")
+    class AmqpMessageBrokerProvider {
+
+        @Autowired
+        private MessageBroker messageBroker;
+
+        @Test
+        void testAmqpMessageBrokerIsAvailable() {
+            Class<?> messageBrokerClass = messageBroker.getClass();
+
+            assertThat(messageBrokerClass.getName()).isEqualTo("com.bytechef.message.broker.amqp.AmqpMessageBroker");
+        }
     }
 }

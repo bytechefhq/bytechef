@@ -35,6 +35,7 @@ import com.bytechef.platform.security.web.config.McpJwtSecurityConfigurerContrib
 import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurityConfigurerContributor;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
 import com.bytechef.platform.security.web.mcp.TestMcpEndpoint;
 import com.bytechef.platform.security.web.mcp.oauth2.McpJwtDecoderFactory;
@@ -121,6 +122,7 @@ class McpOAuth2EndToEndIntTest {
     private static final int MIN_PORT = 10000;
     private static final int PORT = findAvailablePortBelowEphemeralRange();
     private static final String BASE_URL = "http://localhost:" + PORT;
+    private static final String PUBLIC_URL = "https://bytechef.example.invalid";
     private static final String REDIRECT_URI = "http://127.0.0.1/callback";
     private static final String REGISTERED_CLIENT_ID = "mcp-registered-client";
     private static final String SCOPE = "mcp:management";
@@ -146,8 +148,8 @@ class McpOAuth2EndToEndIntTest {
     @DynamicPropertySource
     static void dynamicProperties(DynamicPropertyRegistry dynamicPropertyRegistry) {
         dynamicPropertyRegistry.add("server.port", () -> PORT);
-        dynamicPropertyRegistry.add("bytechef.public-url", () -> BASE_URL);
-        dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].uri", () -> BASE_URL);
+        dynamicPropertyRegistry.add("bytechef.public-url", () -> PUBLIC_URL);
+        dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].uri", () -> PUBLIC_URL);
         dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].self", () -> true);
         dynamicPropertyRegistry.add(
             "bytechef.oauth2.resource-server.issuers[0].tenant-claim", () -> "tenant_id");
@@ -235,7 +237,7 @@ class McpOAuth2EndToEndIntTest {
 
         assertThat(sessionTenantResponse.statusCode()).isEqualTo(204);
 
-        String resource = URLEncoder.encode(BASE_URL + CANONICAL_MCP_PATH, StandardCharsets.UTF_8);
+        String resource = URLEncoder.encode(PUBLIC_URL + CANONICAL_MCP_PATH, StandardCharsets.UTF_8);
 
         String authorizeQuery = "response_type=code" +
             "&client_id=" + CLIENT_ID +
@@ -424,10 +426,12 @@ class McpOAuth2EndToEndIntTest {
         McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
             ObjectProvider<McpEndpoint> mcpEndpointProvider,
             ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
+            ObjectProvider<SelfIssuedJwtDecoder> selfIssuedJwtDecoderProvider,
             ApplicationProperties applicationProperties) {
 
             return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
+                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, selfIssuedJwtDecoderProvider,
+                applicationProperties);
         }
 
         @Bean

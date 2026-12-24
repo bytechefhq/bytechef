@@ -37,6 +37,7 @@ import com.bytechef.platform.oauth2.authorizationserver.tenant.TenantRoutingOAut
 import com.bytechef.platform.oauth2.authorizationserver.token.McpResourceAudienceTokenCustomizer;
 import com.bytechef.platform.oauth2.authorizationserver.web.LoginRedirectAuthenticationEntryPoint;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.tenant.TenantContext;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -62,6 +64,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
@@ -102,9 +106,12 @@ public class Oauth2AuthorizationServerConfiguration {
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     SecurityFilterChain oauth2AuthorizationServerSecurityFilterChain(
-        HttpSecurity http, AuthorizationServerSettings authorizationServerSettings, JwtDecoder jwtDecoder,
+        ApplicationProperties applicationProperties, HttpSecurity http,
+        AuthorizationServerSettings authorizationServerSettings, JwtDecoder jwtDecoder,
         RegisteredClientRepository registeredClientRepository, ObjectProvider<McpEndpoint> mcpEndpointProvider)
         throws Exception {
+
+        String consentPageUri = getConsentPageUri(applicationProperties.getPublicUrl());
 
         List<String> mcpScopes = mcpEndpointProvider.orderedStream()
             .map(McpEndpoint::getScope)
@@ -142,7 +149,7 @@ public class Oauth2AuthorizationServerConfiguration {
                                     .matcher("/.well-known/openid-configuration")));
 
                         authorizationServer.authorizationEndpoint(
-                            authorizationEndpoint -> authorizationEndpoint.consentPage(CONSENT_PAGE_URI));
+                            authorizationEndpoint -> authorizationEndpoint.consentPage(consentPageUri));
 
                         TenantKeyedAuthorizationCodeGenerator authorizationCodeGenerator =
                             new TenantKeyedAuthorizationCodeGenerator();
@@ -214,6 +221,22 @@ public class Oauth2AuthorizationServerConfiguration {
     }
 
     @Bean
+    SelfIssuedJwtDecoder selfIssuedJwtDecoder(
+        AuthorizationServerSettings authorizationServerSettings, JWKSource<SecurityContext> jwkSource) {
+
+        NimbusJwtDecoder nimbusJwtDecoder = NimbusJwtDecoder.withJwkSource(jwkSource)
+            .build();
+
+        String issuer = authorizationServerSettings.getIssuer();
+
+        if (issuer != null) {
+            nimbusJwtDecoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
+        }
+
+        return nimbusJwtDecoder::decode;
+    }
+
+    @Bean
     AuthorizationServerSettings authorizationServerSettings(ApplicationProperties applicationProperties) {
         AuthorizationServerSettings.Builder builder = AuthorizationServerSettings.builder();
 
@@ -268,6 +291,14 @@ public class Oauth2AuthorizationServerConfiguration {
                 }
             }
         };
+    }
+
+    private static String getConsentPageUri(@Nullable String publicUrl) {
+        if (publicUrl == null || publicUrl.isBlank()) {
+            return CONSENT_PAGE_URI;
+        }
+
+        return removeTrailingSlash(publicUrl.strip()) + CONSENT_PAGE_URI;
     }
 
     private static void setAuthorizationCodeGenerator(

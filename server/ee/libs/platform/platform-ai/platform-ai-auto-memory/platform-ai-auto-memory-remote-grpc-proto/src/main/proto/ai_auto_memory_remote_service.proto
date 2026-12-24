@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package bytechef.platform.ai.auto.memory.remote.v1;
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.platform.ai.auto.memory.remote.grpc.proto";
+
+// ALREADY_EXISTS and ABORTED carry the name of the memory in the status description.
+service AiAutoMemoryRemoteService {
+  rpc Create(CreateAiAutoMemoryRequest) returns (RemoteAiAutoMemory);
+  rpc Delete(AiAutoMemoryNameRequest) returns (RemoteAiAutoMemory);
+  rpc DeleteById(AiAutoMemoryIdRequest) returns (RemoteAiAutoMemory);
+  rpc FindById(AiAutoMemoryIdRequest) returns (AiAutoMemoryResult);
+  rpc List(ListAiAutoMemoriesRequest) returns (RemoteAiAutoMemories);
+  rpc ListAllOwners(ListAllOwnersRequest) returns (RemoteAiAutoMemories);
+  rpc ListPrincipals(ListPrincipalsRequest) returns (RemoteAiAutoMemoryPrincipalCounts);
+  rpc Read(AiAutoMemoryNameRequest) returns (AiAutoMemoryResult);
+  rpc Rename(RenameAiAutoMemoryRequest) returns (RemoteAiAutoMemory);
+  rpc Update(UpdateAiAutoMemoryRequest) returns (RemoteAiAutoMemory);
+  rpc UpdateById(UpdateAiAutoMemoryByIdRequest) returns (RemoteAiAutoMemory);
+}
+
+message RemoteAiAutoMemoryOwner {
+  int64 workspace_id = 1;
+  string principal_type = 2;
+  int64 principal_id = 3;
+  int32 environment = 4;
+}
+
+message RemoteAiAutoMemory {
+  RemoteAiAutoMemoryOwner owner = 1;
+  int64 id = 2;
+  string name = 3;
+  string title = 4;
+  optional string description = 5;
+  string memory_type = 6;
+  string content = 7;
+  optional string created_at = 8;
+  optional string updated_at = 9;
+  int64 version = 10;
+}
+
+message RemoteAiAutoMemories {
+  repeated RemoteAiAutoMemory ai_auto_memories = 1;
+}
+
+message AiAutoMemoryResult {
+  RemoteAiAutoMemory ai_auto_memory = 1;
+}
+
+message AiAutoMemoryNameRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  string name = 2;
+}
+
+message AiAutoMemoryIdRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  int64 id = 2;
+}
+
+message CreateAiAutoMemoryRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  string name = 2;
+  string title = 3;
+  optional string description = 4;
+  string memory_type = 5;
+  string content = 6;
+}
+
+message ListAiAutoMemoriesRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  optional string memory_type = 2;
+}
+
+message ListAllOwnersRequest {
+  int64 workspace_id = 1;
+  int32 environment = 2;
+  optional string memory_type = 3;
+}
+
+message ListPrincipalsRequest {
+  int64 workspace_id = 1;
+  int32 environment = 2;
+}
+
+message RemoteAiAutoMemoryPrincipalCount {
+  string principal_type = 1;
+  int64 principal_id = 2;
+  int32 memory_count = 3;
+}
+
+message RemoteAiAutoMemoryPrincipalCounts {
+  repeated RemoteAiAutoMemoryPrincipalCount principal_counts = 1;
+}
+
+message RenameAiAutoMemoryRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  string old_name = 2;
+  string new_name = 3;
+}
+
+message RemoteAiAutoMemoryPatch {
+  optional string title = 1;
+  optional string description = 2;
+  optional string memory_type = 3;
+  optional string content = 4;
+}
+
+message UpdateAiAutoMemoryRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  string name = 2;
+  int64 expected_version = 3;
+  RemoteAiAutoMemoryPatch patch = 4;
+}
+
+message UpdateAiAutoMemoryByIdRequest {
+  RemoteAiAutoMemoryOwner owner = 1;
+  int64 id = 2;
+  int64 expected_version = 3;
+  RemoteAiAutoMemoryPatch patch = 4;
+}

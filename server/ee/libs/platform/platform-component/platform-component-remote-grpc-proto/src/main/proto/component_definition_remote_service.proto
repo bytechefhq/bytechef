@@ -1,0 +1,819 @@
+syntax = "proto3";
+
+package bytechef.platform.component.remote.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "property.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.platform.component.remote.grpc.proto";
+
+service ComponentDefinitionRemoteService {
+  rpc FetchComponentDefinition(GetComponentDefinitionRequest) returns (ComponentDefinitionResult);
+  rpc GetComponentDefinition(GetComponentDefinitionRequest) returns (RemoteComponentDefinition);
+  rpc GetComponentDefinitions(GetComponentDefinitionsRequest) returns (RemoteComponentDefinitions);
+  rpc GetComponentDefinitionVersions(GetComponentDefinitionVersionsRequest) returns (RemoteComponentDefinitions);
+  rpc GetConnectionComponentDefinition(GetConnectionComponentDefinitionRequest) returns (RemoteComponentDefinition);
+  rpc HasComponentDefinition(GetComponentDefinitionRequest) returns (BoolResponse);
+  rpc SearchComponentDefinitions(SearchComponentDefinitionsRequest) returns (RemoteComponentDefinitions);
+  rpc GetAgentChannelDefinitions(google.protobuf.Empty) returns (RemoteAgentChannelDefinitions);
+}
+
+service ActionDefinitionRemoteService {
+  rpc ActionDefinesConnection(GetActionDefinitionRequest) returns (BoolResponse);
+  rpc ExecuteWorkflowNodeDescription(ActionExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
+  rpc GetActionDefinition(GetActionDefinitionRequest) returns (RemoteActionDefinition);
+  rpc GetActionDefinitions(ComponentVersionRequest) returns (RemoteActionDefinitions);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
+  rpc IsDynamicOutputDefined(GetActionDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
+}
+
+service TriggerDefinitionRemoteService {
+  rpc ExecuteWorkflowNodeDescription(ExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
+  rpc GetTriggerDefinition(GetTriggerDefinitionRequest) returns (RemoteTriggerDefinition);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
+  rpc GetTriggerDefinitions(ComponentVersionRequest) returns (RemoteTriggerDefinitions);
+  rpc GetWebhookTriggerFlags(GetTriggerDefinitionRequest) returns (RemoteWebhookTriggerFlags);
+  rpc IsDynamicOutputDefined(GetTriggerDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
+  rpc TriggerDefinesConnection(GetTriggerDefinitionRequest) returns (BoolResponse);
+}
+
+service ConnectionDefinitionRemoteService {
+  rpc ExecuteBaseUri(ExecuteBaseUriRequest) returns (StringResponse);
+  rpc ExecuteConnectionRefresh(RemoteComponentConnection) returns (RemoteComponentConnection);
+  rpc GetAuthorizationType(GetAuthorizationTypeRequest) returns (StringResponse);
+  rpc GetComponentConnectionDefinitions(GetConnectionDefinitionRequest) returns (RemoteConnectionDefinitions);
+  rpc GetConnectionConnectionDefinition(GetConnectionConnectionDefinitionRequest) returns (RemoteConnectionDefinition);
+  rpc GetConnectionDefinition(GetConnectionDefinitionRequest) returns (RemoteConnectionDefinition);
+  rpc GetConnectionDefinitions(google.protobuf.Empty) returns (RemoteConnectionDefinitions);
+  rpc GetOAuth2AuthorizationParameters(GetOAuth2AuthorizationParametersRequest) returns (RemoteOAuth2AuthorizationParameters);
+  rpc GetProtectedResourceUrl(GetOAuth2AuthorizationParametersRequest) returns (StringResponse);
+}
+
+service ActionDefinitionFacadeRemoteService {
+  rpc ExecuteDynamicProperties(ActionExecuteDynamicPropertiesRequest) returns (RemoteProperties);
+  rpc ExecuteOptions(ActionExecuteOptionsRequest) returns (RemoteOptions);
+  rpc ExecuteOutput(ActionExecuteOutputRequest) returns (OutputResponseResult);
+  rpc ExecutePerform(ActionExecutePerformRequest) returns (ValueResponse);
+}
+
+service TriggerDefinitionFacadeRemoteService {
+  rpc ExecuteDynamicProperties(TriggerExecuteDynamicPropertiesRequest) returns (RemoteProperties);
+  rpc ExecuteDynamicWebhookRefresh(TriggerExecuteDynamicWebhookRefreshRequest) returns (WebhookEnableOutputResult);
+  rpc ExecuteListenerDisable(TriggerExecuteListenerRequest) returns (google.protobuf.Empty);
+  rpc ExecuteListenerEnable(TriggerExecuteListenerRequest) returns (google.protobuf.Empty);
+  rpc ExecuteOptions(TriggerExecuteOptionsRequest) returns (RemoteOptions);
+  rpc ExecuteOutput(TriggerExecuteOutputRequest) returns (OutputResponseResult);
+  rpc ExecuteTrigger(TriggerExecuteTriggerRequest) returns (RemoteTriggerOutput);
+  rpc ExecuteWebhookDisable(TriggerExecuteWebhookDisableRequest) returns (google.protobuf.Empty);
+  rpc ExecuteWebhookEnable(TriggerExecuteWebhookEnableRequest) returns (WebhookEnableOutputResult);
+  rpc ExecuteWebhookResponse(TriggerExecuteWebhookResponseRequest) returns (WebhookResponseResult);
+  rpc ExecuteWebhookValidate(TriggerExecuteWebhookValidateRequest) returns (RemoteWebhookValidateResponse);
+  rpc ExecuteWebhookValidateOnEnable(TriggerExecuteWebhookValidateRequest) returns (RemoteWebhookValidateResponse);
+}
+
+service ClusterElementDefinitionRemoteService {
+  rpc CallChatModel(ClusterElementCallChatModelRequest) returns (ClusterElementCallChatModelResponse);
+  rpc ClusterElementDefinesConnection(GetClusterElementDefinitionRequest) returns (BoolResponse);
+  rpc ExecuteWorkflowNodeDescription(ClusterElementExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
+  rpc GetClusterElementDefinition(GetClusterElementDefinitionRequest) returns (RemoteClusterElementDefinition);
+  rpc GetClusterElementDefinitions(GetClusterElementDefinitionsRequest) returns (RemoteClusterElementDefinitions);
+  rpc GetClusterElementType(GetClusterElementTypeRequest) returns (RemoteClusterElementType);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
+}
+
+service ClusterElementDefinitionFacadeRemoteService {
+  rpc CallMcpTool(ClusterElementCallMcpToolRequest) returns (ValueResponse);
+  rpc ExecuteDynamicProperties(ClusterElementExecuteDynamicPropertiesRequest) returns (RemoteProperties);
+  rpc ExecuteOptions(ClusterElementExecuteOptionsRequest) returns (RemoteOptions);
+  rpc ExecuteOutput(ClusterElementExecuteOutputRequest) returns (OutputResponseResult);
+  rpc ExecuteTool(ClusterElementExecuteToolRequest) returns (ValueResponse);
+  rpc ListMcpTools(ClusterElementListMcpToolsRequest) returns (ValueResponse);
+}
+
+service CodeEditorScriptInputFacadeRemoteService {
+  rpc GetScriptInputParameters(GetScriptInputParametersRequest) returns (ValueResponse);
+}
+
+service ComponentDefinitionFacadeRemoteService {
+  rpc ExecuteWorkflowInputOptions(ExecuteWorkflowInputOptionsRequest) returns (RemoteOptions);
+}
+
+service UnifiedApiDefinitionRemoteService {
+  rpc ExecuteCreate(UnifiedApiExecuteRequest) returns (StringResponse);
+  rpc ExecuteDelete(UnifiedApiExecuteRequest) returns (google.protobuf.Empty);
+  rpc ExecuteGet(UnifiedApiExecuteRequest) returns (RemoteUnifiedModel);
+  rpc ExecuteGetPage(UnifiedApiExecuteRequest) returns (RemoteUnifiedApiPage);
+  rpc ExecuteUpdate(UnifiedApiExecuteRequest) returns (google.protobuf.Empty);
+  rpc GetUnifiedApiComponentDefinitions(GetUnifiedApiComponentDefinitionsRequest) returns (RemoteComponentDefinitions);
+}
+
+message RemoteComponentDefinition {
+  optional bytes action_cluster_element_types = 1;
+  repeated RemoteActionDefinition actions = 2;
+  optional int32 actions_count = 3;
+  optional bool cluster_element = 4;
+  optional bytes cluster_element_cluster_element_types = 5;
+  repeated RemoteClusterElementType cluster_element_types = 6;
+  repeated RemoteClusterElementDefinition cluster_elements = 7;
+  map<string, int32> cluster_element_counts = 8 [json_name = "clusterElementsCount"];
+  optional bool cluster_root = 9;
+  repeated RemoteComponentCategory component_categories = 10;
+  optional RemoteConnectionDefinition connection = 11;
+  optional bool connection_required = 12;
+  optional string description = 13;
+  optional string icon = 14;
+  repeated RemotePropertyGroup inputs = 15;
+  optional string name = 16;
+  optional RemoteResources resources = 17;
+  repeated string tags = 18;
+  optional string title = 19;
+  repeated RemoteTriggerDefinition triggers = 20;
+  optional int32 triggers_count = 21;
+  optional string unified_api_category = 22;
+  optional int32 version = 23;
+  optional bool deprecated = 24;
+  repeated RemoteAgentChannelDefinition agent_channels = 25;
+}
+
+message RemoteAgentChannelDefinition {
+  optional string approval_channel_name = 1;
+  optional string attachments_path = 2;
+  optional string component_name = 3;
+  optional int32 component_version = 4;
+  optional string conversation_id_path = 5;
+  optional string description = 6;
+  optional string message_id_path = 7;
+  optional string message_path = 8;
+  optional string name = 9;
+  optional string reply_action_name = 10;
+  optional string reply_attachments_property = 11;
+  optional string reply_conversation_id_property = 12;
+  optional string reply_message_property = 13;
+  map<string, string> reply_channel_parameters = 14;
+  optional bytes reply_fixed_parameters = 15;
+  optional string reply_thread_id_property = 16;
+  optional string thread_id_path = 17;
+  optional string title = 18;
+  optional string trigger_name = 19;
+  optional bytes trigger_parameters = 20;
+  optional string typing_indicator_name = 21;
+}
+
+message ComponentDefinitionResult {
+  optional RemoteComponentDefinition component_definition = 1;
+}
+
+message RemoteComponentDefinitions {
+  repeated RemoteComponentDefinition component_definitions = 1;
+}
+
+message RemoteActionDefinition {
+  optional bool batch = 1;
+  optional string component_name = 2;
+  optional int32 component_version = 3;
+  optional string description = 4;
+  optional RemoteHelp help = 5;
+  optional string name = 6;
+  optional bool output_defined = 7;
+  optional bool output_file_entry = 8;
+  optional bool output_function_defined = 9;
+  optional RemoteOutputResponse output_response = 10;
+  optional bool output_schema_defined = 11;
+  repeated RemoteProperty properties = 12;
+  optional bool resume_perform_function_defined = 13;
+  optional bool single_connection = 14;
+  optional bool sse_stream_response = 15;
+  optional string title = 16;
+  optional bool workflow_node_description_defined = 17;
+  optional bool deprecated = 18;
+}
+
+message RemoteActionDefinitions {
+  repeated RemoteActionDefinition action_definitions = 1;
+}
+
+message RemoteTriggerDefinition {
+  optional bool batch = 1;
+  optional string component_name = 2;
+  optional int32 component_version = 3;
+  optional string description = 4;
+  optional RemoteHelp help = 5;
+  optional string name = 6;
+  optional bool output_defined = 7;
+  optional bool output_file_entry = 8;
+  optional bool output_function_defined = 9;
+  optional RemoteOutputResponse output_response = 10;
+  optional bool output_schema_defined = 11;
+  repeated RemoteProperty properties = 12;
+  optional string title = 13;
+  optional string type = 14;
+  optional bool webhook_raw_body = 15;
+  optional bool workflow_node_description_defined = 16;
+  optional bool workflow_sync_execution = 17;
+  optional bool workflow_sync_on_enable_validation = 18;
+  optional bool workflow_sync_validation = 19;
+  optional bool webhook_response = 20;
+}
+
+message RemoteTriggerDefinitions {
+  repeated RemoteTriggerDefinition trigger_definitions = 1;
+}
+
+message RemoteClusterElementDefinition {
+  optional string component_name = 1;
+  optional int32 component_version = 2;
+  optional string description = 3;
+  optional RemoteHelp help = 4;
+  optional string icon = 5;
+  optional string name = 6;
+  optional bool output_defined = 7;
+  optional bool output_function_defined = 8;
+  optional RemoteOutputResponse output_response = 9;
+  optional bool output_schema_defined = 10;
+  repeated RemoteProperty properties = 11;
+  optional bool testable = 12;
+  optional string title = 13;
+  optional RemoteClusterElementType type = 14;
+  optional bool mcp_tools_provider = 15;
+  optional bool tools_provider = 16;
+  optional string risk_level = 17;
+}
+
+message RemoteClusterElementDefinitions {
+  repeated RemoteClusterElementDefinition cluster_element_definitions = 1;
+}
+
+message RemoteClusterElementType {
+  optional string key = 1;
+  optional string label = 2;
+  optional bool multiple_elements = 3;
+  optional string name = 4;
+  optional bool required = 5;
+}
+
+message RemoteComponentCategory {
+  optional string label = 1;
+  optional string name = 2;
+}
+
+message RemoteConnectionDefinition {
+  optional bool authorization_required = 1;
+  repeated RemoteAuthorization authorizations = 2;
+  optional string component_description = 3;
+  optional string component_name = 4;
+  optional string component_title = 5;
+  optional RemoteHelp help = 6;
+  repeated RemoteProperty properties = 7;
+  optional int32 version = 8;
+}
+
+message RemoteConnectionDefinitions {
+  repeated RemoteConnectionDefinition connection_definitions = 1;
+}
+
+message RemoteAuthorization {
+  optional string description = 1;
+  repeated string detect_on = 2;
+  optional string name = 3;
+  repeated RemoteProperty properties = 4;
+  bytes refresh_on = 5;
+  optional string title = 6;
+  optional string type = 7;
+  optional bool discovery = 8;
+}
+
+message RemoteHelp {
+  optional string body = 1;
+  optional string learn_more_url = 2;
+}
+
+message RemoteResources {
+  map<string, string> additional_urls = 1;
+  optional string documentation_url = 2;
+}
+
+message RemotePropertyGroup {
+  optional string label = 1;
+  optional string name = 2;
+  repeated RemoteProperty properties = 3;
+}
+
+message RemoteOutputResponse {
+  optional RemoteProperty output_schema = 1;
+  optional bytes sample_output = 2;
+  optional bytes placeholder = 3;
+  optional bool sample_output_generated = 4;
+}
+
+message RemoteWebhookTriggerFlags {
+  bool webhook_raw_body = 1;
+  bool workflow_sync_execution = 2;
+  bool workflow_sync_validation = 3;
+  bool workflow_sync_on_enable_validation = 4;
+  bool webhook_response = 5;
+}
+
+message RemoteTriggerOutput {
+  optional bytes value = 1;
+  optional bytes state = 2;
+  bool batch = 3;
+}
+
+message RemoteWebhookEnableOutput {
+  optional bytes parameters = 1;
+  optional google.protobuf.Timestamp webhook_expiration_date = 2;
+}
+
+message RemoteWebhookRequest {
+  optional bytes headers = 1;
+  optional bytes parameters = 2;
+  optional RemoteWebhookBody body = 3;
+  optional string method = 4;
+  bool validated = 5;
+}
+
+message RemoteWebhookBody {
+  optional bytes content = 1;
+  optional string content_type = 2;
+  optional string mime_type = 3;
+  optional string raw_content = 4;
+}
+
+message RemoteWebhookValidateResponse {
+  optional bytes body = 1;
+  optional bytes headers = 2;
+  int32 status = 3;
+  bool ignored = 4;
+}
+
+message OutputResponseResult {
+  optional RemoteOutputResponse output_response = 1;
+}
+
+message WebhookEnableOutputResult {
+  optional RemoteWebhookEnableOutput webhook_enable_output = 1;
+}
+
+message BoolResponse {
+  bool value = 1;
+}
+
+message StringResponse {
+  optional string value = 1;
+}
+
+message ValueResponse {
+  optional bytes value = 1;
+}
+
+message StringsResponse {
+  repeated string values = 1;
+}
+
+message DefinitionPropertyRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string operation_name = 3;
+  string property_name = 4;
+}
+
+message GetComponentDefinitionRequest {
+  string name = 1;
+  optional int32 version = 2;
+}
+
+message GetComponentDefinitionsRequest {
+  optional bool action_definitions = 1;
+  optional bool cluster_element_definitions = 2;
+  optional bool connection_definitions = 3;
+  optional bool trigger_definitions = 4;
+  repeated string include = 5;
+  // Also returns the components that a component policy hides
+  bool include_hidden = 6;
+}
+
+message SearchComponentDefinitionsRequest {
+  string query = 1;
+}
+
+message GetConnectionComponentDefinitionRequest {
+  string name = 1;
+  int32 connection_version = 2;
+}
+
+message GetComponentDefinitionVersionsRequest {
+  string name = 1;
+}
+
+message ComponentVersionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+}
+
+message GetActionDefinitionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+}
+
+message ActionExecuteWorkflowNodeDescriptionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+  bytes input_parameters = 4;
+}
+
+message GetTriggerDefinitionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+}
+
+message ExecuteWorkflowNodeDescriptionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+}
+
+message GetAuthorizationTypeRequest {
+  string component_name = 1;
+  int32 connection_version = 2;
+  optional string authorization_type = 3;
+}
+
+message ExecuteBaseUriRequest {
+  string component_name = 1;
+  int32 connection_version = 2;
+  int64 connection_id = 3;
+  bytes parameters = 4;
+  optional string authorization_type = 5;
+}
+
+message RemoteComponentConnection {
+  string component_name = 1;
+  int32 version = 2;
+  int64 connection_id = 3;
+  bytes parameters = 4;
+  optional string authorization_type = 5;
+}
+
+message GetOAuth2AuthorizationParametersRequest {
+  string component_name = 1;
+  int32 connection_version = 2;
+  optional string authorization_type = 3;
+  bytes connection_parameters = 4;
+}
+
+message RemoteOAuth2AuthorizationParameters {
+  optional string authorization_url = 1;
+  optional string client_id = 2;
+  optional bytes extra_query_parameters = 3;
+  optional bytes scopes = 4;
+  optional string authorization_context = 5;
+}
+
+message GetConnectionConnectionDefinitionRequest {
+  string component_name = 1;
+  int32 connection_version = 2;
+}
+
+message GetConnectionDefinitionRequest {
+  string component_name = 1;
+  optional int32 component_version = 2;
+}
+
+message ActionExecuteDynamicPropertiesRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string workflow_id = 7;
+  optional int64 connection_id = 8;
+}
+
+message ActionExecuteOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
+  map<string, int64> connection_ids = 9;
+  optional bytes extensions = 10;
+  bool multiple_connections = 11;
+  optional string workflow_id = 12;
+}
+
+message ActionExecuteOutputRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+  bytes input_parameters = 4;
+  map<string, int64> connection_ids = 5;
+  optional string workflow_id = 6;
+}
+
+message ActionExecutePerformRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string action_name = 3;
+  optional int64 job_principal_id = 4;
+  optional int64 job_principal_workflow_id = 5;
+  optional int64 job_id = 6;
+  optional int64 task_execution_id = 7;
+  optional string workflow_id = 8;
+  bytes input_parameters = 9;
+  map<string, int64> connection_ids = 10;
+  optional bytes extensions = 11;
+  optional int64 environment_id = 12;
+  optional string platform_type = 13;
+  bool editor_environment = 14;
+  optional bytes continue_parameters = 15;
+  optional bytes resume_data = 16;
+  optional google.protobuf.Timestamp suspend_expires_at = 17;
+  optional bytes ai_usage_context = 18;
+}
+
+message TriggerExecuteDynamicPropertiesRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional int64 connection_id = 7;
+  optional string workflow_id = 8;
+}
+
+message TriggerExecuteDynamicWebhookRefreshRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes output_parameters = 4;
+  optional int64 connection_id = 5;
+  optional string workflow_execution_id = 6;
+  int64 environment_id = 7;
+}
+
+message TriggerExecuteListenerRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+  optional string workflow_execution_id = 5;
+  optional int64 connection_id = 6;
+  int64 environment_id = 7;
+}
+
+message TriggerExecuteOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
+  optional string workflow_id = 9;
+}
+
+message TriggerExecuteOutputRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  optional string workflow_id = 6;
+}
+
+message TriggerExecuteTriggerRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  optional int64 job_principal_id = 4;
+  optional string workflow_uuid = 5;
+  optional int64 trigger_execution_id = 6;
+  bytes input_parameters = 7;
+  optional bytes trigger_state = 8;
+  optional RemoteWebhookRequest webhook_request = 9;
+  optional int64 connection_id = 10;
+  optional int64 environment_id = 11;
+  optional string platform_type = 12;
+  bool editor_environment = 13;
+}
+
+message TriggerExecuteWebhookDisableRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+  optional string workflow_execution_id = 5;
+  bytes output_parameters = 6;
+  optional int64 connection_id = 7;
+  int64 environment_id = 8;
+}
+
+message TriggerExecuteWebhookResponseRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+}
+
+message WebhookResponseResult {
+  optional bytes webhook_response = 1;
+}
+
+message TriggerExecuteWebhookEnableRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+  optional string workflow_execution_id = 5;
+  optional int64 connection_id = 6;
+  optional string webhook_url = 7;
+  int64 environment_id = 8;
+}
+
+message TriggerExecuteWebhookValidateRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string trigger_name = 3;
+  bytes input_parameters = 4;
+  optional RemoteWebhookRequest webhook_request = 5;
+  optional int64 connection_id = 6;
+  optional int64 environment_id = 7;
+  optional string platform_type = 8;
+}
+
+message GetClusterElementDefinitionRequest {
+  string component_name = 1;
+  optional int32 component_version = 2;
+  string cluster_element_name = 3;
+  optional string cluster_element_type_name = 4;
+}
+
+message GetClusterElementDefinitionsRequest {
+  optional string component_name = 1;
+  optional int32 component_version = 2;
+  RemoteClusterElementType cluster_element_type = 3;
+}
+
+message GetClusterElementTypeRequest {
+  string root_component_name = 1;
+  int32 root_component_version = 2;
+  string cluster_element_type_name = 3;
+}
+
+message ClusterElementCallChatModelRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  bytes connection_parameters = 5;
+  bool response_format_required = 6;
+  repeated RemoteChatMessage messages = 7;
+  optional bytes ai_usage_context = 8;
+}
+
+message RemoteChatMessage {
+  string type = 1;
+  string text = 2;
+}
+
+message ClusterElementCallChatModelResponse {
+  optional string text = 1;
+  int32 prompt_tokens = 2;
+  int32 completion_tokens = 3;
+  int32 total_tokens = 4;
+}
+
+message ClusterElementExecuteWorkflowNodeDescriptionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+}
+
+message ClusterElementExecuteDynamicPropertiesRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional int64 connection_id = 7;
+  bool cluster_elements = 8;
+  optional bytes extensions = 9;
+  map<string, int64> cluster_element_connection_ids = 10;
+  optional bytes cluster_element_input_parameters = 11;
+}
+
+message ClusterElementExecuteOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
+  optional bytes extensions = 9;
+  map<string, int64> cluster_element_connection_ids = 10;
+  optional bytes cluster_element_input_parameters = 11;
+}
+
+message ClusterElementExecuteOutputRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+}
+
+message ClusterElementExecuteToolRequest {
+  string component_name = 1;
+  optional int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  bool editor_environment = 6;
+  optional int64 environment_id = 7;
+  optional string platform_type = 8;
+}
+
+message ClusterElementListMcpToolsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+}
+
+message ClusterElementCallMcpToolRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  string tool_name = 6;
+  bytes arguments = 7;
+}
+
+message UnifiedApiExecuteRequest {
+  string category = 1;
+  string model_type = 2;
+  RemoteComponentConnection connection = 3;
+  optional string id = 4;
+  RemoteUnifiedModel input_model = 5;
+  bytes cursor_parameters = 6;
+}
+
+message RemoteUnifiedModel {
+  string type = 1;
+  bytes value = 2;
+}
+
+message RemoteUnifiedApiPage {
+  repeated RemoteUnifiedModel content = 1;
+  bytes cursor_parameters = 2;
+}
+
+message GetUnifiedApiComponentDefinitionsRequest {
+  optional string category = 1;
+}
+
+message ExecuteWorkflowInputOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string group_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
+}
+
+message GetScriptInputParametersRequest {
+  string root_component_name = 1;
+  int32 root_component_version = 2;
+  string source_component_name = 3;
+  int32 source_component_version = 4;
+  string source_cluster_element_name = 5;
+  bytes source_input_parameters = 6;
+  optional int64 source_connection_id = 7;
+}
+
+message RemoteAgentChannelDefinitions {
+  repeated RemoteAgentChannelDefinition agent_channel_definitions = 1;
+}

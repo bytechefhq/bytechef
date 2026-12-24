@@ -404,6 +404,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-service"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-visibility"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-service"))

@@ -1,35 +1,9 @@
 spring:
   application:
     name: configuration-app
-#  cloud:
-#    config:
-#      discovery:
-#        enabled: true
-#        service-id: config-server-app
   config:
-    import: optional:configserver:http://localhost:6111
+    import:
+      - classpath:config/microservice.yml
+      - classpath:config/configuration-app.yml
   profiles:
     active: #spring.profiles.active#
-  servlet:
-    multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
-  mail:
-    host: http://127.0.0.1
-    port: 8080
-    username: noreply@app.bytechef.io
-    password: your-password
-    properties:
-      mail:
-        smtp:
-          auth: true
-          # Milliseconds; JavaMail waits forever by default and a test send runs on the request thread
-          connectiontimeout: 10000
-          starttls:
-            enable: true
-          timeout: 30000
-          writetimeout: 30000
-        smtps:
-          connectiontimeout: 10000
-          timeout: 30000
-          writetimeout: 30000

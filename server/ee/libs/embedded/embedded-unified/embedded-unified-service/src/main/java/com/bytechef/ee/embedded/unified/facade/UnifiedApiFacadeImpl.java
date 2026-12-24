@@ -11,11 +11,6 @@ import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.UnifiedApiDefinition.ModelType;
 import com.bytechef.component.definition.UnifiedApiDefinition.UnifiedApiCategory;
-import com.bytechef.component.definition.unified.base.adapter.ProviderModelAdapter;
-import com.bytechef.component.definition.unified.base.adapter.ProviderModelAdapter.Page;
-import com.bytechef.component.definition.unified.base.mapper.ProviderModelMapper;
-import com.bytechef.component.definition.unified.base.model.ProviderInputModel;
-import com.bytechef.component.definition.unified.base.model.ProviderOutputModel;
 import com.bytechef.component.definition.unified.base.model.UnifiedInputModel;
 import com.bytechef.component.definition.unified.base.model.UnifiedOutputModel;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
@@ -28,9 +23,8 @@ import com.bytechef.ee.embedded.unified.pagination.CursorPageable;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.ComponentConnection;
-import com.bytechef.platform.component.context.ContextFactory;
-import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.UnifiedApiPage;
 import com.bytechef.platform.component.service.UnifiedApiDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
@@ -63,19 +57,17 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
 
     private final ConnectedUserService connectedUserService;
     private final ConnectionService connectionService;
-    private final ContextFactory contextFactory;
     private final IntegrationInstanceService integrationInstanceService;
     private final UnifiedApiDefinitionService unifiedApiDefinitionService;
 
     @SuppressFBWarnings("EI")
     public UnifiedApiFacadeImpl(
-        ConnectedUserService connectedUserService, ConnectionService connectionService, ContextFactory contextFactory,
+        ConnectedUserService connectedUserService, ConnectionService connectionService,
         IntegrationInstanceService integrationInstanceService,
         UnifiedApiDefinitionService unifiedApiDefinitionService) {
 
         this.connectedUserService = connectedUserService;
         this.connectionService = connectionService;
-        this.contextFactory = contextFactory;
         this.integrationInstanceService = integrationInstanceService;
         this.unifiedApiDefinitionService = unifiedApiDefinitionService;
     }
@@ -88,20 +80,7 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
         ComponentConnection componentConnection = getComponentConnection(
             externalUserId, category, integrationInstanceId, environment);
 
-        String componentName = componentConnection.getComponentName();
-
-        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelAdapter(
-                componentName, category, modelType);
-
-        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelMapper(componentName, category, modelType);
-
-        ProviderInputModel providerInputModel = providerModelMapper.desunify(unifiedInputModel, List.of());
-
-        return providerModelAdapter.create(
-            providerInputModel, ParametersFactory.create(componentConnection.getParameters()),
-            contextFactory.createContext(componentName, componentConnection));
+        return unifiedApiDefinitionService.executeCreate(category, modelType, unifiedInputModel, componentConnection);
     }
 
     @Override
@@ -112,15 +91,7 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
         ComponentConnection componentConnection = getComponentConnection(
             externalUserId, category, integrationInstanceId, environment);
 
-        String componentName = componentConnection.getComponentName();
-
-        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelAdapter(
-                componentName, category, modelType);
-
-        providerModelAdapter.delete(
-            id, ParametersFactory.create(componentConnection.getParameters()),
-            contextFactory.createContext(componentName, componentConnection));
+        unifiedApiDefinitionService.executeDelete(category, modelType, id, componentConnection);
     }
 
     @Override
@@ -131,20 +102,7 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
         ComponentConnection componentConnection = getComponentConnection(
             externalUserId, category, integrationInstanceId, environment);
 
-        String componentName = componentConnection.getComponentName();
-
-        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelAdapter(
-                componentName, category, modelType);
-
-        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelMapper(componentName, category, modelType);
-
-        ProviderOutputModel providerOutputModel = providerModelAdapter.get(
-            id, ParametersFactory.create(componentConnection.getParameters()),
-            contextFactory.createContext(componentName, componentConnection));
-
-        return providerModelMapper.unify(providerOutputModel, List.of());
+        return unifiedApiDefinitionService.executeGet(category, modelType, id, componentConnection);
     }
 
     @Override
@@ -161,15 +119,6 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
 
         ComponentConnection componentConnection = getComponentConnection(
             externalUserId, category, integrationInstanceId, environment);
-
-        String componentName = componentConnection.getComponentName();
-
-        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelAdapter(
-                componentName, category, modelType);
-
-        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelMapper(componentName, category, modelType);
 
         String hashed = getHash(cursorPageable);
 
@@ -199,17 +148,15 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
             }
         }
 
-        Page<? extends ProviderOutputModel> page = providerModelAdapter.getPage(
-            ParametersFactory.create(componentConnection.getParameters()),
-            ParametersFactory.create(cursorParameters),
-            contextFactory.createContext(componentName, componentConnection));
+        UnifiedApiPage unifiedApiPage = unifiedApiDefinitionService.executeGetPage(
+            category, modelType, cursorParameters, componentConnection);
 
         String continuationToken = null;
 
-        cursorParameters = page.cursorParameters();
+        cursorParameters = unifiedApiPage.cursorParameters();
 
         if (cursorParameters != null && !cursorParameters.isEmpty()) {
-            String plainToken = hashed + "_" + JsonUtils.write(page.cursorParameters());
+            String plainToken = hashed + "_" + JsonUtils.write(cursorParameters);
 
             if (isSorted) {
                 Object sortValue = ""; // getValue(persistentEntity.getPersistentProperty(pageRequest.getSort()), last);
@@ -223,12 +170,7 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
             continuationToken = encrypt(plainToken);
         }
 
-        return new CursorPageSlice<>(
-            page.content()
-                .stream()
-                .map(providerOutputModel -> providerModelMapper.unify(providerOutputModel, List.of()))
-                .toList(),
-            cursorPageable.getSize(), continuationToken);
+        return new CursorPageSlice<>(unifiedApiPage.content(), cursorPageable.getSize(), continuationToken);
     }
 
     @Override
@@ -239,20 +181,8 @@ public class UnifiedApiFacadeImpl implements UnifiedApiFacade {
         ComponentConnection componentConnection = getComponentConnection(
             externalUserId, category, integrationInstanceId, environment);
 
-        String componentName = componentConnection.getComponentName();
-
-        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelAdapter(
-                componentName, category, modelType);
-
-        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
-            unifiedApiDefinitionService.getUnifiedApiProviderModelMapper(componentName, category, modelType);
-
-        ProviderInputModel providerInputModel = providerModelMapper.desunify(unifiedInputModel, List.of());
-
-        providerModelAdapter.update(
-            id, providerInputModel, ParametersFactory.create(componentConnection.getParameters()),
-            contextFactory.createContext(componentName, componentConnection));
+        unifiedApiDefinitionService.executeUpdate(
+            category, modelType, id, unifiedInputModel, componentConnection);
     }
 
     private String decrypt(String strToDecrypt) throws CursorPaginationException {

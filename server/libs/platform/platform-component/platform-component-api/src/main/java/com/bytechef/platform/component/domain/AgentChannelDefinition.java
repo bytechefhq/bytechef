@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -50,6 +51,7 @@ public class AgentChannelDefinition {
     private Map<String, Object> triggerParameters;
     private @Nullable String typingIndicatorName;
 
+    @JsonCreator
     private AgentChannelDefinition() {
     }
 

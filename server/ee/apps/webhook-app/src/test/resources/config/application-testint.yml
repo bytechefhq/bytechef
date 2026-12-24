@@ -3,6 +3,8 @@ server:
 
 bytechef:
   edition: EE
+  encryption:
+    provider: FILESYSTEM
   message-broker:
     provider: MEMORY
   file-storage:
@@ -11,8 +13,10 @@ bytechef:
     provider: JDBC
   oauth2:
     redirect-uri:
-  worker:
-    enabled: false
+  remote:
+    grpc:
+      plaintext: true
+      service-token: test-service-token
   workflow:
     output-storage:
       provider: JDBC

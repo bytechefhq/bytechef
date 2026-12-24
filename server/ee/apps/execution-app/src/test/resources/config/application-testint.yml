@@ -1,6 +1,17 @@
 server:
   port: 9999
 
+spring:
+  cloud:
+    aws:
+      s3:
+        enabled: false
+  grpc:
+    server:
+      port: 0
+  liquibase:
+    contexts: execution
+
 openapi:
   openAPIDefinition:
     base-path:
@@ -8,24 +19,24 @@ openapi:
       embedded: /api/embedded
       platform: /api/platform
 
-spring:
-  cloud:
-    aws:
-      s3:
-        enabled: false
-  liquibase:
-    contexts: execution
-
 bytechef:
+  audit:
+    enabled: true
   data-storage:
     provider: JDBC
   edition: EE
+  encryption:
+    provider: FILESYSTEM
   file-storage:
     filesystem:
       basedir: ${java.io.tmpdir}/bytechef/file-storage
     provider: JDBC
   message-broker:
     provider: MEMORY
+  remote:
+    grpc:
+      plaintext: true
+      service-token: test-service-token
   workflow:
     output-storage:
       provider: JDBC

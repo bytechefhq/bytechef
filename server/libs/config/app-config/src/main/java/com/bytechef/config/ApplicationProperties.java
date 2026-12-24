@@ -218,6 +218,11 @@ public class ApplicationProperties {
     private Redis redis = new Redis();
 
     /**
+     * Calls between EE microservices
+     */
+    private Remote remote = new Remote();
+
+    /**
      * Static resources configuration
      */
     private Resources resources = new Resources();
@@ -416,6 +421,10 @@ public class ApplicationProperties {
         return redis;
     }
 
+    public Remote getRemote() {
+        return remote;
+    }
+
     public Resources getResources() {
         return resources;
     }
@@ -602,6 +611,10 @@ public class ApplicationProperties {
 
     public void setRedis(Redis redis) {
         this.redis = redis;
+    }
+
+    public void setRemote(Remote remote) {
+        this.remote = remote;
     }
 
     public void setResources(Resources resources) {
@@ -4787,6 +4800,7 @@ public class ApplicationProperties {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+        private Pages pages = new Pages();
 
         /**
          * Workflows an AI agent builds for a connected user
@@ -4806,6 +4820,10 @@ public class ApplicationProperties {
             return connectedUserWorkflow;
         }
 
+        public Pages getPages() {
+            return pages;
+        }
+
         public TriggerSubscription getTriggerSubscription() {
             return triggerSubscription;
         }
@@ -4816,6 +4834,10 @@ public class ApplicationProperties {
 
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
+        }
+
+        public void setPages(Pages pages) {
+            this.pages = pages;
         }
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
@@ -4874,6 +4896,19 @@ public class ApplicationProperties {
 
             public void setMaxGenerationsPerUserPerDay(int maxGenerationsPerUserPerDay) {
                 this.maxGenerationsPerUserPerDay = maxGenerationsPerUserPerDay;
+            }
+        }
+
+        public static class Pages {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
@@ -5922,6 +5957,111 @@ public class ApplicationProperties {
     }
 
     /**
+     * Calls between EE microservices.
+     */
+    public static class Remote {
+
+        /**
+         * gRPC transport configuration
+         */
+        private Grpc grpc = new Grpc();
+
+        public Grpc getGrpc() {
+            return grpc;
+        }
+
+        public void setGrpc(Grpc grpc) {
+            this.grpc = grpc;
+        }
+
+        /**
+         * gRPC transport between EE microservices.
+         */
+        public static class Grpc {
+
+            /**
+             * Longest a call to another microservice may take unless it sets its own deadline
+             */
+            private Duration deadline;
+
+            /**
+             * Longest a call that runs component code on another microservice may take, such as an action or a trigger
+             */
+            private Duration executionDeadline;
+
+            /**
+             * Largest message a microservice accepts from another one, such as a list of component definitions with
+             * their icons
+             */
+            private DataSize maxInboundMessageSize;
+
+            /**
+             * Send calls without TLS. Only for a trusted network, such as a Docker Compose network
+             */
+            private boolean plaintext;
+
+            /**
+             * Shared secret every call between microservices carries; a server refuses to start without it
+             */
+            private String serviceToken;
+
+            /**
+             * Fixed gRPC targets by service id, such as {@code localhost:17111}; services without one are found through
+             * service discovery
+             */
+            private Map<String, String> targets;
+
+            public Duration getDeadline() {
+                return deadline;
+            }
+
+            public Duration getExecutionDeadline() {
+                return executionDeadline;
+            }
+
+            public DataSize getMaxInboundMessageSize() {
+                return maxInboundMessageSize;
+            }
+
+            public String getServiceToken() {
+                return serviceToken;
+            }
+
+            public Map<String, String> getTargets() {
+                return targets;
+            }
+
+            public boolean isPlaintext() {
+                return plaintext;
+            }
+
+            public void setDeadline(Duration deadline) {
+                this.deadline = deadline;
+            }
+
+            public void setExecutionDeadline(Duration executionDeadline) {
+                this.executionDeadline = executionDeadline;
+            }
+
+            public void setMaxInboundMessageSize(DataSize maxInboundMessageSize) {
+                this.maxInboundMessageSize = maxInboundMessageSize;
+            }
+
+            public void setPlaintext(boolean plaintext) {
+                this.plaintext = plaintext;
+            }
+
+            public void setServiceToken(String serviceToken) {
+                this.serviceToken = serviceToken;
+            }
+
+            public void setTargets(Map<String, String> targets) {
+                this.targets = targets;
+            }
+        }
+    }
+
+    /**
      * Static resources configuration.
      */
     public static class Resources {
@@ -6203,6 +6343,11 @@ public class ApplicationProperties {
         private String contentSecurityPolicy;
 
         /**
+         * Interactive login (form, remember-me, social and SSO) configuration
+         */
+        private Login login = new Login();
+
+        /**
          * Remember-me authentication configuration
          */
         private RememberMe rememberMe = new RememberMe();
@@ -6231,12 +6376,20 @@ public class ApplicationProperties {
             return contentSecurityPolicy;
         }
 
+        public Login getLogin() {
+            return login;
+        }
+
         public RememberMe getRememberMe() {
             return rememberMe;
         }
 
         public void setContentSecurityPolicy(String contentSecurityPolicy) {
             this.contentSecurityPolicy = contentSecurityPolicy;
+        }
+
+        public void setLogin(Login login) {
+            this.login = login;
         }
 
         public void setRememberMe(RememberMe rememberMe) {
@@ -6273,6 +6426,25 @@ public class ApplicationProperties {
 
         public void setTwoFactorAuthentication(TwoFactorAuthentication twoFactorAuthentication) {
             this.twoFactorAuthentication = twoFactorAuthentication;
+        }
+
+        /**
+         * Interactive login configuration. Apps that only read a session written by another app turn it off.
+         */
+        public static class Login {
+
+            /**
+             * Whether this app serves form login, remember-me, social and SSO login
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**

@@ -1,0 +1,435 @@
+syntax = "proto3";
+
+package bytechef.automation.configuration.remote.v1;
+
+import "atlas_execution_remote_service.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "platform_configuration_remote_service.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.automation.configuration.remote.grpc.proto";
+
+service ChildJobPrincipalFactoryRemoteService {
+  rpc CreateChildJob(CreateChildJobRequest) returns (IdResponse);
+  rpc CreatePrincipalLinkedJob(CreatePrincipalLinkedJobRequest) returns (IdResponse);
+  rpc FetchPrincipalLinkedTarget(FetchPrincipalLinkedTargetRequest) returns (FetchPrincipalLinkedTargetResponse);
+}
+
+service PermissionRemoteService {
+  rpc GetMyWorkspaceRole(IdRequest) returns (OptionalStringResponse);
+  rpc GetMyWorkspaceScopes(IdRequest) returns (StringsResponse);
+  rpc HasResourceRole(ResourceRoleRequest) returns (BoolResponse);
+  rpc HasResourceScope(ResourceScopeRequest) returns (BoolResponse);
+  rpc HasWorkflowScope(WorkflowScopeRequest) returns (BoolResponse);
+  rpc HasWorkspaceRole(WorkspaceRoleRequest) returns (BoolResponse);
+  rpc HasWorkspaceScope(WorkspaceScopeRequest) returns (BoolResponse);
+  rpc HasWorkspaceScopeForProject(ProjectScopeRequest) returns (BoolResponse);
+  rpc IsCurrentUser(IdRequest) returns (BoolResponse);
+  rpc IsResourceOwner(ResourceOwnerRequest) returns (BoolResponse);
+  rpc IsTenantAdmin(google.protobuf.Empty) returns (BoolResponse);
+}
+
+service ProjectFacadeRemoteService {
+  rpc GetWorkspaceProjectWorkflows(IdRequest) returns (RemoteProjectWorkflowDTOs);
+}
+
+service ProjectOwnershipRemoteService {
+  rpc FilterOwnedProjectDeploymentIds(FilterOwnedProjectDeploymentIdsRequest) returns (IdsResponse);
+  rpc FilterOwnedProjectIds(FilterOwnedProjectIdsRequest) returns (IdsResponse);
+  rpc GetProjectDeploymentOwnerReferences(IdsRequest) returns (RemoteProjectDeploymentOwnerReferences);
+}
+
+service ProjectRemoteService {
+  rpc FetchProject(IdRequest) returns (ProjectResult);
+  rpc FetchWorkflowProject(WorkflowIdRequest) returns (ProjectResult);
+  rpc GetProject(IdRequest) returns (RemoteProject);
+  rpc GetProjectDeploymentProject(IdRequest) returns (RemoteProject);
+  rpc GetProjects(google.protobuf.Empty) returns (RemoteProjects);
+  rpc GetWorkflowProject(WorkflowIdRequest) returns (RemoteProject);
+}
+
+service ProjectDeploymentRemoteService {
+  rpc FetchProjectDeployment(IdRequest) returns (ProjectDeploymentResult);
+  rpc GetOwnedProjectDeploymentIds(OwnedProjectDeploymentIdsRequest) returns (IdsResponse);
+  rpc GetProjectDeployment(IdRequest) returns (RemoteProjectDeployment);
+  rpc GetProjectDeploymentId(ProjectEnvironmentRequest) returns (IdResponse);
+  rpc GetProjectDeployments(IdsRequest) returns (RemoteProjectDeployments);
+  rpc GetProjectDeploymentsByFilter(ProjectDeploymentsFilterRequest) returns (RemoteProjectDeployments);
+  rpc IsProjectDeploymentEnabled(IdRequest) returns (BoolResponse);
+}
+
+service ProjectDeploymentWorkflowRemoteService {
+  rpc DisableProjectDeploymentWorkflowByConnectionId(IdRequest) returns (google.protobuf.Empty);
+  rpc FetchProjectDeploymentWorkflowConnection(ProjectDeploymentWorkflowRequest)
+      returns (ProjectDeploymentWorkflowConnectionResult);
+  rpc GetProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest) returns (RemoteProjectDeploymentWorkflow);
+  rpc GetProjectDeploymentWorkflowById(IdRequest) returns (RemoteProjectDeploymentWorkflow);
+  rpc GetProjectDeploymentWorkflowConnections(ProjectDeploymentWorkflowRequest)
+      returns (RemoteProjectDeploymentWorkflowConnections);
+  rpc IsConnectionUsed(IdRequest) returns (BoolResponse);
+  rpc IsProjectDeploymentWorkflowEnabled(ProjectDeploymentWorkflowRequest) returns (BoolResponse);
+}
+
+service ProjectWorkflowRemoteService {
+  rpc FetchProjectWorkflowWorkflowId(WorkflowUuidRequest) returns (OptionalStringResponse);
+  rpc GetLastWorkflowId(WorkflowUuidRequest) returns (StringResponse);
+  rpc GetProjectUuidProjectWorkflows(ProjectWorkflowUuidRequest) returns (RemoteProjectWorkflows);
+  rpc GetProjectWorkflow(IdRequest) returns (RemoteProjectWorkflow);
+  rpc GetProjectWorkflowIds(IdRequest) returns (StringsResponse);
+  rpc GetProjectWorkflowUuid(ProjectDeploymentWorkflowRequest) returns (StringResponse);
+  rpc GetProjectWorkflowWorkflowId(WorkflowUuidRequest) returns (StringResponse);
+  rpc GetProjectsProjectWorkflows(IdsRequest) returns (RemoteProjectWorkflows);
+  rpc GetWorkflowProjectWorkflow(WorkflowIdRequest) returns (RemoteProjectWorkflow);
+  rpc GetWorkflowProjectWorkflows(WorkflowIdsRequest) returns (RemoteProjectWorkflows);
+  rpc GetWorkflowUuidProjectWorkflows(WorkflowUuidRequest) returns (RemoteProjectWorkflows);
+}
+
+service SubflowAiAgentDataSourceRemoteService {
+  rpc GetCallableAgents(CallableAgentsRequest) returns (RemoteCallableAiAgents);
+  rpc ResolveAgent(ResolveAgentRequest) returns (RemoteResolvedAiAgent);
+}
+
+service SubflowDataSourceRemoteService {
+  rpc GetSubWorkflowInputSchema(WorkflowUuidRequest) returns (SubflowPropertyResult);
+  rpc GetSubWorkflowOutputSchema(WorkflowUuidRequest) returns (SubflowPropertyResult);
+  rpc GetSubWorkflows(SubWorkflowsRequest) returns (RemoteSubflowEntries);
+}
+
+service SubflowResolverRemoteService {
+  rpc ResolveSubflow(ResolveSubflowRequest) returns (RemoteSubflow);
+}
+
+message IdRequest {
+  int64 id = 1;
+}
+
+message IdResponse {
+  int64 id = 1;
+}
+
+message CreateChildJobRequest {
+  int64 parent_job_id = 1;
+  bytechef.atlas.execution.remote.v1.RemoteJobParameters job_parameters = 2;
+}
+
+message CreatePrincipalLinkedJobRequest {
+  int64 reference_job_id = 1;
+  bytechef.atlas.execution.remote.v1.RemoteJobParameters job_parameters = 2;
+}
+
+message FetchPrincipalLinkedTargetRequest {
+  int64 reference_job_id = 1;
+  string workflow_id = 2;
+}
+
+message FetchPrincipalLinkedTargetResponse {
+  optional int64 job_principal_id = 1;
+  optional string workflow_id = 2;
+}
+
+message CallableAgentsRequest {
+  optional string caller_workflow_id = 1;
+  optional string search = 2;
+}
+
+message RemoteCallableAiAgent {
+  string agent_uuid = 1;
+  optional string title = 2;
+  optional string description = 3;
+}
+
+message RemoteCallableAiAgents {
+  repeated RemoteCallableAiAgent agents = 1;
+}
+
+message ResolveAgentRequest {
+  string agent_uuid = 1;
+  optional string caller_workflow_id = 2;
+  bool editor_environment = 3;
+}
+
+message RemoteResolvedAiAgent {
+  string workflow_uuid = 1;
+  optional string name = 2;
+  optional string description = 3;
+}
+
+message ProjectResult {
+  optional RemoteProject project = 1;
+}
+
+message ResolveSubflowRequest {
+  string workflow_uuid = 1;
+  string trigger_name = 2;
+  bool editor_environment = 3;
+}
+
+message RemoteSubflow {
+  string workflow_id = 1;
+  string inputs_name = 2;
+}
+
+message IdsRequest {
+  repeated int64 ids = 1;
+}
+
+message WorkflowIdRequest {
+  string workflow_id = 1;
+}
+
+message WorkflowIdsRequest {
+  repeated string workflow_ids = 1;
+}
+
+message ProjectWorkflowUuidRequest {
+  optional int64 project_id = 1;
+  string workflow_uuid = 2;
+}
+
+message ProjectDeploymentsFilterRequest {
+  optional bool embedded = 1;
+  optional string environment = 2;
+  optional int64 project_id = 3;
+  optional int64 tag_id = 4;
+  optional int64 workspace_id = 5;
+}
+
+message ProjectDeploymentWorkflowRequest {
+  int64 project_deployment_id = 1;
+  string workflow_id = 2;
+  optional string workflow_node_name = 3;
+  optional string workflow_connection_key = 4;
+}
+
+message WorkflowUuidRequest {
+  optional int64 project_deployment_id = 1;
+  string workflow_uuid = 2;
+}
+
+message StringResponse {
+  string value = 1;
+}
+
+message OptionalStringResponse {
+  optional string value = 1;
+}
+
+message StringsResponse {
+  repeated string values = 1;
+}
+
+message BoolResponse {
+  bool value = 1;
+}
+
+message RemoteProject {
+  optional int64 category_id = 1;
+  optional string created_by = 2;
+  optional google.protobuf.Timestamp created_date = 3;
+  optional string description = 4;
+  optional int64 id = 5;
+  optional string last_modified_by = 6;
+  optional google.protobuf.Timestamp last_modified_date = 7;
+  optional string name = 8;
+  repeated RemoteProjectVersion project_versions = 9;
+  repeated int64 tag_ids = 10;
+  optional string uuid = 11;
+  optional int32 version = 12;
+  optional int64 workspace_id = 13;
+}
+
+message RemoteProjects {
+  repeated RemoteProject projects = 1;
+}
+
+message RemoteProjectVersion {
+  optional string description = 1;
+  optional google.protobuf.Timestamp published_date = 2;
+  optional string status = 3;
+  optional int32 version = 4;
+}
+
+message RemoteProjectDeployment {
+  optional string created_by = 1;
+  optional google.protobuf.Timestamp created_date = 2;
+  optional string description = 3;
+  optional bool enabled = 4;
+  optional string environment = 5;
+  optional int64 id = 6;
+  optional string last_modified_by = 7;
+  optional google.protobuf.Timestamp last_modified_date = 8;
+  optional string name = 9;
+  optional int64 project_id = 10;
+  optional int32 project_version = 11;
+  repeated int64 tag_ids = 12;
+  optional int32 version = 13;
+  optional string uuid = 14;
+}
+
+message RemoteProjectDeployments {
+  repeated RemoteProjectDeployment project_deployments = 1;
+}
+
+message RemoteProjectWorkflow {
+  optional string created_by = 1;
+  optional google.protobuf.Timestamp created_date = 2;
+  optional int64 id = 3;
+  optional string last_modified_by = 4;
+  optional google.protobuf.Timestamp last_modified_date = 5;
+  optional int64 project_id = 6;
+  optional int32 project_version = 7;
+  optional string uuid = 8;
+  optional int32 version = 9;
+  optional string workflow_id = 10;
+  optional string type = 11;
+}
+
+message RemoteProjectWorkflows {
+  repeated RemoteProjectWorkflow project_workflows = 1;
+}
+
+message RemoteProjectWorkflowDTO {
+  bytechef.platform.configuration.remote.v1.RemoteWorkflow workflow = 1;
+  int32 project_version = 2;
+  int64 project_workflow_id = 3;
+  bool sse_stream_response = 4;
+  optional string workflow_uuid = 5;
+}
+
+message RemoteProjectWorkflowDTOs {
+  repeated RemoteProjectWorkflowDTO project_workflows = 1;
+}
+
+message RemoteProjectDeploymentWorkflow {
+  repeated RemoteProjectDeploymentWorkflowConnection connections = 1;
+  optional string created_by = 2;
+  optional google.protobuf.Timestamp created_date = 3;
+  optional bool enabled = 4;
+  optional int64 id = 5;
+  optional bytes inputs = 6;
+  optional string last_modified_by = 7;
+  optional google.protobuf.Timestamp last_modified_date = 8;
+  optional int64 project_deployment_id = 9;
+  optional int32 version = 10;
+  optional string workflow_id = 11;
+}
+
+message RemoteProjectDeploymentWorkflowConnection {
+  optional int64 connection_id = 1;
+  optional string workflow_connection_key = 2;
+  optional string workflow_node_name = 3;
+}
+
+message RemoteProjectDeploymentWorkflowConnections {
+  repeated RemoteProjectDeploymentWorkflowConnection connections = 1;
+}
+
+message ProjectDeploymentWorkflowConnectionResult {
+  optional RemoteProjectDeploymentWorkflowConnection connection = 1;
+}
+
+message ProjectScopeRequest {
+  int64 project_id = 1;
+  string scope = 2;
+}
+
+message ResourceOwnerRequest {
+  string resource_type = 1;
+  int64 id = 2;
+}
+
+message ResourceRoleRequest {
+  int64 id = 1;
+  string resource_type = 2;
+  string minimum_role = 3;
+}
+
+message ResourceScopeRequest {
+  oneof resource_id {
+    int64 numeric_id = 1;
+    string string_id = 2;
+  }
+  string resource_type = 3;
+  string scope = 4;
+}
+
+message WorkflowScopeRequest {
+  string workflow_id = 1;
+  string scope = 2;
+}
+
+message WorkspaceRoleRequest {
+  int64 workspace_id = 1;
+  string minimum_role = 2;
+}
+
+message WorkspaceScopeRequest {
+  int64 workspace_id = 1;
+  string scope = 2;
+}
+
+message IdsResponse {
+  repeated int64 ids = 1;
+}
+
+message ProjectDeploymentResult {
+  optional RemoteProjectDeployment project_deployment = 1;
+}
+
+message OwnedProjectDeploymentIdsRequest {
+  string project_deployment_owner = 1;
+  optional string environment = 2;
+  int64 workspace_id = 3;
+}
+
+message ProjectEnvironmentRequest {
+  int64 project_id = 1;
+  string environment = 2;
+}
+
+message FilterOwnedProjectDeploymentIdsRequest {
+  repeated int64 project_deployment_ids = 1;
+  string project_deployment_owner = 2;
+}
+
+message FilterOwnedProjectIdsRequest {
+  repeated int64 project_ids = 1;
+  repeated string project_owners = 2;
+}
+
+message RemoteProjectDeploymentOwnerReference {
+  string project_deployment_owner = 1;
+  optional string name = 2;
+}
+
+message RemoteProjectDeploymentOwnerReferences {
+  map<int64, RemoteProjectDeploymentOwnerReference> owner_references = 1;
+}
+
+message SubWorkflowsRequest {
+  string platform_type = 1;
+  string trigger_name = 2;
+  optional string search = 3;
+}
+
+message RemoteSubflowEntry {
+  string workflow_uuid = 1;
+  string name = 2;
+}
+
+message RemoteSubflowEntries {
+  repeated RemoteSubflowEntry entries = 1;
+}
+
+message RemoteSubflowProperty {
+  optional string name = 1;
+  string type = 2;
+  bool required = 3;
+  optional bytes default_value = 4;
+  repeated RemoteSubflowProperty children = 5;
+}
+
+message SubflowPropertyResult {
+  optional RemoteSubflowProperty property = 1;
+}
