@@ -13,7 +13,7 @@ export interface ColumnValueI {
 export const NO_VALUE: ColumnValueI = {key: 'null', label: 'No value'};
 
 export function isWithoutValue(value: unknown) {
-    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+    return value === undefined || value === null || value === '';
 }
 
 export function listColumnValues(
@@ -55,8 +55,9 @@ export function readColumnValue(
         case 'boolean':
             return {key: `boolean:${value}`, label: value ? 'Yes' : 'No'};
         case 'number':
+            return {key: `number:${value}`, label: String(value)};
         case 'string':
-            return {key: `${typeof value}:${value}`, label: String(value)};
+            return {key: `string:${value}`, label: value.trim() === '' ? NO_VALUE.label : value};
         default:
             throw toMistakenValue(columnName, value, 'a text, a number, true or false');
     }

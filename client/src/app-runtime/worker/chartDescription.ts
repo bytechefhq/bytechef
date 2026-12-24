@@ -53,6 +53,7 @@ const MAXIMUM_LABEL_LENGTH = 100;
 const MAXIMUM_TEXT_LENGTH = 200;
 const NEGATIVE_PIE_MESSAGE = "A pie can't show negative values";
 const NOTHING_MESSAGE = 'Nothing to show yet';
+const NUMBERLESS_ROWS_NOTE = 'Rows without a number are not shown';
 const OTHER_LABEL = 'Other';
 const SERIES_COLOR_GROUP = 'series';
 
@@ -170,7 +171,7 @@ function cutText(text: string, maximumLength: number) {
 function describePie(
     options: ChartOptionsI,
     rows: ChartRowType[],
-    notes: string[],
+    stateTexts: string[],
     unit?: SummaryUnitType,
     locale?: string
 ): ChartDescriptionType {
@@ -178,13 +179,16 @@ function describePie(
 
     const [{key: seriesKey}] = series;
 
-    const slices = rows
-        .map((row) => ({
-            ...readColumnValue(row, x, unit, locale),
-            size: toNumber(readField(row, seriesKey), seriesKey),
-        }))
-        .filter((slice): slice is ColumnValueI & {size: number} => !!slice.size)
+    const sizedValues = rows.map((row) => ({
+        ...readColumnValue(row, x, unit, locale),
+        size: toNumber(readField(row, seriesKey), seriesKey),
+    }));
+
+    const slices = sizedValues
+        .filter((value): value is ColumnValueI & {size: number} => value.size !== null && value.size !== 0)
         .sort((first, second) => second.size - first.size);
+
+    const notes = sizedValues.some(({size}) => size === null) ? [NUMBERLESS_ROWS_NOTE, ...stateTexts] : stateTexts;
 
     if (slices.some(({size}) => size < 0)) {
         return createMessage(options, NEGATIVE_PIE_MESSAGE, notes);
@@ -346,15 +350,20 @@ function describeSummary(
         return createMessage(options, TOO_MANY_SERIES_MESSAGE, stateTexts);
     }
 
-    const cells = new Map<string, ChartRowType>(
-        shownGroups.map((group) => [
-            toCellKey(
-                readColumnValue(group, x, unit, locale),
-                splitBy ? readColumnValue(group, splitBy, splitUnit, locale) : undefined
-            ),
-            group,
-        ])
-    );
+    const cells = new Map<string, ChartRowType>();
+
+    for (const group of shownGroups) {
+        const cellKey = toCellKey(
+            readColumnValue(group, x, unit, locale),
+            splitBy ? readColumnValue(group, splitBy, splitUnit, locale) : undefined
+        );
+
+        if (cells.has(cellKey)) {
+            throw new Error(`Two groups of the summary have the same '${x}'${splitBy ? ` and '${splitBy}'` : ''}.`);
+        }
+
+        cells.set(cellKey, group);
+    }
 
     const {categories: allCategories, notes: rangeNotes} = listCategories(
         listColumnValues(shownGroups, x, unit, locale),

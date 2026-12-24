@@ -70,6 +70,7 @@ function formatDate(date: Date, unit: FormatUnitType, locale?: string) {
     if (!format) {
         format = new Intl.DateTimeFormat(locale, {
             ...FORMAT_OPTIONS[unit],
+            calendar: 'gregory',
             ...(isBeforeChrist && {era: 'short'}),
             timeZone: 'UTC',
         });

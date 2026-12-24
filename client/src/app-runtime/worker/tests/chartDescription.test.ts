@@ -287,6 +287,102 @@ describe('createChartDescription', () => {
         });
     });
 
+    describe('values that look alike', () => {
+        const BLANKS = [
+            {status: ' ', total: 3},
+            {status: '\u00a0', total: 4},
+            {status: 'a', total: 1},
+            {status: null, total: 2},
+        ];
+
+        it('keeps blank texts of a summary apart from no value', () => {
+            const {categories, series} = draw({
+                summary: remember(BLANKS, createQuery({groupBy: [STATUS]})),
+                x: 'status',
+            });
+
+            expect(categories).toEqual(['No value', 'No value', 'a', 'No value']);
+            expect(series[0].values).toEqual([3, 4, 1, 2]);
+        });
+
+        it('keeps blank texts apart as series', () => {
+            const groups = BLANKS.map((group) => ({...group, created: '2026-10-01'}));
+
+            const {series} = draw({
+                splitBy: 'status',
+                summary: remember(groups, createQuery({groupBy: [MONTH, STATUS]})),
+            });
+
+            expect(series.map(({label, values}) => [label, ...values])).toEqual([
+                ['No value', 3],
+                ['No value', 4],
+                ['a', 1],
+                ['No value', 2],
+            ]);
+        });
+
+        it('keeps blank texts of rows apart', () => {
+            const {series} = draw({data: BLANKS.map((row) => ({...row, month: 'Oct'})), splitBy: 'status', x: 'month'});
+
+            expect(series.map(({values}) => values[0])).toEqual([3, 4, 1, 2]);
+        });
+
+        it('does not take two spellings of a day for days', () => {
+            const groups = [
+                {created: '2026-12-01', total: 3},
+                {created: '02026-12-01', total: 2},
+            ];
+
+            const {categories, series} = draw({
+                summary: remember(groups, createQuery({groupBy: [{column: 'created'}]})),
+            });
+
+            expect(categories).toEqual(['2026-12-01', '02026-12-01']);
+            expect(series[0].values).toEqual([3, 2]);
+        });
+
+        it('shows no number when two groups meet in one place', () => {
+            const groups = [
+                {created: '2026-12-01', total: 3},
+                {created: '2026-12-02', total: 2},
+            ];
+
+            expect(() => describeChart({summary: remember(groups, createQuery())})).toThrow(
+                "Two groups of the summary have the same 'created'."
+            );
+        });
+    });
+
+    describe('a sort in another case', () => {
+        const GROUPS = [
+            {created: '2026-12-01', total: 1},
+            {created: '2026-10-01', total: 2},
+        ];
+
+        it.each(['bar', 'line'] as const)('still fills the dates of a %s', (type) => {
+            const query = createQuery({sorts: [{column: 'Created', direction: 'DESC'}]});
+
+            const description = draw({summary: remember(GROUPS, query, true), type});
+
+            expect(description.categories).toEqual(['Dec 2026', 'Nov 2026', 'Oct 2026']);
+            expect(getValues(description)).toEqual({Total: [1, 0, 2]});
+        });
+    });
+
+    it('draws a line over texts that are sorted by a measure', () => {
+        const query = createQuery({groupBy: [STATUS], sorts: [{column: 'total', direction: 'DESC'}]});
+
+        const summary = remember(
+            [
+                {status: 'open', total: 2},
+                {status: 'late', total: 1},
+            ],
+            query
+        );
+
+        expect(draw({summary, type: 'line', x: 'status'}).categories).toEqual(['open', 'late']);
+    });
+
     describe('groups without a value', () => {
         const GROUPS = [
             {created: null, total: 9},
@@ -306,6 +402,21 @@ describe('createChartDescription', () => {
 
             expect(description.categories).toEqual(['Oct 2026', 'Nov 2026']);
             expect(description.note).toBe('Rows without a date are not shown');
+        });
+
+        it('give a line no series that only they have', () => {
+            const groups = [
+                {created: '2026-10-01', status: 'open', total: 1},
+                {created: null, status: 'late', total: 2},
+            ];
+
+            const {series} = draw({
+                splitBy: 'status',
+                summary: remember(groups, createQuery({groupBy: [MONTH, STATUS]})),
+                type: 'line',
+            });
+
+            expect(series.map(({label}) => label)).toEqual(['open']);
         });
 
         it('leave nothing on a line when there is no date', () => {
@@ -439,6 +550,32 @@ describe('createChartDescription', () => {
             expect(categories).toHaveLength(500);
             expect(categories.at(-1)).toBe(newest);
             expect(note).toBe(`Not all groups are shown. The groups go from ${range}`);
+        });
+
+        it('keeps fewer for several measures', () => {
+            const names = ['a', 'b', 'c', 'd', 'e'];
+
+            const groups = listWorkingDays().map((group) => ({...group, a: 1, b: 1, c: 1, d: 1, e: 1}));
+            const measures = names.map((name) => ({column: 'amount', function: 'SUM' as const, name}));
+
+            const {categories} = draw({
+                series: names.map((key) => ({key})),
+                summary: remember(groups, createQuery({groupBy: [DAY], measures})),
+            });
+
+            expect(categories).toHaveLength(400);
+        });
+
+        it('names the days of the first and the last week', () => {
+            const groups = [
+                {created: '2000-01-03', total: 1},
+                {created: '2026-11-30', total: 1},
+            ];
+            const query = createQuery({groupBy: [{column: 'created', unit: 'WEEK'}]});
+
+            expect(draw({summary: remember(groups, query)}).note).toBe(
+                'Not all groups are shown. The groups go from Jan 3, 2000 to Nov 30, 2026'
+            );
         });
 
         it('says it once when groups were cut off too', () => {
@@ -654,6 +791,43 @@ describe('createChartDescription', () => {
             ]);
         });
 
+        it('leaves out rows without a number and says so', () => {
+            const data = [
+                {status: 'a', total: 3},
+                {status: 'b', total: null},
+                {status: 'c', total: '1e999'},
+                {status: 'd', total: 0},
+            ];
+            const note = 'Rows without a number are not shown';
+
+            const description = draw({data, type: 'pie', x: 'status'});
+
+            expect(description.note).toBe(note);
+            expect(description.series.map(({label}) => label)).toEqual(['a']);
+            expect(describeChart({data: data.slice(1, 3), type: 'pie', x: 'status'})).toEqual({
+                message: NOTHING,
+                note,
+                title: 'Requests',
+            });
+            expect(draw({data: [data[0], data[3]], type: 'pie', x: 'status'}).note).toBeUndefined();
+        });
+
+        it('gives a value the color it has in a split summary', () => {
+            describePie([1, 2, 3]);
+
+            const groups = [
+                {created: '2026-10-01', status: 'status 0', total: 1},
+                {created: '2026-10-01', status: 'status 2', total: 1},
+            ];
+
+            const {series} = draw({
+                splitBy: 'status',
+                summary: remember(groups, createQuery({groupBy: [MONTH, STATUS]})),
+            });
+
+            expect(series.map(({color}) => color)).toEqual([2, 0]);
+        });
+
         it('gives a value the color it has in another chart', () => {
             describePie([1, 2, 3]);
 
@@ -851,6 +1025,10 @@ describe('createChartDescription', () => {
                 "Write splitBy: 'status'."
             );
             expectMistake({splitBy: 'status', summary: summarizeNothing({})}, "Add 'status' to groupBy");
+            expectMistake(
+                {splitBy: 'created', summary: summarizeNothing({})},
+                "'splitBy' must name another column than 'x'."
+            );
             expectMistake({series: [{key: 'cost'}], summary: summarizeNothing({})}, "Its measures are 'total'.");
             expectMistake({summary: summarizeNothing({}, 'AVERAGE'), type: 'pie'}, 'a count or a sum');
             expectMistake({summary: summarizeNothing({groupBy: [MONTH, STATUS]}), type: 'pie'}, 'Group by one column');
