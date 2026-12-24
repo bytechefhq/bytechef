@@ -718,8 +718,8 @@ switched on in that deployment. Confirming works when the new table has the name
 deleted and created again. For a table with another name the need has to be changed first.
 
 A move doesn't switch the app off. `AppInstance.movedLinks` names every moved column of the tables the live version uses,
-and `AppConfirmedNeed.movedLinkColumns` those of one confirmed need. The row of the app in the deployment, its panel and
-the **Preview** tab show them and who can confirm again. `AppMovedLinks` reads the links of all instances in a list
+and `AppConfirmedNeed.movedLinkColumns` those of one confirmed need. The row of the app in the deployment and its panel
+show them and who can confirm again, and the **Preview** tab shows them. `AppMovedLinks` reads the links of all instances in a list
 together. An app whose links didn't move costs no query of its own.
 
 **Deleting.** A link has a rule for the deletion of the row it points to: `BLOCK` or `CLEAR`. An app deletes rows only
