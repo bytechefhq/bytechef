@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
@@ -115,7 +116,8 @@ class ByteChefAppSourceFacadeTest {
         when(assetFileFacade.findByIdInWorkspace(ASSET_FILE_ID, WORKSPACE_ID)).thenReturn(new AssetFile());
 
         byteChefAppSourceFacade = new ByteChefAppSourceFacadeImpl(
-            appAuditPublisher, appFileStorage, appInstanceService, appService, assetFileFacadeProvider, userService);
+            appAuditPublisher, appFileStorage, appInstanceService, appService, new ApplicationProperties(),
+            assetFileFacadeProvider, userService);
     }
 
     @Test
@@ -127,9 +129,18 @@ class ByteChefAppSourceFacadeTest {
 
         assertThat(runnableDraft).isEqualTo(
             new ByteChefAppSourceDTO(
-                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null));
+                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null));
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
+    }
+
+    @Test
+    void testRunnableDraftNamesNoPublicUrlWhenNoneIsConfigured() {
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
+
+        assertThat(runnableDraft.publicUrl()).isNull();
     }
 
     @ParameterizedTest

@@ -16,5 +16,6 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record ByteChefAppSourceDTO(
-    String source, String sha256, String appName, Environment environment, @Nullable String ownerName) {
+    String source, String sha256, String appName, Environment environment, @Nullable String ownerName,
+    @Nullable String publicUrl) {
 }
