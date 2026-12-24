@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Time;
@@ -41,6 +42,7 @@ final class ByteChefAppCallResults {
             case BigDecimal number -> toJsonNumber(number);
             case BigInteger number -> toJsonNumber(new BigDecimal(number));
             case Long number -> toJsonNumber(BigDecimal.valueOf(number));
+            case LinkKey linkKey -> toLinkObject(linkKey);
             case DataTableRow dataTableRow -> throw new IllegalStateException(
                 "The answer holds the whole data table row " + dataTableRow.id());
             case null, default -> value;
@@ -69,6 +71,15 @@ final class ByteChefAppCallResults {
         }
 
         return strippedNumber.toPlainString();
+    }
+
+    private static Map<String, Object> toLinkObject(LinkKey linkKey) {
+        Map<String, Object> linkObject = new LinkedHashMap<>();
+
+        linkObject.put("id", toJsonNumber(BigDecimal.valueOf(linkKey.id())));
+        linkObject.put("label", linkKey.label());
+
+        return linkObject;
     }
 
     private static Map<String, Object> toJsonObject(Map<?, ?> map) {

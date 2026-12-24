@@ -11,10 +11,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +39,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
@@ -72,6 +77,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Operation;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
@@ -97,6 +103,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,7 +214,7 @@ class AppTableExecutionFacadeIntTest {
     @MockitoSpyBean
     private DataTableRowFacade dataTableRowFacade;
 
-    @Autowired
+    @MockitoSpyBean
     private DataTableRowService dataTableRowService;
 
     @Autowired
@@ -224,6 +231,7 @@ class AppTableExecutionFacadeIntTest {
 
     private long appInstanceId;
     private final List<Long> createdDataTableIds = new ArrayList<>();
+    private final Set<String> customerNames = new HashSet<>();
     private long customersTableId;
     private long requestsTableId;
     private int tableCounter;
@@ -254,7 +262,7 @@ class AppTableExecutionFacadeIntTest {
 
         createdDataTableIds.clear();
 
-        Mockito.reset(dataTableRowFacade, externalInvocationRecorder);
+        Mockito.reset(dataTableRowFacade, dataTableRowService, externalInvocationRecorder);
     }
 
     @Test
@@ -1673,7 +1681,18 @@ class AppTableExecutionFacadeIntTest {
             "{\"method\":\"list\",\"key\":\"tickets\",\"query\":{\"conditions\":[["
                 + "{\"column\":\"customer.city\",\"operation\":\"NOT_EMPTY\"}]]}}",
             "{\"method\":\"summarize\",\"key\":\"tickets\",\"query\":{\"groupBy\":[{\"column\":\"customer\"}],"
-                + "\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}}");
+                + "\"measures\":[{\"name\":\"last\",\"function\":\"MAXIMUM\",\"column\":\"customer\"}]}}",
+            "{\"method\":\"summarize\",\"key\":\"tickets\",\"query\":{\"groupBy\":[{\"column\":\"customer\","
+                + "\"unit\":\"DAY\"}],\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}}",
+            "{\"method\":\"summarize\",\"key\":\"tickets\",\"query\":{\"groupBy\":[{\"column\":\"customer\","
+                + "\"labelColumn\":\"secret_note\"}],\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}}",
+            "{\"method\":\"options\",\"key\":\"tickets\",\"column\":\"title\"}",
+            "{\"method\":\"options\",\"key\":\"tickets\",\"column\":\"missing\"}",
+            "{\"method\":\"options\",\"key\":\"tickets\",\"column\":\"customer\",\"limit\":51}",
+            "{\"method\":\"options\",\"key\":\"tickets\",\"column\":\"customer\",\"labelColumn\":\"secret_note\"}");
+
+        int bodiesRefusedByTheReader = 2;
+        int bodiesAfterTheMove = 2;
 
         for (String body : bodies) {
             assertErrorTellsNothing(body);
@@ -1687,7 +1706,7 @@ class AppTableExecutionFacadeIntTest {
 
         assertThat(captureRecordedEvents())
             .filteredOn(event -> event.status() == ExternalInvocationStatus.ERROR)
-            .hasSize(bodies.size() + 2)
+            .hasSize(bodies.size() - bodiesRefusedByTheReader + bodiesAfterTheMove)
             .allSatisfy(
                 event -> assertThat(event.errorMessage()).doesNotContain(
                     getTableName(customersTableId), "Ana", "secret_note"));
@@ -2221,6 +2240,424 @@ class AppTableExecutionFacadeIntTest {
         assertWritesAreRolledBack(
             () -> jdbcTemplate.update("DELETE FROM data_table_link_column WHERE data_table_id = ?", ticketsTableId),
             AppDataTableOperation.values());
+    }
+
+    @Test
+    void testSummarizeByALinkGivesTheTotalsOfOwnRowsWithTheLabelOfTheNeed() throws Exception {
+        long firstSmithId = insertCustomer("smith", "Split");
+        long adamsId = insertCustomer("adams", "Split");
+        long secondSmithId = insertCustomer("smith", null);
+        long namelessId = insertCustomer("", null);
+
+        insertCustomer("unused", null);
+
+        long hiddenId = insertCustomer("hidden", null);
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+
+        insertTicket(USER_A_ID, "Laptop", firstSmithId);
+        insertTicket(USER_A_ID, "Phone", firstSmithId);
+        insertTicket(USER_A_ID, "Desk", secondSmithId);
+        insertTicket(USER_A_ID, "Lamp", adamsId);
+        insertTicket(USER_A_ID, "Chair", namelessId);
+        insertTicket(USER_A_ID, "Table", null);
+        insertTicket(USER_B_ID, "Hidden", hiddenId);
+        insertTicket(USER_B_ID, "Hidden", firstSmithId);
+
+        Map<Object, Object> expectedRowCounts = new LinkedHashMap<>();
+
+        expectedRowCounts.put(new LinkKey(namelessId, String.valueOf(namelessId)), 1L);
+        expectedRowCounts.put(new LinkKey(adamsId, "adams"), 1L);
+        expectedRowCounts.put(new LinkKey(firstSmithId, "smith"), 2L);
+        expectedRowCounts.put(new LinkKey(secondSmithId, "smith"), 1L);
+        expectedRowCounts.put(null, 1L);
+
+        assertThat(getRowCountsByCustomer(summarizeTicketsByCustomer(null)))
+            .containsExactlyEntriesOf(expectedRowCounts);
+        assertThat(
+            getRowCountsByCustomer(summarizeTicketsByCustomer(customerConditions(Operation.EQUALS, hiddenId))))
+                .isEmpty();
+
+        String answer = getAnswer(
+            "{\"method\":\"summarize\",\"key\":\"tickets\",\"query\":{\"groupBy\":[{\"column\":\"customer\"}],"
+                + "\"sorts\":[{\"column\":\"rows\",\"direction\":\"DESC\"}],\"limit\":1,"
+                + "\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}}");
+
+        assertJson(
+            answer,
+            ("{\"groups\":[{\"keys\":{\"customer\":{\"id\":%d,\"label\":\"smith\"}},\"values\":{\"rows\":2}}],"
+                + "\"isTruncated\":true,\"timeZone\":\"UTC\"}").formatted(firstSmithId));
+    }
+
+    @Test
+    void testSummarizeIgnoresALabelColumnThatTheNeedDoesNotName() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
+            TICKETS_KEY,
+            new AppTableSummaryQueryDTO(
+                null, List.of(new GroupColumn("customer", null, "secret_note")), List.of(COUNT_MEASURE), List.of(),
+                100, null));
+
+        assertThat(getRowCountsByCustomer(summary)).isEqualTo(Map.of(new LinkKey(customerId, "Ana"), 1L));
+    }
+
+    @Test
+    void testSummarizeByALinkIsUnavailableWithoutItsLabelColumn() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+
+        dataTableService.addColumn(customersTableId, new ColumnSpec("name", ColumnType.NUMBER), ENVIRONMENT_ID);
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        assertThat(summarizeTickets(null)).isNotNull();
+
+        verify(dataTableRowService, never()).summarizeRows(
+            anyLong(), any(), argThat(summary -> !summary.groupColumns()
+                .isEmpty()),
+            any(), anyLong());
+    }
+
+    @Test
+    void testSummarizeByALinkIsUnavailableWhenTheLinkMovesMeanwhile() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(invocation -> {
+            Object rowGroups = invocation.callRealMethod();
+
+            moveCustomerLinkInTheDatabase();
+
+            return rowGroups;
+        }).when(dataTableRowService)
+            .summarizeRows(anyLong(), any(), any(), any(), anyLong());
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testSummarizeByALinkIsUnavailableWhenTheLabelColumnIsRemovedMeanwhile() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.READ));
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        doAnswer(invocation -> {
+            dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+
+            return invocation.callRealMethod();
+        }).when(dataTableRowService)
+            .summarizeRows(anyLong(), any(), any(), any(), anyLong());
+
+        assertRefused(() -> summarizeTicketsByCustomer(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+        value = AppDataTableOperation.class, names = {
+            "CREATE", "UPDATE"
+        })
+    void testOptionsAreTheRowsOfTheLinkedTable(AppDataTableOperation operation) throws Exception {
+        long namelessId = insertCustomer("", null);
+        long smithId = insertCustomer("smith", "Split");
+        long adamsId = insertCustomer("adams", "Zadar");
+        long secondSmithId = insertCustomer("smith", null);
+        long nullId = insertInto(customersTableId, Map.of("city", "Rijeka"));
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(operation));
+
+        AppTableOptionsDTO options = options(null);
+
+        assertThat(getOptionIds(options)).containsExactly(adamsId, smithId, secondSmithId, namelessId, nullId);
+        assertThat(options.options()).extracting(option -> option.get("label"))
+            .containsExactly("adams", "smith", "smith", String.valueOf(namelessId), String.valueOf(nullId));
+        assertThat(options.truncated()).isFalse();
+        assertOnlyPlainValues(options.options());
+
+        String answer = getAnswer(
+            "{\"method\":\"options\",\"key\":\"tickets\",\"column\":\"customer\",\"search\":\"MIT\",\"limit\":1}");
+
+        assertJson(
+            answer,
+            ("{\"options\":[{\"id\":%d,\"label\":\"smith\",\"values\":{\"name\":\"smith\",\"city\":\"Split\","
+                + "\"since\":\"2026-12-01\",\"visits\":3}}],\"isTruncated\":true}").formatted(smithId));
+        assertNothingHidden(answer);
+
+        assertThat(captureRecordedEvents())
+            .hasSize(2)
+            .allSatisfy(event -> {
+                assertThat(event.operationName()).isEqualTo("OPTIONS");
+                assertThat(event.invocationName()).isEqualTo(TICKETS_KEY);
+                assertThat(event.status()).isEqualTo(ExternalInvocationStatus.SUCCESS);
+                assertThat(event.toString()).doesNotContain("MIT", "smith");
+            });
+    }
+
+    @Test
+    void testOptionsArePagedWithoutGaps() {
+        List<Long> expectedIds = new ArrayList<>();
+        List<Long> namelessIds = new ArrayList<>();
+
+        for (int index = 0; index < 4; index++) {
+            namelessIds.add(insertCustomer("", null));
+            expectedIds.add(insertCustomer("smith", null));
+        }
+
+        expectedIds.addAll(namelessIds);
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        for (int limit = 1; limit <= 9; limit++) {
+            List<Object> optionIds = new ArrayList<>();
+            boolean truncated = true;
+
+            while (truncated) {
+                AppTableOptionsDTO options = appTableExecutionFacade.options(
+                    TICKETS_KEY, "customer", null, limit, optionIds.size());
+
+                optionIds.addAll(getOptionIds(options));
+
+                truncated = options.truncated();
+
+                assertThat(truncated).isEqualTo(optionIds.size() < expectedIds.size());
+            }
+
+            assertThat(optionIds).isEqualTo(expectedIds);
+        }
+
+        AppTableOptionsDTO options = appTableExecutionFacade.options(
+            TICKETS_KEY, "customer", null, 50, Integer.MAX_VALUE);
+
+        assertThat(options).isEqualTo(new AppTableOptionsDTO(List.of(), false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testOptionsAreTruncatedOnlyWithMoreThanFiftyRows(boolean searched) {
+        for (int index = 0; index < 50; index++) {
+            insertCustomer("customer " + index, null);
+        }
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        String search = searched ? "customer" : null;
+
+        assertThat(options(search).options()).hasSize(50);
+        assertThat(options(search).truncated()).isFalse();
+
+        insertCustomer("customer 50", null);
+
+        assertThat(options(search).options()).hasSize(50);
+        assertThat(options(search).truncated()).isTrue();
+    }
+
+    @Test
+    void testOptionsAreSearchedForPlainText() {
+        long percentId = insertCustomer("100% wool", null);
+        long underscoreId = insertCustomer("a_b", null);
+        long quoteId = insertCustomer("o'neil \\ co", null);
+        long namelessId = insertCustomer("", null);
+
+        insertCustomer("axb", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        assertThat(getOptionIds(options("%"))).containsExactly(percentId);
+        assertThat(getOptionIds(options("A_B"))).containsExactly(underscoreId);
+        assertThat(getOptionIds(options("'"))).containsExactly(quoteId);
+        assertThat(getOptionIds(options("\\"))).containsExactly(quoteId);
+        assertThat(getOptionIds(options("' OR 1=1 --"))).isEmpty();
+        assertThat(getOptionIds(options("secret"))).isEmpty();
+        assertThat(getOptionIds(options(String.valueOf(namelessId)))).isEmpty();
+        assertThat(getOptionIds(options("%".repeat(200)))).isEmpty();
+        assertThat(getOptionIds(options(""))).hasSize(5);
+        assertThat(getOptionIds(options(" \t"))).hasSize(5);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "a\u0000b", "\uD83D", "\uDE00\uD83D"
+    })
+    void testOptionsRefuseASearchThatIsNoText(String search) {
+        insertCustomer("Ana", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        assertRefusedWithMessage(() -> options(search), "The search is not valid text");
+    }
+
+    @Test
+    void testOptionsNeedAWritableLinkAndAnOperationThatWrites() {
+        createTicketsTable();
+
+        for (TableNeed ticketsNeed : List.of(
+            newTicketsNeed(AppDataTableOperation.READ), newTicketsNeed(AppDataTableOperation.DELETE),
+            newTicketsNeed(AppDataTableOperation.READ, AppDataTableOperation.DELETE),
+            withWritableColumns(newTicketsNeed(AppDataTableOperation.values()), "title"))) {
+
+            confirmTickets(ticketsNeed);
+
+            assertRefusedWithExactMessage(
+                () -> options(null), AppErrorType.APP_OPERATION_NOT_ALLOWED,
+                "The app may not choose rows for 'customer' of the data table 'tickets'");
+        }
+
+        verify(dataTableRowService, never()).findRows(
+            eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+    }
+
+    @Test
+    void testOptionsRefuseColumnsThatAreNoLinkAndLimitsOutOfRange() {
+        insertCustomer("Ana", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.values()));
+
+        assertRefusedWithMessage(
+            () -> appTableExecutionFacade.options(TICKETS_KEY, "title", null, 50, 0), "'title' is not a link");
+
+        for (String columnName : List.of("requester", "missing", "id", "external_id")) {
+            assertRefusedWithMessage(
+                () -> appTableExecutionFacade.options(TICKETS_KEY, columnName, null, 50, 0),
+                "'%s' is not a column of the data table".formatted(columnName));
+        }
+
+        assertRefused(
+            () -> appTableExecutionFacade.options(TICKETS_KEY, "CUSTOMER", null, 50, 0),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "use 'customer'");
+
+        for (int limit : List.of(-1, 0, 51)) {
+            assertRefusedWithMessage(
+                () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, limit, 0),
+                "limit must be between 1 and 50");
+        }
+
+        assertRefusedWithMessage(
+            () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, 50, -1),
+            "offset must not be negative");
+        assertRefusedWithMessage(
+            () -> options("a".repeat(201)), "search must have at most 200 characters");
+        assertRefused(
+            () -> appTableExecutionFacade.options("missing", "customer", null, 50, 0),
+            AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+
+        verify(dataTableRowService, never()).findRows(
+            eq(customersTableId), any(), any(), anyInt(), anyInt(), anyLong());
+    }
+
+    @Test
+    void testOptionsWithoutTheLabelColumnShowIds() {
+        long firstCustomerId = insertCustomer("Ana", null);
+        long secondCustomerId = insertCustomer("Ivo", null);
+
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+
+        for (int index = 0; index < 2; index++) {
+            AppTableOptionsDTO options = options(null);
+
+            assertThat(options.options()).extracting(option -> option.get("label"))
+                .containsExactly(String.valueOf(firstCustomerId), String.valueOf(secondCustomerId));
+            assertThat(options(String.valueOf(firstCustomerId))).isEqualTo(new AppTableOptionsDTO(List.of(), false));
+
+            if (index == 0) {
+                dataTableService.addColumn(
+                    customersTableId, new ColumnSpec("name", ColumnType.NUMBER), ENVIRONMENT_ID);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "an"
+    })
+    void testOptionsAreUnavailableWhenTheLinkMovesMeanwhile(String search) {
+        insertCustomer("Ana", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        doAnswer(invocation -> {
+            Object dataTableRows = invocation.callRealMethod();
+
+            moveCustomerLinkInTheDatabase();
+
+            return dataTableRows;
+        }).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
+
+        assertRefused(() -> options(search), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testOptionsTellNothingWhenTheLabelColumnIsRemovedMeanwhile() {
+        insertCustomer("Ana", null);
+        createTicketsTable();
+        confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE));
+
+        doAnswer(invocation -> {
+            dataTableService.removeColumn(customersTableId, "name", ENVIRONMENT_ID);
+
+            return invocation.callRealMethod();
+        }).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong());
+
+        assertRefusedWithExactMessage(
+            () -> options(null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            "The request could not be carried out.");
+    }
+
+    @Test
+    void testOptionsUseTheFirstVersionThatMayWriteTheLinkAndWhoseStoredTablesAreTheTargets() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+
+        TableNeed readNeed = newTicketsNeed(AppDataTableOperation.READ);
+        TableNeed titleNeed = withWritableColumns(newTicketsNeed(AppDataTableOperation.values()), "title");
+        TableNeed createNeed = newTicketsNeed(Map.of("name", ColumnType.STRING), AppDataTableOperation.CREATE);
+
+        Map<String, Long> linkedDataTableIds = Map.of("customer", customersTableId);
+
+        TableReach readReach = new TableReach(1L, TICKETS_KEY, readNeed, ticketsTableId, linkedDataTableIds);
+        TableReach titleReach = new TableReach(2L, TICKETS_KEY, titleNeed, ticketsTableId, linkedDataTableIds);
+        TableReach movedReach = new TableReach(
+            3L, TICKETS_KEY, newTicketsNeed(AppDataTableOperation.values()), ticketsTableId,
+            Map.of("customer", requestsTableId));
+        TableReach createReach = new TableReach(4L, TICKETS_KEY, createNeed, ticketsTableId, linkedDataTableIds);
+
+        doReturn(new AppReach(List.of(), List.of(), List.of(readReach, titleReach, movedReach, createReach), List.of()))
+            .when(appReachResolver)
+            .getReach(any());
+
+        assertThat(options(null).options()).containsExactly(
+            Map.of("id", customerId, "label", "Ana", "values", Map.of("name", "Ana")));
+
+        doReturn(new AppReach(List.of(), List.of(), List.of(readReach, movedReach), List.of())).when(appReachResolver)
+            .getReach(any());
+
+        assertRefused(() -> options(null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
     @Test
@@ -2899,6 +3336,9 @@ class AppTableExecutionFacadeIntTest {
             () -> list(TICKETS_KEY, null),
             () -> list(TICKETS_KEY, customerConditions(Operation.EQUALS, linkedRowId)),
             () -> summarizeTickets(null),
+            () -> summarizeTicketsByCustomer(null),
+            () -> options(null),
+            () -> options("hid"),
             () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("title", "Desk")),
             () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", linkedRowId)),
             () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("title", "Desk")),
@@ -2996,8 +3436,10 @@ class AppTableExecutionFacadeIntTest {
         values.put("visits", 3);
         values.put("secret_note", "secret " + name);
 
+        boolean firstOfItsName = !name.isEmpty() && customerNames.add(name);
+
         DataTableRow dataTableRow = dataTableRowService.insertRow(
-            customersTableId, values, name.isEmpty() ? null : name + "-external", ENVIRONMENT_ID);
+            customersTableId, values, firstOfItsName ? name + "-external" : null, ENVIRONMENT_ID);
 
         return dataTableRow.id();
     }
@@ -3066,6 +3508,49 @@ class AppTableExecutionFacadeIntTest {
         return appTableExecutionFacade.summarize(
             TICKETS_KEY,
             new AppTableSummaryQueryDTO(conditions, List.of(), List.of(COUNT_MEASURE), List.of(), 100, null));
+    }
+
+    private AppTableSummaryDTO summarizeTicketsByCustomer(@Nullable List<List<DataTableRowFilter>> conditions) {
+        return appTableExecutionFacade.summarize(
+            TICKETS_KEY,
+            new AppTableSummaryQueryDTO(
+                conditions, List.of(new GroupColumn("customer", null)), List.of(COUNT_MEASURE), List.of(), 100, null));
+    }
+
+    private AppTableOptionsDTO options(@Nullable String search) {
+        return appTableExecutionFacade.options(TICKETS_KEY, "customer", search, 50, 0);
+    }
+
+    private static List<Object> getOptionIds(AppTableOptionsDTO options) {
+        return options.options()
+            .stream()
+            .map(option -> option.get("id"))
+            .toList();
+    }
+
+    private static Map<Object, Object> getRowCountsByCustomer(AppTableSummaryDTO summary) {
+        Map<Object, Object> rowCounts = new LinkedHashMap<>();
+
+        for (Group group : summary.groups()) {
+            Map<String, @Nullable Object> keys = group.keys();
+            Map<String, @Nullable Object> values = group.values();
+
+            rowCounts.put(keys.get("customer"), values.get("rows"));
+        }
+
+        return rowCounts;
+    }
+
+    private void moveCustomerLinkInTheDatabase() {
+        jdbcTemplate.update(
+            "UPDATE data_table_link_column SET target_data_table_id = ? WHERE data_table_id = ?", requestsTableId,
+            ticketsTableId);
+    }
+
+    private static TableNeed withWritableColumns(TableNeed need, String... writableColumns) {
+        return new TableNeed(
+            need.tableName(), need.columns(), need.operations(), need.ownerColumn(), List.of(writableColumns),
+            Map.of(), need.links());
     }
 
     private static Stream<Arguments> unsafeNames() {

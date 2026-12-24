@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -102,7 +103,24 @@ class ByteChefAppCallRequestReaderTest {
                     null)));
     }
 
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '`', nullValues = "null", value = {
+        "``, null, 50, 0", "`,\"search\":\"mit\",\"limit\":20,\"offset\":40`, mit, 20, 40",
+        "`,\"search\":null`, null, 50, 0", "`,\"search\":\"\"`, ``, 50, 0", "`,\"limit\":0,\"offset\":-1`, null, 0, -1"
+    })
+    void testReadsEveryFieldOfOptions(String fields, @Nullable String search, int limit, int offset) {
+        ByteChefAppCallRequest byteChefAppCallRequest = readBody(
+            "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\"%s}".formatted(fields));
+
+        assertThat(byteChefAppCallRequest).isEqualTo(
+            new ByteChefAppCallRequest.ListOptions("requests", "customer", search, limit, offset));
+    }
+
     private static ByteChefAppCallRequest read(String query) {
+        return readBody("{\"method\":\"summarize\",\"key\":\"requests\",\"query\":" + query + "}");
+    }
+
+    private static ByteChefAppCallRequest readBody(String body) {
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.App app = applicationProperties.getApp();
@@ -113,8 +131,6 @@ class ByteChefAppCallRequestReaderTest {
 
         ByteChefAppCallRequestReader byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(
             applicationProperties, JsonMapper.shared());
-
-        String body = "{\"method\":\"summarize\",\"key\":\"requests\",\"query\":" + query + "}";
 
         return byteChefAppCallRequestReader.read(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
     }
