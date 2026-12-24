@@ -224,6 +224,10 @@ const AppNeedsConfirmDialog = ({
                 }
 
                 if (kind === AppNeedKind.Table) {
+                    if (visitorContext.isStandalone && (listScopes.loading || listScopes.failed)) {
+                        return toMissingList(base, listScopes.failed);
+                    }
+
                     const missingRight = visitorContext.isStandalone
                         ? describeMissingTableRight({
                               canEdit: listScopes.editTables,

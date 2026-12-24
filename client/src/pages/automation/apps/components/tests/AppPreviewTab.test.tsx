@@ -38,9 +38,9 @@ vi.mock('@/shared/middleware/graphql', async () => ({
             ? {data: undefined, isError: projectsHoisted.failing}
             : {data: {dataTables: [{baseName: 'requests', columns: RENAMED_LINK_COLUMNS, id: '40'}]}}
     ),
-    useMyWorkspaceScopesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
-        data: options?.enabled === false || hoisted.scopesLoading ? undefined : {myWorkspaceScopes: hoisted.scopes},
-        isLoading: options?.enabled !== false && hoisted.scopesLoading,
+    useMyWorkspaceScopesQuery: vi.fn(() => ({
+        data: hoisted.scopesLoading ? undefined : {myWorkspaceScopes: hoisted.scopes},
+        isLoading: hoisted.scopesLoading,
     })),
     useRotateAppPreviewKeyMutation: vi.fn(),
     useSetAppPreviewChoicesMutation: vi.fn(),
@@ -307,7 +307,11 @@ describe('AppPreviewTab', () => {
 
         const signInSentence = 'This table needs sign-in, which is switched off for this app.';
 
-        const useTableNeed = (overrides: Record<string, unknown> = {}, savedTableId?: string) => {
+        const useTableNeed = (
+            overrides: Record<string, unknown> = {},
+            savedTableId?: string,
+            movedLinkColumns: string[] = []
+        ) => {
             hoisted.acceptedNeeds = {
                 ...emptyNeeds,
                 connections: [
@@ -345,7 +349,7 @@ describe('AppPreviewTab', () => {
                                   fillingId: savedTableId,
                                   key: 'requests',
                                   kind: 'TABLE',
-                                  movedLinkColumns: [],
+                                  movedLinkColumns,
                                   needHash: 'h',
                               },
                           ]
@@ -421,6 +425,122 @@ describe('AppPreviewTab', () => {
             );
         });
 
+        it.each([
+            ['known', false],
+            ['loading', true],
+        ])('asks for no table rights for an app ByteChef runs while the cached rights are %s', (_label, loading) => {
+            useTableNeed({operations: ['READ', 'DELETE']});
+
+            hoisted.scopes = ['APP_MANAGE'];
+            hoisted.scopesLoading = loading;
+
+            renderTab('BYTECHEF');
+
+            expect(screen.getByRole('combobox', {name: 'Data table for requests'})).toBeInTheDocument();
+            expect(screen.queryByText(/you need the right/i)).not.toBeInTheDocument();
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: true}
+            );
+        });
+
+        it('asks for no data tables for a person who may not see them', () => {
+            useTableNeed();
+
+            hoisted.scopes = ['APP_MANAGE'];
+
+            renderTab();
+
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: false}
+            );
+        });
+
+        it('says that whoever the app lets in can search a linked table', () => {
+            useTableNeed({
+                links: [
+                    {
+                        column: 'customer',
+                        columns: [{name: 'name', type: 'STRING'}],
+                        labelColumn: 'name',
+                        tableName: 'customers',
+                    },
+                ],
+                operations: ['CREATE'],
+                writableColumns: ['customer'],
+            });
+
+            renderTab();
+
+            expect(
+                screen.getByText(
+                    "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+                )
+            ).toBeInTheDocument();
+        });
+
+        it.each([
+            ['the right is missing', ['APP_MANAGE', 'DATA_TABLE_VIEW'], false],
+            ['the rights are not known yet', ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'], true],
+        ])('leaves out a table with a moved link while %s', async (_label, scopes, loading) => {
+            useTableNeed({operations: ['DELETE']}, '40', ['customer']);
+
+            hoisted.scopes = scopes;
+            hoisted.scopesLoading = loading;
+
+            renderTab();
+
+            expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+            await chooseOption('Connection for chat', 'Team Slack');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables: []}),
+                })
+            );
+        });
+
+        it.each([
+            ['STANDALONE', []],
+            ['BYTECHEF', [{id: '41', key: 'requests'}]],
+        ])('does not send back a table someone else changed meanwhile (%s)', async (kind, tables) => {
+            useTableNeed({}, '40');
+
+            const {rerender} = renderTab(kind);
+
+            await chooseOption('Connection for chat', 'Team Slack');
+
+            useTableNeed({}, '41');
+
+            rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables}),
+                })
+            );
+        });
+
+        it('still sends an unchanged table of an app ByteChef runs', async () => {
+            useTableNeed({}, '40');
+
+            renderTab('BYTECHEF');
+
+            await chooseOption('Connection for chat', 'Team Slack');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({tables: [{id: '40', key: 'requests'}]}),
+                })
+            );
+        });
+
         it('sends no unchanged table, so that someone without its right can save another choice', async () => {
             useTableNeed({}, '40');
 
@@ -439,23 +559,7 @@ describe('AppPreviewTab', () => {
         });
 
         it('sends the same table again after its link moved', async () => {
-            useTableNeed({}, '40');
-
-            hoisted.preview = {
-                ...hoisted.preview,
-                choices: {
-                    appInstanceId: '77',
-                    needs: [
-                        {
-                            fillingId: '40',
-                            key: 'requests',
-                            kind: 'TABLE',
-                            movedLinkColumns: ['customer'],
-                            needHash: 'h',
-                        },
-                    ],
-                },
-            };
+            useTableNeed({}, '40', ['customer']);
 
             renderTab();
 

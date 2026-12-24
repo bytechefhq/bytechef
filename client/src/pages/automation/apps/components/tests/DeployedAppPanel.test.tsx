@@ -283,11 +283,12 @@ describe('DeployedAppPanel', () => {
             {
                 ...hoisted.confirmedNeeds[0],
                 need: {
-                    columns: {created_by: 'NUMBER'},
+                    columns: {created_by: 'NUMBER', customer: 'LINK'},
+                    links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
                     operations: ['CREATE', 'READ'],
                     serverSetValues: {created_by: {type: 'CALLER_ID'}},
                     tableName: 'stock',
-                    writableColumns: [],
+                    writableColumns: ['customer'],
                 },
             },
         ];
@@ -301,6 +302,11 @@ describe('DeployedAppPanel', () => {
         expect(stockItem.getByText('Whoever the app lets in can see and add these rows.')).toBeInTheDocument();
         expect(
             stockItem.getByText('This table needs sign-in, which is switched off for this app.')
+        ).toBeInTheDocument();
+        expect(
+            stockItem.getByText(
+                "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+            )
         ).toBeInTheDocument();
 
         unmount();
