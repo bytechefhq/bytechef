@@ -1,4 +1,5 @@
 import {isDrawnChart, layoutChart} from './chartLayout';
+import {type ChartValuesI, createChartValues} from './chartValues';
 import {type ChartPartsI, createChartParts, drawLayout, drawTexts} from './drawChart';
 
 import type {ChartDescriptionType} from '../../worker/protocol';
@@ -28,6 +29,7 @@ export function createChart(
     let parts: ChartPartsI | undefined;
     let shownDescription: ChartDescriptionType | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let values: ChartValuesI | undefined;
 
     const chart: ChartI = {
         draw,
@@ -35,6 +37,8 @@ export function createChart(
             isRemoved = true;
 
             clearTimeout(timer);
+
+            values?.remove();
 
             if (isObserved) {
                 dom.unobserve(observer, container);
@@ -63,6 +67,8 @@ export function createChart(
         isWaitingForWidth = false;
 
         if (!isDrawnChart(description)) {
+            values?.clear();
+
             showTexts(description);
 
             return;
@@ -78,7 +84,14 @@ export function createChart(
             return;
         }
 
-        drawLayout(dom, showTexts(description), layoutChart(description, width));
+        const layout = layoutChart(description, width);
+        const shownParts = showTexts(description);
+
+        drawLayout(dom, shownParts, layout);
+
+        values ??= createChartValues(dom, shownParts.plot);
+
+        values.update(description, layout);
 
         drawnWidth = width;
     }

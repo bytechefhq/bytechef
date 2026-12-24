@@ -1,6 +1,6 @@
 import {type ChartScaleI, createFormats, createScale, getPosition} from './chartScale';
 
-import type {ChartDescriptionType, ChartTypeType} from '../../worker/protocol';
+import type {ChartDescriptionType, ChartSeriesI, ChartTypeType} from '../../worker/protocol';
 
 export type DrawnChartType = Extract<ChartDescriptionType, {type: ChartTypeType}>;
 
@@ -94,6 +94,12 @@ export function getCategoryCenter({area, categoryWidth}: ChartLayoutI, category:
 
 export function getMarkCount(description: ChartDescriptionType) {
     return isDrawnChart(description) ? description.categories.length * description.series.length : 0;
+}
+
+export function getShares({series}: DrawnChartType) {
+    const {parts, sum} = getParts(series);
+
+    return parts.map((part) => part / sum);
 }
 
 export function isDrawnChart(description: ChartDescriptionType): description is DrawnChartType {
@@ -203,13 +209,7 @@ function createBars({series}: DrawnChartType, layout: ChartLayoutI, getY: (value
 }
 
 function createSlices({series}: DrawnChartType): ChartSliceI[] {
-    const values = series.map((entry) => entry.values[0] ?? 0);
-
-    const largest = Math.max(...values);
-
-    const parts = values.map((value) => value / largest);
-
-    const sum = parts.reduce((first, second) => first + second, 0);
+    const {parts, sum} = getParts(series);
 
     let reached = 0;
 
@@ -224,6 +224,16 @@ function createSlices({series}: DrawnChartType): ChartSliceI[] {
 
         return [{color: series[index].color, end: reached / sum, series: index, start}];
     });
+}
+
+function getParts(series: ChartSeriesI[]) {
+    const values = series.map((entry) => entry.values[0] ?? 0);
+
+    const largest = Math.max(...values);
+
+    const parts = values.map((value) => value / largest);
+
+    return {parts, sum: parts.reduce((first, second) => first + second, 0)};
 }
 
 function layoutPie(description: DrawnChartType, width: number): ChartLayoutI {
