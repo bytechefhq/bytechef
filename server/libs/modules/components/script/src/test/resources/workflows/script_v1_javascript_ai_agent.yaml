@@ -1,0 +1,14 @@
+---
+outputs:
+- name: "result"
+  value: "${script1}"
+tasks:
+- name: "script1"
+  type: "script/v1/javascript"
+  parameters:
+    script: "function perform(input, context) {\n    const outline = context.component.aiAgent.chat(\n\
+      \        {messages: [{role: 'system', content: 'planner'}, {role: 'user', content:\
+      \ 'autumn'}]}, null,\n        {model: {type: 'testModel/v1/model'}});\n\n  \
+      \  return context.component.aiAgent.chat({systemPrompt: 'editor', userPrompt:\
+      \ 'Edit ' + outline}, null, {\n        model: {type: 'testModel/v1/model'}\n\
+      \    });\n}\n"

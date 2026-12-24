@@ -231,27 +231,24 @@ export const useProject = () => {
                 }
 
                 const {
-                    parentWorkflowTestExecution,
                     setParentWorkflowTestExecution,
                     setParentWorkflowTestNodeStates,
+                    workflowIsRunning,
                     workflowTestExecution,
                     workflowTestNodeStates,
                     workflowTestNodeStatesWorkflowId,
                 } = useWorkflowEditorStore.getState();
 
-                if (!parentWorkflowTestExecution) {
-                    setParentWorkflowTestExecution(workflowTestExecution);
-                    setParentWorkflowTestNodeStates({
-                        nodeStates: workflowTestNodeStates,
-                        workflowId: workflowTestNodeStatesWorkflowId,
-                    });
-                }
-
-                setShowBottomPanelOpen(false);
-                setShowWorkflowCodeEditorSheet(false);
-
-                if (bottomResizablePanelRef.current) {
-                    bottomResizablePanelRef.current.resize(0);
+                if (fromSubflowParam !== 'true') {
+                    setParentWorkflowTestExecution(workflowIsRunning ? undefined : workflowTestExecution);
+                    setParentWorkflowTestNodeStates(
+                        workflowIsRunning
+                            ? undefined
+                            : {
+                                  nodeStates: workflowTestNodeStates,
+                                  workflowId: workflowTestNodeStatesWorkflowId,
+                              }
+                    );
                 }
 
                 void navigate(
@@ -259,17 +256,7 @@ export const useProject = () => {
                 );
             }
         },
-        [
-            bottomResizablePanelRef,
-            navigate,
-            projectId,
-            projectWorkflowId,
-            projectWorkflows,
-            searchParams,
-            setShowBottomPanelOpen,
-            setShowWorkflowCodeEditorSheet,
-            showBottomPanel,
-        ]
+        [navigate, projectId, projectWorkflowId, projectWorkflows, searchParams, showBottomPanel]
     );
 
     const handleProjectClick = useCallback(
@@ -317,6 +304,10 @@ export const useProject = () => {
 
         const restorePanelParam = searchParams.get('restoreExecutionPanel');
         const fromSubflowParam = searchParams.get('fromSubflow');
+
+        if (fromSubflowParam === 'true') {
+            setShowWorkflowCodeEditorSheet(false);
+        }
 
         const isReturningFromSubflow = restorePanelParam === 'true' && fromSubflowParam !== 'true';
 

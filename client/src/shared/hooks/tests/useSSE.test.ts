@@ -503,10 +503,167 @@ describe('useSSE', () => {
             initialProps: {request: failingRequest},
         });
 
-        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest));
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest, null));
 
         rerender({request: succeedingRequest});
 
         await waitFor(() => expect(onRequestSuccess).toHaveBeenCalledWith(succeedingRequest));
+    });
+
+    it('passes the problem detail of a refused request to the error callback', async () => {
+        const problemDetail = {detail: 'Not yours.', errorCode: 'TEST_RUN_OWNER_REQUIRED'};
+
+        global.fetch = vi
+            .fn<typeof fetch>()
+            .mockResolvedValue(new Response(JSON.stringify(problemDetail), {status: 403}));
+
+        const onRequestError = vi.fn();
+        const request: SSERequestType = {init: {method: 'POST'}, url: '/workflow-tests/1/resume'};
+
+        renderHook(() => useSSE(request, {onRequestError}));
+
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledExactlyOnceWith(403, request, problemDetail));
+    });
+
+    it('drops an event that was read but not yet handled when the stream is closed', async () => {
+        const request = {url: '/events'};
+        const stream = makeStream();
+        const text = vi.fn();
+
+        global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream.stream, {status: 200}));
+
+        const {result} = renderHook(() => useSSE(request, {eventHandlers: {text}}));
+
+        await waitFor(() => expect(result.current.connectionState).toBe('CONNECTED'));
+
+        await act(async () => {
+            stream.enqueue('event: text\ndata: "Late"\n\n');
+
+            result.current.close();
+        });
+
+        expect(text).not.toHaveBeenCalled();
+    });
+
+    describe('with a request that must not be lost before its start', () => {
+        const renderAbandonable = () => {
+            const eventHandlers = {start: vi.fn(), stream: vi.fn()};
+            const onAbandonedStart = vi.fn();
+            const onClose = vi.fn();
+            const onRequestError = vi.fn();
+            const request: SSERequestType = {init: {method: 'POST'}, onAbandonedStart, url: '/workflow-tests'};
+
+            const view = renderHook(
+                ({request}: {request: SSERequestType}) => useSSE(request, {eventHandlers, onClose, onRequestError}),
+                {initialProps: {request} as {request: SSERequestType}}
+            );
+
+            return {...view, eventHandlers, onAbandonedStart, onClose, onRequestError};
+        };
+
+        const getSignal = () => vi.mocked(global.fetch).mock.calls[0][1]!.signal!;
+
+        it('hands the start to the request and closes the stream when it was dropped before the response', async () => {
+            const stream = makeStream();
+
+            let resolveResponse: (response: Response) => void = () => {};
+
+            global.fetch = vi.fn<typeof fetch>().mockReturnValue(
+                new Promise<Response>((resolve) => {
+                    resolveResponse = resolve;
+                })
+            );
+
+            const {eventHandlers, onAbandonedStart, unmount} = renderAbandonable();
+
+            unmount();
+
+            expect(getSignal().aborted).toBe(false);
+
+            resolveResponse(new Response(stream.stream, {status: 200}));
+
+            stream.enqueue('event: start\ndata: {"jobId":"1"}\n\nevent: stream\ndata: "Late"\n\n');
+            stream.enqueue('event: start\ndata: {"jobId":"1"}\n\n');
+
+            await waitFor(() => expect(getSignal().aborted).toBe(true));
+
+            expect(onAbandonedStart).toHaveBeenCalledExactlyOnceWith({jobId: '1'});
+            expect(eventHandlers.start).not.toHaveBeenCalled();
+            expect(eventHandlers.stream).not.toHaveBeenCalled();
+        });
+
+        it('aborts the stream when it is dropped after the start', async () => {
+            const stream = makeStream();
+
+            global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream.stream, {status: 200}));
+
+            const {eventHandlers, onAbandonedStart, unmount} = renderAbandonable();
+
+            act(() => stream.enqueue('event: start\ndata: {"jobId":"1"}\n\n'));
+
+            await waitFor(() => expect(eventHandlers.start).toHaveBeenCalledExactlyOnceWith({jobId: '1'}));
+
+            unmount();
+
+            expect(getSignal().aborted).toBe(true);
+            expect(onAbandonedStart).not.toHaveBeenCalled();
+        });
+
+        it('hands over a start that arrives before the dropped request is replaced', async () => {
+            const stream = makeStream();
+
+            global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream.stream, {status: 200}));
+
+            const {eventHandlers, onAbandonedStart, result} = renderAbandonable();
+
+            await waitFor(() => expect(result.current.connectionState).toBe('CONNECTED'));
+
+            act(() => result.current.close());
+
+            expect(getSignal().aborted).toBe(false);
+
+            stream.enqueue('event: start\ndata: {"jobId":"1"}\n\n');
+
+            await waitFor(() => expect(onAbandonedStart).toHaveBeenCalledExactlyOnceWith({jobId: '1'}));
+
+            expect(eventHandlers.start).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['is refused', () => Promise.resolve(new Response(null, {status: 500}))],
+            ['fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+            ['closes', () => Promise.resolve(new Response('event: error\ndata: "No connection"\n\n'))],
+        ])('reports nothing when a dropped request %s without a start', async (_, respond) => {
+            let settle: () => void = () => {};
+
+            const settled = new Promise<void>((resolve) => {
+                settle = resolve;
+            });
+
+            global.fetch = vi.fn<typeof fetch>().mockReturnValue(settled.then(respond));
+
+            const {onAbandonedStart, onClose, onRequestError, rerender, result} = renderAbandonable();
+
+            const {close} = result.current;
+
+            rerender({request: null});
+
+            act(() => close());
+
+            expect(getSignal().aborted).toBe(false);
+
+            await act(async () => settle());
+
+            await waitFor(() => {
+                act(() => close());
+
+                expect(getSignal().aborted).toBe(true);
+            });
+
+            expect(onAbandonedStart).not.toHaveBeenCalled();
+            expect(onClose).not.toHaveBeenCalled();
+            expect(onRequestError).not.toHaveBeenCalled();
+            expect(result.current).toMatchObject({connectionState: 'CLOSED', error: null});
+        });
     });
 });

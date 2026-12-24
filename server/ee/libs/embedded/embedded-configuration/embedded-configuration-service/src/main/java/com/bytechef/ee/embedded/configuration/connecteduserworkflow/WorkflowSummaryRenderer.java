@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class WorkflowSummaryRenderer {
 
-    private static final String APPROVAL_GATE_NAME = "approvalGate";
+    private static final String APPROVAL_TOOL_GATE_NAME = "approvalToolGate";
     private static final String APPROVAL_TYPE_PREFIX = "approval/";
     private static final String CLUSTER_ELEMENTS = "clusterElements";
     private static final String DAY_OF_MONTH = "dayOfMonth";
@@ -397,6 +397,6 @@ public final class WorkflowSummaryRenderer {
     private static boolean isApprovalGateType(String type) {
         String[] typeParts = type.split("/");
 
-        return typeParts.length == 3 && APPROVAL_GATE_NAME.equals(typeParts[2]);
+        return typeParts.length == 3 && APPROVAL_TOOL_GATE_NAME.equals(typeParts[2]);
     }
 }

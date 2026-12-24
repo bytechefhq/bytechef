@@ -26,6 +26,8 @@ const FIXED_WIDTH_CLASS_NAME = 'shrink-0';
 const EDIT_BUTTON_CLASS_NAME =
     'relative shrink-0 text-content-neutral-secondary after:absolute after:-inset-y-1 after:left-0 after:-right-1 opacity-0 group-focus-within/list-row:opacity-100 group-hover/list-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100';
 
+const ADD_BUTTON_CLASS_NAME = twMerge(EDIT_BUTTON_CLASS_NAME, '-ml-2 has-[>svg]:px-1.5');
+
 type RowTagType = ComponentProps<typeof TagList>['tags'][number];
 
 export interface RowTagListProps {
@@ -96,7 +98,7 @@ const RowTagList = ({editable = true, itemId, itemName, remainingTags, tags, upd
                         ) : (
                             <Button
                                 aria-label={`Add a tag to ${itemName}`}
-                                className={EDIT_BUTTON_CLASS_NAME}
+                                className={ADD_BUTTON_CLASS_NAME}
                                 icon={<PlusIcon />}
                                 label="Tag"
                                 size="xxs"

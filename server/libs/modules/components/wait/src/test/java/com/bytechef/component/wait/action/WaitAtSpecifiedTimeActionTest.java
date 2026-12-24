@@ -17,102 +17,75 @@
 package com.bytechef.component.wait.action;
 
 import static com.bytechef.component.wait.constant.WaitConstants.DATE_TIME;
-import static org.mockito.ArgumentMatchers.eq;
+import static com.bytechef.component.wait.constant.WaitConstants.TIMEZONE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
-import com.bytechef.component.definition.ActionDefinition.PerformFunction;
-import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction;
 import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.ResumeResponse;
-import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 
 /**
  * @author Ivica Cardic
  */
-@Disabled
-public class WaitAtSpecifiedTimeActionTest {
+@ExtendWith(ObjectMapperSetupExtension.class)
+class WaitAtSpecifiedTimeActionTest {
+
+    private static final Instant EXPIRES_AT = Instant.parse("2026-12-31T08:00:00Z");
+    private static final String TIMEZONE_ID = "Etc/GMT-1";
+
+    private final ActionContext actionContext = mock(ActionContext.class);
+    private final Parameters emptyParameters = MockParametersFactory.create(Map.of());
 
     @Test
-    public void testPerformCallsSuspend() throws Exception {
-        Parameters inputParameters = Mockito.mock(Parameters.class);
-        Parameters connectionParameters = Mockito.mock(Parameters.class);
-        ActionContext context = Mockito.mock(ActionContext.class);
+    void testFormFieldsAreTheOnesPerformReads() {
+        List<? extends Property> properties = WaitAtSpecifiedTimeAction.ACTION_DEFINITION.getProperties();
 
-        LocalDateTime futureTime = LocalDateTime.now()
-            .plusHours(1);
-
-        Mockito.when(inputParameters.getRequiredLocalDateTime(eq(DATE_TIME)))
-            .thenReturn(futureTime);
-
-        ModifiableActionDefinition actionDefinition = WaitAtSpecifiedTimeAction.ACTION_DEFINITION;
-
-        PerformFunction performFunction = (PerformFunction) actionDefinition.getPerform()
-            .orElseThrow();
-
-        performFunction.apply(inputParameters, connectionParameters, context);
-
-        ArgumentCaptor<Suspend> suspendCaptor = ArgumentCaptor.forClass(Suspend.class);
-
-        Mockito.verify(context)
-            .suspend(suspendCaptor.capture());
-
-        Suspend suspend = suspendCaptor.getValue();
-
-        Assertions.assertNotNull(suspend);
-        Assertions.assertNotNull(suspend.expiresAt());
-
-        Map<String, ?> continueParameters = suspend.continueParameters();
-
-        Assertions.assertNotNull(continueParameters);
-        Assertions.assertTrue(continueParameters.containsKey("expiresAt"));
-
-        Instant expectedInstant = futureTime.atZone(ZoneId.systemDefault())
-            .toInstant();
-
-        Assertions.assertEquals(expectedInstant.toEpochMilli(), continueParameters.get("expiresAt"));
+        assertThat(properties).allMatch(Property::getRequired)
+            .extracting(Property::getName)
+            .containsExactly(DATE_TIME, TIMEZONE);
     }
 
     @Test
-    public void testResumePerform() throws Exception {
-        Parameters inputParameters = Mockito.mock(Parameters.class);
-        Parameters connectionParameters = Mockito.mock(Parameters.class);
-        Parameters continueParameters = Mockito.mock(Parameters.class);
-        ActionContext context = Mockito.mock(ActionContext.class);
+    void testPerformSuspendsUntilTheDateInTheTimezone() {
+        Parameters inputParameters = MockParametersFactory.create(
+            Map.of(DATE_TIME, "2026-12-31T09:00", TIMEZONE, TIMEZONE_ID));
 
-        long expiresAtMillis = Instant.now()
-            .toEpochMilli();
+        WaitAtSpecifiedTimeAction.perform(inputParameters, emptyParameters, actionContext);
 
-        Mockito.when(continueParameters.getLong(eq("expiresAt")))
-            .thenReturn(expiresAtMillis);
+        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
 
-        ModifiableActionDefinition actionDefinition = WaitAtSpecifiedTimeAction.ACTION_DEFINITION;
+        verify(actionContext).suspend(suspendArgumentCaptor.capture());
 
-        ResumePerformFunction resumePerformFunction = (ResumePerformFunction) actionDefinition.getResumePerform()
-            .orElseThrow();
+        Suspend suspend = suspendArgumentCaptor.getValue();
 
-        Parameters data = Mockito.mock(Parameters.class);
+        assertThat(suspend.expiresAt()).isEqualTo(EXPIRES_AT);
+        assertThat(suspend.continueParameters()).isEqualTo(
+            Map.of("expiresAt", EXPIRES_AT.toEpochMilli(), TIMEZONE, TIMEZONE_ID));
+    }
 
-        ResumeResponse result = resumePerformFunction.apply(
-            inputParameters, connectionParameters, continueParameters, data, context);
+    @Test
+    void testResumePerformReturnsTheDateInTheTimezone() {
+        Parameters continueParameters = MockParametersFactory.create(
+            Map.of("expiresAt", EXPIRES_AT.toEpochMilli(), TIMEZONE, TIMEZONE_ID));
 
-        Assertions.assertNotNull(result);
-        Assertions.assertTrue(result.containsKey(ResumeResponse.DATA));
-        Assertions.assertTrue(result.containsKey(ResumeResponse.RESUMED));
-        Assertions.assertEquals(true, result.get(ResumeResponse.RESUMED));
+        ResumeResponse resumeResponse = WaitAtSpecifiedTimeAction.resumePerform(
+            emptyParameters, emptyParameters, continueParameters, emptyParameters, actionContext);
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> dataMap = (Map<String, Object>) result.get(ResumeResponse.DATA);
-
-        Assertions.assertTrue(dataMap.containsKey("scheduledAt"));
+        assertThat(resumeResponse.get(ResumeResponse.DATA)).isEqualTo(
+            Map.of("scheduledAt", LocalDateTime.of(2026, 12, 31, 9, 0)));
+        assertThat(resumeResponse.get(ResumeResponse.RESUMED)).isEqualTo(true);
     }
 }

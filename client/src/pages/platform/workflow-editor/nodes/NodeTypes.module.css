@@ -24,4 +24,9 @@
         @apply border-0!;
         @apply bg-stroke-neutral-tertiary!;
     }
+
+    .handleEdgeWidth {
+        @apply w-0.5!;
+        @apply min-w-0!;
+    }
 }

@@ -1,3 +1,4 @@
+import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import loadAutomationIndexRedirect from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
 import {redirectAutomationIndex} from '@/routes';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -23,64 +24,69 @@ const redirectTarget = async () => {
 
 describe('redirectAutomationIndex', () => {
     beforeEach(() => {
-        applicationInfoStore.setState({
-            ...loadedInfo(EditionType.CE, false),
-            application: null,
-            getApplicationInfo: vi.fn(),
-        });
-    });
-
-    it('redirects to the AI Hub on the EE edition with the AI Hub enabled', async () => {
         applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
-
-        expect(await redirectTarget()).toBe('ai-hub');
+        useAiHubSettingsStore.setState({firstPage: false});
     });
 
-    it('redirects to Getting Started on the EE edition with the AI Hub enabled until it is completed', async () => {
-        applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+    it.each(['projects', 'getting-started', 'deployments'])(
+        'redirects to %s on the EE edition with the AI Hub enabled',
+        async (path) => {
+            vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce(path);
 
-        vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce('getting-started');
-
-        expect(await redirectTarget()).toBe('getting-started');
-    });
-
-    it('redirects to the AI Hub instead of deployments outside the development environment', async () => {
-        applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
-
-        vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce('deployments');
-
-        expect(await redirectTarget()).toBe('ai-hub');
-    });
+            expect(await redirectTarget()).toBe(path);
+        }
+    );
 
     it('redirects to projects on the CE edition', async () => {
-        applicationInfoStore.setState(loadedInfo(EditionType.CE, true));
+        applicationInfoStore.setState(loadedInfo(EditionType.CE, false));
 
         expect(await redirectTarget()).toBe('projects');
     });
 
-    it('redirects to projects on the EE edition with the AI Hub disabled', async () => {
-        applicationInfoStore.setState(loadedInfo(EditionType.EE, false));
-
-        expect(await redirectTarget()).toBe('projects');
-    });
-
-    it('fetches the application info itself when it was never requested, then decides', async () => {
-        const getApplicationInfo = vi.fn(async () => {
-            applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+    describe('when the user made the AI Hub the first page', () => {
+        beforeEach(() => {
+            useAiHubSettingsStore.setState({firstPage: true});
         });
 
-        applicationInfoStore.setState({getApplicationInfo});
+        it.each([
+            ['projects', 'ai-hub'],
+            ['deployments', 'ai-hub'],
+            ['getting-started', 'getting-started'],
+        ])('turns %s into %s', async (path, expectedPath) => {
+            vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce(path);
 
-        expect(await redirectTarget()).toBe('ai-hub');
-        expect(getApplicationInfo).toHaveBeenCalledTimes(1);
-    });
+            expect(await redirectTarget()).toBe(expectedPath);
+        });
 
-    it('redirects to projects when the application info request leaves no application', async () => {
-        const getApplicationInfo = vi.fn(async () => undefined);
+        it.each([
+            ['the AI Hub is turned off', EditionType.EE, false],
+            ['the edition is CE', EditionType.CE, true],
+        ])('redirects to projects when %s', async (_reason, edition, aiHubEnabled) => {
+            applicationInfoStore.setState(loadedInfo(edition, aiHubEnabled));
 
-        applicationInfoStore.setState({application: null, getApplicationInfo, loading: true});
+            expect(await redirectTarget()).toBe('projects');
+        });
 
-        expect(await redirectTarget()).toBe('projects');
-        expect(getApplicationInfo).toHaveBeenCalledTimes(1);
+        it('loads the application info before deciding', async () => {
+            const getApplicationInfo = vi.fn(async () => {
+                applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+            });
+
+            applicationInfoStore.setState({application: null, getApplicationInfo});
+
+            vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce('deployments');
+
+            expect(await redirectTarget()).toBe('ai-hub');
+            expect(getApplicationInfo).toHaveBeenCalledOnce();
+        });
+
+        it('keeps the usual page when the application info cannot be loaded', async () => {
+            applicationInfoStore.setState({
+                application: null,
+                getApplicationInfo: vi.fn().mockRejectedValue(new Error('offline')),
+            });
+
+            expect(await redirectTarget()).toBe('projects');
+        });
     });
 });

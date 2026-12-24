@@ -53,9 +53,9 @@ export const AiAgentTestingPanelToolFallback: ToolCallMessagePartComponent = ({a
         !!toolItem
     );
 
-    const toolResult: {confidence?: string; output?: unknown; reasoning?: string} =
+    const toolResult: {confidence?: string | null; output?: unknown; reasoning?: string | null} =
         typeof result === 'object' && result !== null
-            ? (result as {confidence?: string; output?: unknown; reasoning?: string})
+            ? (result as {confidence?: string | null; output?: unknown; reasoning?: string | null})
             : {output: result};
 
     const {confidence, output, reasoning} = toolResult;

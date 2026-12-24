@@ -36,25 +36,20 @@ public class UpdateAiAgentToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "updateAiAgent";
 
     private static final String DESCRIPTION = """
-        Update an AI Agent's title, description, instructions and/or settings. instructions is the agent's system
-        prompt text: the persona and behaviour the model follows on every turn. Only the fields you
-        supply are changed; omitted fields keep their current value (there is no way to clear a field to
-        empty through this tool). Every mutating call regenerates the agent's draft workflow; the
-        change is live in the test-chat panel immediately, but is only visible to deployed
-        channels after the agent's project is published with publishProject.
-        settings, when given, replaces the agent's whole settings object. Top level: streamResponse (default ON),
-        where ON runs the agent's aiAgent/v1/streamChat action, sending the reply back token by token; OFF runs
-        aiAgent/v1/chat, sending it once complete. Beside it, builtInTools, a set of on/off switches for the
-        platform's built-in agent tools: askUserQuestion (default ON), autoMemory (default ON), skills (default
-        ON, gates the SKILL elements aggregate), skillManagement (default ON, the five
-        create/update/delete/append/removeFile skill-authoring tools), webSearch (default OFF). Web search picks
-        its source with webSearchProvider: BRAVE (the default), FIRECRAWL (both of which need
-        webSearchConnectionId set to publish), or NATIVE, the model provider's own search, which takes no
-        connection and only works on a model provider that supports it (anthropic). This REPLACES the entire
-        settings object, not a per-key merge, so always include every key you want to keep, not just the ones
-        you're changing. Example: {"streamResponse": false, "builtInTools": {"webSearch": true,
-        "webSearchProvider": "FIRECRAWL", "webSearchConnectionId": 42}}. Any key you omit resets to its
-        documented default.""";
+        Update an AI Agent's title, description, instructions (the system prompt text the model follows on
+        every turn) and/or settings. Omitted fields keep their current value; a field cannot be cleared to
+        empty. The change applies to test chats at once, and to deployed channels only after the agent's
+        project is published with publishProject.
+        settings REPLACES the agent's whole settings object: always include every key you want to keep,
+        because any key you omit resets to its default. Top level: streamResponse (default ON, sends the reply
+        token by token). Beside it, builtInTools, on/off switches for the built-in agent tools:
+        askUserQuestion (default ON), autoMemory (default ON), skills (default ON, gates the SKILL elements),
+        skillManagement (default ON, lets the agent write skills), webSearch (default OFF). Web search picks
+        its source with webSearchProvider: BRAVE (the default) or FIRECRAWL, which both need
+        webSearchConnectionId set to publish, or NATIVE, the model provider's own search, which takes no
+        connection and works only on a provider that supports it (anthropic). Example: {"streamResponse":
+        false, "builtInTools": {"webSearch": true, "webSearchProvider": "FIRECRAWL", "webSearchConnectionId":
+        42}}.""";
 
     private static final String INPUT_SCHEMA =
         """

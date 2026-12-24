@@ -23,6 +23,7 @@ import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useHelpHub} from '@/shared/hooks/useHelpHub';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {useOnLogout} from '@/shared/hooks/useOnLogout';
+import {useResendTestRunStops} from '@/shared/hooks/useResendTestRunStops';
 import {useClearRetainedListStatesOnLeave} from '@/shared/hooks/useRetainedListState';
 import {MobileTopNavigation} from '@/shared/layout/MobileTopNavigation';
 import {TrialBanner} from '@/shared/layout/TrialBanner';
@@ -90,6 +91,7 @@ function App() {
     const platformMode = resolveShellPlatformMode(location.pathname, currentType);
 
     useFetchInterceptor();
+    useResendTestRunStops();
     useEnvironmentHistory();
     useLoadWorkspaceScopes(platformMode === PlatformType.AUTOMATION ? currentWorkspaceId : undefined);
 

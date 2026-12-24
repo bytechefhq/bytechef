@@ -264,7 +264,7 @@ describe('McpToolPermissionsTab', () => {
                 {
                     clusterElements: {tools: [getMcpClient(ASK_WRITE)]},
                     name: 'aiAgentUtils_1',
-                    type: 'aiAgentUtils/v1/approvalGate',
+                    type: 'aiAgentUtils/v1/approvalToolGate',
                 },
             ],
         });
@@ -315,7 +315,7 @@ describe('McpToolPermissionsTab', () => {
                 metadata: {},
                 name: 'aiAgentUtils_2',
                 parameters: {approvalExpiresIn: 1, approvalExpiresInUnit: 'DAYS', name: 'Approval gate'},
-                type: 'aiAgentUtils/v1/approvalGate',
+                type: 'aiAgentUtils/v1/approvalToolGate',
             },
         ];
 

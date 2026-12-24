@@ -93,16 +93,10 @@ class SseEmitter implements SseEmitterHandler.SseEmitter {
     }
 
     public void addTimeoutListener(Runnable listener) {
+        timeoutListeners.add(listener);
+
         if (timedOut) {
-            try {
-                listener.run();
-            } catch (Exception exception) {
-                if (log.isTraceEnabled()) {
-                    log.trace(exception.getMessage(), exception);
-                }
-            }
-        } else {
-            timeoutListeners.add(listener);
+            runTimeoutListeners();
         }
     }
 
@@ -185,15 +179,20 @@ class SseEmitter implements SseEmitterHandler.SseEmitter {
     public void triggerTimeout() {
         timedOut = true;
 
+        runTimeoutListeners();
+    }
+
+    private void runTimeoutListeners() {
         for (Runnable listener : timeoutListeners) {
-            try {
-                listener.run();
-            } catch (Exception exception) {
-                if (log.isTraceEnabled()) {
-                    log.trace(exception.getMessage(), exception);
+            if (timeoutListeners.remove(listener)) {
+                try {
+                    listener.run();
+                } catch (Exception exception) {
+                    if (log.isTraceEnabled()) {
+                        log.trace(exception.getMessage(), exception);
+                    }
                 }
             }
         }
     }
-
 }

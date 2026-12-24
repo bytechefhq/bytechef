@@ -86,11 +86,16 @@ class SearchDataSyncOperationsToolCallbackTest {
     @Test
     void testCallPutsTheBestMatchFirst() {
         JsonNode result = new JsonMapper().readTree(
-            toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"rows of a table\"}"));
+            toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"read rows\"}"));
 
         assertThat(result.size()).isEqualTo(2);
         assertThat(result.at("/0/componentName")
             .asString()).isEqualTo("postgresql");
+    }
+
+    @Test
+    void testCallDoesNotMatchAPartOfAWord() {
+        assertThat(toolCallback.call("{\"kind\": \"DESTINATION\", \"query\": \"table\"}")).isEqualTo("[]");
     }
 
     @Test

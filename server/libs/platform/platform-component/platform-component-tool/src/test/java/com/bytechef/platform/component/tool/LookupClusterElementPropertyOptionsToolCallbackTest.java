@@ -218,6 +218,48 @@ class LookupClusterElementPropertyOptionsToolCallbackTest {
     }
 
     @Test
+    void testListsOptionsThatMatchTheSearchTextFirstWhenCapped() throws Exception {
+        ClusterElementDefinitionService service = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinitionFacade facade = mock(ClusterElementDefinitionFacade.class);
+
+        stubValidClusterElement(service, "dateHelper", 1, "getCurrentDate", "timeZone");
+
+        when(service.propertyHasOptionsDataSource("dateHelper", 1, "getCurrentDate", "timeZone")).thenReturn(true);
+
+        List<Option> options = new ArrayList<>();
+
+        for (int index = 0; index < 30; index++) {
+            options.add(createOption("Zone " + index, "Z" + index));
+        }
+
+        options.add(createOption("Europe/Zagreb", "Europe/Zagreb"));
+
+        when(facade.executeOptions(
+            eq("dateHelper"), anyInt(), eq("getCurrentDate"), eq("timeZone"), any(), any(), any(), eq("zagreb"),
+            isNull(), any(), any()))
+                .thenReturn(options);
+
+        LookupClusterElementPropertyOptionsToolCallback callback = new LookupClusterElementPropertyOptionsToolCallback(
+            service, facade, resolver, mock(ToolStateVisibilityMetrics.class), mock(ScopedConnectionGuard.class));
+
+        String result = callback.call(
+            "{\"componentName\":\"dateHelper\",\"clusterElementName\":\"getCurrentDate\"," +
+                "\"propertyName\":\"timeZone\",\"searchText\":\"zagreb\"}",
+            toolContext());
+
+        JsonNode optionsNode = jsonMapper.readTree(result)
+            .get("options");
+
+        assertThat(optionsNode.size()).isEqualTo(25);
+        assertThat(optionsNode.get(0)
+            .get("value")
+            .asString()).isEqualTo("Europe/Zagreb");
+        assertThat(optionsNode.get(1)
+            .get("value")
+            .asString()).isEqualTo("Z0");
+    }
+
+    @Test
     void testReturnsNoOptionsWhenPropertyHasNoDataSource() throws Exception {
         ClusterElementDefinitionService service = mock(ClusterElementDefinitionService.class);
 
@@ -387,5 +429,14 @@ class LookupClusterElementPropertyOptionsToolCallbackTest {
         assertThat(result).contains("This chat can't use knowledgeBase");
 
         verifyNoInteractions(service, facade);
+    }
+
+    private static Option createOption(String label, String value) {
+        Option option = mock(Option.class);
+
+        when(option.getLabel()).thenReturn(label);
+        when(option.getValue()).thenReturn(value);
+
+        return option;
     }
 }

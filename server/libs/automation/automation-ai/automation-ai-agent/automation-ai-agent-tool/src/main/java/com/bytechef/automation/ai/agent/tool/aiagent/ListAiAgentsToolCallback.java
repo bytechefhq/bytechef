@@ -38,14 +38,11 @@ public class ListAiAgentsToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "listAiAgents";
 
     private static final String DESCRIPTION = """
-        List every AI Agent in the current workspace. An AI Agent is a chat-first automation entity: a
-        persona (model, instructions) reachable through one or more channels (chat, workflowCall,
-        schedule, slack, telegram, rocketchat) and equipped with elements (tools, skills, sub-agents,
-        knowledge bases). Returns a JSON array of summaries: id, uuid (the value of "agentUuid" in a
-        callAiAgent workflow task), name, title, description, published
-        (true once the agent has at least one published version), lastPublishedVersion, projectId (the
-        project the agent belongs to). Call this first
-        when the user asks about their agents, then use getAiAgent for the full configuration of one.""";
+        List every AI Agent in the current workspace. An AI Agent is a chat-first automation: a persona
+        (model, instructions) reachable through channels and equipped with tools, skills, sub-agents and
+        knowledge bases. Returns a JSON array of summaries: id, uuid (the value of "agentUuid" in a
+        callAiAgent workflow task), name, title, description, published (true once it has a published
+        version), lastPublishedVersion, projectId. Use getAiAgent for the full configuration of one.""";
 
     private static final String INPUT_SCHEMA = """
         {

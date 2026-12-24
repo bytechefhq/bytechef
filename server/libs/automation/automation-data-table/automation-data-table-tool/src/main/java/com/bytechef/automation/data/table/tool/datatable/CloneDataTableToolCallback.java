@@ -42,12 +42,9 @@ public class CloneDataTableToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "cloneDataTable";
 
     private static final String DESCRIPTION = """
-        Duplicate an existing data table (column schema + rows) under a new base name in the same environment.
-        Use when the user says "clone the orders table as orders_test" or "make me a copy of products to
-        experiment with." Pass the source table's dataTableId (from listDataTables) and a newBaseName for the
-        copy. Both source and clone live in the same environment — for cross-environment propagation, drive a
-        workflow that reads from one env and writes to another. Returns {dataTableId, baseName} for the new
-        table.""";
+        Duplicate a data table (column schema + rows) under a new base name in the same environment. Pass the
+        source table's dataTableId (from listDataTables) and a newBaseName for the copy. It cannot copy to
+        another environment. Returns {dataTableId, baseName} for the new table.""";
 
     private static final String INPUT_SCHEMA =
         """

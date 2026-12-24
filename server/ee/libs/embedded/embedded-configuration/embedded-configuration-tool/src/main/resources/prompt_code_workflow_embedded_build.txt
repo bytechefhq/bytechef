@@ -45,21 +45,26 @@ The completion value must expose these members:
               `clusterElements` (optional, THIRD argument) wires an action that reads cluster
               elements — in practice the AI Agent's chat, which resolves its model, tools, memory and
               RAG from them. Keyed by cluster element type; a type taking several elements takes a
-              list. Each element is {type, connection?, name?, parameters?} where `type` is
+              list. Each element is {type, connection?, name?, parameters?, clusterElements?} where `type` is
               "<componentName>/v<version>/<elementName>". Example:
                   context.component.aiAgent.chat({messages: messages}, null, {
                       model: {type: "openAi/v1/model", connection: "openai-prod",
                               parameters: {model: "gpt-4o"}},
-                      tools: [{type: "slack/v1/sendMessage", connection: "slack-prod",
+                      tools: [{type: "slack/v1/sendChannelMessage", connection: "slack-prod",
                                name: "post_to_slack"}]
                   })
               CRITICAL rules for elements: an element's `connection` NAMES one of the task's declared
               connections — never describe a connection inline, and always add it to the task's
               `connections` list. ALWAYS give a tool a `name`: without one the model sees a generated
-              name like SLACK_SendMessage, and two tools become hard for it to tell apart. Pass null
+              name like SLACK_SEND_CHANNEL_MESSAGE, and two tools become hard for it to tell apart. Pass null
               for `connectionName` when the agent itself needs no connection — the elements carry
               theirs. Compose elements per CALL, not per task: one task may call several agents (draft
               with one model, review with another) and that is the point of writing it as code.
+              An element's own elements, such as the vectorStore of a rag element, go in its
+              clusterElements, in the same form. Names are unique in the whole call. A call from code
+              cannot pause: never put an approval gate,
+              requestApproval, askUserQuestionTool or a workflow tool on such an agent, use a workflow
+              step instead. streamChat cannot be called from code.
               Nothing about an element is validated at save time, so a wrong type or parameter name
               only fails at run time — be exact.
             - context.input() — the workflow's inputs plus the output of every task that already

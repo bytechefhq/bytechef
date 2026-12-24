@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.worker.task;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -40,17 +42,29 @@ import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.tenant.TenantContext;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Flow;
+import java.util.concurrent.SubmissionPublisher;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class SseStreamTaskExecutionPostOutputProcessorTest {
+
+    private static final String TENANT_ID = "public";
 
     private final MessageBroker messageBroker = mock(MessageBroker.class);
 
@@ -322,6 +336,114 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
         assertSame(brokerException, sendFailureReference.get());
     }
 
+    @Test
+    void testInterruptDuringTheWaitCancelsTheStreamWithoutAnErrorEvent() throws Exception {
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler = new SuspendAwareSseEmitterHandler(
+                emitter -> {
+                    emitter.send("chunk");
+
+                    publisher.subscribe(new StreamSubscriber(emitter));
+                },
+                mock(ActionContextAware.class));
+
+            ProcessOutcome processOutcome = interruptDuringTheWait(
+                () -> processor.process(createTaskExecution(), suspendAwareSseEmitterHandler));
+
+            assertThat(processOutcome.failure())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The streamed action of job 100 failed: The SSE stream was interrupted")
+                .hasCauseInstanceOf(InterruptedException.class);
+            assertThat(processOutcome.interrupted()).isTrue();
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+
+        assertEquals(List.of(SseStreamEvent.EVENT_TYPE_DATA), getSentEventTypes());
+    }
+
+    @Test
+    void testInterruptCancelsAStreamThatRegistersItsTimeoutListenerLater() throws Exception {
+        AtomicReference<ActionDefinition.SseEmitterHandler.SseEmitter> emitterReference = new AtomicReference<>();
+
+        ActionDefinition.SseEmitterHandler sseEmitterHandler = emitterReference::set;
+
+        ProcessOutcome processOutcome = interruptDuringTheWait(
+            () -> processor.process(createTaskExecution(), sseEmitterHandler));
+
+        assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            publisher.subscribe(new StreamSubscriber(emitterReference.get()));
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+    }
+
+    @Test
+    void testInterruptCancelsTheStreamAndKeepsTheInterruptFlagWhenATimeoutListenerFails(CapturedOutput capturedOutput)
+        throws Exception {
+
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        ActionDefinition.SseEmitterHandler sseEmitterHandler = emitter -> {
+            emitter.addTimeoutListener(() -> {
+                throw new IllegalStateException("listener failed");
+            });
+            emitter.addTimeoutListener(cancelCount::incrementAndGet);
+        };
+
+        ProcessOutcome processOutcome = interruptDuringTheWait(
+            () -> processor.process(createTaskExecution(), sseEmitterHandler));
+
+        assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+        assertThat(cancelCount).hasValue(1);
+        assertThat(capturedOutput.getAll())
+            .containsPattern("WARN .*A timeout listener of the SSE stream failed")
+            .contains("listener failed");
+    }
+
+    @Test
+    void testInterruptAfterTheStreamSuspendedKeepsTheSuspend() {
+        TenantContext.setCurrentTenantId(TENANT_ID);
+
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        AtomicInteger cancelCount = new AtomicInteger();
+        Thread currentThread = Thread.currentThread();
+
+        when(actionContextAware.getSuspend()).thenReturn(new Suspend(Map.of("pendingToolCallId", "call_1"), null));
+
+        SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler = new SuspendAwareSseEmitterHandler(
+            emitter -> {
+                emitter.addTimeoutListener(cancelCount::incrementAndGet);
+                emitter.complete();
+
+                currentThread.interrupt();
+            },
+            actionContextAware);
+
+        Object result;
+
+        try {
+            result = processor.process(createTaskExecution(), suspendAwareSseEmitterHandler);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertInstanceOf(Suspend.class, result);
+
+        assertThat(cancelCount).hasValue(0);
+    }
+
+    private static TaskExecution createTaskExecution() {
+        TaskExecution taskExecution = TaskExecution.builder()
+            .build();
+
+        taskExecution.setJobId(100L);
+
+        return taskExecution;
+    }
+
     private List<String> getSentEventTypes() {
         ArgumentCaptor<SseStreamEvent> sseStreamEventArgumentCaptor = ArgumentCaptor.forClass(SseStreamEvent.class);
 
@@ -332,5 +454,71 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
             .stream()
             .map(SseStreamEvent::getEventType)
             .toList();
+    }
+
+    private static ProcessOutcome interruptDuringTheWait(Supplier<Object> processSupplier) throws Exception {
+        AtomicReference<ProcessOutcome> processOutcomeReference = new AtomicReference<>();
+
+        Thread thread = Thread.ofPlatform()
+            .daemon()
+            .start(() -> {
+                TenantContext.setCurrentTenantId(TENANT_ID);
+
+                Object output = null;
+                RuntimeException failure = null;
+
+                try {
+                    output = processSupplier.get();
+                } catch (RuntimeException exception) {
+                    failure = exception;
+                }
+
+                Thread currentThread = Thread.currentThread();
+
+                processOutcomeReference.set(new ProcessOutcome(output, failure, currentThread.isInterrupted()));
+            });
+
+        await().until(() -> thread.getState() == Thread.State.WAITING);
+
+        thread.interrupt();
+
+        assertThat(thread.join(Duration.ofSeconds(10))).isTrue();
+
+        return processOutcomeReference.get();
+    }
+
+    private record ProcessOutcome(
+        @Nullable Object output, @Nullable RuntimeException failure, boolean interrupted) {
+    }
+
+    private static final class StreamSubscriber implements Flow.Subscriber<Object> {
+
+        private final ActionDefinition.SseEmitterHandler.SseEmitter emitter;
+
+        private StreamSubscriber(ActionDefinition.SseEmitterHandler.SseEmitter emitter) {
+            this.emitter = emitter;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            emitter.addTimeoutListener(subscription::cancel);
+
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(Object item) {
+            emitter.send(item);
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            emitter.error(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            emitter.complete();
+        }
     }
 }

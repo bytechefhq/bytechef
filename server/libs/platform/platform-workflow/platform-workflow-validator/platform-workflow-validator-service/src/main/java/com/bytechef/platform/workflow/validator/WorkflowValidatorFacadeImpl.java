@@ -669,6 +669,30 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             .anyMatch(connection -> connectionKeys.contains(connection.getWorkflowConnectionKey()));
     }
 
+    private boolean isClusterElementConnected(
+        List<WorkflowTestConfigurationConnection> connections, String elementName, String elementType) {
+
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(elementType);
+
+        return connections.stream()
+            .filter(connection -> elementName.equals(connection.getWorkflowConnectionKey()))
+            .anyMatch(connection -> isConnectionOfComponent(connection.getConnectionId(), workflowNodeType.name()));
+    }
+
+    private boolean isConnectionOfComponent(long connectionId, String componentName) {
+        try {
+            Connection connection = connectionService.getConnection(connectionId);
+
+            String connectionComponentName = connection.getComponentName();
+
+            return connectionComponentName == null || connectionComponentName.equals(componentName);
+        } catch (Exception e) {
+            log.debug("Failed to read the component of connection '{}'", connectionId, e);
+
+            return true;
+        }
+    }
+
     private void appendMissingClusterElementConnections(
         @Nullable JsonNode clusterElementsJsonNode, List<WorkflowTestConfigurationConnection> connections,
         StringBuilder errors) {
@@ -697,11 +721,12 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
         String elementName = elementJsonNode.get("name")
             .asString();
-        String componentTitle = getTitleOfComponentRequiringConnection(
-            elementJsonNode.get("type")
-                .asString());
+        String elementType = elementJsonNode.get("type")
+            .asString();
 
-        if (componentTitle != null && !isConnected(connections, Set.of(elementName))) {
+        String componentTitle = getTitleOfComponentRequiringConnection(elementType);
+
+        if (componentTitle != null && !isClusterElementConnected(connections, elementName, elementType)) {
             StringUtils.appendWithNewline(
                 "[" + elementName + "] " + ValidationErrorUtils.missingConnection(componentTitle), errors);
         }

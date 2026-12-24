@@ -853,15 +853,45 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     }
 
     @Override
+    @Audited(event = IntegrationAuditEvents.INTEGRATION_INSTANCE_CONFIGURATION_UPDATED, data = {
+        @AuditData(
+            key = "integrationInstanceConfigurationId",
+            value = "#integrationInstanceConfigurationWorkflow.integrationInstanceConfigurationId"),
+        @AuditData(key = "workflowId", value = "#integrationInstanceConfigurationWorkflow.workflowId"),
+        @AuditData(key = "enabled", value = "#integrationInstanceConfigurationWorkflow.enabled")
+    })
     @PreAuthorize("isTenantAdmin()")
     public void updateIntegrationInstanceConfigurationWorkflow(
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow) {
 
-        validateIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow);
-
         IntegrationInstanceConfigurationWorkflow previousIntegrationInstanceConfigurationWorkflow =
             integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
                 Validate.notNull(integrationInstanceConfigurationWorkflow.getId(), "id"));
+
+        if (!Objects.equals(
+            integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId(),
+            previousIntegrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId())) {
+
+            throw new ConfigurationException(
+                "Integration instance configuration workflow id=%s does not belong to integration instance configuration id=%s"
+                    .formatted(
+                        previousIntegrationInstanceConfigurationWorkflow.getId(),
+                        integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId()),
+                IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION);
+        }
+
+        if (!Objects.equals(
+            integrationInstanceConfigurationWorkflow.getWorkflowId(),
+            previousIntegrationInstanceConfigurationWorkflow.getWorkflowId())) {
+
+            throw new ConfigurationException(
+                "Integration instance configuration workflow id=%s cannot be moved to workflow id=%s".formatted(
+                    previousIntegrationInstanceConfigurationWorkflow.getId(),
+                    integrationInstanceConfigurationWorkflow.getWorkflowId()),
+                IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION);
+        }
+
+        validateIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow);
 
         IntegrationInstanceConfigurationWorkflow updatedIntegrationInstanceConfigurationWorkflow =
             integrationInstanceConfigurationWorkflowService.update(integrationInstanceConfigurationWorkflow);

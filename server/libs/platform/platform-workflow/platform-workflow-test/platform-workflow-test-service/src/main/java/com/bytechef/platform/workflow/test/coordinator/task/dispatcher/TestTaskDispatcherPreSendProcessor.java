@@ -63,13 +63,18 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
     public TaskExecution process(TaskExecution taskExecution) {
         Job job = jobService.getJob(Validate.notNull(taskExecution.getJobId(), "jobId"));
 
-        Map<String, Long> connectionIdMap = getConnectionIdMap(job.getWorkflowId(), taskExecution.getName());
+        String workflowId = MapUtils.getString(
+            job.getMetadata(), MetadataConstants.TEST_RUN_WORKFLOW_ID, job.getWorkflowId());
+        long environmentId = MapUtils.getLong(
+            job.getMetadata(), MetadataConstants.TEST_RUN_ENVIRONMENT_ID, Environment.DEVELOPMENT.ordinal());
+
+        Map<String, Long> connectionIdMap = getConnectionIdMap(workflowId, taskExecution.getName(), environmentId);
 
         if (!connectionIdMap.isEmpty()) {
             taskExecution.putMetadata(MetadataConstants.CONNECTION_IDS, connectionIdMap);
         }
 
-        taskExecution.putMetadata(MetadataConstants.ENVIRONMENT_ID, Environment.DEVELOPMENT.ordinal());
+        taskExecution.putMetadata(MetadataConstants.ENVIRONMENT_ID, Math.toIntExact(environmentId));
         taskExecution.putMetadata(MetadataConstants.EDITOR_ENVIRONMENT, true);
 
         boolean pausableTestRun = Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
@@ -79,10 +84,10 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
         }
 
         if (!pausableTestRun || acceptsSampleOutputResume(taskExecution)) {
-            putSampleOutputResume(taskExecution, job.getWorkflowId());
+            putSampleOutputResume(taskExecution, workflowId, environmentId);
         }
 
-        taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, job.getWorkflowId());
+        taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, workflowId);
 
         taskExecution.setHandled(false);
 
@@ -111,12 +116,12 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
     @SuppressWarnings({
         "rawtypes", "unchecked"
     })
-    private void putSampleOutputResume(TaskExecution taskExecution, String workflowId) {
+    private void putSampleOutputResume(TaskExecution taskExecution, String workflowId, long environmentId) {
         WorkflowNodeOutputDTO workflowNodeOutputDTO = null;
 
         try {
             workflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
-                workflowId, taskExecution.getName(), Environment.DEVELOPMENT.ordinal());
+                workflowId, taskExecution.getName(), environmentId);
         } catch (ExpressionEvaluationException expressionEvaluationException) {
             log.error(
                 "Couldn't evaluate the parameters of node {} with sample output, continuing without resume data",
@@ -131,9 +136,10 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
         }
     }
 
-    private Map<String, Long> getConnectionIdMap(String workflowId, String workflowNodeName) {
+    private Map<String, Long> getConnectionIdMap(String workflowId, String workflowNodeName, long environmentId) {
         List<WorkflowTestConfigurationConnection> connections =
-            workflowTestConfigurationService.getWorkflowTestConfigurationConnections(workflowId, workflowNodeName, 0);
+            workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
+                workflowId, workflowNodeName, environmentId);
 
         Map<String, Long> connectionIdMap = new HashMap<>();
 

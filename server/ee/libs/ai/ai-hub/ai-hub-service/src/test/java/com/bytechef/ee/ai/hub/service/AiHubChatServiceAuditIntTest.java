@@ -124,6 +124,7 @@ public class AiHubChatServiceAuditIntTest {
             .containsEntry("workspaceId", String.valueOf(WORKSPACE_ID))
             .containsEntry("kind", AiHubChatKind.WORKFLOW_CHAT.name())
             .containsEntry("environment", Environment.PRODUCTION.name())
+            .doesNotContainKeys("captureError", "dataError", "mapperError")
             .doesNotContainValue("title-not-recorded");
     }
 

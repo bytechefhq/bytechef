@@ -25,6 +25,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
+import org.springframework.data.relational.core.sql.LockMode;
+import org.springframework.data.relational.repository.Lock;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.ListPagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
@@ -62,4 +64,14 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     Optional<User> findByLogin(String login);
 
     Optional<User> findByResetKey(String resetKey);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByActivationKey(String activationKey);
+
+    @Query("""
+        SELECT id FROM "user"
+        WHERE id = :id AND activated = false AND activation_key = :activationKey
+        FOR UPDATE SKIP LOCKED
+        """)
+    Optional<Long> lockPendingRegistration(@Param("id") long id, @Param("activationKey") String activationKey);
 }

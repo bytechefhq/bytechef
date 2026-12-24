@@ -43,7 +43,7 @@
                         // const answer = context.component.aiAgent.chat({messages: messages}, null, {
                         //     model: {type: "openAi/v1/model", connection: "openai_prod",
                         //             parameters: {model: "gpt-4o"}},
-                        //     tools: [{type: "slack/v1/sendMessage", connection: "slack_prod",
+                        //     tools: [{type: "slack/v1/sendChannelMessage", connection: "slack_prod",
                         //              name: "post_to_slack"}]
                         // });
                         //

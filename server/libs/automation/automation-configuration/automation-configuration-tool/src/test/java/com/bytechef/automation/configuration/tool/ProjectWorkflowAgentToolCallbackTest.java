@@ -299,7 +299,9 @@ class ProjectWorkflowAgentToolCallbackTest {
 
         assertThat(promptCaptor.getAllValues()
             .getLast())
-                .contains("with operations for wrong parameters and the complete definition for anything else")
+                .contains(
+                    "with operations for wrong parameters, tasks or cluster elements and the complete definition for " +
+                        "anything else")
                 .contains("then call checkWorkflow with the workflow id to confirm no error is left.")
                 .doesNotContain("validateWorkflow");
     }

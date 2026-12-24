@@ -21,6 +21,7 @@ export type CommandActionType =
     ReplayableCommandActionType | {run: (runContext: CommandRunContextI) => Promise<void> | void; type: 'callback'};
 
 export interface CommandContextI {
+    assetFileEnabled?: boolean;
     edition: EditionType | undefined;
     environmentId?: number;
     isFeatureEnabled: (featureFlag: string) => boolean;
@@ -68,6 +69,7 @@ export type CommandType = ActionCommandI | ParentCommandI;
 export interface CommandSourceI {
     getCommands: (context: CommandContextI) => CommandType[];
     id: string;
+    search?: (query: string, signal: AbortSignal, context: CommandContextI) => Promise<CommandType[]>;
 }
 
 export interface RecentCommandI {

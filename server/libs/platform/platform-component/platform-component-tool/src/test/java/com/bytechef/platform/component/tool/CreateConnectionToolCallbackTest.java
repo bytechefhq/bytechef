@@ -68,6 +68,7 @@ class CreateConnectionToolCallbackTest {
     void testCallHappyPathResolvesComponentLabel() throws Exception {
         ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
+        when(componentDefinition.getName()).thenReturn("slack");
         when(componentDefinition.getTitle()).thenReturn("Slack");
         when(componentDefinitionService.fetchComponentDefinition(eq("slack"), any()))
             .thenReturn(Optional.of(componentDefinition));
@@ -91,6 +92,7 @@ class CreateConnectionToolCallbackTest {
     void testEachCallIdentifiesItsOwnCard() throws Exception {
         ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
+        when(componentDefinition.getName()).thenReturn("slack");
         when(componentDefinition.getTitle()).thenReturn("Slack");
         when(componentDefinitionService.fetchComponentDefinition(eq("slack"), any()))
             .thenReturn(Optional.of(componentDefinition));
@@ -175,6 +177,23 @@ class CreateConnectionToolCallbackTest {
     }
 
     @Test
+    void testReturnsTheCatalogNameWhenTheNameDiffersOnlyInCase() throws Exception {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("openAi");
+        when(componentDefinition.getTitle()).thenReturn("OpenAI");
+        when(componentDefinitionService.fetchComponentDefinition(eq("openai"), any()))
+            .thenReturn(Optional.of(componentDefinition));
+
+        JsonNode node = jsonMapper.readTree(callback.call("{\"componentName\":\"openai\"}"));
+
+        assertThat(node.get("componentName")
+            .asText()).isEqualTo("openAi");
+        assertThat(node.get("resolvedFromComponentName")
+            .asText()).isEqualTo("openai");
+    }
+
+    @Test
     void testCallBlankComponentNameReturnsError() throws Exception {
         String result = callback.call("{\"componentName\":\"\"}");
 
@@ -185,8 +204,11 @@ class CreateConnectionToolCallbackTest {
 
     @Test
     void testRejectsAComponentOutsideTheAllowList() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("hubspot");
         when(componentDefinitionService.fetchComponentDefinition(eq("hubspot"), any()))
-            .thenReturn(Optional.of(mock(ComponentDefinition.class)));
+            .thenReturn(Optional.of(componentDefinition));
 
         Map<String, Object> context = AgentToolInvocationContext.builder()
             .workspaceId(1L)
