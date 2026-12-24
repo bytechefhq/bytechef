@@ -57,9 +57,6 @@ public interface ChatModel {
     enum Role {
         ASSISTANT, SYSTEM, /* TOOL, */ USER;
 
-        /**
-         * Code writes the roles in lower case, as the APIs of the models do.
-         */
         @JsonCreator
         public static Role of(String name) {
             return valueOf(name.toUpperCase(Locale.ROOT));
