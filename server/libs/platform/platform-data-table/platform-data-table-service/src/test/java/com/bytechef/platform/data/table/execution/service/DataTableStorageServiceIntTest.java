@@ -19,6 +19,7 @@ package com.bytechef.platform.data.table.execution.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -67,6 +71,9 @@ class DataTableStorageServiceIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     private long dataTableId;
 
@@ -138,6 +145,36 @@ class DataTableStorageServiceIntTest {
 
         assertEquals(liveBytes, dataTableStorageUsage.usedBytes());
         assertEquals(50.0, dataTableStorageUsage.percentage());
+    }
+
+    @Test
+    void testGetUsageLeavesOutATableThatIsDroppedMeanwhile() {
+        jdbcTemplate.execute("CREATE TABLE \"dt_0_999999\" (\"id\" BIGINT)");
+
+        TransactionTemplate snapshotTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        snapshotTransactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        TransactionTemplate otherTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        otherTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        DataTableStorageUsage dataTableStorageUsage = snapshotTransactionTemplate.execute(status -> {
+            jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+
+            otherTransactionTemplate.executeWithoutResult(
+                otherStatus -> jdbcTemplate.execute("DROP TABLE \"dt_0_999999\""));
+
+            List<String> physicalTableNames = jdbcTemplate.queryForList(
+                DataTableStorageServiceImpl.TABLE_NAMES_SQL, String.class);
+
+            assertTrue(physicalTableNames.contains("dt_0_999999"));
+
+            return dataTableStorageService.getUsage();
+        });
+
+        assertNotNull(dataTableStorageUsage);
+        assertEquals(getAllocatedBytes(), dataTableStorageUsage.usedBytes());
     }
 
     @Test

@@ -38,7 +38,7 @@ public class DataTableStorageServiceImpl implements DataTableStorageService {
 
     static final String USAGE_SQL =
         "SELECT COALESCE(SUM(pg_total_relation_size(" +
-            "(quote_ident(current_schema()) || '.' || quote_ident(tablename))::regclass)), 0) " +
+            "to_regclass(quote_ident(current_schema()) || '.' || quote_ident(tablename)))), 0) " +
             "FROM pg_tables WHERE schemaname = current_schema() AND tablename LIKE 'dt\\_%' ESCAPE '\\'";
 
     private static final Pattern PHYSICAL_TABLE_NAME_PATTERN = Pattern.compile("dt_[a-z0-9_]+");
