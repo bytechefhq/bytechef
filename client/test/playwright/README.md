@@ -418,8 +418,8 @@ inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the p
 
 | Variable                                        | Default                  | Purpose                                                                               |
 | ----------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------- |
-| `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, ... | the dev infra Postgres   | One builder test exempts a tool with `psql`, and skips itself without that table      |
-| `PLAYWRIGHT_DB_NAME`                            | `bytechef`               | The database of the server, for that test only; the other specs default to `postgres` |
+| `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, ... | the dev infra Postgres   | One builder test changes rows with `psql`; without host, port and name it skips       |
+| `PLAYWRIGHT_DB_NAME`                            | none                     | The database of the server, for that test only; the other specs default to `postgres` |
 | `PLAYWRIGHT_MAILPIT_URL`                        | `http://localhost:8025`  | Mailpit, for the specs that invite a user                                             |
 | `PLAYWRIGHT_SECOND_USER_EMAIL`, `..._PASSWORD`  | `user@localhost.com`     | The second person who uses the app                                                    |
 | `PLAYWRIGHT_LIVE_REHEARSAL`                     | -                        | `recorded` or `corrected`: runs the live spec with recorded calls, without a model    |
