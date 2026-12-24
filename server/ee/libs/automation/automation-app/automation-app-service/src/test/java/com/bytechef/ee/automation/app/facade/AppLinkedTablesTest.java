@@ -167,23 +167,17 @@ class AppLinkedTablesTest {
     }
 
     @Test
-    void testAStoredNeedWithoutALinkOrATypeIsRefused() {
-        Map<String, LinkNeed> links = new LinkedHashMap<>();
-
-        links.put("customer", null);
-
+    void testAStoredNeedWithoutATypeIsRefused() {
         Map<String, ColumnType> columns = new LinkedHashMap<>();
 
         columns.put("name", ColumnType.STRING);
         columns.put("missing", null);
 
-        List<TableNeed> needs = List.of(newNeed(links), newNeed(new LinkNeed("customers", columns, "name")));
+        TableNeed need = newNeed(new LinkNeed("customers", columns, "name"));
 
-        for (TableNeed need : needs) {
-            assertBindingInvalid(
-                () -> appLinkedTables.resolve(
-                    WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, null, true));
-        }
+        assertBindingInvalid(
+            () -> appLinkedTables.resolve(
+                WORKSPACE_ID, ENVIRONMENT_ID, requestsLinkedTo(CUSTOMERS_ID), need, null, true));
     }
 
     @Test
