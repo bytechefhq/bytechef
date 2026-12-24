@@ -96,6 +96,7 @@ describe('downloads', () => {
             ['rows together with text', {columns: ['item'], rows: [], text: 'Hello'}],
             ['a text that is a number', {text: 5}],
             ['a row that is null', {columns: ['item'], rows: [null]}],
+            ['a row that is a list', {columns: ['item'], rows: [['Desk']]}],
             ['a column that is null', {columns: [null], rows: []}],
             ['a column without a key', {columns: [{title: 'Item'}], rows: []}],
         ])('refuses %s', (name, content) => {
@@ -106,6 +107,13 @@ describe('downloads', () => {
             expect(() => toContent({columns: [], rows: []})).toThrow('A file needs at least one column.');
             expect(() => toContent({text: 'Hello'}, '')).toThrow('A file needs a name.');
             expect(() => toContent({text: 'Hello'}, null)).toThrow('A file needs a name.');
+        });
+
+        it('refuses a file name over 1,000 characters', () => {
+            expect(toContent({text: 'Hello'}, 'a'.repeat(1000))).toMatchObject({text: 'Hello'});
+            expect(() => toContent({text: 'Hello'}, 'a'.repeat(1001))).toThrow(
+                'A file name can have at most 1,000 characters.'
+            );
         });
     });
 
@@ -119,7 +127,7 @@ describe('downloads', () => {
 
             const [{id}] = messages as {id: number}[];
 
-            calls.settleCall({id, kind: 'result', value: 'x', version: 1});
+            calls.settleRequest({id, kind: 'result', value: 'x', version: 1});
 
             await expect(promise).resolves.toBeUndefined();
             expect(messages).toHaveLength(1);
@@ -130,7 +138,7 @@ describe('downloads', () => {
 
             const [{id}] = messages as {id: number}[];
 
-            calls.settleCall({error: TOO_LARGE_MESSAGE, id, kind: 'result', version: 1});
+            calls.settleRequest({error: TOO_LARGE_MESSAGE, id, kind: 'result', version: 1});
 
             await expect(promise).rejects.toThrow(TOO_LARGE_MESSAGE);
         });
@@ -143,8 +151,8 @@ describe('downloads', () => {
 
             expect(download.id).not.toBe(call.id);
 
-            calls.settleCall({error: 'Refused', id: download.id, kind: 'result', version: 1});
-            calls.settleCall({id: call.id, kind: 'result', value: {total: 0}, version: 1});
+            calls.settleRequest({error: 'Refused', id: download.id, kind: 'result', version: 1});
+            calls.settleRequest({id: call.id, kind: 'result', value: {total: 0}, version: 1});
 
             await expect(downloadPromise).rejects.toThrow('Refused');
             await expect(callPromise).resolves.toEqual({total: 0});

@@ -7,10 +7,11 @@ Write one file, `App.tsx`: a React component exported as default. It runs in a w
     import {Page, Button, useTable} from '@bytechef/app';
 
 You may also use plain elements (`div`, `h2`, `ul`, `table`, `form`, `input`, `select` and so on; no `img`, `iframe`,
-`script` or `svg`) with a `style` object. `className`, Tailwind and `dangerouslySetInnerHTML` have no effect. Inputs
-take no `type="password"`, `pattern` or `autoComplete`. Styles take no shadows, filters, transforms, gradients,
-transitions, animations, `aspectRatio`, `font` shorthand or CSS variables. Margins and paddings take no percentages.
-`inherit`, `initial` and `unset` work for colors and text, not for sizes, borders, `display`, `position` or `overflow`.
+`script` or `svg`) with a `style` object. `a` has no `href`; use `Link`. `className`, Tailwind and
+`dangerouslySetInnerHTML` have no effect. Inputs take no `type="password"`, `pattern` or `autoComplete`. Styles take no
+shadows, filters, transforms, gradients, transitions, animations, `aspectRatio`, `font` shorthand or CSS variables.
+Margins and paddings take no percentages. `inherit`, `initial` and `unset` work for colors and text, not for sizes,
+borders, `display`, `position` or `overflow`.
 
 An app is stopped when it draws too much: more than 5,000 elements, more than 500,000 characters in its texts, attributes
 and fields, more than 10,000 in one `option`, or drawing that keeps the computer busy for seconds. Show long lists in
@@ -40,7 +41,7 @@ Use controlled inputs. A `ref` to an element or to `Input`, `Textarea`, `Select`
 ## Data
 
 `useTable(key, {filter, sort, limit, offset})` returns `{rows, total, isLoading, error, reload, insert(values),
-update(id, values), remove(id)}`.
+update(id, values), remove(id), loadAll()}`.
 
 - `rows` is the current page, `total` the number of rows that match the filter. `isLoading` is true until the first
   answer; a later reload keeps the old rows on screen until the new ones arrive. Another `key` starts again without rows.
@@ -55,6 +56,9 @@ update(id, values), remove(id)}`.
   `useMemo`: `const [now] = useState(() => new Date().toISOString())`. After ten such reloads in a row the app gets an
   error and loads the rows only every two seconds.
 - `sort`: `{column, direction: 'asc' | 'desc'}`. `limit` is 50 by default; the server refuses a `limit` below 1 or above 200.
+- `loadAll()` resolves with every row that matches the filter, in the order of `sort`, whatever `limit` and `offset` are; it
+  changes nothing on screen. It rejects when more than 5,000 rows match. Use it for a file:
+  `getContent={async () => ({columns: ['item', 'status'], rows: await requests.loadAll()})}`.
 - `insert`, `update` and `remove` return promises. They reload the rows of every `useTable` with the same key that is on
   screen, whatever its options, and then resolve, so don't call `reload` after them. Writes share one reload only when
   they end within about a second of each other. Don't write in an effect that depends on `rows`: each write loads the rows
@@ -92,6 +96,11 @@ list only once; copy it to send it twice.
 
 - `Page {title, description?, actions?}`, `Card {title?, actions?}`, `Stack {gap?}`, `Row {gap?}`, `Columns {count?}`
 - `Button {variant?: 'primary' | 'secondary' | 'danger' | 'ghost', type?, disabled?, onClick?}`
+- `Link {href}`: opens an outside page after the person confirms it. `href` is a full address (`https:`, `http:`, `mailto:`),
+  never a page of the app or of ByteChef; anything else is shown as text.
+- `DownloadButton {fileName, getContent, variant?, disabled?}`: `getContent` returns, or resolves with,
+  `{rows, columns: (string | {key, title})[]}` for a CSV file or `{text}` for `.txt` and `.json`; the person then saves the
+  file in ByteChef's bar. At most 5,000 rows, 50 columns and 5 MB. The button shows an error itself.
 - `Form {onSubmit}`: calls `onSubmit` when the person submits and the required fields are filled
 - `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
 - `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.

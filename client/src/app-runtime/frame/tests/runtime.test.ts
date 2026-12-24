@@ -12,8 +12,8 @@ import type {RendererMessageType} from '../frameProtocol';
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, Badge, Button, Card, Checkbox, Columns, Dialog, Form, Input, Page, Row, Select, Spinner, Stack, Stat, Table,
-    Tabs, Textarea
+    Alert, Badge, Button, Card, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, Page, Row, Select, Spinner,
+    Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
 
 export default function App() {
@@ -44,8 +44,10 @@ export default function App() {
             <Columns count={3}><Stat label="Total" value={5} /><Spinner /></Columns>
             <Stack gap={4}><Alert tone="error" title="Bad">Broken</Alert><Alert>Fine</Alert></Stack>
             <Row gap={8}><Badge>n</Badge><Badge tone="info">i</Badge><Badge tone="warning">w</Badge></Row>
-            <Table columns={[{align: 'right', key: 'name', title: 'Name'}]} rows={[{id: 1, name: 'Row one'}]}
-                onRowClick={() => setText('row')} />
+            <Table columns={[{align: 'right', key: 'name', title: 'Name'},
+                {key: 'site', render: (row) => <Link href={row.site}>Site</Link>, title: 'Site'}]}
+                rows={[{id: 1, name: 'Row one', site: 'https://example.com/one'}]} onRowClick={() => setText('row')} />
+            <DownloadButton fileName="a.txt" getContent={() => { throw new Error('No text'); }}>Export</DownloadButton>
             <Table columns={[]} rows={[]} empty="No rows" />
             <Button variant="danger" onClick={() => inputRef.current.focus()}>Focus</Button>
             <Button variant="ghost" disabled>Off</Button>
@@ -202,10 +204,13 @@ export default function App() {
 }
 `;
 
+vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
+
 describe('the renderer with the runtime of the worker', () => {
     afterEach(stopTestRuntime);
 
     const startRuntime = async (source: string, answer?: (call: CallMessageI) => unknown) => {
+        const openedAddresses: string[] = [];
         const refusals: RendererMessageType[] = [];
 
         const runtime = await createTestRuntime(answer, (post) => {
@@ -223,7 +228,7 @@ describe('the renderer with the runtime of the worker', () => {
                 post(message);
             };
 
-            listenToEvents(root, renderer, sendEvent, () => undefined);
+            listenToEvents(root, renderer, sendEvent, (address) => openedAddresses.push(address));
 
             return {
                 apply: renderer.apply,
@@ -237,7 +242,7 @@ describe('the renderer with the runtime of the worker', () => {
 
         await waitFor(() => expect(runtime.root).not.toBeEmptyDOMElement());
 
-        return {...runtime, refusals, screen: within(runtime.root)};
+        return {...runtime, openedAddresses, refusals, screen: within(runtime.root)};
     };
 
     it('draws every component and refuses nothing', async () => {
@@ -247,7 +252,7 @@ describe('the renderer with the runtime of the worker', () => {
             expect(COMPONENTS_APP).toContain(`<${name}`);
         }
 
-        const {getErrors, refusals, root, screen} = await startRuntime(COMPONENTS_APP);
+        const {getErrors, openedAddresses, refusals, root, screen} = await startRuntime(COMPONENTS_APP);
 
         expect(screen.getByRole('dialog', {name: 'Question'})).toHaveClass('app-dialog');
         expect(screen.getByLabelText('Kind')).toHaveValue('2');
@@ -270,6 +275,17 @@ describe('the renderer with the runtime of the worker', () => {
 
         await waitFor(() => expect(screen.getByLabelText('Item')).toHaveValue('sent'));
 
+        const link = screen.getByRole('link', {name: 'Site'});
+
+        fireEvent.click(link);
+        fireEvent.keyDown(link, {key: 'Enter'});
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(screen.getByText('No text')).toHaveAttribute('role', 'alert'));
+
+        expect(openedAddresses).toEqual(['https://example.com/one', 'https://example.com/one']);
+        expect(screen.getByLabelText('Item')).toHaveValue('sent');
+
         fireEvent.click(screen.getByText('Row one'));
 
         await waitFor(() => expect(screen.getByLabelText('Item')).toHaveValue('row'));
@@ -283,7 +299,7 @@ describe('the renderer with the runtime of the worker', () => {
         await waitFor(() => expect(screen.getByLabelText('Item')).toHaveFocus());
 
         expect(root.querySelectorAll('[class]')).not.toHaveLength(0);
-        expect(getErrors()).toEqual([]);
+        expect(getErrors().map(({message}) => message)).toEqual(['No text']);
         expect(refusals).toEqual([]);
     });
 

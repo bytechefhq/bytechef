@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import * as appModule from './appModule';
-import {settleCall} from './calls';
+import {settleRequest} from './calls';
 import {reportError, setFirstAppLine} from './errors';
 import {setUser} from './hooks';
 import {isEventMessage, isResultMessage} from './protocol';
@@ -26,7 +26,7 @@ export function receiveMessage(data: unknown) {
     if (isEventMessage(data)) {
         dispatchEvent(data);
     } else if (isResultMessage(data)) {
-        settleCall(data);
+        settleRequest(data);
     }
 }
 

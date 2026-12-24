@@ -1,3 +1,7 @@
+export const WRONG_ADDRESS_MESSAGE =
+    'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters and no user ' +
+    'name or password.';
+
 const LINK_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 const MAXIMUM_ADDRESS_LENGTH = 2000;
 

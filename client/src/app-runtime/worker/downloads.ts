@@ -5,6 +5,7 @@ import {
     MAXIMUM_DOWNLOAD_BYTES,
     MAXIMUM_DOWNLOAD_COLUMNS,
     MAXIMUM_DOWNLOAD_ROWS,
+    MAXIMUM_FILE_NAME_LENGTH,
     countDownloadCharacters,
 } from '../shared/download';
 import {sendRequest} from './calls';
@@ -24,6 +25,10 @@ export async function sendDownload(content: DownloadContentType): Promise<void> 
 export function toDownloadContent(fileName: string, content: ContentType): DownloadContentType {
     if (typeof fileName !== 'string' || fileName === '') {
         throw new Error('A file needs a name.');
+    }
+
+    if (fileName.length > MAXIMUM_FILE_NAME_LENGTH) {
+        throw new Error('A file name can have at most 1,000 characters.');
     }
 
     const downloadContent = isTextContent(content)
@@ -108,7 +113,7 @@ function toTable({columns, rows}: TableContentType) {
     const cells: CellType[][] = [];
 
     for (const row of rows) {
-        if (!isObject(row)) {
+        if (!isObject(row) || Array.isArray(row)) {
             throw new Error(FORM_MESSAGE);
         }
 

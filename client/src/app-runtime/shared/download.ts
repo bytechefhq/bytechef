@@ -7,9 +7,9 @@ export const DOWNLOAD_TOO_LARGE_MESSAGE = 'This file is too large to save';
 export const MAXIMUM_DOWNLOAD_BYTES = 5_242_880;
 export const MAXIMUM_DOWNLOAD_COLUMNS = 50;
 export const MAXIMUM_DOWNLOAD_ROWS = 5000;
+export const MAXIMUM_FILE_NAME_LENGTH = 1000;
 
 const BOOLEAN_CHARACTERS = 5;
-const MAXIMUM_FILE_NAME_LENGTH = 1000;
 
 export function countDownloadCharacters(content: DownloadContentType): number {
     let characterCount = content.fileName.length;
