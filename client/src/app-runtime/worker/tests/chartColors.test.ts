@@ -1,12 +1,19 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 describe('takeColors', () => {
+    let holdColors: (typeof import('../chartColors'))['holdColors'];
     let takeColors: (typeof import('../chartColors'))['takeColors'];
+
+    const takeManyColors = (count: number) => {
+        for (let index = 0; index < count; index++) {
+            takeColors('customer', [`Customer ${index}`]);
+        }
+    };
 
     beforeEach(async () => {
         vi.resetModules();
 
-        ({takeColors} = await import('../chartColors'));
+        ({holdColors, takeColors} = await import('../chartColors'));
     });
 
     it('gives new values the lowest free numbers', () => {
@@ -54,5 +61,40 @@ describe('takeColors', () => {
         const colors = takeColors('status', ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']);
 
         expect([...colors].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it('remembers 1,000 values and forgets the one that was away the longest', () => {
+        takeColors('status', ['open', 'closed']);
+        takeManyColors(998);
+
+        expect(takeColors('status', ['closed'])).toEqual([1]);
+
+        takeManyColors(999);
+
+        expect(takeColors('status', ['closed'])).toEqual([1]);
+
+        takeManyColors(1000);
+
+        expect(takeColors('status', ['closed'])).toEqual([0]);
+    });
+
+    it('forgets no color of a chart on the page', () => {
+        const releaseFirst = holdColors('status', ['open', 'closed']);
+        const releaseSecond = holdColors('status', ['closed']);
+
+        takeColors('status', ['open', 'closed']);
+        takeManyColors(1500);
+
+        expect(takeColors('status', ['closed'])).toEqual([1]);
+
+        releaseFirst();
+        takeManyColors(1500);
+
+        expect(takeColors('status', ['closed'])).toEqual([1]);
+
+        releaseSecond();
+        takeManyColors(1500);
+
+        expect(takeColors('status', ['closed'])).toEqual([0]);
     });
 });
