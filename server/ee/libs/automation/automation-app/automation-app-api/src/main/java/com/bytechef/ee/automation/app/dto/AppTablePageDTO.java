@@ -17,5 +17,5 @@ import java.util.Map;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record ByteChefAppTablePageDTO(List<Map<String, Object>> rows, long total) {
+public record AppTablePageDTO(List<Map<String, Object>> rows, long total) {
 }

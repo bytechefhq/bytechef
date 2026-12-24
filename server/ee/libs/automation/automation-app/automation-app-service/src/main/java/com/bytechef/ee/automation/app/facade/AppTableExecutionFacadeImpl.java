@@ -9,8 +9,8 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -72,9 +72,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @ConditionalOnEEVersion
-public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExecutionFacade {
+public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(ByteChefAppTableExecutionFacadeImpl.class);
+    private static final Logger log = LoggerFactory.getLogger(AppTableExecutionFacadeImpl.class);
 
     private static final int MAX_LIMIT = 200;
 
@@ -88,7 +88,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     private final TransactionTemplate transactionTemplate;
 
     @SuppressFBWarnings("EI")
-    public ByteChefAppTableExecutionFacadeImpl(
+    public AppTableExecutionFacadeImpl(
         AppInstanceService appInstanceService, AppReachResolver appReachResolver, AppService appService,
         ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
         ObjectProvider<DataTableRowService> dataTableRowServiceProvider,
@@ -153,7 +153,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     @Override
-    public ByteChefAppTablePageDTO list(String key, ByteChefAppTableQueryDTO query) {
+    public AppTablePageDTO list(String key, AppTableQueryDTO query) {
         return execute(key, AppDataTableOperation.READ, tableCall -> {
             if (query == null) {
                 throw newRequestInvalidException("The query is missing");
@@ -189,7 +189,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 rows.add(toRow(tableCall, dataTableRow));
             }
 
-            return new ByteChefAppTablePageDTO(
+            return new AppTablePageDTO(
                 rows,
                 dataTableRowService.countRows(tableCall.dataTableId(), conditions, tableCall.environmentId()));
         });

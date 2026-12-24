@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record ByteChefAppTableQueryDTO(
+public record AppTableQueryDTO(
     @Nullable List<List<DataTableRowFilter>> conditions, @Nullable List<DataTableRowSort> sorts, int limit,
     int offset) {
 }

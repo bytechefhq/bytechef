@@ -17,7 +17,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -51,7 +51,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  *
  * @author Ivica Cardic
  */
-class ByteChefAppTableExecutionFacadeTest {
+class AppTableExecutionFacadeTest {
 
     private final StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
@@ -97,7 +97,7 @@ class ByteChefAppTableExecutionFacadeTest {
         ObjectProvider<DataTableService> dataTableServiceProvider = beanFactory.getBeanProvider(
             DataTableService.class);
 
-        ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade = new ByteChefAppTableExecutionFacadeImpl(
+        AppTableExecutionFacade appTableExecutionFacade = new AppTableExecutionFacadeImpl(
             appInstanceService, appReachResolver, appService, dataTableRowFacadeProvider,
             dataTableRowServiceProvider, dataTableServiceProvider, externalInvocationRecorder,
             mock(PlatformTransactionManager.class));
@@ -109,7 +109,7 @@ class ByteChefAppTableExecutionFacadeTest {
                 new AppPrincipal("public", 1L, 2L, 3L, Environment.PRODUCTION, new AppUser(4L, "user")), null));
 
         assertThatThrownBy(
-            () -> byteChefAppTableExecutionFacade.list("requests", new ByteChefAppTableQueryDTO(null, null, 10, 0)))
+            () -> appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0)))
                 .isInstanceOf(ConfigurationException.class)
                 .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey());

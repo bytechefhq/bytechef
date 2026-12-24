@@ -8,11 +8,11 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
@@ -306,17 +306,17 @@ class ByteChefAppCallRequestReader {
             readOptionalText(errorJsonNode, "detail"));
     }
 
-    private ByteChefAppTableQueryDTO readQuery(JsonNode bodyJsonNode) {
+    private AppTableQueryDTO readQuery(JsonNode bodyJsonNode) {
         JsonNode queryJsonNode = bodyJsonNode.get("query");
 
         if (queryJsonNode == null) {
-            return new ByteChefAppTableQueryDTO(List.of(), List.of(), DEFAULT_LIMIT, 0);
+            return new AppTableQueryDTO(List.of(), List.of(), DEFAULT_LIMIT, 0);
         }
 
         requireObject(queryJsonNode, "query");
         requireFields(queryJsonNode, Set.of("conditions", "limit", "offset", "sorts"));
 
-        return new ByteChefAppTableQueryDTO(
+        return new AppTableQueryDTO(
             readConditions(queryJsonNode), readSorts(queryJsonNode), readInt(queryJsonNode, "limit", DEFAULT_LIMIT),
             readInt(queryJsonNode, "offset", 0));
     }
