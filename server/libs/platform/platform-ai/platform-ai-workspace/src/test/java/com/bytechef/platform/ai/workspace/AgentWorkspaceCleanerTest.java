@@ -60,7 +60,7 @@ class AgentWorkspaceCleanerTest {
         when(jobPrincipalAccessor.getType()).thenReturn(PlatformType.AUTOMATION);
         when(jobPrincipalAccessor.isJobPrincipalPresent(anyLong())).thenReturn(true);
         when(jobPrincipalAccessor.isJobPrincipalWorkflowPresent(anyLong(), anyLong())).thenReturn(true);
-        when(tenantService.getTenantIds()).thenReturn(List.of("tenant_one"));
+        when(tenantService.getTenantIdsIncludingPendingDeletion()).thenReturn(List.of("tenant_one"));
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
     }
 
@@ -165,7 +165,8 @@ class AgentWorkspaceCleanerTest {
     void testCleanKeepsTheTenantDirectoriesWhenTheTenantsCannotBeListed() throws IOException {
         Path workspace = createDirectory("tenant_two/automation/11/staging/21/default", Instant.now());
 
-        when(tenantService.getTenantIds()).thenThrow(new IllegalStateException("database down"));
+        when(tenantService.getTenantIdsIncludingPendingDeletion())
+            .thenThrow(new IllegalStateException("database down"));
 
         createCleaner(null, tenantService, jobPrincipalAccessor).clean();
 

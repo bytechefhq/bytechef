@@ -378,12 +378,10 @@ public class AccountController {
             throw new EmailAlreadyUsedException();
         }
 
-        if (tenantService.isMultiTenantEnabled()) {
-            List<String> tenantIds = tenantService.getTenantIdsByUserEmail(userDTO.getEmail());
+        if (existingUser.isEmpty() && tenantService.isMultiTenantEnabled() &&
+            tenantService.tenantIdsByUserEmailExist(userDTO.getEmail())) {
 
-            if (!tenantIds.isEmpty() && !tenantIds.contains(TenantContext.getCurrentTenantId())) {
-                throw new EmailAlreadyUsedException();
-            }
+            throw new EmailAlreadyUsedException();
         }
 
         Optional<User> user;

@@ -46,6 +46,16 @@ public class RemoteTenantServiceClient implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        return loadBalancedRestClient.get(
+            uriBuilder -> uriBuilder
+                .host(CONFIGURATION_APP)
+                .path(TENANT_SERVICE + "/get-tenant-ids-including-pending-deletion")
+                .build(),
+            new ParameterizedTypeReference<>() {});
+    }
+
+    @Override
     public boolean isMultiTenantEnabled() {
         return true;
     }

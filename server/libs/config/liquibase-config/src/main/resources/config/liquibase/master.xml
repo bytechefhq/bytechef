@@ -80,4 +80,7 @@
 
     <!-- scheduler lock -->
     <includeAll path="classpath:config/liquibase/changelog/scheduler/" relativeToChangelogFile="false" errorIfMissingOrEmpty="false" contextFilter="mono or scheduler or configuration" />
+
+    <!-- tenant deletion, in the public schema only -->
+    <includeAll path="classpath:config/liquibase/changelog/tenant/" relativeToChangelogFile="false" errorIfMissingOrEmpty="false" contextFilter="mono or configuration or execution or user" />
 </databaseChangeLog>
