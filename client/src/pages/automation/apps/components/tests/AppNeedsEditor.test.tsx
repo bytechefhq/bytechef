@@ -491,7 +491,7 @@ describe('AppNeedsEditor', () => {
             expect(screen.getByRole('checkbox', {name: 'Linked customer code'})).not.toBeChecked();
             expect(screen.queryByRole('checkbox', {name: 'Writable counter'})).not.toBeInTheDocument();
             expect(
-                screen.getByText('Link columns of the data table that the app does not use: counter')
+                screen.getByText('Link columns of the data table that an app cannot use: counter')
             ).toBeInTheDocument();
 
             await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
@@ -578,6 +578,49 @@ describe('AppNeedsEditor', () => {
 
             expect(await screen.findByRole('option', {name: 'title'})).toBeInTheDocument();
             expect(screen.queryByRole('option', {name: 'customer'})).not.toBeInTheDocument();
+        });
+
+        it('keeps the owner column, the writable columns and the links when the same table is chosen again', async () => {
+            const editedNeed = {
+                columns: ordersNeed.columns,
+                links: [{...customerLink, columns: [{name: 'code', type: 'STRING'}, nameColumn], labelColumn: 'code'}],
+                ownerColumn: 'title',
+                writableColumns: ['customer'],
+            };
+
+            useOrdersNeed({...editedNeed, operations: ['READ', 'CREATE']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await chooseOption('Data table', 'orders');
+
+            expect(await saveAndGetTable()).toMatchObject(editedNeed);
+        });
+
+        it('leaves a link column out and takes it back', async () => {
+            useOrdersNeed({operations: ['READ', 'CREATE'], writableColumns: ['customer']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(screen.queryByRole('checkbox', {name: 'Linked customer name'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox', {name: 'Writable customer'})).not.toBeInTheDocument();
+            expect(screen.queryByText(readSentence)).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox', {name: 'Use link counter'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(screen.getByRole('checkbox', {name: 'Linked customer name'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'Writable customer'})).not.toBeChecked();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(await saveAndGetTable()).toMatchObject({
+                columns: [{name: 'title', type: 'STRING'}],
+                links: [],
+                writableColumns: [],
+            });
         });
 
         it('offers no columns of another table once the link moved, and says how to follow it', () => {

@@ -81,7 +81,7 @@ export const describeMovedLinks = (columns: string[]): AppLinkTextI[] =>
         ? columns.map((column) => `The column '${toVisibleName(column)}'`)
         : ['A link column of this table']
     ).map((subject) => ({
-        text: `${subject} now links to another table than before. If that table has another name, change the app first.`,
+        text: `${subject} no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.`,
         warning: true,
     }));
 

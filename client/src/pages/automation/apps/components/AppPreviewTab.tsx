@@ -188,14 +188,10 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const hasMovedLink = ({key, links}: AppTableNeedType) =>
         links.length > 0 && !!savedChoices.tables[key] && !!preview?.missingNeeds.includes(`table ${key}`);
 
-    const getLinkTexts = (tableNeed: AppTableNeedType) => {
-        const dataTable = dataTablesData?.dataTables.find(({id}) => id === savedChoices.tables[tableNeed.key]);
-
-        return [
-            ...(hasMovedLink(tableNeed) ? describeMovedLinks(getMovedLinkColumns(tableNeed.links, dataTable)) : []),
-            ...getTableLinkTexts(tableNeed),
-        ];
-    };
+    const getLinkTexts = (tableNeed: AppTableNeedType) => [
+        ...(hasMovedLink(tableNeed) ? describeMovedLinks(getMovedLinkColumns(tableNeed.links)) : []),
+        ...getTableLinkTexts(tableNeed),
+    ];
 
     const linkMoved = acceptedNeeds.tables.some(hasMovedLink);
 

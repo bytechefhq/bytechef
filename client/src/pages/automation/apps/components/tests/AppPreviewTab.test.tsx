@@ -14,9 +14,15 @@ import AppPreviewTab from '../AppPreviewTab';
 
 const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
 
+const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
+    RENAMED_LINK_COLUMNS: [
+        {link: {targetDataTableName: 'clients'}, name: 'customer', type: 'LINK'},
+        {link: {targetDataTableName: 'suppliers'}, name: 'supplier', type: 'LINK'},
+    ],
+}));
+
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
-    dataTableColumns: [] as Record<string, unknown>[],
     preview: undefined as Record<string, unknown> | undefined,
 }));
 
@@ -28,7 +34,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     useDataTablesQuery: vi.fn(() =>
         projectsHoisted.failing
             ? {data: undefined, isError: true}
-            : {data: {dataTables: [{baseName: 'requests', columns: hoisted.dataTableColumns, id: '40'}]}}
+            : {data: {dataTables: [{baseName: 'requests', columns: RENAMED_LINK_COLUMNS, id: '40'}]}}
     ),
     useRotateAppPreviewKeyMutation: vi.fn(),
     useSetAppPreviewChoicesMutation: vi.fn(),
@@ -100,7 +106,6 @@ describe('AppPreviewTab', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
-        hoisted.dataTableColumns = [];
         projectsHoisted.failing = false;
         projectsHoisted.loading = false;
 
@@ -218,7 +223,7 @@ describe('AppPreviewTab', () => {
                     "With each row, the app also shows name of its entry in 'customers' (column 'customer')."
                 )
             ).toBeInTheDocument();
-            expect(screen.queryByText(/now links to another table/)).not.toBeInTheDocument();
+            expect(screen.queryByText(/no longer links to the table/)).not.toBeInTheDocument();
             expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
         });
 
@@ -229,7 +234,7 @@ describe('AppPreviewTab', () => {
 
             expect(
                 screen.getByText(
-                    "The column 'customer' now links to another table than before. If that table has another name, change the app first."
+                    "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first."
                 )
             ).toBeInTheDocument();
 
@@ -246,18 +251,16 @@ describe('AppPreviewTab', () => {
             });
         });
 
-        it('names the moved one of several links by the table it links to now', () => {
-            hoisted.dataTableColumns = [
-                {link: {targetDataTableName: 'customers'}, name: 'customer', type: 'LINK'},
-                {link: {targetDataTableName: 'vendors'}, name: 'supplier', type: 'LINK'},
-            ];
-
+        it('names no column when one of several links moved', () => {
             useTableNeed([toLinkNeed('customer', 'customers'), toLinkNeed('supplier', 'suppliers')], true, true);
 
             renderTab();
 
-            expect(screen.getByText(/^The column 'supplier' now links to another table/)).toBeInTheDocument();
-            expect(screen.queryByText(/^The column 'customer' now links/)).not.toBeInTheDocument();
+            expect(
+                screen.getByText(
+                    'A link column of this table no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.'
+                )
+            ).toBeInTheDocument();
         });
 
         it('says nothing of a moved link while the table is filled', () => {
@@ -265,7 +268,7 @@ describe('AppPreviewTab', () => {
 
             renderTab();
 
-            expect(screen.queryByText(/now links to another table/)).not.toBeInTheDocument();
+            expect(screen.queryByText(/no longer links to the table/)).not.toBeInTheDocument();
             expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
         });
     });

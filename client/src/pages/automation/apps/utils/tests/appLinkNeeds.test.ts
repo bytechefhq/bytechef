@@ -1,7 +1,16 @@
-import {ColumnType, DataTablesQuery} from '@/shared/middleware/graphql';
+import {AppDataTableOperation, AppKind, ColumnType, DataTablesQuery} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
-import {getLinkableColumns, getMovedLinkColumns, toLinkNeeds, toggleLinkedColumn} from '../appLinkNeeds';
+import {
+    addLink,
+    chooseDataTable,
+    getLinkableColumns,
+    getMovedLinkColumns,
+    removeLink,
+    toLinkNeeds,
+    toggleLinkedColumn,
+} from '../appLinkNeeds';
+import {AppTableNeedType, EMPTY_APP_NEEDS, validateAppNeeds} from '../appNeeds';
 
 type DataTableType = DataTablesQuery['dataTables'][number];
 
@@ -107,6 +116,17 @@ describe('toggleLinkedColumn', () => {
         expect(toggle(labelledLink, 'code', false, 'name').labelColumn).toBe('name');
     });
 
+    it('keeps the label when the data table shows no column and an earlier text column is chosen', () => {
+        expect(toggle(link, 'code', true).labelColumn).toBe('name');
+    });
+
+    it('takes the column the data table shows as the label once it is chosen', () => {
+        const codeLink = {...link, columns: [{name: 'code', type: ColumnType.String}], labelColumn: 'code'};
+
+        expect(toggle(codeLink, 'name', true, 'name').labelColumn).toBe('name');
+        expect(toggle(codeLink, 'name', true).labelColumn).toBe('code');
+    });
+
     it('keeps a chosen column the linked table no longer has until it is unchecked', () => {
         const goneColumn = {name: 'gone', type: ColumnType.String};
 
@@ -118,22 +138,113 @@ describe('toggleLinkedColumn', () => {
 });
 
 describe('getMovedLinkColumns', () => {
-    const otherLink = {...link, column: 'supplier'};
-
     it('names the only link of the need', () => {
-        expect(getMovedLinkColumns([link], undefined)).toEqual(['customer']);
+        expect(getMovedLinkColumns([link])).toEqual(['customer']);
     });
 
-    it('names the links whose table has another name now', () => {
-        const dataTable = toDataTable('40', 'requests', [
-            {link: toLink('41', 'Customers'), name: 'customer', type: 'LINK'},
-            {link: toLink('42', 'counters'), name: 'supplier', type: 'LINK'},
+    it('names none of several links, as it cannot tell which one moved', () => {
+        expect(getMovedLinkColumns([link, {...link, column: 'supplier'}])).toEqual([]);
+    });
+});
+
+describe('chooseDataTable', () => {
+    const suppliers = toDataTable('44', 'suppliers', [{name: 'title', type: 'STRING'}]);
+
+    const requests = toDataTable('40', 'requests', [
+        {name: 'title', type: 'STRING'},
+        {name: 'requester', type: 'STRING'},
+        {link: toLink('41', 'customers', 'name'), name: 'customer', type: 'LINK'},
+        {link: toLink('44', 'suppliers'), name: 'supplier', type: 'LINK'},
+    ]);
+
+    const wideLink = {
+        ...link,
+        columns: [
+            {name: 'code', type: ColumnType.String},
+            {name: 'name', type: ColumnType.String},
+        ],
+        labelColumn: 'code',
+    };
+
+    const movedLink = {
+        column: 'supplier',
+        columns: [{name: 'label', type: ColumnType.String}],
+        labelColumn: 'label',
+        tableName: 'vendors',
+    };
+
+    const need: AppTableNeedType = {
+        columns: [
+            {name: 'title', type: ColumnType.String},
+            {name: 'requester', type: ColumnType.String},
+            {name: 'gone', type: ColumnType.String},
+            {name: 'customer', type: ColumnType.Link},
+            {name: 'supplier', type: ColumnType.Link},
+        ],
+        key: 'requests',
+        links: [wideLink, movedLink],
+        operations: [AppDataTableOperation.Read, AppDataTableOperation.Create],
+        ownerColumn: 'requester',
+        serverSetValues: [],
+        tableName: 'requests',
+        writableColumns: ['title', 'gone', 'customer'],
+    };
+
+    const allTables = [requests, customers, suppliers];
+
+    it('keeps the owner column, the writable columns and the links that did not move for the same table', () => {
+        const chosenNeed = chooseDataTable(need, requests, allTables);
+
+        expect(chosenNeed.ownerColumn).toBe('requester');
+        expect(chosenNeed.writableColumns).toEqual(['title', 'customer']);
+        expect(chosenNeed.columns.map(({name}) => name)).toEqual(['title', 'requester', 'customer', 'supplier']);
+        expect(chosenNeed.links).toEqual([
+            wideLink,
+            {
+                column: 'supplier',
+                columns: [{name: 'title', type: 'STRING'}],
+                labelColumn: 'title',
+                tableName: 'suppliers',
+            },
         ]);
-
-        expect(getMovedLinkColumns([link, otherLink], dataTable)).toEqual(['supplier']);
     });
 
-    it('names none when it cannot tell which of several links moved', () => {
-        expect(getMovedLinkColumns([link, otherLink], undefined)).toEqual([]);
+    it('keeps an owner column the same table no longer has, so that saving is refused', () => {
+        const chosenNeed = chooseDataTable({...need, ownerColumn: 'gone'}, requests, allTables);
+
+        expect(chosenNeed.ownerColumn).toBe('gone');
+        expect(validateAppNeeds(AppKind.Bytechef, {...EMPTY_APP_NEEDS, tables: [chosenNeed]})).toEqual([
+            "The owner column 'gone' is not a column of 'requests'.",
+        ]);
+    });
+
+    it('keeps a link column of the same table left out', () => {
+        const chosenNeed = chooseDataTable(removeLink(need, 'supplier'), requests, allTables);
+
+        expect(chosenNeed.links).toEqual([wideLink]);
+        expect(chosenNeed.columns.map(({name}) => name)).toEqual(['title', 'requester', 'customer']);
+    });
+
+    it('starts again for another table', () => {
+        expect(chooseDataTable(need, customers, allTables)).toMatchObject({
+            links: [],
+            ownerColumn: null,
+            tableName: 'customers',
+            writableColumns: [],
+        });
+    });
+
+    it('removes a link with its column and its writable entry, and adds it again', () => {
+        const smallerNeed = removeLink(need, 'customer');
+
+        expect(smallerNeed.links).toEqual([movedLink]);
+        expect(smallerNeed.columns.map(({name}) => name)).not.toContain('customer');
+        expect(smallerNeed.writableColumns).toEqual(['title', 'gone']);
+
+        const widerNeed = addLink(smallerNeed, link);
+
+        expect(widerNeed.links).toEqual([movedLink, link]);
+        expect(widerNeed.columns.at(-1)).toEqual({name: 'customer', type: 'LINK'});
+        expect(widerNeed.writableColumns).toEqual(['title', 'gone']);
     });
 });

@@ -445,6 +445,53 @@ describe('CreateByteChefAppApprovalBody', () => {
             expect(screen.queryAllByText(/can then no longer be deleted/)).toHaveLength(blocksDeletes ? 1 : 0);
         });
 
+        it('warns about deleting when a new table links to a planned table that exists already', () => {
+            const newTable = {
+                key: 'requests',
+                links: {customer: {columns: ['name']}},
+                newColumns: [{linkTo: {tableKey: 'customers'}, name: 'customer', type: 'LINK'}],
+                newTableName: 'requests',
+                operations: ['READ'],
+            };
+
+            const customers = {columns: ['name'], dataTableId: 41, key: 'customers', operations: ['READ']};
+
+            renderCreate({plan: {...plan, tables: [newTable, customers]}}, true);
+
+            expect(screen.getByText(/can then no longer be deleted/)).toBeInTheDocument();
+        });
+
+        it.each([
+            ['runs', {...answer(), byteChefAppPlanReview: neverAnswer}, 'Checking the plan.'],
+            ['fails', {MyWorkspaceScopes: answer().MyWorkspaceScopes}, 'Retry'],
+        ])('names no table from the old review when a new one %s', async (_case, nextAnswers, reason) => {
+            stubGraphQl(answer({links: [reviewedLink]}));
+
+            const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+            renderWithoutProviders(
+                <QueryClientProvider client={queryClient}>
+                    <CreateByteChefAppApprovalBody
+                        args={{plan: linkedPlan}}
+                        blockedReasonId="reason"
+                        onBlockedChange={vi.fn()}
+                        resolved={false}
+                    />
+                </QueryClientProvider>
+            );
+
+            expect(await screen.findByText(READ_SENTENCE)).toBeInTheDocument();
+
+            stubGraphQl(nextAnswers);
+
+            act(() => void queryClient.invalidateQueries());
+
+            await waitFor(() => expect(document.body).toHaveTextContent(reason));
+
+            expect(screen.getByText(UNNAMED_READ_SENTENCE)).toBeInTheDocument();
+            expect(screen.queryByText(READ_SENTENCE)).not.toBeInTheDocument();
+        });
+
         it('says that a new link column opens something even when the plan lists no linked columns', () => {
             const newTable = {
                 key: 'requests',
@@ -633,10 +680,10 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
             expect(screen.getByText(READ_SENTENCE)).toBeInTheDocument();
         });
 
-        it('does not call a link changed that the plan repeats without the id of its table', async () => {
+        it('marks a link to another table of the same name as changed', async () => {
             stubLinkedState();
 
-            const links = {customer: {columns: ['name', 'city'], labelColumn: 'name'}};
+            const links = {customer: {columns: ['name', 'city'], dataTableId: 51, labelColumn: 'name'}};
 
             const onBlockedChange = renderUpdate({
                 ...args,
@@ -645,7 +692,43 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
             await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
 
-            expect(screen.getByText("customer: links to 'customers'").closest('li')).not.toHaveTextContent(/Added/);
+            const toItem = (id: number) =>
+                screen.getByText(`customer: links to 'customers' (data table ${id})`).closest('li');
+
+            expect(toItem(51)).toHaveTextContent(/Added$/);
+            expect(toItem(41)).toHaveTextContent(/Removed$/);
+        });
+
+        it('does not mark an unchanged link while the review is pending', async () => {
+            const linkedState = () =>
+                builderState({
+                    plan: {...linkedPlan, screens: ['An old screen']},
+                    tables: [
+                        {
+                            key: 'requests',
+                            links: [
+                                {
+                                    column: 'customer',
+                                    columns: [{name: 'name', type: 'STRING'}],
+                                    labelColumn: 'name',
+                                    tableName: 'customers',
+                                },
+                            ],
+                            tableName: 'equipment_requests',
+                        },
+                    ],
+                });
+
+            stubGraphQl({...answer(), byteChefAppBuilderState: linkedState, byteChefAppPlanReview: neverAnswer});
+
+            renderUpdate({...args, plan: linkedPlan});
+
+            expect(await screen.findByText('An old screen')).toBeInTheDocument();
+
+            const linkTargets = screen.getAllByText(/^customer: links to/);
+
+            expect(linkTargets).toHaveLength(1);
+            expect(linkTargets[0].closest('li')).not.toHaveTextContent(/Added|Removed/);
         });
 
         it('names no table from a review of a plan that was replaced', async () => {

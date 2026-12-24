@@ -82,7 +82,7 @@ describe('appDeployedNeeds', () => {
             expect(getMissingNeedLinkTexts(missingNeed)).toEqual([readText]);
             expect(getMissingNeedLinkTexts({...missingNeed, linkColumn: 'customer'})).toEqual([
                 {
-                    text: "The column 'customer' now links to another table than before. If that table has another name, change the app first.",
+                    text: "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
                     warning: true,
                 },
                 readText,

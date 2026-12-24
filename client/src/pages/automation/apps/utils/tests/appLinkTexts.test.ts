@@ -100,11 +100,11 @@ describe('describeMovedLinks', () => {
     it('names each column whose link moved', () => {
         expect(describeMovedLinks(['customer', 'ow\u202Ener'])).toEqual([
             {
-                text: "The column 'customer' now links to another table than before. If that table has another name, change the app first.",
+                text: "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
                 warning: true,
             },
             {
-                text: "The column 'ow<U+202E>ner' now links to another table than before. If that table has another name, change the app first.",
+                text: "The column 'ow<U+202E>ner' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
                 warning: true,
             },
         ]);
@@ -112,7 +112,7 @@ describe('describeMovedLinks', () => {
 
     it('still says it when the column is not known', () => {
         expect(describeMovedLinks([])[0].text).toBe(
-            'A link column of this table now links to another table than before. If that table has another name, change the app first.'
+            'A link column of this table no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.'
         );
     });
 });

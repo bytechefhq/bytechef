@@ -188,7 +188,7 @@ const describeLinkItems = (link: TableLinkI): PlanItemI[] => {
     const {column, columns, dataTableId, labelColumn, tableKey, tableName} = link;
 
     const columnId = column.toLowerCase();
-    const targetId = tableName?.toLowerCase() ?? dataTableId ?? tableKey ?? '';
+    const targetId = dataTableId ?? tableKey ?? tableName?.toLowerCase() ?? '';
 
     return [
         {id: `${columnId}:table:${targetId}`, text: `${column}: links to ${describeLinkTarget(link)}`},
