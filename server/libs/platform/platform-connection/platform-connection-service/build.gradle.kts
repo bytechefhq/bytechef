@@ -6,6 +6,7 @@ dependencies {
     implementation("org.springframework.data:spring-data-jdbc")
     api(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     implementation(project(":server:libs:core:commons:commons-util"))
+    implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":sdks:backend:java:component-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-api"))

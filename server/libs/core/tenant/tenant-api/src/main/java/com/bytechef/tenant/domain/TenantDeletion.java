@@ -17,6 +17,7 @@
 package com.bytechef.tenant.domain;
 
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The deletion of a tenant. The record is kept after the tenant's data is gone, so its id is never used again.
@@ -24,7 +25,8 @@ import java.time.Instant;
  * @author Ivica Cardic
  */
 public record TenantDeletion(
-    String tenantId, Status status, String requestedBy, Instant requestedDate, Instant purgeAfter) {
+    String tenantId, Status status, String requestedBy, Instant requestedDate, Instant purgeAfter,
+    @Nullable Instant teardownDate) {
 
     /**
      * Stored by ordinal: append new values, never reorder them.

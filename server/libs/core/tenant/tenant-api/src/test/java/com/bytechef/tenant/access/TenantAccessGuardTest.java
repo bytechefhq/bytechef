@@ -16,6 +16,7 @@
 
 package com.bytechef.tenant.access;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -100,6 +101,22 @@ class TenantAccessGuardTest {
             throw new IllegalStateException("migration failed");
         })).isInstanceOf(IllegalStateException.class);
 
+        assertThatThrownBy(tenantAccessGuard::checkCurrentTenant).isInstanceOf(InactiveTenantException.class);
+    }
+
+    @Test
+    void testRunAsTeardownAllowsInactiveTenantUntilItEnds() throws Exception {
+        when(tenantDeletionService.isInactive(TENANT_ID)).thenReturn(true);
+
+        TenantContext.setCurrentTenantId(TENANT_ID);
+
+        TenantAccessGuard.runAsTeardown(() -> {
+            tenantAccessGuard.checkCurrentTenant();
+
+            assertThat(TenantAccessGuard.isTeardown()).isTrue();
+        });
+
+        assertThat(TenantAccessGuard.isTeardown()).isFalse();
         assertThatThrownBy(tenantAccessGuard::checkCurrentTenant).isInstanceOf(InactiveTenantException.class);
     }
 }

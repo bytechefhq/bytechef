@@ -37,6 +37,9 @@ import com.bytechef.platform.scheduler.jobrunr.job.ScheduledFireTimeFilter;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
+import com.bytechef.tenant.TenantContext;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import javax.sql.DataSource;
@@ -61,6 +64,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
  * Wires JobRunr OSS by hand when {@code bytechef.scheduler.provider=jobrunr}. Nothing here is created under another
@@ -86,11 +90,12 @@ public class JobRunrSchedulerConfiguration {
 
     /**
      * Stores the jobs in the application database. JobRunr creates and migrates its own {@code jobrunr_*} tables on
-     * start.
+     * start. The tables are in the {@code public} schema, so its connections are opened for the default tenant,
+     * whichever tenant schedules or cancels a job.
      */
     @Bean(destroyMethod = "close")
     StorageProvider jobRunrStorageProvider(DataSource dataSource, JsonMapper jobRunrJsonMapper) {
-        StorageProvider storageProvider = SqlStorageProviderFactory.using(dataSource);
+        StorageProvider storageProvider = SqlStorageProviderFactory.using(new DefaultTenantDataSource(dataSource));
 
         storageProvider.setJobMapper(new JobMapper(jobRunrJsonMapper));
 
@@ -229,6 +234,26 @@ public class JobRunrSchedulerConfiguration {
             backgroundJobServer.start();
 
             log.debug("JobRunr background job server started");
+        }
+    }
+
+    private static final class DefaultTenantDataSource extends DelegatingDataSource {
+
+        private DefaultTenantDataSource(DataSource dataSource) {
+            super(dataSource);
+        }
+
+        @Override
+        public Connection getConnection() throws SQLException {
+            String currentTenantId = TenantContext.getCurrentTenantId();
+
+            TenantContext.setCurrentTenantId(TenantContext.DEFAULT_TENANT_ID);
+
+            try {
+                return super.getConnection();
+            } finally {
+                TenantContext.setCurrentTenantId(currentTenantId);
+            }
         }
     }
 }

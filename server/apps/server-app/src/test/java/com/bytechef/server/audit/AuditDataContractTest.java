@@ -100,6 +100,8 @@ class AuditDataContractTest {
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
+    private static final String TENANT_TEARDOWN =
+        "run by the server for a tenant pending deletion, whose request is recorded in tenant_deletion";
     private static final String TOOL_SETTING = "parameter or skill edit of a tool of an audited MCP or A2A server";
     private static final String TRIGGER_INTERNAL = "trigger bookkeeping of an audited enable";
     private static final String VALIDATION = "read-only validation";
@@ -190,6 +192,7 @@ class AuditDataContractTest {
         Map.entry("IntegrationInstanceConfigurationFacadeImpl.updateIntegrationInstanceConfigurationTags", TAGS),
         Map.entry("IntegrationInstanceConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("IntegrationInstanceConfigurationPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("IntegrationInstanceFacadeImpl.disableIntegrationInstanceTriggers", TENANT_TEARDOWN),
         Map.entry("IntegrationInstanceFacadeImpl.enableIntegrationInstanceWorkflowTriggers", TRIGGER_INTERNAL),
         Map.entry("IntegrationInstanceFacadeImpl.provisionIntegrationInstance", DELEGATES),
         Map.entry("IntegrationInstanceFacadeImpl.updateIntegrationInstanceConfigurationWorkflowTriggers",
@@ -233,6 +236,7 @@ class AuditDataContractTest {
         Map.entry("ProjectCodeWorkflowFacadeImpl.restoreCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("ProjectCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
         Map.entry("ProjectCodeWorkflowFacadeImpl.updateCodeWorkflowSource", DEFINITION_EDIT),
+        Map.entry("ProjectDeploymentFacadeImpl.disableProjectDeploymentTriggers", TENANT_TEARDOWN),
         Map.entry("ProjectDeploymentFacadeImpl.resolveProjectDeploymentLineage", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentFacadeImpl.updateProjectDeploymentTags", TAGS),
         Map.entry("ProjectDeploymentPromotionContributor.dependencies", PROMOTION_PREVIEW),

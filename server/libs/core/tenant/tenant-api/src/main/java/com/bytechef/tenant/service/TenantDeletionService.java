@@ -18,6 +18,7 @@ package com.bytechef.tenant.service;
 
 import com.bytechef.tenant.domain.TenantDeletion;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +30,11 @@ import org.jspecify.annotations.Nullable;
 public interface TenantDeletionService {
 
     Optional<TenantDeletion> fetchTenantDeletion(String tenantId);
+
+    /**
+     * Returns the deletions that are pending and whose teardown is not complete.
+     */
+    List<TenantDeletion> getPendingTeardowns();
 
     /**
      * Returns whether the tenant's deletion was requested or carried out. The answer comes from memory: a request made
@@ -51,4 +57,10 @@ public interface TenantDeletionService {
      * @throws IllegalStateException if the tenant is not pending deletion
      */
     void markPurged(String tenantId);
+
+    /**
+     * Records that everything the tenant had running is stopped. It does nothing if the tenant is no longer pending
+     * deletion.
+     */
+    void markTornDown(String tenantId);
 }

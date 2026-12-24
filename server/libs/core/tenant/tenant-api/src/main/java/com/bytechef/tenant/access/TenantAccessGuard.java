@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  */
 public class TenantAccessGuard {
 
-    private static final ThreadLocal<Boolean> maintenance = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<Scope> currentScope = ThreadLocal.withInitial(() -> Scope.NONE);
 
     private final Supplier<@Nullable TenantDeletionService> tenantDeletionServiceSupplier;
 
@@ -47,15 +47,23 @@ public class TenantAccessGuard {
      * thread only.
      */
     public static void runAsMaintenance(TenantContext.Runnable runnable) throws Exception {
-        boolean previousMaintenance = maintenance.get();
+        runInScope(Scope.MAINTENANCE, runnable);
+    }
 
-        maintenance.set(true);
+    /**
+     * Runs the teardown of a tenant pending deletion. A connection opened for the tenant sees only the tenant's own
+     * schema and not {@code public}, so that a query fails when the schema is gone, instead of reaching the rows of
+     * {@code public}. It applies to the current thread only, and not to a transaction that is already open.
+     */
+    public static void runAsTeardown(TenantContext.Runnable runnable) throws Exception {
+        runInScope(Scope.TEARDOWN, runnable);
+    }
 
-        try {
-            runnable.run();
-        } finally {
-            maintenance.set(previousMaintenance);
-        }
+    /**
+     * Returns whether the current thread runs inside {@link #runAsTeardown(TenantContext.Runnable)}.
+     */
+    public static boolean isTeardown() {
+        return currentScope.get() == Scope.TEARDOWN;
     }
 
     /**
@@ -64,7 +72,7 @@ public class TenantAccessGuard {
     public void checkCurrentTenant() {
         String tenantId = TenantContext.getCurrentTenantId();
 
-        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId) || maintenance.get()) {
+        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId) || currentScope.get() != Scope.NONE) {
             return;
         }
 
@@ -73,5 +81,21 @@ public class TenantAccessGuard {
         if (tenantDeletionService != null && tenantDeletionService.isInactive(tenantId)) {
             throw new InactiveTenantException(tenantId);
         }
+    }
+
+    private static void runInScope(Scope scope, TenantContext.Runnable runnable) throws Exception {
+        Scope previousScope = currentScope.get();
+
+        currentScope.set(scope);
+
+        try {
+            runnable.run();
+        } finally {
+            currentScope.set(previousScope);
+        }
+    }
+
+    private enum Scope {
+        NONE, MAINTENANCE, TEARDOWN
     }
 }

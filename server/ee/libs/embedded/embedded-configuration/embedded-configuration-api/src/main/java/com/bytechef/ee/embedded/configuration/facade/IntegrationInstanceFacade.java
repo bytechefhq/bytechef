@@ -24,6 +24,14 @@ public interface IntegrationInstanceFacade {
 
     void deleteIntegrationInstance(long integrationInstanceId);
 
+    /**
+     * Disables the triggers of every enabled workflow of the integration instance, without changing whether the
+     * instance is enabled. One failure does not keep the other triggers enabled.
+     *
+     * @return one line for each trigger or workflow that failed
+     */
+    List<String> disableIntegrationInstanceTriggers(long integrationInstanceId);
+
     void enableIntegrationInstance(long integrationInstanceId, boolean enable);
 
     void enableIntegrationInstanceWorkflow(long integrationInstanceId, String workflowId, boolean enable);

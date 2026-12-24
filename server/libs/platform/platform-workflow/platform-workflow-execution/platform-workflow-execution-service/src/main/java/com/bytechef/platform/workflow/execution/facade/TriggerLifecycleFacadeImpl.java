@@ -30,6 +30,7 @@ import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,45 +72,39 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
         Map<String, ?> triggerParameters, Long connectionId) {
 
         try {
-            TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
-                triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                triggerWorkflowNodeType.operation());
-
-            switch (triggerDefinition.getType()) {
-                case HYBRID, DYNAMIC_WEBHOOK -> {
-                    Map<String, ?> parameters = OptionalUtils.mapOrElse(
-                        triggerStateFacade.fetchValue(workflowExecutionId),
-                        WebhookEnableOutput::parameters, Map.of());
-
-                    pendingWebhookEnables.delete(workflowExecutionId);
-
-                    triggerDefinitionFacade.executeWebhookDisable(
-                        triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                        triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                        parameters, connectionId, getEnvironmentId(workflowExecutionId));
-
-                    triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
-                    triggerStateFacade.delete(workflowExecutionId);
-                }
-                case LISTENER -> triggerDefinitionFacade.executeListenerDisable(
-                    triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                    triggerWorkflowNodeType.operation(), triggerParameters,
-                    workflowExecutionId.toString(), connectionId, getEnvironmentId(workflowExecutionId));
-                case POLLING -> triggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
-                default -> {
-                }
-            }
-
-            if (log.isDebugEnabled()) {
-                log.debug(
-                    "Trigger type='{}', name='{}', workflowExecutionId={} disabled",
-                    triggerWorkflowNodeType, workflowExecutionId.getTriggerName(), workflowExecutionId);
-            }
+            disableTrigger(workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId);
         } catch (Exception e) {
             log.error(
                 "Error while disabling trigger type='{}', name='{}', workflowExecutionId={}",
                 triggerWorkflowNodeType, workflowExecutionId.getTriggerName(), workflowExecutionId, e);
         }
+    }
+
+    @Override
+    public void executeTriggerDisableOrThrow(
+        String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId) {
+
+        TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
+            triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(), triggerWorkflowNodeType.operation());
+
+        TriggerType triggerType = triggerDefinition.getType();
+
+        if (triggerType == TriggerType.DYNAMIC_WEBHOOK || triggerType == TriggerType.HYBRID) {
+            Optional<WebhookEnableOutput> webhookEnableOutput = triggerStateFacade.fetchValue(workflowExecutionId);
+
+            if (webhookEnableOutput.isEmpty()) {
+                // Nothing shows that a webhook is registered, for example because an earlier call removed it. The
+                // provider may then refuse the removal each time, which is not a failure to repeat.
+
+                executeTriggerDisable(
+                    workflowId, workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId);
+
+                return;
+            }
+        }
+
+        disableTrigger(workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId);
     }
 
     @Override
@@ -160,6 +155,44 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
         if (log.isDebugEnabled()) {
             log.debug(
                 "Trigger type='{}', name='{}', workflowExecutionId={} enabled",
+                triggerWorkflowNodeType, workflowExecutionId.getTriggerName(), workflowExecutionId);
+        }
+    }
+
+    private void disableTrigger(
+        WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId) {
+
+        TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
+            triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(), triggerWorkflowNodeType.operation());
+
+        switch (triggerDefinition.getType()) {
+            case HYBRID, DYNAMIC_WEBHOOK -> {
+                Map<String, ?> parameters = OptionalUtils.mapOrElse(
+                    triggerStateFacade.fetchValue(workflowExecutionId), WebhookEnableOutput::parameters, Map.of());
+
+                pendingWebhookEnables.delete(workflowExecutionId);
+
+                triggerDefinitionFacade.executeWebhookDisable(
+                    triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
+                    triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
+                    parameters, connectionId, getEnvironmentId(workflowExecutionId));
+
+                triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
+                triggerStateFacade.delete(workflowExecutionId);
+            }
+            case LISTENER -> triggerDefinitionFacade.executeListenerDisable(
+                triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
+                triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(), connectionId,
+                getEnvironmentId(workflowExecutionId));
+            case POLLING -> triggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
+            default -> {
+            }
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "Trigger type='{}', name='{}', workflowExecutionId={} disabled",
                 triggerWorkflowNodeType, workflowExecutionId.getTriggerName(), workflowExecutionId);
         }
     }
