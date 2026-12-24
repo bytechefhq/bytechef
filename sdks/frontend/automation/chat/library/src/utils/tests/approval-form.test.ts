@@ -103,7 +103,7 @@ describe('toApprovalFormData', () => {
 
         expect(data).toEqual({
             amount: 12.5,
-            dueDate: new Date(2026, 10, 2).toISOString(),
+            dueDate: '2026-11-02',
             reason: 'ok',
             startAt: new Date(2026, 10, 2, 9, 30).toISOString(),
             urgent: true,
@@ -146,9 +146,25 @@ describe('date defaults west of UTC', () => {
     it('converts a date the reviewer edited', () => {
         const values = {...getApprovalFormDefaultValues(inputs), dueDate: '2026-11-05'};
 
-        expect(toApprovalFormData(inputs, values, new Set(['dueDate'])).dueDate).toBe(
-            new Date(2026, 10, 5).toISOString()
-        );
+        expect(toApprovalFormData(inputs, values, new Set(['dueDate'])).dueDate).toBe('2026-11-05');
+    });
+});
+
+describe('date fields east of UTC', () => {
+    const originalTimeZone = process.env.TZ;
+
+    beforeEach(() => {
+        process.env.TZ = 'Europe/Zagreb';
+    });
+
+    afterEach(() => {
+        process.env.TZ = originalTimeZone;
+    });
+
+    it('sends the calendar day the reviewer picked', () => {
+        const inputs = [{fieldName: 'dueDate', fieldType: ApprovalFieldType.DATE_PICKER}];
+
+        expect(toApprovalFormData(inputs, {dueDate: '2026-12-25'})).toEqual({dueDate: '2026-12-25'});
     });
 });
 
