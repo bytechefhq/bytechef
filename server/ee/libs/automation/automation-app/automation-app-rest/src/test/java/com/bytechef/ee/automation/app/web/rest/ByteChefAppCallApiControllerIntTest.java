@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -256,7 +257,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
-        when(appTableExecutionFacade.list(anyString(), any()))
+        when(appTableExecutionFacade.list(anyString(), isNull(), any()))
             .thenReturn(new AppTablePageDTO(List.of(), 0));
     }
 
@@ -326,7 +327,7 @@ class ByteChefAppCallApiControllerIntTest {
 
     @Test
     void testList() throws Exception {
-        when(appTableExecutionFacade.list(eq("requests"), any()))
+        when(appTableExecutionFacade.list(eq("requests"), isNull(), any()))
             .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "status", "Waiting")), 41));
 
         call(
@@ -378,7 +379,7 @@ class ByteChefAppCallApiControllerIntTest {
         values.put("firstDay", Date.valueOf("2026-12-02"));
         values.put("lastTime", Timestamp.from(Instant.parse("2026-12-16T23:30:00Z")));
 
-        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+        when(appTableExecutionFacade.summarize(eq("requests"), isNull(), any()))
             .thenReturn(new AppTableSummaryDTO(List.of(new Group(keys, values)), true, "Europe/Zagreb"));
 
         call(session("viewer"), SUMMARIZE_BODY)
@@ -392,7 +393,7 @@ class ByteChefAppCallApiControllerIntTest {
                         "\"isTruncated\":true,\"timeZone\":\"Europe/Zagreb\"}"));
 
         verify(appTableExecutionFacade).summarize(
-            "requests",
+            "requests", null,
             new AppTableSummaryQueryDTO(
                 List.of(), List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, null));
     }
@@ -403,7 +404,7 @@ class ByteChefAppCallApiControllerIntTest {
             new Group(Map.of("customer", new LinkKey(3, "smith")), Map.of("rows", 2L)),
             new Group(Map.of("customer", new LinkKey(9007199254740993L, "adams")), Map.of("rows", 1L)));
 
-        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+        when(appTableExecutionFacade.summarize(eq("requests"), isNull(), any()))
             .thenReturn(new AppTableSummaryDTO(groups, false, "UTC"));
 
         call(session("viewer"), SUMMARIZE_BODY)
@@ -423,7 +424,7 @@ class ByteChefAppCallApiControllerIntTest {
         values.put("since", Date.valueOf("2026-12-02"));
         values.put("city", null);
 
-        when(appTableExecutionFacade.options("requests", "customer", "mit", 20, 40)).thenReturn(
+        when(appTableExecutionFacade.options("requests", null, "customer", "mit", 20, 40)).thenReturn(
             new AppTableOptionsDTO(List.of(Map.of("id", 3L, "label", "smith", "values", values)), true));
 
         call(
@@ -441,7 +442,7 @@ class ByteChefAppCallApiControllerIntTest {
 
     @Test
     void testSummarizeOverTheTimeoutIs504() throws Exception {
-        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+        when(appTableExecutionFacade.summarize(anyString(), isNull(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", AppErrorType.APP_DATA_TABLE_TIMEOUT));
 
         call(session("viewer"), SUMMARIZE_BODY)
@@ -453,7 +454,7 @@ class ByteChefAppCallApiControllerIntTest {
 
     @Test
     void testSummarizeWithoutAFreePlaceIs429() throws Exception {
-        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+        when(appTableExecutionFacade.summarize(anyString(), isNull(), any())).thenThrow(
             new ByteChefAppCallLimitExceededException("The server is busy, try again later", 2));
 
         call(session("viewer"), SUMMARIZE_BODY)
@@ -466,7 +467,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("summariesAtTheLimits")
     void testSummaryAtItsLimitsIsTaken(String query) throws Exception {
-        when(appTableExecutionFacade.summarize(anyString(), any()))
+        when(appTableExecutionFacade.summarize(anyString(), isNull(), any()))
             .thenReturn(new AppTableSummaryDTO(List.of(), false, "UTC"));
 
         call(session("viewer"), summarizeBody(query)).andExpect(status().isOk());
@@ -491,7 +492,7 @@ class ByteChefAppCallApiControllerIntTest {
         values.put("amount", 12.5);
         values.put("note", null);
 
-        when(appTableExecutionFacade.insert("requests", values))
+        when(appTableExecutionFacade.insert("requests", null, values))
             .thenReturn(Map.of("id", 8L, "title", "Laptop"));
 
         call(
@@ -507,7 +508,7 @@ class ByteChefAppCallApiControllerIntTest {
         "9007199254740993", "\"9007199254740993\""
     })
     void testUpdateTakesTheRowIdAsANumberOrAsText(String rowId) throws Exception {
-        when(appTableExecutionFacade.update("requests", 9007199254740993L, Map.of("title", "Phone")))
+        when(appTableExecutionFacade.update("requests", null, 9007199254740993L, Map.of("title", "Phone")))
             .thenReturn(Map.of("id", 9007199254740993L, "title", "Phone"));
 
         call(
@@ -525,7 +526,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(content().string("{}"));
 
-        verify(appTableExecutionFacade).delete("requests", 7L);
+        verify(appTableExecutionFacade).delete("requests", null, 7L);
     }
 
     @Test
@@ -545,7 +546,7 @@ class ByteChefAppCallApiControllerIntTest {
         row.put("tooManyDigits", new BigDecimal("1234567890.123456789"));
         row.put("negative", new BigDecimal("-12345678901234567890.5"));
 
-        when(appTableExecutionFacade.list(eq("requests"), any()))
+        when(appTableExecutionFacade.list(eq("requests"), isNull(), any()))
             .thenReturn(new AppTablePageDTO(List.of(row), 1));
 
         call(session("viewer"), LIST_BODY)
@@ -586,10 +587,10 @@ class ByteChefAppCallApiControllerIntTest {
             "\"values\":{\"name\":\"Ana\",\"since\":\"2026-12-16\",\"credit\":\"12345678901234567890.5\"," +
             "\"city\":null}},\"agent\":null}";
 
-        when(appTableExecutionFacade.list(eq("requests"), any()))
+        when(appTableExecutionFacade.list(eq("requests"), isNull(), any()))
             .thenReturn(new AppTablePageDTO(List.of(row), 1));
-        when(appTableExecutionFacade.insert(eq("requests"), any())).thenReturn(row);
-        when(appTableExecutionFacade.update(eq("requests"), anyLong(), any())).thenReturn(row);
+        when(appTableExecutionFacade.insert(eq("requests"), isNull(), any())).thenReturn(row);
+        when(appTableExecutionFacade.update(eq("requests"), isNull(), anyLong(), any())).thenReturn(row);
 
         call(session("viewer"), LIST_BODY)
             .andExpect(status().isOk())
@@ -608,7 +609,7 @@ class ByteChefAppCallApiControllerIntTest {
     void testAWholeRowOfTheRowServiceNeverLeavesTheServer() throws Exception {
         DataTableRow dataTableRow = new DataTableRow(9L, "secret-external-id", Map.of("salary", "secret-salary"));
 
-        when(appTableExecutionFacade.list(eq("requests"), any()))
+        when(appTableExecutionFacade.list(eq("requests"), isNull(), any()))
             .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "customer", dataTableRow)), 1));
 
         call(session("viewer"), LIST_BODY)
@@ -696,14 +697,14 @@ class ByteChefAppCallApiControllerIntTest {
 
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(appTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), isNull(), any());
     }
 
     @Test
     void testProductionInstanceTakesCallsWithAppUseOnly() throws Exception {
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(appTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), isNull(), any());
         verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE");
     }
 
@@ -895,7 +896,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(appInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(appInstanceId))
             .thenReturn(Optional.of(appInstance(appInstanceId, AppHostingTarget.BYTECHEF)));
-        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), isNull(), any())).thenThrow(new IllegalStateException());
 
         bytechefHosting.setCallsPerMinute(2);
 
@@ -949,7 +950,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("appErrors")
     void testAppErrorsAnswerTheirStatusAndName(AppErrorType errorType, int expectedStatus) throws Exception {
-        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(
+        when(appTableExecutionFacade.list(anyString(), isNull(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", new SQLException("SELECT secret"), errorType));
 
         MvcResult mvcResult = call(session("viewer"), LIST_BODY)
@@ -969,7 +970,7 @@ class ByteChefAppCallApiControllerIntTest {
     @MethodSource("unexpectedExceptions")
     void testUnexpectedExceptionIs500WithAGeneralMessage(Exception exception) throws Exception {
         doThrow(exception).when(appTableExecutionFacade)
-            .delete(anyString(), anyLong());
+            .delete(anyString(), isNull(), anyLong());
 
         MvcResult mvcResult = call(session("viewer"), DELETE_BODY)
             .andExpect(status().isInternalServerError())
@@ -997,7 +998,7 @@ class ByteChefAppCallApiControllerIntTest {
 
             return null;
         }).when(appTableExecutionFacade)
-            .delete(anyString(), anyLong());
+            .delete(anyString(), isNull(), anyLong());
 
         try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
             Future<ResultActions> future = executorService.submit(() -> call(session, DELETE_BODY));
@@ -1029,7 +1030,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(otherAppInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(otherAppInstanceId))
             .thenReturn(Optional.of(appInstance(otherAppInstanceId, AppHostingTarget.BYTECHEF)));
-        when(appTableExecutionFacade.list(anyString(), any())).thenAnswer(invocation -> {
+        when(appTableExecutionFacade.list(anyString(), isNull(), any())).thenAnswer(invocation -> {
             cyclicBarrier.await(30, TimeUnit.SECONDS);
 
             AppPrincipal appPrincipal = AppPrincipal.getCurrent();
@@ -1061,7 +1062,7 @@ class ByteChefAppCallApiControllerIntTest {
     void testSessionStillWorksAfterAFailedCall() throws Exception {
         MockHttpSession session = session("viewer");
 
-        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), isNull(), any())).thenThrow(new IllegalStateException());
 
         call(session, LIST_BODY).andExpect(status().isInternalServerError());
 
@@ -1522,7 +1523,7 @@ class ByteChefAppCallApiControllerIntTest {
         ArgumentCaptor<AppTableQueryDTO> queryArgumentCaptor = ArgumentCaptor.forClass(
             AppTableQueryDTO.class);
 
-        verify(appTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
+        verify(appTableExecutionFacade).list(eq("requests"), isNull(), queryArgumentCaptor.capture());
 
         return queryArgumentCaptor.getValue();
     }

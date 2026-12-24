@@ -36,15 +36,20 @@ import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -61,6 +66,7 @@ import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -106,6 +112,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -178,8 +185,12 @@ class AppTableExecutionFacadeIntTest {
     private static final Measure COUNT_MEASURE = new Measure("rows", Function.COUNT, null);
     private static final int ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
     private static final String KEY = "requests";
+    private static final String NO_OWN_ROWS_MESSAGE =
+        "The live version of the app has no owner column for 'tickets', so there are no own rows.";
     private static final int OTHER_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final long OTHER_WORKSPACE_ID = 2L;
+    private static final String OWN_ROWS_ONLY_MESSAGE =
+        "Each person sees only their own rows of 'tickets'. Ask for rows=OWN.";
     private static final String TENANT_ID = "public";
     private static final String TICKETS_KEY = "tickets";
     private static final String TICKETS_LIST_BODY = "{\"method\":\"list\",\"key\":\"tickets\"}";
@@ -189,6 +200,9 @@ class AppTableExecutionFacadeIntTest {
 
     @Autowired
     private AppDataTableService appDataTableService;
+
+    @Autowired
+    private AppDeploymentService appDeploymentService;
 
     @Autowired
     private AppInstanceService appInstanceService;
@@ -274,7 +288,7 @@ class AppTableExecutionFacadeIntTest {
     @Test
     void testInsertRefusesNonWritableColumn() {
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "status", "Approved")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop", "status", "Approved")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'status'");
 
         assertThat(countRows()).isZero();
@@ -293,10 +307,10 @@ class AppTableExecutionFacadeIntTest {
         Map<String, Object> values = Map.of(columnName, "42");
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            () -> appTableExecutionFacade.insert(KEY, null, values), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
             "'" + columnName + "'");
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, values),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, values),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
 
         assertThat(countRows()).isEqualTo(1);
@@ -314,10 +328,10 @@ class AppTableExecutionFacadeIntTest {
 
         for (Map<String, Object> sentValues : List.of(Map.<String, Object>of("TITLE", "Desk"), values)) {
             assertRefused(
-                () -> appTableExecutionFacade.insert(KEY, sentValues),
+                () -> appTableExecutionFacade.insert(KEY, null, sentValues),
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
             assertRefused(
-                () -> appTableExecutionFacade.update(KEY, rowId, sentValues),
+                () -> appTableExecutionFacade.update(KEY, null, rowId, sentValues),
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
         }
 
@@ -337,7 +351,7 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'ID' doesn't exist, use 'id'");
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort("Created_At", DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'Created_At' doesn't exist, use 'created_at'");
@@ -389,7 +403,7 @@ class AppTableExecutionFacadeIntTest {
 
     @Test
     void testInsertAppliesServerSetValues() {
-        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "amount", 12));
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop", "amount", 12));
 
         assertThat(row)
             .containsEntry("title", "Laptop")
@@ -420,7 +434,7 @@ class AppTableExecutionFacadeIntTest {
                     "created_by", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null),
                     "created_on", new AppServerSetValue(AppServerSetValueType.NOW, null))));
 
-        Map<String, Object> row = appTableExecutionFacade.insert("numbers", Map.of("title", "Laptop"));
+        Map<String, Object> row = appTableExecutionFacade.insert("numbers", null, Map.of("title", "Laptop"));
 
         assertThat(String.valueOf(row.get("owner_id"))).startsWith("41");
         assertThat(String.valueOf(row.get("created_by"))).startsWith("41");
@@ -431,13 +445,13 @@ class AppTableExecutionFacadeIntTest {
 
         assertThat(countListed("numbers", null)).isZero();
         assertRefused(
-            () -> appTableExecutionFacade.delete("numbers", (long) row.get("id")),
+            () -> appTableExecutionFacade.delete("numbers", null, (long) row.get("id")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
     @Test
     void testInsertWithoutValuesStoresOwnerAndServerSetValues() {
-        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of());
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, null, Map.of());
 
         assertThat(row)
             .containsEntry("title", null)
@@ -448,16 +462,16 @@ class AppTableExecutionFacadeIntTest {
     @Test
     void testInsertRefusesValueTheColumnCannotHold() {
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("amount", "secret-value")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("amount", "secret-value")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "amount");
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", List.of("a"))),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", List.of("a"))),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "title");
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "a\u0000b")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "a\u0000b")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("amount", "1e200")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("amount", "1e200")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         assertThat(countRows()).isZero();
@@ -536,7 +550,7 @@ class AppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "a");
 
         AppTablePageDTO page = appTableExecutionFacade.list(
-            KEY,
+            KEY, null,
             new AppTableQueryDTO(
                 null, List.of(new DataTableRowSort("title", DataTableRowSort.Direction.DESC)), 1, 1));
 
@@ -559,7 +573,7 @@ class AppTableExecutionFacadeIntTest {
 
         for (Object value : List.of(lastSeenRowId, String.valueOf(lastSeenRowId))) {
             AppTablePageDTO page = appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     List.of(List.of(filter("id", Operation.GREATER, value))),
                     List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 200, 0));
@@ -589,9 +603,9 @@ class AppTableExecutionFacadeIntTest {
         insertRowOf(USER_B_ID, "Phone");
 
         assertThat(listRows(KEY, null)).containsExactly(Map.of("id", rowId, "title", "Laptop"));
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")))
             .isEqualTo(Map.of("id", rowId, "title", "Desk"));
-        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Chair")))
+        assertThat(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Chair")))
             .containsOnlyKeys("id", "title");
     }
 
@@ -609,13 +623,13 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
         assertOnlyTitles(
             appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     List.of(List.of(filter("title", Operation.EQUALS, "Laptop"))),
                     List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 10, 0)),
@@ -632,7 +646,7 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort("ctid", DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'ctid'");
@@ -648,7 +662,7 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY, new AppTableQueryDTO(null, Arrays.asList((DataTableRowSort) null), 10, 0)),
+                KEY, null, new AppTableQueryDTO(null, Arrays.asList((DataTableRowSort) null), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         for (ExternalInvocationEvent event : captureRecordedEvents()) {
@@ -663,7 +677,7 @@ class AppTableExecutionFacadeIntTest {
     void testListRefusesLimitAndOffsetOutOfRange(int limit, int offset) {
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY, new AppTableQueryDTO(null, null, limit, offset)),
+                KEY, null, new AppTableQueryDTO(null, null, limit, offset)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
     }
 
@@ -675,7 +689,7 @@ class AppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "Laptop");
 
         AppTablePageDTO page = appTableExecutionFacade.list(
-            KEY, new AppTableQueryDTO(null, null, limit, 0));
+            KEY, null, new AppTableQueryDTO(null, null, limit, 0));
 
         assertOnlyOwnTitles(page, "Laptop");
     }
@@ -691,7 +705,7 @@ class AppTableExecutionFacadeIntTest {
 
         expectedValues.put("title", "Desk");
 
-        Map<String, Object> row = appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"));
+        Map<String, Object> row = appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk"));
 
         assertThat(row)
             .containsEntry("id", rowId)
@@ -708,7 +722,7 @@ class AppTableExecutionFacadeIntTest {
 
         values.put("title", null);
 
-        assertThat(appTableExecutionFacade.update(KEY, rowId, values)).containsEntry("title", null);
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, values)).containsEntry("title", null);
         assertThat(getRowValues(rowId)).containsEntry("title", null);
     }
 
@@ -719,10 +733,10 @@ class AppTableExecutionFacadeIntTest {
 
         DataTableRow before = getRow(rowId);
 
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of())).containsEntry("title", "Laptop");
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of())).containsEntry("title", "Laptop");
         assertThat(getRow(rowId)).isEqualTo(before);
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, otherRowId, Map.of()),
+            () -> appTableExecutionFacade.update(KEY, null, otherRowId, Map.of()),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
@@ -733,10 +747,10 @@ class AppTableExecutionFacadeIntTest {
         DataTableRow before = getRow(rowId);
 
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, 987654L, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, null, 987654L, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRow(rowId)).isEqualTo(before);
@@ -756,7 +770,7 @@ class AppTableExecutionFacadeIntTest {
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Stolen")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Stolen")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRowValues(rowId))
@@ -776,7 +790,7 @@ class AppTableExecutionFacadeIntTest {
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
@@ -785,12 +799,12 @@ class AppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
         long otherOwnRowId = insertRowOf(USER_A_ID, "Desk");
 
-        appTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, null, rowId);
 
         assertThat(dataTableRowService.getRow(requestsTableId, rowId, ENVIRONMENT_ID)).isNull();
         assertThat(getRow(otherOwnRowId)).isNotNull();
         assertRefused(
-            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
     @Test
@@ -800,7 +814,7 @@ class AppTableExecutionFacadeIntTest {
         DataTableRow before = getRow(rowId);
 
         assertRefused(
-            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRow(rowId)).isEqualTo(before);
     }
@@ -817,10 +831,10 @@ class AppTableExecutionFacadeIntTest {
         assertThat(countListed(KEY, null)).isEqualTo(2);
         assertThat(countListed(KEY, List.of(List.of()))).isEqualTo(2);
         assertThat(countListed(KEY, List.of(List.of(filter("title", Operation.EQUALS, "Phone"))))).isEqualTo(1);
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")))
             .containsEntry("title", "Desk");
 
-        appTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, null, rowId);
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(getRowValues(otherRowId)).containsEntry("title", "Laptop");
@@ -848,7 +862,7 @@ class AppTableExecutionFacadeIntTest {
             AppTestFixture.INSTANCE_PROJECT_VERSION + 1, appInstance.getProjectDeploymentId());
 
         assertRefused(
-            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+            () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertThat(list(KEY, null)).isNotNull();
         assertThat(countRows()).isEqualTo(1);
     }
@@ -860,9 +874,9 @@ class AppTableExecutionFacadeIntTest {
         bind(AppDataTableOperation.READ, AppDataTableOperation.CREATE);
 
         assertRefused(
-            () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+            () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
 
         bind(AppDataTableOperation.UPDATE);
@@ -870,7 +884,7 @@ class AppTableExecutionFacadeIntTest {
         assertRefused(() -> list(KEY, null), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(() -> summarize(null, null), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
 
         assertThat(getRowValues(rowId)).containsEntry("title", "Laptop");
@@ -881,15 +895,15 @@ class AppTableExecutionFacadeIntTest {
     void testWithoutReadOnlyTheRowIdIsReturned() {
         bind(AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE);
 
-        Map<String, Object> insertedRow = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
+        Map<String, Object> insertedRow = appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop"));
 
         assertThat(insertedRow).containsOnlyKeys("id");
 
         long rowId = (long) insertedRow.get("id");
 
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")))
             .isEqualTo(Map.of("id", rowId));
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of())).isEqualTo(Map.of("id", rowId));
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of())).isEqualTo(Map.of("id", rowId));
         assertThat(getRowValues(rowId)).containsEntry("title", "Desk");
     }
 
@@ -911,10 +925,10 @@ class AppTableExecutionFacadeIntTest {
         setMaxSizeBytes(1);
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "A much longer title")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "A much longer title")),
             AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
 
         assertThat(countRows()).isEqualTo(1);
@@ -972,15 +986,16 @@ class AppTableExecutionFacadeIntTest {
 
         assertThat(listedRow).containsEntry("title", "Laptop")
             .doesNotContainKey("target");
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"))).containsEntry("title", "Desk")
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")))
+            .containsEntry("title", "Desk")
             .doesNotContainKey("target");
-        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Phone"))).containsEntry("title", "Phone")
+        assertThat(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Phone"))).containsEntry("title", "Phone")
             .doesNotContainKey("target");
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("target", 1L)),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("target", 1L)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
-        appTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, null, rowId);
 
         assertThat(countRows()).isEqualTo(1);
     }
@@ -1007,7 +1022,7 @@ class AppTableExecutionFacadeIntTest {
 
         long rowId = insertRowOf(USER_A_ID, "Phone");
 
-        appTableExecutionFacade.delete(KEY, rowId);
+        appTableExecutionFacade.delete(KEY, null, rowId);
 
         changeDeleteRuleToClear(linkingTableId);
 
@@ -1039,7 +1054,7 @@ class AppTableExecutionFacadeIntTest {
         try {
             long rowId = insertRowOf(USER_A_ID, "Laptop");
 
-            appTableExecutionFacade.delete(KEY, rowId);
+            appTableExecutionFacade.delete(KEY, null, rowId);
 
             assertThat(countRows()).isZero();
         } finally {
@@ -1071,7 +1086,7 @@ class AppTableExecutionFacadeIntTest {
             assertThat(ruleChangedLatch.await(30, TimeUnit.SECONDS)).isTrue();
 
             assertRefusedWithExactMessage(
-                () -> appTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED,
+                () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED,
                 "Rows of this table cannot be deleted here, because other data would change.");
 
             ruleChange.get(30, TimeUnit.SECONDS);
@@ -1092,7 +1107,7 @@ class AppTableExecutionFacadeIntTest {
             List<Future<?>> ruleChanges = new ArrayList<>();
 
             inNewTransaction(() -> {
-                appTableExecutionFacade.delete(KEY, rowId);
+                appTableExecutionFacade.delete(KEY, null, rowId);
 
                 ruleChanges.add(executorService.submit(() -> changeDeleteRuleToClear(linkingTableId)));
 
@@ -1129,22 +1144,23 @@ class AppTableExecutionFacadeIntTest {
         committedDataTableWebhookEvents.clear();
 
         assertRefusedWithExactMessage(
-            () -> appTableExecutionFacade.delete(KEY, linkedRowId), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
+            () -> appTableExecutionFacade.delete(KEY, null, linkedRowId), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
             "This row is still used by other data and cannot be deleted.");
         assertRefused(
-            () -> appTableExecutionFacade.delete(KEY, otherUsersRowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            () -> appTableExecutionFacade.delete(KEY, null, otherUsersRowId),
+            AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(countRows()).isEqualTo(3);
         assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(linkedRowId);
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
 
-        appTableExecutionFacade.delete(KEY, freeRowId);
+        appTableExecutionFacade.delete(KEY, null, freeRowId);
 
         assertThat(countRows()).isEqualTo(2);
         assertOnlyOwnTitles(list(KEY, null), "Laptop");
-        assertThat(appTableExecutionFacade.update(KEY, linkedRowId, Map.of("title", "Chair")))
+        assertThat(appTableExecutionFacade.update(KEY, null, linkedRowId, Map.of("title", "Chair")))
             .containsEntry("title", "Chair");
-        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
+        assertThat(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
     }
 
     @Test
@@ -1164,7 +1180,7 @@ class AppTableExecutionFacadeIntTest {
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
@@ -1177,10 +1193,10 @@ class AppTableExecutionFacadeIntTest {
         dataTableService.removeColumn(requestsTableId, "amount", ENVIRONMENT_ID);
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk", "amount", 5)),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk", "amount", 5)),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
-        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Desk"))).containsEntry("title", "Desk");
+        assertThat(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk"))).containsEntry("title", "Desk");
         assertOnlyOwnTitles(list(KEY, null), "Desk");
     }
 
@@ -1197,7 +1213,7 @@ class AppTableExecutionFacadeIntTest {
         appService.updateStatus(appInstance.getAppId(), AppStatus.SUSPENDED);
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")), AppErrorType.APP_DISABLED);
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")), AppErrorType.APP_DISABLED);
 
         assertThat(countRows()).isZero();
     }
@@ -1217,37 +1233,397 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testInstanceNotRunByByteChefIsDenied() {
-        long rowId = insertRowOf(USER_A_ID, "Laptop");
-        long vercelInstanceId = insertAppInstance("vercel-app", AppHostingTarget.VERCEL);
+    void testEveryCallOfAStandaloneAppWorksWithoutAPerson() {
+        long customerId = insertCustomer("Ana", "Split");
 
-        confirmTable(vercelInstanceId, newBinding(AppDataTableOperation.values()));
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), null);
 
-        authenticateAs(vercelInstanceId, USER_A_ID);
+        long ticketId = insertTicket(USER_A_ID, "Laptop", customerId);
 
-        assertEveryCallIsDenied(rowId);
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Laptop");
+        assertThat(
+            appTableExecutionFacade.insert(
+                TICKETS_KEY, AppTableRows.ALL, Map.of("title", "Desk", "customer", customerId)))
+                    .containsEntry("title", "Desk");
+        assertThat(
+            appTableExecutionFacade.update(TICKETS_KEY, AppTableRows.ALL, ticketId, Map.of("title", "Phone")))
+                .containsEntry("title", "Phone");
+        assertThat(getRowCount(AppTableRows.ALL)).isEqualTo(2);
+        assertThat(getOptionIds(getOptions(AppTableRows.ALL))).containsExactly(customerId);
+
+        appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.ALL, ticketId);
+
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Desk");
+        assertThat(captureRecordedEvents()).hasSize(7)
+            .allSatisfy(event -> {
+                assertThat(event.status()).isEqualTo(ExternalInvocationStatus.SUCCESS);
+                assertThat(event.appInstanceId()).isEqualTo(appInstanceId);
+                assertThat(event.userId()).isNull();
+            })
+            .extracting(ExternalInvocationEvent::operationName)
+            .containsExactly("READ", "CREATE", "UPDATE", "SUMMARIZE", "OPTIONS", "DELETE", "READ");
     }
 
     @ParameterizedTest
-    @EnumSource(value = AppHostingTarget.class, names = "BYTECHEF", mode = EnumSource.Mode.EXCLUDE)
-    void testNoRowCallOfAStandaloneAppGetsThrough(AppHostingTarget hostingTarget) {
-        long rowId = insertRowOf(USER_A_ID, "Laptop");
-        long standaloneInstanceId = insertAppInstance("standalone-app", hostingTarget);
+    @EnumSource(AppTableRows.class)
+    void testEveryCallThatDependsOnThePersonIsRefusedWithoutOne(AppTableRows rows) {
+        long customerId = insertCustomer("Ana", "Split");
 
-        AppInstance standaloneInstance = appInstanceService.getAppInstance(standaloneInstanceId);
+        createTicketsTable();
 
-        jdbcTemplate.update(
-            "UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), standaloneInstance.getAppId());
+        TableNeed ticketsNeed = rows == AppTableRows.OWN
+            ? newStandaloneNeed("requester", AppDataTableOperation.values())
+            : withCallerId(newStandaloneNeed(null, AppDataTableOperation.values()));
 
-        confirmTable(standaloneInstanceId, newBinding(AppDataTableOperation.values()));
+        useStandaloneApp(ticketsNeed, null);
+
+        long ticketId = insertTicket(USER_A_ID, "Laptop", customerId);
+
+        assertEveryStandaloneCallIsRefused(
+            rows, ticketId, AppErrorType.APP_USER_REQUIRED, "The data table 'tickets' needs a signed-in person.");
+
+        assertThat(captureRecordedEvents()).hasSize(6)
+            .allSatisfy(event -> {
+                assertThat(event.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+                assertThat(event.errorMessage()).isEqualTo("The data table 'tickets' needs a signed-in person.");
+                assertThat(event.userId()).isNull();
+            })
+            .extracting(ExternalInvocationEvent::operationName)
+            .containsExactlyInAnyOrder("READ", "CREATE", "UPDATE", "DELETE", "SUMMARIZE", "OPTIONS");
+    }
+
+    @Test
+    void testEachPersonOfAStandaloneAppReachesOnlyTheirOwnRows() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), USER_A_ID);
+
+        Map<Long, Long> ticketIds = new HashMap<>();
+
+        for (Long userId : List.of(USER_A_ID, USER_B_ID)) {
+            authenticateAs(appInstanceId, userId);
+
+            Map<String, Object> row = appTableExecutionFacade.insert(
+                TICKETS_KEY, AppTableRows.OWN, Map.of("title", "Laptop of " + userId));
+
+            ticketIds.put(userId, (Long) row.get("id"));
+        }
+
+        for (Long userId : List.of(USER_A_ID, USER_B_ID)) {
+            long ticketId = ticketIds.get(userId);
+            long otherTicketId = ticketIds.get(userId == USER_A_ID ? USER_B_ID : USER_A_ID);
+
+            authenticateAs(appInstanceId, userId);
+
+            assertThat(getTicketValues(ticketId)).containsEntry("requester", String.valueOf(userId));
+            assertThat(listTitles(AppTableRows.OWN)).containsExactly("Laptop of " + userId);
+            assertThat(getRowCount(AppTableRows.OWN)).isEqualTo(1);
+            assertRefused(
+                () -> appTableExecutionFacade.update(
+                    TICKETS_KEY, AppTableRows.OWN, otherTicketId, Map.of("title", "Desk")),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            assertRefused(
+                () -> appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.OWN, otherTicketId),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            assertThat(
+                appTableExecutionFacade.update(
+                    TICKETS_KEY, AppTableRows.OWN, ticketId, Map.of("title", "Laptop of " + userId)))
+                        .containsEntry("id", ticketId);
+        }
+
+        appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.OWN, ticketIds.get(USER_B_ID));
+
+        assertThat(listTitles(AppTableRows.OWN)).isEmpty();
+        assertThat(getTicketTitles(ticketsTableId)).containsExactly("Laptop of " + USER_A_ID);
+    }
+
+    @Test
+    void testAPersonOfAStandaloneAppSeesEverybodysRowsAndLeavesTheirId() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(withCallerId(newStandaloneNeed(null, AppDataTableOperation.values())), USER_B_ID);
+        insertTicket(USER_A_ID, "Laptop", customerId);
+
+        Map<String, Object> row = appTableExecutionFacade.insert(
+            TICKETS_KEY, AppTableRows.ALL, Map.of("title", "Desk"));
+
+        assertThat(getTicketValues((long) row.get("id"))).containsEntry("requester", String.valueOf(USER_B_ID));
+        assertThat(listTitles(AppTableRows.ALL)).containsExactlyInAnyOrder("Laptop", "Desk");
+        assertThat(captureRecordedEvents()).extracting(ExternalInvocationEvent::userId)
+            .containsOnly(USER_B_ID);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = USER_A_ID)
+    void testEveryCallForTheOtherKindOfRowsIsRefused(@Nullable Long userId) {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), userId);
+
+        long ticketId = insertTicket(USER_A_ID, "Laptop", customerId);
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.ALL, ticketId, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, OWN_ROWS_ONLY_MESSAGE);
+
+        confirmTickets(newStandaloneNeed(null, AppDataTableOperation.values()));
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, NO_OWN_ROWS_MESSAGE);
+    }
+
+    @Test
+    void testOwnRowsAreRefusedUntilTheVersionWithTheOwnerColumnIsLive() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), USER_A_ID);
+
+        long ticketId = insertTicket(USER_B_ID, "Laptop", customerId);
+
+        publishNextVersion(newStandaloneNeed("requester", AppDataTableOperation.values()), ticketsTableId);
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, NO_OWN_ROWS_MESSAGE);
+
+        setProjectVersion(AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+
+        assertThat(listTitles(AppTableRows.OWN)).isEmpty();
+        assertThat(appTableExecutionFacade.insert(TICKETS_KEY, AppTableRows.OWN, Map.of("title", "Desk")))
+            .containsEntry("title", "Desk");
+        assertThat(listTitles(AppTableRows.OWN)).containsExactly("Desk");
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.ALL, ticketId, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, OWN_ROWS_ONLY_MESSAGE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testOwnRowsAreRefusedAfterAFailedReleaseOrAWithdrawnConfirmation(boolean failed) {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), USER_A_ID);
+
+        long ticketId = insertTicket(USER_B_ID, "Laptop", customerId);
+
+        AppDeployment release = startRelease(
+            newStandaloneNeed("requester", AppDataTableOperation.values()), ticketsTableId);
+
+        assertThat(listTitles(AppTableRows.OWN)).isEmpty();
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Laptop");
+
+        if (failed) {
+            appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.FAILED, null, "failed");
+        } else {
+            withdrawNewestConfirmation();
+        }
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, NO_OWN_ROWS_MESSAGE);
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Laptop");
+    }
+
+    @Test
+    void testOwnRowsStayOwnWhenOnlyTheWiderNeedIsConfirmed() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), USER_A_ID);
+
+        long ticketId = insertTicket(USER_B_ID, "Laptop", customerId);
+
+        startRelease(newStandaloneNeed("requester", AppDataTableOperation.values()), ticketsTableId);
+        withdrawNewestConfirmation();
+
+        assertThat(listTitles(AppTableRows.OWN)).isEmpty();
+        assertRefused(
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.OWN, ticketId),
+            AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+
+        authenticateAs(appInstanceId, null);
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_USER_REQUIRED,
+            "The data table 'tickets' needs a signed-in person.");
+    }
+
+    @Test
+    void testTwoLiveVersionsWithTwoTablesAnswerEachForItsKindOfRows() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), USER_A_ID);
+        insertTicket(USER_A_ID, "Online", customerId);
+
+        long onlineTableId = ticketsTableId;
+
+        createTicketsTable();
+        startRelease(newStandaloneNeed("requester", AppDataTableOperation.values()), ticketsTableId);
+        insertTicket(USER_A_ID, "Started", customerId);
+        insertTicket(USER_B_ID, "Started by another", customerId);
+
+        appTableExecutionFacade.insert(TICKETS_KEY, AppTableRows.OWN, Map.of("title", "Own"));
+
+        assertThat(listTitles(AppTableRows.OWN)).containsExactly("Started", "Own");
+        assertThat(getRowCount(AppTableRows.OWN)).isEqualTo(2);
 
         for (Long userId : Arrays.asList(USER_A_ID, null)) {
-            authenticateAs(standaloneInstanceId, userId);
+            authenticateAs(appInstanceId, userId);
 
-            assertEveryCallIsDenied(rowId);
-            assertThatThrownBy(() -> appTableExecutionFacade.options(KEY, "title", null, 10, 0))
-                .isInstanceOf(AccessDeniedException.class);
+            appTableExecutionFacade.insert(TICKETS_KEY, AppTableRows.ALL, Map.of("title", "All"));
         }
+
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Online", "All", "All");
+        assertThat(getRowCount(AppTableRows.ALL)).isEqualTo(3);
+        assertThat(getTicketTitles(onlineTableId)).containsExactly("Online", "All", "All");
+        assertThat(getTicketTitles(ticketsTableId)).containsExactly("Started", "Started by another", "Own");
+
+        authenticateAs(appInstanceId, USER_A_ID);
+        moveCustomerLink();
+        Mockito.clearInvocations(dataTableRowFacade, dataTableRowService);
+
+        for (ThrowingCallable call : getEveryStandaloneCall(AppTableRows.OWN, 987654L)) {
+            assertRefusedWithExactMessage(
+                call, AppErrorType.APP_DATA_TABLE_UNAVAILABLE,
+                "The data table bound under 'tickets' no longer fits its binding");
+        }
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
+
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Online", "All", "All");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testAnOperationOfTheStartedVersionWorksOnlyOnTheTableOfTheOnlineOne(boolean oneTable) {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), null);
+
+        long onlineTableId = ticketsTableId;
+        long onlineTicketId = insertTicket(USER_A_ID, "Online", customerId);
+
+        if (!oneTable) {
+            createTicketsTable();
+        }
+
+        startRelease(
+            newStandaloneNeed(null, AppDataTableOperation.READ, AppDataTableOperation.DELETE), ticketsTableId);
+
+        if (oneTable) {
+            appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.ALL, onlineTicketId);
+
+            assertThat(getTicketTitles(onlineTableId)).isEmpty();
+
+            return;
+        }
+
+        long startedTicketId = insertTicket(USER_A_ID, "Started", customerId);
+
+        for (long ticketId : List.of(onlineTicketId, startedTicketId)) {
+            assertRefusedWithExactMessage(
+                () -> appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.ALL, ticketId),
+                AppErrorType.APP_OPERATION_NOT_ALLOWED,
+                "The app may not use the operation DELETE on the data table 'tickets'");
+        }
+
+        assertThat(getTicketTitles(onlineTableId)).containsExactly("Online");
+        assertThat(getTicketTitles(ticketsTableId)).containsExactly("Started");
+    }
+
+    @Test
+    void testAMissingPersonIsToldBeforeAMovedLink() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+
+        long ticketId = insertTicket(USER_A_ID, "Laptop", null);
+
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), null);
+
+        customersTableId = moveCustomerLink();
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.ALL, ticketId, AppErrorType.APP_DATA_TABLE_UNAVAILABLE,
+            "The data table bound under 'tickets' no longer fits its binding");
+
+        startRelease(withCallerId(newStandaloneNeed(null, AppDataTableOperation.values())), ticketsTableId);
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.ALL, ticketId, AppErrorType.APP_USER_REQUIRED,
+            "The data table 'tickets' needs a signed-in person.");
+
+        authenticateAs(appInstanceId, USER_A_ID);
+
+        assertThat(listTitles(AppTableRows.ALL)).containsExactly("Laptop");
+    }
+
+    @Test
+    void testOptionsForOwnRowsAreAllRowsOfTheLinkedTable() {
+        long firstCustomerId = insertCustomer("Ana", "Split");
+        long secondCustomerId = insertCustomer("Ivo", null);
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), USER_A_ID);
+        insertTicket(USER_B_ID, "Laptop", secondCustomerId);
+
+        assertThat(getOptionIds(getOptions(AppTableRows.OWN))).containsExactly(firstCustomerId, secondCustomerId);
+    }
+
+    @Test
+    void testAStandaloneAppIsRefusedLikeOneRunByByteChef() {
+        long customerId = insertCustomer("Ana", "Split");
+
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.READ), USER_A_ID);
+
+        long ticketId = insertTicket(USER_A_ID, "Laptop", customerId);
+
+        assertRefused(
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, AppTableRows.OWN, Map.of("title", "Desk")),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertRefused(
+            () -> appTableExecutionFacade.update(TICKETS_KEY, AppTableRows.OWN, ticketId, Map.of("title", "Desk")),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertRefused(
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.OWN, ticketId),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertRefused(() -> getOptions(AppTableRows.OWN), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+
+        appInstanceService.updateEnabled(appInstanceId, false);
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_DISABLED, "App is disabled");
+
+        appInstanceService.updateEnabled(appInstanceId, true);
+
+        for (AppDataTable appDataTable : appDataTableService.getConfirmedRows(appInstanceId)) {
+            appDataTableService.withdraw(appInstanceId, TICKETS_KEY, appDataTable.getNeedHash());
+        }
+
+        assertEveryStandaloneCallIsRefused(
+            AppTableRows.OWN, ticketId, AppErrorType.APP_DATA_TABLE_NOT_FOUND,
+            "No data table is bound to the app under 'tickets'");
+    }
+
+    @Test
+    void testOwnRowsAreUnavailableWhenTheLinkMovesMeanwhile() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), USER_A_ID);
+        insertTicket(USER_A_ID, "Laptop", null);
+
+        doAnswer(callThenRun(this::moveCustomerLinkInTheDatabase)).when(dataTableRowService)
+            .findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong());
+
+        assertRefused(() -> listTitles(AppTableRows.OWN), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
     @Test
@@ -1266,9 +1642,9 @@ class AppTableExecutionFacadeIntTest {
 
         switch (operation) {
             case READ -> list(KEY, List.of(List.of(filter("title", Operation.EQUALS, "secret-value"))));
-            case CREATE -> appTableExecutionFacade.insert(KEY, Map.of("title", "secret-value"));
-            case UPDATE -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "secret-value"));
-            case DELETE -> appTableExecutionFacade.delete(KEY, rowId);
+            case CREATE -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "secret-value"));
+            case UPDATE -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "secret-value"));
+            case DELETE -> appTableExecutionFacade.delete(KEY, null, rowId);
             default -> throw new IllegalStateException("Unexpected operation " + operation);
         }
 
@@ -1297,7 +1673,7 @@ class AppTableExecutionFacadeIntTest {
     @Test
     void testRefusedCallIsRecordedAsErrorWithoutValues() {
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("status", "secret-value")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("status", "secret-value")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         List<ExternalInvocationEvent> events = captureRecordedEvents();
@@ -1321,7 +1697,7 @@ class AppTableExecutionFacadeIntTest {
         assertRefusedWithName(
             () -> list(name, null), AppErrorType.APP_DATA_TABLE_NOT_FOUND, expectedName);
         assertRefusedWithName(
-            () -> appTableExecutionFacade.insert(KEY, Map.of(name, "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of(name, "Desk")),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, expectedName);
         assertRefusedWithName(
             () -> list(KEY, List.of(List.of(filter(name, Operation.EQUALS, "Desk")))),
@@ -1359,7 +1735,7 @@ class AppTableExecutionFacadeIntTest {
                     "created_at", new AppServerSetValue(AppServerSetValueType.CONSTANT, "2026-02-30 10:00:00"))));
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1367,7 +1743,7 @@ class AppTableExecutionFacadeIntTest {
 
     @Test
     void testInsertStartsWorkflowsOnceItIsStored() {
-        Map<String, Object> row = appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop"));
+        Map<String, Object> row = appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop"));
 
         assertThat(committedDataTableWebhookEvents.getRows())
             .extracting(DataTableRow::id)
@@ -1382,7 +1758,7 @@ class AppTableExecutionFacadeIntTest {
         beforeInsertRow(() -> dataTableService.renameColumn(requestsTableId, columnName, "renamed", ENVIRONMENT_ID));
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1394,7 +1770,7 @@ class AppTableExecutionFacadeIntTest {
         beforeInsertRow(() -> dataTableService.removeColumn(requestsTableId, "requester", ENVIRONMENT_ID));
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Laptop")),
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Laptop")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(countRows()).isZero();
@@ -1406,14 +1782,14 @@ class AppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+            () -> appTableExecutionFacade.insert(KEY, null, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> appTableExecutionFacade.update(KEY, rowId, null),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, null),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> appTableExecutionFacade.list(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+            () -> appTableExecutionFacade.list(KEY, null, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
-            () -> appTableExecutionFacade.summarize(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+            () -> appTableExecutionFacade.summarize(KEY, null, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(captureRecordedEvents()).hasSize(4);
@@ -1435,7 +1811,7 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "' is not a column of the data table");
         assertRefused(
             () -> appTableExecutionFacade.list(
-                KEY,
+                KEY, null,
                 new AppTableQueryDTO(
                     null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "' is not a column of the data table");
@@ -1549,7 +1925,7 @@ class AppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "Laptop", 10);
 
         AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            KEY,
+            KEY, null,
             new AppTableSummaryQueryDTO(
                 null, List.of(new GroupColumn("title", null)), List.of(new Measure("total", Function.SUM, "amount")),
                 List.of(new DataTableRowSort("total", direction)), 100, null));
@@ -1565,7 +1941,7 @@ class AppTableExecutionFacadeIntTest {
 
         assertRefusedWithMessage(
             () -> appTableExecutionFacade.summarize(
-                KEY,
+                KEY, null,
                 new AppTableSummaryQueryDTO(
                     null, List.of(new GroupColumn("title", null)), List.of(COUNT_MEASURE),
                     List.of(new DataTableRowSort("status", DataTableRowSort.Direction.ASC)), 100, null)),
@@ -1680,10 +2056,10 @@ class AppTableExecutionFacadeIntTest {
         AppTablePageDTO page = list(TICKETS_KEY, null);
 
         assertOnlyPlainValues(page.rows());
-        assertOnlyPlainValues(appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId)));
+        assertOnlyPlainValues(appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", customerId)));
         assertOnlyPlainValues(
-            appTableExecutionFacade.update(TICKETS_KEY, firstTicketId, Map.of("title", "Monitor")));
-        assertOnlyPlainValues(appTableExecutionFacade.update(TICKETS_KEY, firstTicketId, Map.of()));
+            appTableExecutionFacade.update(TICKETS_KEY, null, firstTicketId, Map.of("title", "Monitor")));
+        assertOnlyPlainValues(appTableExecutionFacade.update(TICKETS_KEY, null, firstTicketId, Map.of()));
     }
 
     @Test
@@ -1749,13 +2125,14 @@ class AppTableExecutionFacadeIntTest {
         createTicketsTable();
         confirmTickets(newTicketsNeed(AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE));
 
-        Map<String, Object> insertedRow = appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId));
+        Map<String, Object> insertedRow =
+            appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", customerId));
 
         assertThat(insertedRow).containsOnlyKeys("id");
 
         long ticketId = (long) insertedRow.get("id");
 
-        assertThat(appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", customerId)))
+        assertThat(appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("customer", customerId)))
             .isEqualTo(Map.of("id", ticketId));
         assertThat(getStoredCustomerId(ticketId)).isEqualTo(customerId);
     }
@@ -1815,7 +2192,7 @@ class AppTableExecutionFacadeIntTest {
         assertCustomer(ticketId, customerId, String.valueOf(customerId), "since");
         assertThat(summarizeTickets(null)).isNotNull();
 
-        appTableExecutionFacade.delete(TICKETS_KEY, ticketId);
+        appTableExecutionFacade.delete(TICKETS_KEY, null, ticketId);
     }
 
     @Test
@@ -1832,7 +2209,7 @@ class AppTableExecutionFacadeIntTest {
         assertCustomer(ticketId, customerId, "Ana", "name", "city", "since", "visits");
         assertThat(summarizeTickets(null)).isNotNull();
 
-        appTableExecutionFacade.delete(TICKETS_KEY, ticketId);
+        appTableExecutionFacade.delete(TICKETS_KEY, null, ticketId);
     }
 
     @Test
@@ -1992,7 +2369,7 @@ class AppTableExecutionFacadeIntTest {
                 previewCustomersTableId, Map.of("name", "Ana"), OTHER_ENVIRONMENT_ID);
 
             Map<String, Object> insertedRow = appTableExecutionFacade.insert(
-                TICKETS_KEY, Map.of("customer", customerRow.id()));
+                TICKETS_KEY, null, Map.of("customer", customerRow.id()));
 
             assertThat(insertedRow).containsEntry(
                 "customer", Map.of("id", customerRow.id(), "label", "Ana", "values", Map.of("name", "Ana")));
@@ -2037,7 +2414,7 @@ class AppTableExecutionFacadeIntTest {
             Map.of("id", customerId, "label", "Ana", "values", Map.of("name", "Ana")));
         assertThat(summarizeTickets(null)).isNotNull();
         assertRefused(
-            () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("title", "Desk")),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         doReturn(new AppReach(List.of(), List.of(), List.of(movedReach), List.of())).when(appReachResolver)
@@ -2054,7 +2431,8 @@ class AppTableExecutionFacadeIntTest {
         confirmTickets(newTicketsNeed(AppDataTableOperation.values()));
 
         for (Object value : List.of(customerId, (int) customerId, String.valueOf(customerId))) {
-            Map<String, Object> insertedRow = appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", value));
+            Map<String, Object> insertedRow =
+                appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", value));
 
             long ticketId = (long) insertedRow.get("id");
 
@@ -2064,11 +2442,11 @@ class AppTableExecutionFacadeIntTest {
 
             clearedValues.put("customer", null);
 
-            assertThat(appTableExecutionFacade.update(TICKETS_KEY, ticketId, clearedValues))
+            assertThat(appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, clearedValues))
                 .containsEntry("customer", null);
             assertThat(getStoredCustomerId(ticketId)).isNull();
 
-            appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", value));
+            appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("customer", value));
 
             assertThat(getStoredCustomerId(ticketId)).isEqualTo(customerId);
         }
@@ -2149,7 +2527,7 @@ class AppTableExecutionFacadeIntTest {
 
         for (Object value : List.of(customerId, 987654L, "abc")) {
             assertRefusedWithMessage(
-                () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", value)),
+                () -> appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", value)),
                 "The app may not write the column 'customer'");
         }
     }
@@ -2165,7 +2543,7 @@ class AppTableExecutionFacadeIntTest {
 
         for (long linkedRowId : List.of(customerId, 987654L)) {
             assertRefusedWithExactMessage(
-                () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", linkedRowId)),
+                () -> appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("customer", linkedRowId)),
                 AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND,
                 "No row %s in the data table 'tickets'".formatted(ticketId));
         }
@@ -2241,7 +2619,7 @@ class AppTableExecutionFacadeIntTest {
         for (DataTableRowSort.Direction direction : DataTableRowSort.Direction.values()) {
             assertRefusedWithMessage(
                 () -> appTableExecutionFacade.list(
-                    TICKETS_KEY,
+                    TICKETS_KEY, null,
                     new AppTableQueryDTO(null, List.of(new DataTableRowSort("customer", direction)), 10, 0)),
                 "Rows cannot be sorted by 'customer', because it is a link.");
         }
@@ -2329,7 +2707,7 @@ class AppTableExecutionFacadeIntTest {
         insertTicket(USER_A_ID, "Laptop", customerId);
 
         AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            TICKETS_KEY,
+            TICKETS_KEY, null,
             new AppTableSummaryQueryDTO(
                 null, List.of(new GroupColumn("customer", null, "secret_note")), List.of(COUNT_MEASURE), List.of(),
                 100, null));
@@ -2476,7 +2854,7 @@ class AppTableExecutionFacadeIntTest {
 
             while (truncated) {
                 AppTableOptionsDTO options = appTableExecutionFacade.options(
-                    TICKETS_KEY, "customer", null, limit, optionIds.size());
+                    TICKETS_KEY, null, "customer", null, limit, optionIds.size());
 
                 optionIds.addAll(getOptionIds(options));
 
@@ -2489,7 +2867,7 @@ class AppTableExecutionFacadeIntTest {
         }
 
         AppTableOptionsDTO options = appTableExecutionFacade.options(
-            TICKETS_KEY, "customer", null, 50, 10_000);
+            TICKETS_KEY, null, "customer", null, 50, 10_000);
 
         assertThat(options).isEqualTo(new AppTableOptionsDTO(List.of(), false));
     }
@@ -2583,34 +2961,34 @@ class AppTableExecutionFacadeIntTest {
         confirmTickets(newTicketsNeed(AppDataTableOperation.values()));
 
         assertRefusedWithMessage(
-            () -> appTableExecutionFacade.options(TICKETS_KEY, "title", null, 50, 0), "'title' is not a link");
+            () -> appTableExecutionFacade.options(TICKETS_KEY, null, "title", null, 50, 0), "'title' is not a link");
 
         for (String columnName : List.of("requester", "missing", "id", "external_id")) {
             assertRefusedWithMessage(
-                () -> appTableExecutionFacade.options(TICKETS_KEY, columnName, null, 50, 0),
+                () -> appTableExecutionFacade.options(TICKETS_KEY, null, columnName, null, 50, 0),
                 "'%s' is not a column of the data table".formatted(columnName));
         }
 
         assertRefused(
-            () -> appTableExecutionFacade.options(TICKETS_KEY, "CUSTOMER", null, 50, 0),
+            () -> appTableExecutionFacade.options(TICKETS_KEY, null, "CUSTOMER", null, 50, 0),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "use 'customer'");
 
         for (int limit : List.of(-1, 0, 51)) {
             assertRefusedWithMessage(
-                () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, limit, 0),
+                () -> appTableExecutionFacade.options(TICKETS_KEY, null, "customer", null, limit, 0),
                 "limit must be between 1 and 50");
         }
 
         assertRefusedWithMessage(
-            () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, 50, -1),
+            () -> appTableExecutionFacade.options(TICKETS_KEY, null, "customer", null, 50, -1),
             "offset must not be negative");
         assertRefusedWithMessage(
-            () -> appTableExecutionFacade.options(TICKETS_KEY, "customer", null, 50, 10_001),
+            () -> appTableExecutionFacade.options(TICKETS_KEY, null, "customer", null, 50, 10_001),
             "offset must be at most 10000");
         assertRefusedWithMessage(
             () -> options("a".repeat(201)), "search must have at most 200 characters");
         assertRefused(
-            () -> appTableExecutionFacade.options("missing", "customer", null, 50, 0),
+            () -> appTableExecutionFacade.options("missing", null, "customer", null, 50, 0),
             AppErrorType.APP_DATA_TABLE_NOT_FOUND);
 
         verify(dataTableRowService, never()).findRows(
@@ -2855,7 +3233,8 @@ class AppTableExecutionFacadeIntTest {
                 List.of("customer"), Map.of("title", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Fixed")),
                 ticketsNeed.links()));
 
-        Map<String, Object> insertedRow = appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId));
+        Map<String, Object> insertedRow =
+            appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", customerId));
 
         assertThat(insertedRow).containsEntry("title", "Fixed")
             .containsKey("customer");
@@ -2867,7 +3246,7 @@ class AppTableExecutionFacadeIntTest {
         committedDataTableWebhookEvents.clear();
 
         assertRefusedWithExactMessage(
-            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", 987654L)),
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", 987654L)),
             AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, "The chosen entry no longer exists.");
 
         assertThat(getNewestTicketId()).isEqualTo(ticketId);
@@ -2944,7 +3323,7 @@ class AppTableExecutionFacadeIntTest {
                 getStatements(
                     () -> {
                         AppTablePageDTO page = appTableExecutionFacade.list(
-                            TICKETS_KEY, new AppTableQueryDTO(null, null, 200, 0));
+                            TICKETS_KEY, null, new AppTableQueryDTO(null, null, 200, 0));
 
                         assertThat(page.rows())
                             .hasSize((int) page.total())
@@ -2999,7 +3378,7 @@ class AppTableExecutionFacadeIntTest {
 
         for (long refusedRowId : List.of(rowId, unlinkedRowId, 987654L)) {
             assertRefusedWithExactMessage(
-                () -> appTableExecutionFacade.delete(KEY, refusedRowId),
+                () -> appTableExecutionFacade.delete(KEY, null, refusedRowId),
                 AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED,
                 "Rows of this table cannot be deleted here, because other data would change.");
         }
@@ -3010,8 +3389,8 @@ class AppTableExecutionFacadeIntTest {
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
 
         assertOnlyOwnTitles(list(KEY, null), "Laptop", "Desk");
-        assertThat(appTableExecutionFacade.insert(KEY, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
-        assertThat(appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Chair")))
+        assertThat(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Lamp"))).containsEntry("title", "Lamp");
+        assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Chair")))
             .containsEntry("title", "Chair");
         assertThat(summarize(null, null)).isNotNull();
     }
@@ -3073,7 +3452,7 @@ class AppTableExecutionFacadeIntTest {
         @Nullable List<List<DataTableRowFilter>> conditions, long expectedCount, long expectedTotal) {
 
         AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            KEY,
+            KEY, null,
             new AppTableSummaryQueryDTO(
                 conditions, List.of(), List.of(COUNT_MEASURE, new Measure("total", Function.SUM, "amount")), List.of(),
                 100, null));
@@ -3093,8 +3472,8 @@ class AppTableExecutionFacadeIntTest {
 
     private void assertUnavailableWithoutValues(Map<String, Object> values) {
         assertRefused(
-            () -> appTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
-        assertThatThrownBy(() -> appTableExecutionFacade.insert(KEY, values))
+            () -> appTableExecutionFacade.insert(KEY, null, values), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        assertThatThrownBy(() -> appTableExecutionFacade.insert(KEY, null, values))
             .hasMessageNotContainingAny("Hidden", "constant", "not a number");
 
         assertThat(captureRecordedEvents())
@@ -3234,9 +3613,9 @@ class AppTableExecutionFacadeIntTest {
     private List<ThrowingCallable> getEveryCall(long rowId) {
         return List.of(
             () -> list(KEY, null), () -> summarize(null, null),
-            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
-            () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
-            () -> appTableExecutionFacade.delete(KEY, rowId));
+            () -> appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.delete(KEY, null, rowId));
     }
 
     private Map<String, Object> getExpectedRow(long rowId) {
@@ -3318,7 +3697,7 @@ class AppTableExecutionFacadeIntTest {
     }
 
     private AppTablePageDTO list(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
-        return appTableExecutionFacade.list(key, new AppTableQueryDTO(conditions, null, 100, 0));
+        return appTableExecutionFacade.list(key, null, new AppTableQueryDTO(conditions, null, 100, 0));
     }
 
     private List<Map<String, Object>> listRows(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
@@ -3376,7 +3755,7 @@ class AppTableExecutionFacadeIntTest {
         @Nullable String timeZone) {
 
         return appTableExecutionFacade.summarize(
-            KEY,
+            KEY, null,
             new AppTableSummaryQueryDTO(conditions, groupColumns, List.of(measure), List.of(), 100, timeZone));
     }
 
@@ -3395,7 +3774,7 @@ class AppTableExecutionFacadeIntTest {
         assertThat((Map<?, ?>) customer.get("values")).extracting(Map::keySet)
             .isEqualTo(Set.of(columnNames));
         assertOnlyPlainValues(customer);
-        assertThat(appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of()))
+        assertThat(appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of()))
             .containsEntry("customer", customer);
     }
 
@@ -3476,10 +3855,10 @@ class AppTableExecutionFacadeIntTest {
             .updateRow(anyLong(), anyLong(), anyMap(), anyLong());
 
         assertRefused(
-            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", customerId)),
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", customerId)),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
         assertRefused(
-            () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("customer", customerId)),
+            () -> appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("customer", customerId)),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         assertThat(dataTableRowService.listRows(ticketsTableId, 100, 0, ENVIRONMENT_ID)).containsExactly(before);
@@ -3572,12 +3951,12 @@ class AppTableExecutionFacadeIntTest {
             () -> summarizeTicketsByCustomer(null),
             () -> options(null),
             () -> options("hid"),
-            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("title", "Desk")),
-            () -> appTableExecutionFacade.insert(TICKETS_KEY, Map.of("customer", linkedRowId)),
-            () -> appTableExecutionFacade.update(TICKETS_KEY, ticketId, Map.of("title", "Desk")),
-            () -> appTableExecutionFacade.update(TICKETS_KEY, 987654L, Map.of("title", "Desk")),
-            () -> appTableExecutionFacade.delete(TICKETS_KEY, ticketId),
-            () -> appTableExecutionFacade.delete(TICKETS_KEY, 987654L));
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, null, Map.of("customer", linkedRowId)),
+            () -> appTableExecutionFacade.update(TICKETS_KEY, null, ticketId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(TICKETS_KEY, null, 987654L, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, null, ticketId),
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, null, 987654L));
     }
 
     private long insertPreview(TableNeed ticketsNeed) {
@@ -3739,19 +4118,19 @@ class AppTableExecutionFacadeIntTest {
 
     private AppTableSummaryDTO summarizeTickets(@Nullable List<List<DataTableRowFilter>> conditions) {
         return appTableExecutionFacade.summarize(
-            TICKETS_KEY,
+            TICKETS_KEY, null,
             new AppTableSummaryQueryDTO(conditions, List.of(), List.of(COUNT_MEASURE), List.of(), 100, null));
     }
 
     private AppTableSummaryDTO summarizeTicketsByCustomer(@Nullable List<List<DataTableRowFilter>> conditions) {
         return appTableExecutionFacade.summarize(
-            TICKETS_KEY,
+            TICKETS_KEY, null,
             new AppTableSummaryQueryDTO(
                 conditions, List.of(new GroupColumn("customer", null)), List.of(COUNT_MEASURE), List.of(), 100, null));
     }
 
     private AppTableOptionsDTO options(@Nullable String search) {
-        return appTableExecutionFacade.options(TICKETS_KEY, "customer", search, 50, 0);
+        return appTableExecutionFacade.options(TICKETS_KEY, null, "customer", search, 50, 0);
     }
 
     private static List<Object> getOptionIds(AppTableOptionsDTO options) {
@@ -3826,6 +4205,157 @@ class AppTableExecutionFacadeIntTest {
         return new TableNeed(
             need.tableName(), need.columns(), need.operations(), need.ownerColumn(), List.of(writableColumns),
             Map.of(), need.links());
+    }
+
+    private void assertEveryStandaloneCallIsRefused(
+        AppTableRows rows, long ticketId, AppErrorType appErrorType, String message) {
+
+        List<DataTableRow> before = dataTableRowService.listRows(ticketsTableId, 100, 0, ENVIRONMENT_ID);
+
+        Mockito.clearInvocations(dataTableRowFacade, dataTableRowService);
+
+        for (ThrowingCallable call : getEveryStandaloneCall(rows, ticketId)) {
+            assertRefusedWithExactMessage(call, appErrorType, message);
+        }
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
+
+        assertThat(dataTableRowService.listRows(ticketsTableId, 100, 0, ENVIRONMENT_ID)).isEqualTo(before);
+    }
+
+    private List<ThrowingCallable> getEveryStandaloneCall(AppTableRows rows, long ticketId) {
+        return List.of(
+            () -> listTitles(rows), () -> getRowCount(rows), () -> getOptions(rows),
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, rows, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.update(TICKETS_KEY, rows, ticketId, Map.of("title", "Desk")),
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, rows, ticketId));
+    }
+
+    private AppTableOptionsDTO getOptions(AppTableRows rows) {
+        return appTableExecutionFacade.options(TICKETS_KEY, rows, "customer", null, 50, 0);
+    }
+
+    private long getRowCount(AppTableRows rows) {
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
+            TICKETS_KEY, rows,
+            new AppTableSummaryQueryDTO(null, List.of(), List.of(COUNT_MEASURE), List.of(), 100, null));
+
+        List<Group> groups = summary.groups();
+
+        Group group = groups.getFirst();
+
+        Map<String, @Nullable Object> values = group.values();
+
+        return (long) Objects.requireNonNull(values.get("rows"));
+    }
+
+    private List<Object> getTicketTitles(long dataTableId) {
+        List<DataTableRow> dataTableRows = dataTableRowService.listRows(dataTableId, 100, 0, ENVIRONMENT_ID);
+
+        return dataTableRows.stream()
+            .map(DataTableRow::values)
+            .map(values -> values.get("title"))
+            .toList();
+    }
+
+    private Map<String, Object> getTicketValues(long ticketId) {
+        DataTableRow ticketRow = Objects.requireNonNull(
+            dataTableRowService.getRow(ticketsTableId, ticketId, ENVIRONMENT_ID));
+
+        return ticketRow.values();
+    }
+
+    private List<Object> listTitles(AppTableRows rows) {
+        AppTablePageDTO page = appTableExecutionFacade.list(
+            TICKETS_KEY, rows,
+            new AppTableQueryDTO(
+                null, List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 100, 0));
+
+        assertThat(page.total()).isEqualTo(page.rows()
+            .size());
+
+        return page.rows()
+            .stream()
+            .map(row -> row.get("title"))
+            .toList();
+    }
+
+    private static TableNeed newStandaloneNeed(@Nullable String ownerColumn, AppDataTableOperation... operations) {
+        TableNeed ticketsNeed = newTicketsNeed(operations);
+
+        return new TableNeed(
+            ticketsNeed.tableName(), ticketsNeed.columns(), ticketsNeed.operations(), ownerColumn,
+            ticketsNeed.writableColumns(), Map.of(), ticketsNeed.links());
+    }
+
+    private AppVersion publishNextVersion(TableNeed ticketsNeed, long dataTableId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        appDataTableService.confirm(
+            appInstanceId, TICKETS_KEY, ticketsNeed, dataTableId, Map.of("customer", customersTableId));
+
+        return newAppTestFixture().publish(
+            appInstance.getAppId(), new AppNeeds(Map.of(), Map.of(TICKETS_KEY, ticketsNeed), Map.of(), Map.of()),
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+    }
+
+    private AppDeployment createRelease(AppVersion appVersion, AppDeploymentStatus status) {
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setAppInstanceId(appInstanceId);
+        appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setProvider(AppDeploymentProviderType.VERCEL);
+        appDeployment.setStatus(status);
+
+        return appDeploymentService.create(appDeployment);
+    }
+
+    private AppDeployment startRelease(TableNeed ticketsNeed, long dataTableId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppVersion onlineAppVersion = appVersionService
+            .fetchAppVersion(appInstance.getAppId(), AppTestFixture.INSTANCE_PROJECT_VERSION)
+            .orElseThrow();
+
+        jdbcTemplate.update(
+            "UPDATE app_instance SET deployment_connection_id = 99 WHERE id = ?", appInstanceId);
+
+        AppDeployment onlineRelease = createRelease(onlineAppVersion, AppDeploymentStatus.READY);
+
+        appInstanceService.updateCurrentAppDeployment(appInstanceId, onlineRelease.getId());
+
+        AppVersion nextAppVersion = publishNextVersion(ticketsNeed, dataTableId);
+
+        setProjectVersion(AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+
+        return createRelease(nextAppVersion, AppDeploymentStatus.BUILDING);
+    }
+
+    private void useStandaloneApp(TableNeed ticketsNeed, @Nullable Long userId) {
+        appInstanceId = insertAppInstance("standalone-app", AppHostingTarget.SELF_HOSTED);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        jdbcTemplate.update(
+            "UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), appInstance.getAppId());
+
+        confirmTickets(ticketsNeed);
+        authenticateAs(appInstanceId, userId);
+    }
+
+    private void withdrawNewestConfirmation() {
+        AppDataTable newestAppDataTable = appDataTableService.getConfirmedRows(appInstanceId)
+            .stream()
+            .max(Comparator.comparing(AppDataTable::getId))
+            .orElseThrow();
+
+        appDataTableService.withdraw(appInstanceId, TICKETS_KEY, newestAppDataTable.getNeedHash());
+    }
+
+    private static TableNeed withCallerId(TableNeed need) {
+        return new TableNeed(
+            need.tableName(), need.columns(), need.operations(), need.ownerColumn(), need.writableColumns(),
+            Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)), need.links());
     }
 
     private static Stream<Arguments> unsafeNames() {
