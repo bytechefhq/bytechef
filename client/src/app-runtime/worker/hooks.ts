@@ -2,10 +2,13 @@ import {useCallback, useInsertionEffect, useMemo, useRef, useState} from 'react'
 
 import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
+import {toConditions} from './conditions';
+import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary} from './summaries';
 import {refreshAfterWrite} from './tableWrites';
 import {useServerData} from './useServerData';
 
-import type {ConditionI, FilterOperationType, RowIdType, TableQueryI} from './protocol';
+import type {RowIdType, TableQueryI} from './protocol';
 import type {AppUserI} from './workerSource';
 
 export type RowType = {id: RowIdType} & Record<string, unknown>;
@@ -15,6 +18,14 @@ export interface TableOptionsI {
     limit?: number;
     offset?: number;
     sort?: {column: string; direction?: 'asc' | 'desc'};
+}
+
+interface SummaryStateI {
+    error: Error | null;
+    groups: SummaryGroupType[];
+    isLoading: boolean;
+    isTruncated: boolean;
+    timeZone: string;
 }
 
 interface TableStateI {
@@ -37,28 +48,38 @@ interface WorkflowStateI {
     isRunning: boolean;
 }
 
-const FILTER_OPERATIONS: Record<string, FilterOperationType> = {
-    contains: 'CONTAINS_IGNORE_CASE',
-    gt: 'GREATER',
-    gte: 'GREATER_EQUALS',
-    lt: 'LESS',
-    lte: 'LESS_EQUALS',
-    ne: 'NOT_EQUALS',
-};
-
 const ALL_ROWS_PAGE_SIZE = 200;
 const FIRST_POLL_DELAY = 1000;
+const INITIAL_SUMMARY_STATE: SummaryStateI = {
+    error: null,
+    groups: [],
+    isLoading: true,
+    isTruncated: false,
+    timeZone: TIME_ZONE,
+};
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
 const MAXIMUM_POLL_DELAY = 10_000;
 const POLL_DELAY_FACTOR = 1.5;
 const TOO_MANY_ROWS_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
-const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
 
 let currentUser: AppUserI;
 
 export function setUser(user: AppUserI) {
     currentUser = Object.freeze({...user});
+}
+
+export function useSummary(key: string, options: SummaryOptionsI) {
+    const {reload, state} = useServerData({
+        hookName: 'useSummary',
+        initialState: INITIAL_SUMMARY_STATE,
+        isOneAtATime: true,
+        key: String(key),
+        load: loadSummary,
+        options: options || {},
+    });
+
+    return {...state, reload};
 }
 
 export function useTable(key: string, options: TableOptionsI = {}) {
@@ -213,10 +234,6 @@ async function runWorkflow(key: string, input: Record<string, unknown>, signal?:
     }
 }
 
-function isWithoutValue(value: unknown) {
-    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-}
-
 function sortRows(rows: RowType[], {column, direction}: {column: string; direction?: 'asc' | 'desc'}) {
     const isNumberColumn = rows.some((row) => typeof row[column] === 'number');
     const sign = direction === 'desc' ? -1 : 1;
@@ -238,24 +255,6 @@ function sortRows(rows: RowType[], {column, direction}: {column: string; directi
     });
 }
 
-function toConditions(column: string, test: unknown): ConditionI[] {
-    if (typeof test !== 'object' || test === null) {
-        return [isWithoutValue(test) ? {column, operation: 'EMPTY'} : {column, operation: 'EQUALS', value: test}];
-    }
-
-    return Object.entries(test).flatMap(([name, value]): ConditionI[] => {
-        if (!Object.hasOwn(FILTER_OPERATIONS, name)) {
-            throw new Error(`Unknown filter operation '${name}' for the column '${column}'.`);
-        }
-
-        if (isWithoutValue(value)) {
-            return name === 'ne' ? [{column, operation: 'NOT_EMPTY'}] : [];
-        }
-
-        return [{column, operation: FILTER_OPERATIONS[name], value}];
-    });
-}
-
 function toInput(input: unknown) {
     const isEvent = typeof (input as {preventDefault?: unknown} | null | undefined)?.preventDefault === 'function';
 
@@ -263,13 +262,7 @@ function toInput(input: unknown) {
 }
 
 function toQuery({filter, limit, offset, sort}: TableOptionsI) {
-    const query: TableQueryI = {};
-
-    const conditions = Object.entries(filter || {}).flatMap(([column, test]) => toConditions(column, test));
-
-    if (conditions.length > 0) {
-        query.conditions = [conditions];
-    }
+    const query: TableQueryI = toConditions(filter);
 
     if (sort) {
         query.sorts = [{column: sort.column, direction: sort.direction === 'desc' ? 'DESC' : 'ASC'}];

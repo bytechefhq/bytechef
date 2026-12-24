@@ -1,2 +1,2 @@
 export * from './components';
-export {useTable, useUser, useWorkflow} from './hooks';
+export {useSummary, useTable, useUser, useWorkflow} from './hooks';

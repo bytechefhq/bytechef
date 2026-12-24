@@ -809,6 +809,515 @@ describe('hooks', () => {
         });
     });
 
+    describe('useSummary', () => {
+        const MEASURES = {total: 'count'} as const;
+        const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        const toAnswer = (total: number, timeZone = TIME_ZONE) => ({
+            groups: [{keys: {status: 'open'}, values: {total}}],
+            isTruncated: false,
+            timeZone,
+        });
+
+        const toGroups = (total: number) => [{status: 'open', total}];
+
+        const getErrorMessages = () =>
+            (calls as unknown as {kind: string; message: string}[])
+                .filter(({kind}) => kind === 'error')
+                .map(({message}) => message);
+
+        const renderStatus = (status = 'open') =>
+            renderHook(
+                ({summaryKey, ...filter}) =>
+                    hooks.useSummary(summaryKey, {filter, groupBy: 'status', measures: MEASURES}),
+                {initialProps: {status, summaryKey: 'requests'}}
+            );
+
+        const getStatuses = () => getCalls('summarize').map(({query}) => query!.conditions![0][0].value);
+
+        const startReload = (reload: () => Promise<void>) => {
+            const reloaded = vi.fn();
+
+            act(() => {
+                void reload().then(reloaded);
+            });
+
+            return reloaded;
+        };
+
+        it('sends the groupings and measures with the zone of the browser and gives flat groups', async () => {
+            const {result} = renderHook(() =>
+                hooks.useSummary('requests', {
+                    groupBy: [{column: 'created', unit: 'month'}, 'status'],
+                    measures: {cost: {sum: 'amount'}, total: 'count'},
+                })
+            );
+
+            expect(result.current).toMatchObject({
+                error: null,
+                groups: [],
+                isLoading: true,
+                isTruncated: false,
+                timeZone: TIME_ZONE,
+            });
+            expect(calls).toEqual([
+                {
+                    id: expect.any(Number),
+                    key: 'requests',
+                    kind: 'call',
+                    method: 'summarize',
+                    query: {
+                        groupBy: [{column: 'created', unit: 'MONTH'}, {column: 'status'}],
+                        measures: [
+                            {column: 'amount', function: 'SUM', name: 'cost'},
+                            {function: 'COUNT', name: 'total'},
+                        ],
+                        timeZone: TIME_ZONE,
+                    },
+                    version: 1,
+                },
+            ]);
+
+            await answer(calls[0], {
+                groups: [{keys: {created: '2026-12-01', status: 'open'}, values: {cost: 12.5, total: 12}}],
+                isTruncated: true,
+                timeZone: 'UTC',
+            });
+
+            expect(result.current).toEqual({
+                error: null,
+                groups: [{cost: 12.5, created: '2026-12-01', status: 'open', total: 12}],
+                isLoading: false,
+                isTruncated: true,
+                reload: expect.any(Function),
+                timeZone: 'UTC',
+            });
+        });
+
+        it('translates every function and unit, the filter, the sort and the limit', () => {
+            renderHook(() =>
+                hooks.useSummary('requests', {
+                    filter: {amount: {gt: 1}, note: undefined, status: 'open'},
+                    groupBy: {column: 'created', unit: 'week'},
+                    limit: 20,
+                    measures: {
+                        average: {average: 'amount'},
+                        highest: {max: 'amount'},
+                        lowest: {min: 'amount'},
+                        total: 'count',
+                    },
+                    sort: {column: 'total', direction: 'desc'},
+                })
+            );
+
+            expect(calls[0].query).toEqual({
+                conditions: [
+                    [
+                        {column: 'amount', operation: 'GREATER', value: 1},
+                        {column: 'status', operation: 'EQUALS', value: 'open'},
+                    ],
+                ],
+                groupBy: [{column: 'created', unit: 'WEEK'}],
+                limit: 20,
+                measures: [
+                    {column: 'amount', function: 'AVERAGE', name: 'average'},
+                    {column: 'amount', function: 'MAXIMUM', name: 'highest'},
+                    {column: 'amount', function: 'MINIMUM', name: 'lowest'},
+                    {function: 'COUNT', name: 'total'},
+                ],
+                sorts: [{column: 'total', direction: 'DESC'}],
+                timeZone: TIME_ZONE,
+            });
+        });
+
+        it.each([
+            ['nothing', {}],
+            ['undefined', {filter: undefined, groupBy: undefined, limit: undefined, sort: undefined}],
+            ['null', {filter: null, groupBy: null, limit: null, sort: null}],
+            ['empty', {filter: {}, groupBy: []}],
+        ])('leaves out options that are %s', (_, options) => {
+            renderHook(() =>
+                hooks.useSummary('requests', {...options, measures: MEASURES} as Parameters<typeof hooks.useSummary>[1])
+            );
+
+            expect(Object.keys(calls[0].query!).sort()).toEqual(['measures', 'timeZone']);
+        });
+
+        it('sends calls that the viewer accepts', async () => {
+            const {toCallRequest} = await import('../../viewer/frameCalls');
+
+            renderHook(() => hooks.useSummary('requests', {measures: MEASURES}));
+            renderHook(() =>
+                hooks.useSummary('requests', {
+                    filter: {note: null, status: 'open'},
+                    groupBy: ['status', {column: 'created', unit: 'day'}],
+                    limit: 5,
+                    measures: {cost: {sum: 'amount'}, total: 'count'},
+                    sort: {column: 'cost'},
+                })
+            );
+
+            expect(calls.map((call) => toCallRequest({...call}))).toEqual(
+                calls.map(({key, method, query}) => ({key, method, query}))
+            );
+        });
+
+        it('keeps the groups while it loads again and when that fails', async () => {
+            const {result} = renderStatus();
+
+            await answer(calls[0], toAnswer(1));
+
+            startReload(result.current.reload);
+
+            expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+
+            await refuse(calls[1], 'The call failed');
+
+            expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+            expect(result.current.error!.message).toBe('The call failed');
+
+            startReload(result.current.reload);
+
+            await answer(calls[2], toAnswer(2));
+
+            expect(result.current).toMatchObject({error: null, groups: toGroups(2)});
+        });
+
+        it.each([
+            ['insert', (table: ReturnType<typeof hooks.useTable>) => table.insert({item: 'x'})],
+            ['update', (table: ReturnType<typeof hooks.useTable>) => table.update(1, {item: 'x'})],
+            ['delete', (table: ReturnType<typeof hooks.useTable>) => table.remove(1)],
+        ])('loads again after %s, which waits for the table and not for the summary', async (method, write) => {
+            const table = renderHook(() => hooks.useTable('requests'));
+            const summary = renderStatus();
+
+            await answer(calls[0], PAGE);
+            await answer(calls[1], toAnswer(1));
+
+            const written = vi.fn();
+
+            act(() => {
+                void write(table.result.current).then(written);
+            });
+
+            await answer(getCalls(method)[0], {});
+            await waitFor(() => expect(getCalls('summarize')).toHaveLength(2));
+
+            expect(getCalls('list')).toHaveLength(2);
+            expect(written).not.toHaveBeenCalled();
+
+            await answer(getCalls('list')[1], PAGE);
+            await waitFor(() => expect(written).toHaveBeenCalled());
+
+            expect(summary.result.current.groups).toEqual(toGroups(1));
+
+            await answer(getCalls('summarize')[1], toAnswer(2));
+
+            expect(summary.result.current.groups).toEqual(toGroups(2));
+        });
+
+        it('does not load again after a write to another table', async () => {
+            const table = renderHook(() => hooks.useTable('tasks'));
+
+            renderStatus();
+
+            await answer(calls[0], PAGE);
+            await answer(calls[1], toAnswer(1));
+
+            act(() => {
+                void table.result.current.remove(1);
+            });
+
+            await answer(getCalls('delete')[0], {});
+            await waitFor(() => expect(getCalls('list')).toHaveLength(2));
+
+            expect(getCalls('summarize')).toHaveLength(1);
+        });
+
+        it('sends only the last of 30 selections made during one open call', async () => {
+            vi.useFakeTimers();
+
+            const {rerender, result} = renderStatus('0');
+
+            for (let status = 1; status <= 30; status++) {
+                rerender({status: String(status), summaryKey: 'requests'});
+            }
+
+            expect(getStatuses()).toEqual(['0']);
+
+            await answer(calls[0], toAnswer(1));
+
+            expect(getStatuses()).toEqual(['0', '30']);
+            expect(result.current).toMatchObject({groups: [], isLoading: true});
+
+            await answer(calls[1], toAnswer(2));
+            await advance(10_000);
+
+            expect(result.current).toMatchObject({groups: toGroups(2), isLoading: false});
+            expect(calls).toHaveLength(2);
+        });
+
+        it('sends the new selection after an error of the call for the old one', async () => {
+            const {rerender, result} = renderStatus('open');
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+
+            await refuse(calls[0], 'The call failed');
+
+            expect(getStatuses()).toEqual(['open', 'closed']);
+            expect(result.current).toMatchObject({error: null, isLoading: true});
+
+            await answer(calls[1], toAnswer(2));
+
+            expect(result.current).toMatchObject({error: null, groups: toGroups(2)});
+        });
+
+        it('ends a reload during an open call with the later call', async () => {
+            const {result} = renderStatus();
+
+            const reloads = [startReload(result.current.reload), startReload(result.current.reload)];
+
+            expect(calls).toHaveLength(1);
+
+            await answer(calls[0], toAnswer(1));
+
+            expect(calls).toHaveLength(2);
+            expect(result.current.groups).toEqual(toGroups(1));
+            reloads.forEach((reloaded) => expect(reloaded).not.toHaveBeenCalled());
+
+            await answer(calls[1], toAnswer(2));
+
+            reloads.forEach((reloaded) => expect(reloaded).toHaveBeenCalledTimes(1));
+            expect(result.current.groups).toEqual(toGroups(2));
+            expect(calls).toHaveLength(2);
+        });
+
+        it('forgets everything when it is removed during an open call', async () => {
+            const {rerender, result, unmount} = renderStatus();
+
+            await answer(calls[0], toAnswer(1));
+
+            const openReload = startReload(result.current.reload);
+            const waitingReload = startReload(result.current.reload);
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+
+            unmount();
+
+            await act(async () => undefined);
+
+            expect(openReload).toHaveBeenCalled();
+            expect(waitingReload).toHaveBeenCalled();
+
+            await answer(calls[1], toAnswer(2));
+
+            expect(calls).toHaveLength(2);
+            expect(result.current.groups).toEqual(toGroups(1));
+        });
+
+        it('forgets the old table when the key changes during an open call', async () => {
+            const {rerender, result} = renderStatus();
+
+            await answer(calls[0], toAnswer(1));
+
+            const openReload = startReload(result.current.reload);
+            const waitingReload = startReload(result.current.reload);
+
+            rerender({status: 'open', summaryKey: 'tasks'});
+
+            await act(async () => undefined);
+
+            expect(openReload).toHaveBeenCalled();
+            expect(waitingReload).toHaveBeenCalled();
+            expect(result.current).toMatchObject({groups: [], isLoading: true});
+
+            await answer(calls[1], toAnswer(2));
+
+            expect(result.current).toMatchObject({groups: [], isLoading: true});
+            expect(getCalls('summarize').map(({key}) => key)).toEqual(['requests', 'requests', 'tasks']);
+
+            await answer(calls[2], toAnswer(3));
+
+            expect(result.current).toMatchObject({groups: toGroups(3), isLoading: false});
+            expect(calls).toHaveLength(3);
+        });
+
+        it('works in strict mode', async () => {
+            const {result} = renderHook(() => hooks.useSummary('requests', {measures: MEASURES}), {
+                wrapper: StrictMode,
+            });
+
+            await answer(calls[0], toAnswer(1));
+            await answer(calls[1], toAnswer(2));
+
+            expect(result.current).toMatchObject({groups: toGroups(2), isLoading: false});
+            expect(calls).toHaveLength(2);
+        });
+
+        it('asks once while the options stay the same', async () => {
+            const {rerender, result} = renderStatus();
+
+            await answer(calls[0], toAnswer(1));
+
+            const {groups, reload} = result.current;
+
+            rerender({status: 'open', summaryKey: 'requests'});
+
+            expect(calls).toHaveLength(1);
+            expect(result.current.groups).toBe(groups);
+            expect(result.current.reload).toBe(reload);
+        });
+
+        it('does not take a limit that changes for a loop', async () => {
+            vi.useFakeTimers();
+
+            const {rerender} = renderHook(({limit}) => hooks.useSummary('requests', {limit, measures: MEASURES}), {
+                initialProps: {limit: 1},
+            });
+
+            for (let limit = 2; limit <= 30; limit++) {
+                await answer(calls.at(-1)!, toAnswer(1));
+
+                rerender({limit});
+
+                await advance(20);
+            }
+
+            expect(getCalls('summarize').map(({query}) => query!.limit)).toEqual(
+                Array.from({length: 30}, (_, index) => index + 1)
+            );
+            expect(getErrorMessages()).toEqual([]);
+        });
+
+        it.each([20, 1500])(
+            'slows down a filter that changes on every render when an answer takes %i ms',
+            async (answerTime) => {
+                vi.useFakeTimers();
+
+                const {result} = renderHook(() =>
+                    hooks.useSummary('requests', {
+                        filter: {created: {lt: new Date(performance.now())}},
+                        measures: MEASURES,
+                    })
+                );
+
+                const answered = new Set<number>();
+
+                const answerAll = async (milliseconds: number) => {
+                    for (let elapsed = 0; elapsed < milliseconds; elapsed += answerTime) {
+                        await advance(answerTime);
+
+                        const openCall = getCalls('summarize').find(({id}) => !answered.has(id));
+
+                        if (openCall) {
+                            answered.add(openCall.id);
+
+                            await answer(openCall, toAnswer(1));
+                        }
+                    }
+                };
+
+                await answerAll(answerTime * 20);
+
+                const callCount = getCalls('summarize').length;
+
+                await answerAll(30_000);
+
+                expect(getCalls('summarize').length - callCount).toBeLessThanOrEqual(15);
+                expect(getErrorMessages()).toEqual([
+                    "useSummary('requests') gets different options on every render, so it loads its rows again and again. Keep values such as new Date() in state or useMemo.",
+                ]);
+                expect(result.current.groups).toEqual(toGroups(1));
+            }
+        );
+
+        it('slows down and still shows groups when a clock changes the filter during every call', async () => {
+            vi.useFakeTimers();
+
+            const {rerender, result} = renderStatus('0');
+
+            for (let count = 1; count <= 600; count++) {
+                rerender({status: String(count), summaryKey: 'requests'});
+
+                await advance(100);
+
+                if (count % 7 === 0) {
+                    await answer(getCalls('summarize').at(-1)!, toAnswer(1));
+                }
+            }
+
+            expect(getCalls('summarize').length).toBeLessThanOrEqual(45);
+            expect(getErrorMessages()).toHaveLength(1);
+            expect(result.current.groups).toEqual(toGroups(1));
+        });
+
+        it.each([
+            ['no measures', {measures: {}}, "'count' or {average | max | min | sum: column}"],
+            ['measures that are missing', {}, "'count' or {average | max | min | sum: column}"],
+            ['measures in a list', {measures: ['count']}, "'count' or {average | max | min | sum: column}"],
+            ['an unknown function', {measures: {middle: {median: 'x'}}}, 'average | max | min | sum'],
+            ['an inherited function', {measures: {middle: {constructor: 'x'}}}, 'average | max | min | sum'],
+            ['a function without a column', {measures: {cost: 'sum'}}, "The measure 'cost'"],
+            ['a function with an empty column', {measures: {cost: {sum: ''}}}, "The measure 'cost'"],
+            ['two functions in one measure', {measures: {cost: {max: 'a', sum: 'a'}}}, "The measure 'cost'"],
+            ['a measure without a name', {measures: {' ': 'count'}}, 'needs a name'],
+            [
+                'an unknown unit',
+                {groupBy: {column: 'created', unit: 'hour'}, measures: MEASURES},
+                "'day', 'week', 'month', 'quarter' or 'year'",
+            ],
+            ['a group without a column', {groupBy: {created: 'month'}, measures: MEASURES}, 'groupBy takes'],
+            ['a grouping that is no column', {groupBy: ['status', null], measures: MEASURES}, 'groupBy takes'],
+            ['three groupings', {groupBy: ['a', 'b', 'c'], measures: MEASURES}, 'at most two'],
+            [
+                'a misspelled unit',
+                {groupBy: {column: 'created', granularity: 'month'}, measures: MEASURES},
+                'groupBy takes',
+            ],
+            ['a sort that is text', {measures: MEASURES, sort: 'total'}, 'sort takes'],
+            ['an unknown direction', {measures: MEASURES, sort: {column: 'total', direction: 'DESC'}}, "'desc'"],
+            ['a limit that is text', {limit: '20', measures: MEASURES}, 'from 1 to 500'],
+            ['a limit that is too high', {limit: 501, measures: MEASURES}, 'from 1 to 500'],
+            ['an unknown filter operation', {filter: {item: {like: 'x'}}, measures: MEASURES}, "operation 'like'"],
+            ['a value that cannot be sent', {filter: {amount: BigInt(1)}, measures: MEASURES}, 'cannot be read'],
+            ['no options', undefined, "'count' or {average | max | min | sum: column}"],
+            ['options that are null', null, "'count' or {average | max | min | sum: column}"],
+        ])('gives a helpful error for %s and sends nothing', async (_, options, message) => {
+            const {result} = renderHook(() =>
+                hooks.useSummary('requests', options as unknown as Parameters<typeof hooks.useSummary>[1])
+            );
+
+            await act(async () => undefined);
+
+            expect(result.current.error!.message).toContain(message);
+            expect(result.current).toMatchObject({groups: [], isLoading: false});
+            expect(calls).toEqual([]);
+        });
+
+        it('gives an error once when the key was forgotten', async () => {
+            const {result} = renderHook(() =>
+                hooks.useSummary(
+                    {measures: MEASURES} as unknown as string,
+                    undefined as unknown as Parameters<typeof hooks.useSummary>[1]
+                )
+            );
+
+            await act(async () => undefined);
+
+            expect(result.current.error).toBeInstanceOf(Error);
+            expect(calls).toEqual([]);
+        });
+
+        it.each([null, {}, {groups: {}}])('gives an error for the answer %j', async (value) => {
+            const {result} = renderStatus();
+
+            await answer(calls[0], value);
+
+            expect(result.current).toMatchObject({groups: [], isLoading: false});
+            expect(result.current.error!.message).toBe('The server sent an answer the app cannot read.');
+        });
+    });
+
     describe('useWorkflow', () => {
         const RUN = {errorMessage: null, result: null, runId: 'run-1', workflowKey: 'approve'};
 
