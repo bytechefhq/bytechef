@@ -76,9 +76,6 @@ export const toggleLinkedColumn = ({
     };
 };
 
-export const getMovedLinkColumns = (links: AppLinkNeedType[]): string[] =>
-    links.length === 1 ? [links[0].column] : [];
-
 export const removeLink = (need: AppTableNeedType, linkColumn: string): AppTableNeedType => ({
     ...need,
     columns: need.columns.filter(({name}) => name !== linkColumn),

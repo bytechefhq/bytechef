@@ -17,7 +17,12 @@ import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNam
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {ProjectDeploymentAppInstanceType} from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import {fromConfirmedAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
-import {getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
+import {
+    AppLinkTextI,
+    describeConfirmAgain,
+    describeMovedLinks,
+    getTableLinkTexts,
+} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
 import {
     AppConfirmedNeedsFieldsFragment,
@@ -177,6 +182,18 @@ const DeployedAppPanel = ({
             ?.name;
     };
 
+    const getLinkTexts = (confirmedNeed: ConfirmedNeedType, tableNeed: AppTableNeedType): AppLinkTextI[] => {
+        const {movedLinkColumns, usedByLiveVersion} = confirmedNeed;
+
+        return [
+            ...describeMovedLinks(movedLinkColumns),
+            ...(movedLinkColumns.length > 0 && usedByLiveVersion
+                ? [{text: describeConfirmAgain(appInstance.environmentId, canManage), warning: true}]
+                : []),
+            ...getTableLinkTexts(tableNeed, movedLinkColumns),
+        ];
+    };
+
     const describeConfirmedNeed = (confirmedNeed: ConfirmedNeedType) => {
         const {group, need} = fromConfirmedAppNeed(confirmedNeed.kind, confirmedNeed.need);
 
@@ -184,7 +201,7 @@ const DeployedAppPanel = ({
 
         return {
             details,
-            linkTexts: group === 'tables' ? getTableLinkTexts(need as AppTableNeedType) : [],
+            linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, need as AppTableNeedType) : [],
             title,
         };
     };

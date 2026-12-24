@@ -10,7 +10,6 @@ import AppNeedChoiceField from '@/pages/automation/apps/components/AppNeedChoice
 import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
 import {APP_NEED_LIST_ERRORS, APP_USER_AUTH_MODE_LABELS} from '@/pages/automation/apps/constants';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
-import {getMovedLinkColumns} from '@/pages/automation/apps/utils/appLinkNeeds';
 import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppNeedGroupType, AppTableNeedType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
@@ -185,15 +184,20 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
             ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
         });
 
-    const hasMovedLink = ({key, links}: AppTableNeedType) =>
-        links.length > 0 && !!savedChoices.tables[key] && !!preview?.missingNeeds.includes(`table ${key}`);
+    const getMovedLinkColumns = (tableKey: string) =>
+        choices.tables[tableKey] === savedChoices.tables[tableKey]
+            ? (preview?.choices?.needs ?? [])
+                  .filter(({key, kind}) => kind === AppNeedKind.Table && key === tableKey)
+                  .flatMap(({movedLinkColumns}) => movedLinkColumns)
+            : [];
 
-    const getLinkTexts = (tableNeed: AppTableNeedType) => [
-        ...(hasMovedLink(tableNeed) ? describeMovedLinks(getMovedLinkColumns(tableNeed.links)) : []),
-        ...getTableLinkTexts(tableNeed),
-    ];
+    const getLinkTexts = (tableNeed: AppTableNeedType) => {
+        const movedLinkColumns = getMovedLinkColumns(tableNeed.key);
 
-    const linkMoved = acceptedNeeds.tables.some(hasMovedLink);
+        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns)];
+    };
+
+    const linkMoved = acceptedNeeds.tables.some(({key}) => getMovedLinkColumns(key).length > 0);
 
     const choicesChanged = editedChoices !== undefined || editedWorkflowProjectDeploymentId !== undefined;
 

@@ -6,6 +6,7 @@ interface AppInstanceMissingNeedsTargetI {
     enabled: boolean;
     id: string;
     inVersion: boolean;
+    movedLinks: unknown[];
     projectVersion?: number | null;
 }
 
@@ -15,21 +16,17 @@ export default function useAppInstanceMissingNeeds(
     appInstance: AppInstanceMissingNeedsTargetI,
     deploymentProjectVersion: number | undefined
 ): MissingAppNeedType[] {
+    const needsConfirmation = appInstance.inVersion && (!appInstance.enabled || appInstance.movedLinks.length > 0);
+
     const {data} = useAppMissingNeedsQuery(
         {appInstanceId: appInstance.id, projectVersion: appInstance.projectVersion ?? deploymentProjectVersion ?? 0},
         {
-            enabled:
-                appInstance.inVersion &&
-                !appInstance.enabled &&
-                (appInstance.projectVersion ?? deploymentProjectVersion) !== undefined,
+            enabled: needsConfirmation && (appInstance.projectVersion ?? deploymentProjectVersion) !== undefined,
         }
     );
 
     return useMemo(
-        () =>
-            appInstance.inVersion && !appInstance.enabled
-                ? (data?.appMissingNeeds ?? EMPTY_MISSING_NEEDS)
-                : EMPTY_MISSING_NEEDS,
-        [appInstance.enabled, appInstance.inVersion, data]
+        () => (needsConfirmation ? (data?.appMissingNeeds ?? EMPTY_MISSING_NEEDS) : EMPTY_MISSING_NEEDS),
+        [data, needsConfirmation]
     );
 }

@@ -1,7 +1,14 @@
 import {AppDataTableOperation, ColumnType} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
-import {describeLink, describeLinkTexts, describeMovedLinks, getTableLinkTexts, isLinkWritable} from '../appLinkTexts';
+import {
+    describeConfirmAgain,
+    describeLink,
+    describeLinkTexts,
+    describeMovedLinks,
+    getTableLinkTexts,
+    isLinkWritable,
+} from '../appLinkTexts';
 
 const READ_SENTENCE =
     "With each row, the app also shows name and city of its entry in 'customers' (column 'customer').";
@@ -110,14 +117,34 @@ describe('describeMovedLinks', () => {
         ]);
     });
 
-    it('still says it when the column is not known', () => {
-        expect(describeMovedLinks([])[0].text).toBe(
-            'A link column of this table no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.'
+    it('says nothing without a moved link', () => {
+        expect(describeMovedLinks([])).toEqual([]);
+    });
+});
+
+describe('describeConfirmAgain', () => {
+    it('says who can confirm the table again', () => {
+        expect(describeConfirmAgain('2', true)).toBe('The app cannot use the table until you confirm it again.');
+        expect(describeConfirmAgain('2', false)).toBe(
+            'The app cannot use the table until someone who may manage apps in Production confirms it again: a workspace admin there, or a member whose role includes APP_MANAGE there.'
         );
     });
 });
 
 describe('getTableLinkTexts', () => {
+    it('leaves out a link that moved', () => {
+        const need = {
+            links: [linkNeed, {...linkNeed, column: 'supplier', tableName: 'suppliers'}],
+            operations: [AppDataTableOperation.Read],
+            writableColumns: [],
+        };
+
+        const texts = getTableLinkTexts(need, [linkNeed.column.toUpperCase()]).map(({text}) => text);
+
+        expect(texts).toHaveLength(1);
+        expect(texts[0]).toContain("'suppliers'");
+    });
+
     const toTexts = (operations: AppDataTableOperation[], writableColumns: string[]) =>
         getTableLinkTexts({links: [linkNeed], operations, writableColumns}).map(({text}) => text);
 

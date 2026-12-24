@@ -274,6 +274,8 @@ const AppNeedsConfirmDialog = ({
         ]
     );
 
+    const linkMoved = missingNeeds.some(({linkColumn}) => !!linkColumn);
+
     const allRequiredChosen = needChoices.every(
         (needChoice) =>
             needChoice.status === 'runsHere' || !!choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]
@@ -307,7 +309,11 @@ const AppNeedsConfirmDialog = ({
             <DialogContent>
                 <DialogMain>
                     <DialogHeader
-                        description={`Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}, and nobody confirmed them there yet.`}
+                        description={
+                            linkMoved
+                                ? `Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}. A link column no longer links to the table it was confirmed for, so someone has to confirm them again.`
+                                : `Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}, and nobody confirmed them there yet.`
+                        }
                         title={`What ${appInstance.app.name} needs`}
                     />
 

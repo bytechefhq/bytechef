@@ -1,3 +1,4 @@
+import {toEnvironmentName} from '@/shared/constants';
 import {AppDataTableOperation, AppNeedsFieldsFragment} from '@/shared/middleware/graphql';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
@@ -8,6 +9,11 @@ const WRITE_OPERATIONS: string[] = [AppDataTableOperation.Create, AppDataTableOp
 export interface AppLinkTextI {
     text: string;
     warning: boolean;
+}
+
+interface MovedLinkI {
+    key: string;
+    linkColumn: string;
 }
 
 export interface DescribeLinkOptionsI {
@@ -77,25 +83,48 @@ export const describeLink = (options: DescribeLinkOptionsI): string[] =>
     describeLinkTexts(options).map(({text}) => text);
 
 export const describeMovedLinks = (columns: string[]): AppLinkTextI[] =>
-    (columns.length > 0
-        ? columns.map((column) => `The column '${toVisibleName(column)}'`)
-        : ['A link column of this table']
-    ).map((subject) => ({
-        text: `${subject} no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.`,
+    columns.map((column) => ({
+        text: `The column '${toVisibleName(column)}' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.`,
         warning: true,
     }));
 
+export const describeConfirmAgain = (environmentId: string, canManage: boolean): string =>
+    `The app cannot use the table until ${
+        canManage
+            ? 'you confirm it again.'
+            : `someone who may manage apps in ${toEnvironmentName(Number(environmentId))} confirms it again: a workspace admin there, or a member whose role includes APP_MANAGE there.`
+    }`;
+
+export const describeMovedTableLinks = (movedLinks: MovedLinkI[]): string[] =>
+    [...new Set(movedLinks.map(({key}) => key))].map((tableKey) => {
+        const linkColumns = movedLinks
+            .filter(({key}) => key === tableKey)
+            .map(({linkColumn}) => toVisibleName(linkColumn));
+
+        return `Table "${toVisibleName(tableKey)}": the ${
+            linkColumns.length > 1
+                ? `columns ${joinNames(linkColumns)} no longer link to the confirmed tables.`
+                : `column ${linkColumns[0]} no longer links to the confirmed table.`
+        }`;
+    });
+
 export const getTableLinkTexts = (
-    tableNeed: Pick<TableNeedType, 'links' | 'operations' | 'writableColumns'>
-): AppLinkTextI[] =>
-    tableNeed.links.flatMap(({column, columns, labelColumn, tableName}) =>
-        describeLinkTexts({
-            blocksDeletes: false,
-            column,
-            columns: columns.map(({name}) => name),
-            labelColumn,
-            readable: tableNeed.operations.includes(AppDataTableOperation.Read),
-            tableName,
-            writable: isLinkWritable(tableNeed, column),
-        })
-    );
+    tableNeed: Pick<TableNeedType, 'links' | 'operations' | 'writableColumns'>,
+    movedLinkColumns: string[] = []
+): AppLinkTextI[] => {
+    const movedColumnNames = new Set(movedLinkColumns.map((movedLinkColumn) => movedLinkColumn.toLowerCase()));
+
+    return tableNeed.links
+        .filter(({column}) => !movedColumnNames.has(column.toLowerCase()))
+        .flatMap(({column, columns, labelColumn, tableName}) =>
+            describeLinkTexts({
+                blocksDeletes: false,
+                column,
+                columns: columns.map(({name}) => name),
+                labelColumn,
+                readable: tableNeed.operations.includes(AppDataTableOperation.Read),
+                tableName,
+                writable: isLinkWritable(tableNeed, column),
+            })
+        );
+};

@@ -233,6 +233,8 @@ describe('AppNeedsConfirmDialog', () => {
             renderDialog(true, [toLinkedNeed(['READ'], [], 'customer')]);
 
             expect(screen.getByText(movedSentence).parentElement).toHaveClass('text-content-warning-primary');
+            expect(screen.getByText(/so someone has to confirm them again\.$/)).toBeInTheDocument();
+            expect(screen.queryByText(/nobody confirmed them there yet/)).not.toBeInTheDocument();
         });
 
         it('says the same when the tables cannot be listed and to a person who may not confirm', () => {
