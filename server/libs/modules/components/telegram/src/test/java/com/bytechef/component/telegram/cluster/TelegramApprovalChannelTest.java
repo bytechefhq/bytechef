@@ -168,7 +168,8 @@ class TelegramApprovalChannelTest {
             .map(button -> button.get("callback_data"))
             .filter(Objects::nonNull)).containsExactly("p0.0:short-1", "p0.1:short-1");
         assertThat(text()).contains("Which customer?");
-        assertThat(buttonTexts()).doesNotContain("Approve", "Discard");
+        assertThat(buttonTexts()).isNotEmpty()
+            .doesNotContain("Approve", "Discard");
     }
 
     @Test
