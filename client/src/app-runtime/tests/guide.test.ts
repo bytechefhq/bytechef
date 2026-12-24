@@ -54,10 +54,13 @@ describe('guide', () => {
 
         expect(words).toContain('Pass the whole result of `useSummary` as `summary`, unchanged');
         expect(words).toContain('never the rows of `useTable`');
-        expect(words).toContain('show `isLoading`, `error` and `isTruncated` yourself');
+        expect(words).toContain(
+            "`'percent'`, are `data` too: add missing periods and show `isLoading`, `error` and `isTruncated` yourself"
+        );
+        expect(words).toContain('A pie needs all groups; show a top list as bars.');
         expect(words).toContain('`[]` until you have it');
         expect(words).toContain('`title` is required');
-        expect(words).toContain("a currency code such as `'EUR'`");
+        expect(words).toContain("a currency code like `'EUR'`");
         expect(words).toContain('For a chart per day, or with `splitBy`, set `limit: 500`');
         expect(words).toContain('A chart has no click events.');
         expect(words).toContain('no `img`, `iframe`, `script` or `svg`');

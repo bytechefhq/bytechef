@@ -145,14 +145,14 @@ list only once; copy it to send it twice.
       <Chart type="bar" title="Requests per month" summary={perMonth} x="created"
           series={[{key: 'total', label: 'Requests'}]} />
 
-    - Pass the whole result of `useSummary` as `summary`, unchanged. Then the chart adds missing periods and shows by
-      itself that groups are missing, that it loads, an error, or "Nothing to show yet".
-    - `data` is a small list of your own, one row per category, `[]` until you have it; never the rows of `useTable`, which
-      are one page. Rows you calculate from `groups`, such as a share for `'percent'`, are `data` too: show
-      `isLoading`, `error` and `isTruncated` yourself.
+    - Pass the whole result of `useSummary` as `summary`, unchanged. It then adds missing periods, unless sorted by
+      a measure, and says when groups are missing, it loads, fails or has no rows.
+    - `data` is your own small list, one row per `x` (and `splitBy`), `[]` until you have it; never the rows of
+      `useTable`, one page. Rows you calculate from `groups`, such as a share for `'percent'`, are `data` too: add
+      missing periods and show `isLoading`, `error` and `isTruncated` yourself.
     - `title` is required and stands above the chart; its card needs none.
-    - `splitBy` is the second column of `groupBy` and draws one series for each of its values. With it, and in a
-      pie, `series` has one entry.
-    - `format` is `'number'`, `'percent'` (0.25 is 25%) or a currency code such as `'EUR'`.
-    - For a chart per day, or with `splitBy`, set `limit: 500` in `useSummary`; 100 groups are the default.
-    - Put charts in a card, a stack or columns. A chart has no click events.
+    - `splitBy` is the other column of `groupBy`, with one series per value. With it, and in a pie, `series` has one
+      entry. A pie needs all groups; show a top list as bars.
+    - `format` is `'number'`, `'percent'` (0.25 is 25%) or a currency code like `'EUR'`.
+    - For a chart per day, or with `splitBy`, set `limit: 500`; 100 is the default.
+    - Put charts in cards or columns. A chart has no click events.
