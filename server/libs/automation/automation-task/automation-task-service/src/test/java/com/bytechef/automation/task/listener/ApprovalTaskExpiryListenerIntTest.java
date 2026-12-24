@@ -28,6 +28,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,23 +60,39 @@ class ApprovalTaskExpiryListenerIntTest {
     }
 
     @Test
-    void testOnJobApprovalClosedExpiresOnlyTheTasksOfThatJob() {
-        long closedJobApprovalTaskId = createApprovalTask(signedToken(42L), Status.OPEN);
-        long closedJobInProgressApprovalTaskId = createApprovalTask(signedToken(42L), Status.IN_PROGRESS);
-        long otherJobApprovalTaskId = createApprovalTask(signedToken(43L), Status.OPEN);
+    void testOnJobApprovalClosedExpiresTheTasksOfTheClosedApprovals() {
+        JobResumeId closedJobResumeId = jobResumeId(42L);
+        JobResumeId closedQueuedJobResumeId = jobResumeId(42L);
+        long closedApprovalTaskId = createApprovalTask(signedToken(closedJobResumeId), Status.OPEN);
+        long closedQueuedApprovalTaskId = createApprovalTask(signedToken(closedQueuedJobResumeId), Status.IN_PROGRESS);
+        long otherJobApprovalTaskId = createApprovalTask(signedToken(jobResumeId(43L)), Status.OPEN);
 
-        approvalTaskExpiryListener.onJobApprovalClosed(new JobApprovalClosedEvent(42L));
+        approvalTaskExpiryListener.onJobApprovalClosed(
+            new JobApprovalClosedEvent(42L, Set.of(closedJobResumeId.toString(), closedQueuedJobResumeId.toString())));
 
-        assertThat(getStatus(closedJobApprovalTaskId)).isEqualTo(Status.EXPIRED);
-        assertThat(getStatus(closedJobInProgressApprovalTaskId)).isEqualTo(Status.EXPIRED);
+        assertThat(getStatus(closedApprovalTaskId)).isEqualTo(Status.EXPIRED);
+        assertThat(getStatus(closedQueuedApprovalTaskId)).isEqualTo(Status.EXPIRED);
         assertThat(getStatus(otherJobApprovalTaskId)).isEqualTo(Status.OPEN);
     }
 
     @Test
-    void testOnJobApprovalClosedLeavesAResolvedTaskAlone() {
-        long approvalTaskId = createApprovalTask(signedToken(42L), Status.COMPLETED);
+    void testOnJobApprovalClosedLeavesANewApprovalOfARestartedJobOpen() {
+        JobResumeId closedJobResumeId = jobResumeId(42L);
+        long closedApprovalTaskId = createApprovalTask(signedToken(closedJobResumeId), Status.OPEN);
+        long newApprovalTaskId = createApprovalTask(signedToken(jobResumeId(42L)), Status.OPEN);
 
-        approvalTaskExpiryListener.onJobApprovalClosed(new JobApprovalClosedEvent(42L));
+        approvalTaskExpiryListener.onJobApprovalClosed(closedEvent(closedJobResumeId));
+
+        assertThat(getStatus(closedApprovalTaskId)).isEqualTo(Status.EXPIRED);
+        assertThat(getStatus(newApprovalTaskId)).isEqualTo(Status.OPEN);
+    }
+
+    @Test
+    void testOnJobApprovalClosedLeavesAResolvedTaskAlone() {
+        JobResumeId closedJobResumeId = jobResumeId(42L);
+        long approvalTaskId = createApprovalTask(signedToken(closedJobResumeId), Status.COMPLETED);
+
+        approvalTaskExpiryListener.onJobApprovalClosed(closedEvent(closedJobResumeId));
 
         assertThat(getStatus(approvalTaskId)).isEqualTo(Status.COMPLETED);
     }
@@ -84,9 +101,13 @@ class ApprovalTaskExpiryListenerIntTest {
     void testOnJobApprovalClosedSkipsATaskWithAnUnreadableResumeToken() {
         long approvalTaskId = createApprovalTask("v1.1.garbage.signature", Status.OPEN);
 
-        approvalTaskExpiryListener.onJobApprovalClosed(new JobApprovalClosedEvent(42L));
+        approvalTaskExpiryListener.onJobApprovalClosed(closedEvent(jobResumeId(42L)));
 
         assertThat(getStatus(approvalTaskId)).isEqualTo(Status.OPEN);
+    }
+
+    private static JobApprovalClosedEvent closedEvent(JobResumeId jobResumeId) {
+        return new JobApprovalClosedEvent(jobResumeId.getJobId(), Set.of(jobResumeId.toString()));
     }
 
     private long createApprovalTask(String jobResumeId, Status status) {
@@ -107,9 +128,11 @@ class ApprovalTaskExpiryListenerIntTest {
         return approvalTask.getStatus();
     }
 
-    private String signedToken(long jobId) {
-        JobResumeId jobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+    private static JobResumeId jobResumeId(long jobId) {
+        return JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+    }
 
+    private String signedToken(JobResumeId jobResumeId) {
         return approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
     }
 }

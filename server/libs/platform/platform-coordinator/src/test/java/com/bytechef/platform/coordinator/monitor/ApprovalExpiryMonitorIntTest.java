@@ -51,6 +51,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -146,7 +147,9 @@ class ApprovalExpiryMonitorIntTest {
             .extracting(JobStatusApplicationEvent::getStatus)
             .isEqualTo(Job.Status.FAILED);
         assertThat(applicationEvents.stream(JobApprovalClosedEvent.class))
-            .containsExactly(new JobApprovalClosedEvent(jobId));
+            .containsExactly(
+                new JobApprovalClosedEvent(
+                    jobId, Set.of(Objects.requireNonNull((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID)))));
         assertThat(getExpiredCount()).isEqualTo(1.0);
     }
 

@@ -34,6 +34,19 @@ import org.junit.jupiter.params.provider.EnumSource;
 class JobSuspendsTest {
 
     @Test
+    void testGetJobResumeIdsReturnsTheCurrentAndTheQueuedSuspends() {
+        Job job = new Job(1L);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "current",
+                MetadataConstants.QUEUED_SUSPENDS, List.of(Map.of(MetadataConstants.JOB_RESUME_ID, "queued"))));
+
+        assertThat(JobSuspends.getJobResumeIds(job)).containsExactlyInAnyOrder("current", "queued");
+        assertThat(JobSuspends.getJobResumeIds(new Job(2L))).isEmpty();
+    }
+
+    @Test
     void testSuspendKeysMatchTheOnesSuspendedJobsUses() {
         assertThat(MetadataConstants.JOB_RESUME_ID).isEqualTo(SuspendedJobs.JOB_RESUME_ID);
         assertThat(MetadataConstants.QUEUED_SUSPENDS).isEqualTo(SuspendedJobs.QUEUED_SUSPENDS);

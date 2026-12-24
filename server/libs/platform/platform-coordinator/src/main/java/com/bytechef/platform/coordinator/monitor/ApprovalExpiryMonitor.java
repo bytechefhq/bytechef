@@ -196,7 +196,7 @@ public class ApprovalExpiryMonitor {
         log.warn("Failed job {}: {}", jobId, reason);
 
         eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.FAILED));
-        eventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
+        eventPublisher.publishEvent(JobApprovalClosedEvent.of(job));
 
         return true;
     }

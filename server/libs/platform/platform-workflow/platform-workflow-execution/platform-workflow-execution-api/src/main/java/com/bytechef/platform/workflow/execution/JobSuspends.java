@@ -23,10 +23,12 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -88,6 +90,29 @@ public final class JobSuspends {
         return isSuspendedForApproval(job) ||
             (job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends &&
                 !queuedSuspends.isEmpty());
+    }
+
+    /**
+     * The resume ids of the job's current suspend and of the ones queued behind it.
+     */
+    public static Set<String> getJobResumeIds(Job job) {
+        Set<String> jobResumeIds = new HashSet<>();
+
+        if (job.getMetadata(MetadataConstants.JOB_RESUME_ID) instanceof String jobResumeId) {
+            jobResumeIds.add(jobResumeId);
+        }
+
+        if (job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends) {
+            for (Object queuedSuspend : queuedSuspends) {
+                if (queuedSuspend instanceof Map<?, ?> queuedSuspendMap &&
+                    queuedSuspendMap.get(MetadataConstants.JOB_RESUME_ID) instanceof String queuedJobResumeId) {
+
+                    jobResumeIds.add(queuedJobResumeId);
+                }
+            }
+        }
+
+        return jobResumeIds;
     }
 
     /**

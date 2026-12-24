@@ -971,7 +971,7 @@ class JobResumeFacadeIntTest {
         assertThat(job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(getStoredTaskExecutionStatus(jobId)).isEqualTo(TaskExecution.Status.FAILED);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
         assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.FAILED);
 
         assertNothingResumed();
@@ -1013,7 +1013,7 @@ class JobResumeFacadeIntTest {
         assertThat(job.getEndDate()).isNotNull();
         assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
         assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.STOPPED);
 
         String signedToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(1));
@@ -1083,7 +1083,8 @@ class JobResumeFacadeIntTest {
         assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
 
         assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(subflowJobId));
+        assertThat(getJobApprovalClosedEvents())
+            .containsExactly(JobApprovalClosedEvent.of(jobService.getJob(subflowJobId)));
         assertThat(getStopJobEventJobIds()).isEmpty();
     }
 
@@ -1519,7 +1520,7 @@ class JobResumeFacadeIntTest {
         assertThat(job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
         assertThat(getStoredTaskExecutionStatus(jobId)).isEqualTo(TaskExecution.Status.FAILED);
         assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
-        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+        assertThat(getJobApprovalClosedEvents()).containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
         assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.FAILED);
 
         assertNothingResumed();
@@ -1799,7 +1800,8 @@ class JobResumeFacadeIntTest {
             assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
                 .isEqualTo(JobResumeOutcome.GONE);
             assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
-            assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+            assertThat(getJobApprovalClosedEvents())
+                .containsExactly(JobApprovalClosedEvent.of(jobService.getJob(jobId)));
 
             assertNothingResumed();
         }

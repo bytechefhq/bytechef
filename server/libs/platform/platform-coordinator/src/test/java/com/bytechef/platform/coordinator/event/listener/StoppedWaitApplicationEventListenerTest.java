@@ -34,6 +34,7 @@ import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -59,7 +60,7 @@ class StoppedWaitApplicationEventListenerTest {
         listener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.STOPPED));
 
         verify(taskStateFacade).delete(jobResumeId);
-        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID));
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID, Set.of(jobResumeId.toString())));
     }
 
     @Test
@@ -99,7 +100,7 @@ class StoppedWaitApplicationEventListenerTest {
 
         listener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.STOPPED));
 
-        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID));
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID, Set.of(jobResumeId.toString())));
     }
 
     @Test
@@ -115,11 +116,11 @@ class StoppedWaitApplicationEventListenerTest {
         listener.onApplicationEvent(jobStatusApplicationEvent);
 
         verify(taskStateFacade).delete(jobResumeId);
-        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID));
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID, Set.of(jobResumeId.toString())));
     }
 
     @Test
-    void testTheNewApprovalOfARestartedJobStaysOpen() {
+    void testOnlyTheOldApprovalOfAJobThatWaitsAgainIsClosed() {
         Job job = givenJob(Job.Status.STOPPED, true, true);
 
         JobStatusApplicationEvent jobStatusApplicationEvent = JobStatusApplicationEvent.stopped(job);
@@ -134,7 +135,7 @@ class StoppedWaitApplicationEventListenerTest {
         listener.onApplicationEvent(jobStatusApplicationEvent);
 
         verify(taskStateFacade).delete(jobResumeId);
-        verifyNoInteractions(eventPublisher);
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID, Set.of(jobResumeId.toString())));
     }
 
     private Job givenJob(Job.Status status, boolean stoppedWhileWaiting, boolean approval) {

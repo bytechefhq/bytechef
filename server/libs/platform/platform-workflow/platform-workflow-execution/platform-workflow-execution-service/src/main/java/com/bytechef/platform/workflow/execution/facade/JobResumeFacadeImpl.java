@@ -162,7 +162,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.STOPPED));
 
             if (approval) {
-                applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
+                applicationEventPublisher.publishEvent(JobApprovalClosedEvent.of(job));
 
                 log.info("Stopped job {} while it waited on an approval", jobId);
             } else if (!subflowJobIds.isEmpty()) {
@@ -508,7 +508,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         incrementApprovalExpiredCounter(source);
 
         applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.FAILED));
-        applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
+        applicationEventPublisher.publishEvent(JobApprovalClosedEvent.of(job));
 
         ExecutionError executionError = Objects.requireNonNull(job.getError());
 
