@@ -88,6 +88,20 @@ describe('ProjectDeploymentsEmptyState', () => {
         expect(screen.queryByRole('button', {name: 'Create Deployment'})).not.toBeInTheDocument();
     });
 
+    it('asks the user to publish a project that contains only apps', () => {
+        hoisted.projectsResult = {
+            data: [{...draftProject, name: 'Customer portal', publishable: true}],
+            error: null,
+            isLoading: false,
+        };
+
+        renderEmptyState();
+
+        expect(screen.getByRole('heading', {level: 2, name: 'Publish a project to deploy it'})).toBeInTheDocument();
+        expect(screen.getByText(/Open Customer portal and click Publish/)).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Go to Projects'})).toBeInTheDocument();
+    });
+
     it('offers to create a deployment once a version is published', () => {
         hoisted.projectsResult = {data: [publishedProject], error: null, isLoading: false};
 

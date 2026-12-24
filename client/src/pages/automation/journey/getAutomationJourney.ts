@@ -36,7 +36,8 @@ const getStepStatus = (stepIndex: number, currentStepIndex: number): JourneyStep
     return stepIndex === currentStepIndex ? 'current' : 'upcoming';
 };
 
-const hasWorkflows = (project: Project) => (project.projectWorkflowIds?.length ?? 0) > 0;
+const hasContentToPublish = (project: Project) =>
+    !!project.publishable || (project.projectWorkflowIds?.length ?? 0) > 0;
 
 // Triggers fire only for a workflow that is enabled inside an enabled deployment.
 const canRun = (projectDeployment: ProjectDeployment) =>
@@ -62,7 +63,7 @@ const getStage = (projects: Project[], projectDeployments: ProjectDeployment[]):
         return 'deploy';
     }
 
-    if (projects.some(hasWorkflows)) {
+    if (projects.some(hasContentToPublish)) {
         return 'publish';
     }
 
@@ -117,7 +118,7 @@ export const getAutomationJourney = (
 ): AutomationJourneyI => {
     const stage = getStage(projects, projectDeployments);
 
-    const publishableProjects = stage === 'publish' ? projects.filter(hasWorkflows) : [];
+    const publishableProjects = stage === 'publish' ? projects.filter(hasContentToPublish) : [];
 
     return toJourney(stage, publishableProjects.length === 1 ? publishableProjects[0] : undefined);
 };
