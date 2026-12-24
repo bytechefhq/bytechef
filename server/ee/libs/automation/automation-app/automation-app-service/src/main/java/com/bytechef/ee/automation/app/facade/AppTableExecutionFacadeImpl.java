@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
@@ -68,6 +69,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -76,10 +78,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -160,6 +164,50 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
             return transactionTemplate.execute(status -> deleteRow(tableCall, rowId));
         });
+    }
+
+    @Override
+    public List<AppTableDTO> getTables() {
+        AppInstance appInstance = AppInstanceAccessChecks.getEnabledAppInstance(
+            AppPrincipal.getCurrent(), appInstanceService, appService);
+
+        if (AppInstanceAccessChecks.isByteChef(appInstance)) {
+            throw new IllegalArgumentException("Only an app that ByteChef does not run lists its data tables");
+        }
+
+        AppReach appReach = appReachResolver.getReach(appInstance);
+
+        List<TableReach> tableReaches = appReach.getTables();
+
+        Set<String> keys = tableReaches.stream()
+            .map(TableReach::key)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        Map<Long, Optional<DataTableInfo>> dataTableInfos = new HashMap<>();
+        List<AppTableDTO> tables = new ArrayList<>();
+
+        for (String key : keys) {
+            for (AppTableRows rows : AppTableRows.values()) {
+                List<TableReach> tableReachesOfRows = tableReaches.stream()
+                    .filter(tableReach -> key.equals(tableReach.key()) && isNeedOfRows(rows, tableReach.need()))
+                    .toList();
+
+                if (tableReachesOfRows.isEmpty()) {
+                    continue;
+                }
+
+                List<TableReach> tableReachesOfFirstTable = getTableReachesOfFirstTable(tableReachesOfRows);
+
+                TableReach tableReach = tableReachesOfFirstTable.getFirst();
+
+                Optional<DataTableInfo> dataTableInfo = dataTableInfos.computeIfAbsent(
+                    tableReach.dataTableId(), dataTableId -> fetchDataTableInfo(appInstance, dataTableId));
+
+                tables.add(toTable(rows, tableReachesOfFirstTable, dataTableInfo.orElse(null)));
+            }
+        }
+
+        return tables;
     }
 
     @Override
@@ -371,21 +419,29 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
                 tableCall.appInstance(), dataTableService, tableCall.dataTableId());
 
-            AppDataTableBindingRules.checkColumns(dataTableInfo, need.columns());
-
-            AppDataTableBindingRules.normalize(
-                dataTableInfo,
-                new AppDataTableBindingDTO(
-                    key, tableCall.dataTableId(), need.operations(), need.ownerColumn(),
-                    List.copyOf(sentColumnNames), need.serverSetValues()));
-
-            if (!AppLinkedRows.hasConfirmedTargets(dataTableInfo, tableReach)) {
-                throw new ConfigurationException(
-                    "A link column does not point to the table that was confirmed",
-                    AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
-            }
+            checkDataTableInfo(dataTableInfo, tableReach, sentColumnNames);
         } catch (ConfigurationException configurationException) {
             throw newUnavailableException(key, configurationException);
+        }
+    }
+
+    private static void checkDataTableInfo(
+        DataTableInfo dataTableInfo, TableReach tableReach, Collection<String> sentColumnNames) {
+
+        TableNeed need = tableReach.need();
+
+        AppDataTableBindingRules.checkColumns(dataTableInfo, need.columns());
+
+        AppDataTableBindingRules.normalize(
+            dataTableInfo,
+            new AppDataTableBindingDTO(
+                tableReach.key(), tableReach.dataTableId(), need.operations(), need.ownerColumn(),
+                List.copyOf(sentColumnNames), need.serverSetValues()));
+
+        if (!AppLinkedRows.hasConfirmedTargets(dataTableInfo, tableReach)) {
+            throw new ConfigurationException(
+                "A link column does not point to the table that was confirmed",
+                AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
         }
     }
 
@@ -600,6 +656,17 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .environment(environment.ordinal())
             .operationName(operationName)
             .durationMs(duration.toMillis());
+    }
+
+    private Optional<DataTableInfo> fetchDataTableInfo(AppInstance appInstance, long dataTableId) {
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+
+        if (dataTableService == null) {
+            return Optional.empty();
+        }
+
+        return dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
+            .filter(dataTableInfo -> Objects.equals(dataTableInfo.workspaceId(), appInstance.getWorkspaceId()));
     }
 
     private List<DataTableRow> findOptionRows(
@@ -946,6 +1013,31 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .isPresent();
     }
 
+    private static boolean isAvailable(
+        @Nullable DataTableInfo dataTableInfo, List<TableReach> tableReaches, AppDataTableOperation operation) {
+
+        if (dataTableInfo == null) {
+            return false;
+        }
+
+        List<TableReach> allowedTableReaches = tableReaches.stream()
+            .filter(tableReach -> tableReach.allows(operation))
+            .toList();
+
+        TableReach answeringTableReach = allowedTableReaches.stream()
+            .filter(tableReach -> AppLinkedRows.hasConfirmedTargets(dataTableInfo, tableReach))
+            .findFirst()
+            .orElse(allowedTableReaches.getFirst());
+
+        try {
+            checkDataTableInfo(dataTableInfo, answeringTableReach, Set.of());
+
+            return true;
+        } catch (ConfigurationException configurationException) {
+            return false;
+        }
+    }
+
     private static boolean isListedLink(TableNeed need, String column) {
         Map<String, ColumnType> columns = need.columns();
 
@@ -1253,6 +1345,44 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         return newRefusal(
             tableCall, CALL_REFUSED_MESSAGE, dataTableException, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+    }
+
+    private static AppTableDTO toTable(
+        AppTableRows rows, List<TableReach> tableReaches, @Nullable DataTableInfo dataTableInfo) {
+
+        TableReach firstTableReach = tableReaches.getFirst();
+
+        TableNeed firstNeed = firstTableReach.need();
+
+        TableReach writingTableReach = tableReaches.stream()
+            .filter(tableReach -> tableReach.allows(AppDataTableOperation.CREATE) ||
+                tableReach.allows(AppDataTableOperation.UPDATE))
+            .findFirst()
+            .orElse(firstTableReach);
+
+        TableNeed writingNeed = writingTableReach.need();
+
+        List<AppDataTableOperation> operations = Arrays.stream(AppDataTableOperation.values())
+            .filter(operation -> tableReaches.stream()
+                .anyMatch(tableReach -> tableReach.allows(operation)))
+            .toList();
+        boolean available = operations.stream()
+            .allMatch(operation -> isAvailable(dataTableInfo, tableReaches, operation));
+        boolean needsUser = tableReaches.stream()
+            .anyMatch(tableReach -> dependsOnPerson(tableReach.need()));
+
+        Map<String, AppTableDTO.Link> links = new LinkedHashMap<>();
+        Map<String, LinkNeed> linkNeeds = firstNeed.links();
+
+        for (Map.Entry<String, LinkNeed> entry : linkNeeds.entrySet()) {
+            LinkNeed linkNeed = entry.getValue();
+
+            links.put(entry.getKey(), new AppTableDTO.Link(linkNeed.columns(), linkNeed.labelColumn()));
+        }
+
+        return new AppTableDTO(
+            firstTableReach.key(), rows, available, firstNeed.columns(), writingNeed.writableColumns(), operations,
+            links, needsUser);
     }
 
     private static Map<String, Object> toRow(

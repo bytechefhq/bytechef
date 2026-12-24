@@ -7,6 +7,29 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertNothingHidden;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertOnlyPlainValues;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertOnlyTitles;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefused;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithExactMessage;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithMessage;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithName;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.callThenRun;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.customerConditions;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.filter;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getCustomerColumns;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getExpectedRefusal;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getOptionIds;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRefusal;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRowCountsByCustomer;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getStatements;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.linkTo;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newExpectedCustomer;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newStandaloneNeed;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newTicketsNeed;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.runThenCall;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.withCallerId;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.withWritableColumns;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -27,10 +50,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
@@ -46,6 +65,7 @@ import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
@@ -53,6 +73,7 @@ import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppTableTestHelper.CommittedDataTableWebhookEvents;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -92,7 +113,6 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Fun
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
-import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
@@ -113,6 +133,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -120,7 +141,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -128,6 +148,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
+import org.assertj.core.api.Assertions;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -143,8 +164,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.mockito.stubbing.Answer;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -164,8 +183,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -178,7 +195,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(classes = AppIntTestConfiguration.class)
 @Import({
     PostgreSQLContainerConfiguration.class,
-    AppTableExecutionFacadeIntTest.CommittedDataTableWebhookEvents.class
+    CommittedDataTableWebhookEvents.class
 })
 class AppTableExecutionFacadeIntTest {
 
@@ -1626,6 +1643,252 @@ class AppTableExecutionFacadeIntTest {
         assertRefused(() -> listTitles(AppTableRows.OWN), AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {
+        "null, false, null, READ CREATE UPDATE DELETE", "null, false, 41, READ CREATE UPDATE DELETE",
+        "null, true, null, READ CREATE UPDATE DELETE", "null, true, 41, READ CREATE UPDATE DELETE",
+        "requester, false, null, READ CREATE UPDATE DELETE", "requester, false, 41, READ CREATE UPDATE DELETE",
+        "null, false, null, READ", "requester, false, 41, READ", "null, true, null, CREATE DELETE",
+        "requester, false, null, CREATE DELETE", "requester, false, 41, CREATE DELETE"
+    }, nullValues = "null")
+    void testTheListedTableTellsWhatEveryCallDoes(
+        @Nullable String ownerColumn, boolean withCallerId, @Nullable Long userId, String operationNames) {
+
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+
+        List<AppDataTableOperation> operations = Arrays.stream(operationNames.split(" "))
+            .map(AppDataTableOperation::valueOf)
+            .toList();
+
+        TableNeed ticketsNeed = newStandaloneNeed(ownerColumn, operations.toArray(new AppDataTableOperation[0]));
+
+        if (withCallerId) {
+            ticketsNeed = withCallerId(ticketsNeed);
+        }
+
+        useStandaloneApp(ticketsNeed, userId);
+
+        LinkNeed customerNeed = Objects.requireNonNull(
+            ticketsNeed.links()
+                .get("customer"));
+
+        assertThat(getOnlyTable()).isEqualTo(
+            new AppTableDTO(
+                TICKETS_KEY, ownerColumn == null ? AppTableRows.ALL : AppTableRows.OWN, true, ticketsNeed.columns(),
+                ticketsNeed.writableColumns(), operations,
+                Map.of("customer", new AppTableDTO.Link(customerNeed.columns(), customerNeed.labelColumn())),
+                ownerColumn != null || withCallerId));
+        assertListedTablesAgreeWithCalls(userId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "link moved", "link gone", "column gone", "column of another type", "owner column gone", "table gone",
+        "other workspace"
+    })
+    void testATableThatNoLongerFitsIsListedAsUnavailable(String change) {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), USER_A_ID);
+
+        assertThat(getOnlyTable().available()).isTrue();
+
+        switch (change) {
+            case "link moved" -> moveCustomerLink();
+            case "link gone" -> removeCustomerLink();
+            case "column gone" -> dataTableService.removeColumn(ticketsTableId, "title", ENVIRONMENT_ID);
+            case "column of another type" -> dataTableService.changeColumnType(
+                ticketsTableId, "title", ColumnType.NUMBER, ENVIRONMENT_ID);
+            case "owner column gone" -> dataTableService.removeColumn(ticketsTableId, "requester", ENVIRONMENT_ID);
+            case "table gone" -> dataTableService.dropTable(ticketsTableId, ENVIRONMENT_ID);
+            case "other workspace" -> jdbcTemplate.update(
+                "UPDATE data_table SET workspace_id = ? WHERE id = ?", OTHER_WORKSPACE_ID, ticketsTableId);
+            default -> throw new IllegalStateException("Unexpected change " + change);
+        }
+
+        assertThat(getOnlyTable().available()).isFalse();
+        assertListedTablesAgreeWithCalls(USER_A_ID);
+
+        createdDataTableIds.remove(ticketsTableId);
+
+        if (!"table gone".equals(change)) {
+            dataTableService.dropTable(ticketsTableId, ENVIRONMENT_ID);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = USER_A_ID)
+    void testTwoLiveVersionsWithTwoKindsOfRowsAreListedAsTwoTables(@Nullable Long userId) {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), userId);
+        startRelease(newStandaloneNeed("requester", AppDataTableOperation.values()), ticketsTableId);
+
+        assertThat(appTableExecutionFacade.getTables())
+            .extracting(AppTableDTO::key, AppTableDTO::rows, AppTableDTO::available, AppTableDTO::needsUser)
+            .containsExactly(
+                Assertions.tuple(TICKETS_KEY, AppTableRows.ALL, true, false),
+                Assertions.tuple(TICKETS_KEY, AppTableRows.OWN, true, true));
+        assertListedTablesAgreeWithCalls(userId);
+
+        moveCustomerLink();
+
+        assertThat(appTableExecutionFacade.getTables()).extracting(AppTableDTO::available)
+            .containsExactly(false, false);
+        assertListedTablesAgreeWithCalls(userId);
+    }
+
+    @Test
+    void testTwoLiveVersionsWithOneKindOfRowsAreListedAsOneTable() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), null);
+        startRelease(newStandaloneNeed(null, AppDataTableOperation.values()), ticketsTableId);
+
+        AppTableDTO table = getOnlyTable();
+
+        assertThat(table.operations()).containsExactly(AppDataTableOperation.values());
+        assertThat(table.available()).isTrue();
+        assertListedTablesAgreeWithCalls(null);
+
+        moveCustomerLink();
+
+        assertThat(getOnlyTable().available()).isFalse();
+        assertListedTablesAgreeWithCalls(null);
+    }
+
+    @Test
+    void testATableNeedsAPersonWhenOneOfItsOperationsDoes() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), null);
+        startRelease(withCallerId(newStandaloneNeed(null, AppDataTableOperation.CREATE)), ticketsTableId);
+
+        AppTableDTO table = getOnlyTable();
+
+        assertThat(table.needsUser()).isTrue();
+        assertThat(table.available()).isTrue();
+        assertThat(table.operations()).containsExactly(AppDataTableOperation.READ, AppDataTableOperation.CREATE);
+        assertThat(listTitles(AppTableRows.ALL)).isEmpty();
+        assertRefused(
+            () -> appTableExecutionFacade.insert(TICKETS_KEY, AppTableRows.ALL, Map.of("title", "Desk")),
+            AppErrorType.APP_USER_REQUIRED);
+    }
+
+    @Test
+    void testOfTwoLiveVersionsWithTwoTablesTheFirstTableIsListed() {
+        insertCustomer("Ana", "Split");
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.READ), null);
+
+        long onlineTableId = ticketsTableId;
+
+        createTicketsTable();
+        startRelease(newStandaloneNeed(null, AppDataTableOperation.values()), ticketsTableId);
+
+        assertThat(getOnlyTable().operations()).containsExactly(AppDataTableOperation.READ);
+        assertListedTablesAgreeWithCalls(null);
+
+        ticketsTableId = onlineTableId;
+
+        moveCustomerLink();
+
+        assertThat(getOnlyTable().available()).isFalse();
+        assertListedTablesAgreeWithCalls(null);
+    }
+
+    @Test
+    void testListedTablesAreNeitherRecordedNorAUse() {
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), USER_A_ID);
+
+        assertThat(appTableExecutionFacade.getTables()).hasSize(1);
+
+        verifyNoInteractions(externalInvocationRecorder, dataTableRowFacade, dataTableRowService);
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM app_instance_usage WHERE app_instance_id = ?", Integer.class, appInstanceId))
+                    .isZero();
+    }
+
+    @Test
+    void testStatementsOfTheListOfTables() {
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), null);
+
+        List<String> statementsOfOneNeed = getStatements(
+            () -> assertThat(appTableExecutionFacade.getTables()).hasSize(1));
+
+        Map<String, Long> linkedDataTableIds = Map.of("customer", customersTableId);
+
+        for (int index = 1; index < 20; index++) {
+            createTicketsTable();
+
+            appDataTableService.confirm(
+                appInstanceId, TICKETS_KEY + index, newStandaloneNeed(null, AppDataTableOperation.values()),
+                ticketsTableId, linkedDataTableIds);
+        }
+
+        newAppTestFixture().nameConfirmedNeeds(appInstanceId);
+
+        List<String> statementsOfTwentyNeeds = getStatements(
+            () -> assertThat(appTableExecutionFacade.getTables()).hasSize(20)
+                .allMatch(AppTableDTO::available));
+
+        assertThat(statementsOfOneNeed).hasSizeLessThanOrEqualTo(15);
+        assertThat(statementsOfTwentyNeeds).hasSizeLessThanOrEqualTo(110);
+    }
+
+    @Test
+    void testAnAppReachesOnlyItsOwnTables() {
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed(null, AppDataTableOperation.values()), null);
+
+        long otherAppInstanceId = insertAppInstance("other-app", AppHostingTarget.SELF_HOSTED);
+
+        authenticateAs(otherAppInstanceId, null);
+
+        assertThat(appTableExecutionFacade.getTables()).isEmpty();
+        assertRefused(() -> listTitles(AppTableRows.ALL), AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+    }
+
+    @Test
+    void testAPreviewOfAStandaloneAppReachesTheTableOfDevelopment() {
+        long previewCustomersTableId = dataTableService.createTable(
+            WORKSPACE_ID, "standalone_customers", null, List.of(getCustomerColumns()), OTHER_ENVIRONMENT_ID);
+        long previewTicketsTableId = dataTableService.createTable(
+            WORKSPACE_ID, "standalone_tickets", null,
+            List.of(
+                new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING),
+                linkTo("customer", previewCustomersTableId)),
+            OTHER_ENVIRONMENT_ID);
+
+        try {
+            TableNeed ticketsNeed = newStandaloneNeed(null, AppDataTableOperation.values());
+
+            appInstanceId = insertPreview(ticketsNeed, AppHostingTarget.SELF_HOSTED);
+
+            authenticateAs(appInstanceId, null);
+
+            assertThat(appTableExecutionFacade.getTables()).isEmpty();
+
+            appDataTableService.confirm(
+                appInstanceId, TICKETS_KEY, ticketsNeed, previewTicketsTableId,
+                Map.of("customer", previewCustomersTableId));
+
+            assertThat(getOnlyTable().available()).isTrue();
+            assertListedTablesAgreeWithCalls(null);
+            assertThat(listTitles(AppTableRows.ALL)).containsExactly("Desk");
+            assertThat(dataTableRowService.listRows(previewTicketsTableId, 10, 0, OTHER_ENVIRONMENT_ID)).hasSize(1);
+        } finally {
+            dataTableService.dropTable(previewTicketsTableId, OTHER_ENVIRONMENT_ID);
+            dataTableService.dropTable(previewCustomersTableId, OTHER_ENVIRONMENT_ID);
+        }
+    }
+
     @Test
     void testRequestWithoutAppPrincipalIsDenied() {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
@@ -2357,7 +2620,7 @@ class AppTableExecutionFacadeIntTest {
             TableNeed ticketsNeed = newTicketsNeed(
                 Map.of("name", ColumnType.STRING), AppDataTableOperation.values());
 
-            long previewId = insertPreview(ticketsNeed);
+            long previewId = insertPreview(ticketsNeed, AppHostingTarget.BYTECHEF);
 
             appDataTableService.confirm(
                 previewId, TICKETS_KEY, ticketsNeed, previewTicketsTableId,
@@ -3402,52 +3665,6 @@ class AppTableExecutionFacadeIntTest {
             .containsExactly((Object[]) titles);
     }
 
-    private static void assertOnlyTitles(AppTablePageDTO page, String... titles) {
-        assertThat(page.rows()).extracting(row -> row.get("title"))
-            .containsExactly((Object[]) titles);
-    }
-
-    private static void assertRefused(
-        ThrowingCallable throwingCallable, AppErrorType appErrorType, String... messageParts) {
-
-        assertThatThrownBy(throwingCallable)
-            .isInstanceOf(ConfigurationException.class)
-            .satisfies(exception -> {
-                for (String messagePart : messageParts) {
-                    assertThat(exception).hasMessageContaining(messagePart);
-                }
-            })
-            .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
-            .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
-    }
-
-    private static void assertRefusedWithExactMessage(
-        ThrowingCallable throwingCallable, AppErrorType appErrorType, String message) {
-
-        assertThatThrownBy(throwingCallable)
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessage(message)
-            .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
-            .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
-    }
-
-    private static void assertRefusedWithName(
-        ThrowingCallable throwingCallable, AppErrorType appErrorType, String name) {
-
-        assertThatThrownBy(throwingCallable)
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessageContaining("'" + name + "'")
-            .hasMessageNotContaining("\u0000")
-            .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
-            .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
-    }
-
-    private static void assertRefusedWithMessage(ThrowingCallable throwingCallable, String message) {
-        assertRefused(throwingCallable, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
-
-        assertThatThrownBy(throwingCallable).hasMessage(message);
-    }
-
     private void assertTotals(
         @Nullable List<List<DataTableRowFilter>> conditions, long expectedCount, long expectedTotal) {
 
@@ -3604,10 +3821,6 @@ class AppTableExecutionFacadeIntTest {
             workspaceId, new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER),
             new ColumnSpec("created_at", ColumnType.DATE_TIME), new ColumnSpec("requester", ColumnType.STRING),
             new ColumnSpec("status", ColumnType.STRING));
-    }
-
-    private static DataTableRowFilter filter(String column, Operation operation, @Nullable Object value) {
-        return new DataTableRowFilter(column, operation, value);
     }
 
     private List<ThrowingCallable> getEveryCall(long rowId) {
@@ -3819,24 +4032,6 @@ class AppTableExecutionFacadeIntTest {
         assertThat(objectMapper.readTree(answer)).isEqualTo(objectMapper.readTree(expectedAnswer));
     }
 
-    private static void assertNothingHidden(String answer) {
-        assertThat(answer).doesNotContainIgnoringCase(
-            "secret", "external", "DataTableRow", "requester", "targetDataTableId");
-    }
-
-    private static void assertOnlyPlainValues(@Nullable Object value) {
-        switch (value) {
-            case Map<?, ?> map -> map.forEach((key, mapValue) -> {
-                assertThat(key).isInstanceOf(String.class);
-                assertOnlyPlainValues(mapValue);
-            });
-            case Iterable<?> iterable -> iterable.forEach(item -> assertOnlyPlainValues(item));
-            case null -> assertThat(value).isNull();
-            default -> assertThat(value).isInstanceOfAny(
-                String.class, Number.class, Boolean.class, java.util.Date.class);
-        }
-    }
-
     private void assertWritesAreRolledBack(Runnable runnable, AppDataTableOperation... operations) {
         long customerId = insertCustomer("Ana", "Split");
 
@@ -3881,28 +4076,6 @@ class AppTableExecutionFacadeIntTest {
         newAppTestFixture().nameConfirmedNeeds(appInstanceId);
     }
 
-    private static List<String> getStatements(Runnable runnable) {
-        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
-        Logger logger = (Logger) LoggerFactory.getLogger(JdbcTemplate.class);
-        Level level = logger.getLevel();
-
-        listAppender.start();
-        logger.setLevel(Level.DEBUG);
-        logger.addAppender(listAppender);
-
-        try {
-            runnable.run();
-        } finally {
-            logger.detachAppender(listAppender);
-            logger.setLevel(level);
-        }
-
-        return listAppender.list.stream()
-            .map(ILoggingEvent::getFormattedMessage)
-            .filter(message -> message.startsWith("Executing") && message.contains("["))
-            .toList();
-    }
-
     private long createLinkedTable(ColumnSpec... columnSpecs) {
         long dataTableId = createDataTable(WORKSPACE_ID, columnSpecs);
 
@@ -3921,10 +4094,6 @@ class AppTableExecutionFacadeIntTest {
             linkTo("customer", customersTableId));
     }
 
-    private static List<List<DataTableRowFilter>> customerConditions(Operation operation, @Nullable Object value) {
-        return List.of(List.of(filter("customer", operation, value)));
-    }
-
     private String getAnswer(String body) throws Exception {
         MvcResult mvcResult = performCall(body)
             .andExpect(status().isOk())
@@ -3933,14 +4102,6 @@ class AppTableExecutionFacadeIntTest {
         MockHttpServletResponse response = mvcResult.getResponse();
 
         return response.getContentAsString();
-    }
-
-    private static ColumnSpec[] getCustomerColumns() {
-        return new ColumnSpec[] {
-            new ColumnSpec("name", ColumnType.STRING), new ColumnSpec("city", ColumnType.STRING),
-            new ColumnSpec("since", ColumnType.DATE), new ColumnSpec("visits", ColumnType.NUMBER),
-            new ColumnSpec("secret_note", ColumnType.STRING)
-        };
     }
 
     private List<ThrowingCallable> getEveryTicketCall(long ticketId, long linkedRowId) {
@@ -3959,7 +4120,7 @@ class AppTableExecutionFacadeIntTest {
             () -> appTableExecutionFacade.delete(TICKETS_KEY, null, 987654L));
     }
 
-    private long insertPreview(TableNeed ticketsNeed) {
+    private long insertPreview(TableNeed ticketsNeed, AppHostingTarget hostingTarget) {
         App app = new App();
 
         app.setName("preview-app");
@@ -3978,9 +4139,10 @@ class AppTableExecutionFacadeIntTest {
 
         appInstance.setAppId(appId);
         appInstance.setEnabled(true);
-        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+        appInstance.setHostingTarget(hostingTarget);
         appInstance.setOwnerUserId(USER_A_ID);
-        appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
+        appInstance.setUserAuthMode(
+            hostingTarget == AppHostingTarget.BYTECHEF ? AppUserAuthMode.REQUIRED : AppUserAuthMode.NONE);
         appInstance.setVisibility(ResourceVisibility.WORKSPACE);
 
         AppInstance preview = appInstanceService.create(appInstance);
@@ -4072,11 +4234,6 @@ class AppTableExecutionFacadeIntTest {
         return insertInto(ticketsTableId, values);
     }
 
-    private static ColumnSpec linkTo(String columnName, long targetDataTableId) {
-        return new ColumnSpec(
-            columnName, ColumnType.LINK, new LinkSpec(targetDataTableId, LinkDeleteRule.BLOCK, null));
-    }
-
     private long moveCustomerLink() {
         long clientsTableId = createLinkedTable(getCustomerColumns());
 
@@ -4084,28 +4241,6 @@ class AppTableExecutionFacadeIntTest {
             ticketsTableId, "customer", new LinkSpec(clientsTableId, LinkDeleteRule.BLOCK, null), ENVIRONMENT_ID);
 
         return clientsTableId;
-    }
-
-    private static String newExpectedCustomer(long customerId) {
-        return ("{\"id\":%d,\"label\":\"Ana\",\"values\":{\"name\":\"Ana\",\"city\":\"Split\",\"since\":\"2026-12-01\","
-            + "\"visits\":3}}").formatted(customerId);
-    }
-
-    private static TableNeed newTicketsNeed(AppDataTableOperation... operations) {
-        return newTicketsNeed(
-            Map.of(
-                "name", ColumnType.STRING, "city", ColumnType.STRING, "since", ColumnType.DATE, "visits",
-                ColumnType.NUMBER),
-            operations);
-    }
-
-    private static TableNeed newTicketsNeed(
-        Map<String, ColumnType> linkedColumns, AppDataTableOperation... operations) {
-
-        return new TableNeed(
-            TICKETS_KEY, Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK), Set.of(operations),
-            "requester", List.of("title", "customer"), Map.of(),
-            Map.of("customer", new LinkNeed("customers", linkedColumns, "name")));
     }
 
     private void setProjectVersion(int projectVersion) {
@@ -4133,26 +4268,6 @@ class AppTableExecutionFacadeIntTest {
         return appTableExecutionFacade.options(TICKETS_KEY, null, "customer", search, 50, 0);
     }
 
-    private static List<Object> getOptionIds(AppTableOptionsDTO options) {
-        return options.options()
-            .stream()
-            .map(option -> option.get("id"))
-            .toList();
-    }
-
-    private static Map<Object, Object> getRowCountsByCustomer(AppTableSummaryDTO summary) {
-        Map<Object, Object> rowCounts = new LinkedHashMap<>();
-
-        for (Group group : summary.groups()) {
-            Map<String, @Nullable Object> keys = group.keys();
-            Map<String, @Nullable Object> values = group.values();
-
-            rowCounts.put(keys.get("customer"), values.get("rows"));
-        }
-
-        return rowCounts;
-    }
-
     private int countListStatements() {
         List<String> statements = getStatements(() -> list(TICKETS_KEY, null));
 
@@ -4177,34 +4292,46 @@ class AppTableExecutionFacadeIntTest {
         dataTableService.addColumn(ticketsTableId, new ColumnSpec("customer", ColumnType.NUMBER), ENVIRONMENT_ID);
     }
 
-    private static Answer<Object> callThenRun(Runnable runnable) {
-        return invocation -> {
-            Object result = invocation.callRealMethod();
-
-            runnable.run();
-
-            return result;
-        };
-    }
-
-    private static Answer<Object> runThenCall(Runnable runnable) {
-        return invocation -> {
-            runnable.run();
-
-            return invocation.callRealMethod();
-        };
-    }
-
     private void moveCustomerLinkInTheDatabase() {
         jdbcTemplate.update(
             "UPDATE data_table_link_column SET target_data_table_id = ? WHERE data_table_id = ?", requestsTableId,
             ticketsTableId);
     }
 
-    private static TableNeed withWritableColumns(TableNeed need, String... writableColumns) {
-        return new TableNeed(
-            need.tableName(), need.columns(), need.operations(), need.ownerColumn(), List.of(writableColumns),
-            Map.of(), need.links());
+    private void assertListedTablesAgreeWithCalls(@Nullable Long userId) {
+        Map<AppTableRows, AppTableDTO> tables = new EnumMap<>(AppTableRows.class);
+
+        for (AppTableDTO table : appTableExecutionFacade.getTables()) {
+            assertThat(tables.put(table.rows(), table)).isNull();
+        }
+
+        for (AppTableRows rows : AppTableRows.values()) {
+            AppTableDTO table = tables.get(rows);
+
+            Map<AppDataTableOperation, ThrowingCallable> calls = Map.of(
+                AppDataTableOperation.READ, () -> listTitles(rows),
+                AppDataTableOperation.CREATE,
+                () -> appTableExecutionFacade.insert(TICKETS_KEY, rows, Map.of("title", "Desk")),
+                AppDataTableOperation.UPDATE,
+                () -> appTableExecutionFacade.update(TICKETS_KEY, rows, 987654L, Map.of("title", "Desk")),
+                AppDataTableOperation.DELETE, () -> appTableExecutionFacade.delete(TICKETS_KEY, rows, 987654L));
+
+            for (Map.Entry<AppDataTableOperation, ThrowingCallable> entry : calls.entrySet()) {
+                AppDataTableOperation operation = entry.getKey();
+
+                assertThat(getRefusal(entry.getValue()))
+                    .as("%s of %s rows without a person: %s", operation, rows, userId == null)
+                    .isEqualTo(getExpectedRefusal(table, operation, userId));
+            }
+        }
+    }
+
+    private AppTableDTO getOnlyTable() {
+        List<AppTableDTO> tables = appTableExecutionFacade.getTables();
+
+        assertThat(tables).hasSize(1);
+
+        return tables.getFirst();
     }
 
     private void assertEveryStandaloneCallIsRefused(
@@ -4280,14 +4407,6 @@ class AppTableExecutionFacadeIntTest {
             .toList();
     }
 
-    private static TableNeed newStandaloneNeed(@Nullable String ownerColumn, AppDataTableOperation... operations) {
-        TableNeed ticketsNeed = newTicketsNeed(operations);
-
-        return new TableNeed(
-            ticketsNeed.tableName(), ticketsNeed.columns(), ticketsNeed.operations(), ownerColumn,
-            ticketsNeed.writableColumns(), Map.of(), ticketsNeed.links());
-    }
-
     private AppVersion publishNextVersion(TableNeed ticketsNeed, long dataTableId) {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
@@ -4352,12 +4471,6 @@ class AppTableExecutionFacadeIntTest {
         appDataTableService.withdraw(appInstanceId, TICKETS_KEY, newestAppDataTable.getNeedHash());
     }
 
-    private static TableNeed withCallerId(TableNeed need) {
-        return new TableNeed(
-            need.tableName(), need.columns(), need.operations(), need.ownerColumn(), need.writableColumns(),
-            Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)), need.links());
-    }
-
     private static Stream<Arguments> unsafeNames() {
         String longName = "n".repeat(5000);
 
@@ -4366,23 +4479,5 @@ class AppTableExecutionFacadeIntTest {
             Arguments.of("sta\r\n\u0085tus", "sta???tus"),
             Arguments.of(longName, longName.substring(0, 100)),
             Arguments.of("n".repeat(99) + "\uD83D\uDE00", "n".repeat(99)));
-    }
-
-    static class CommittedDataTableWebhookEvents {
-
-        private final List<DataTableRow> rows = new CopyOnWriteArrayList<>();
-
-        void clear() {
-            rows.clear();
-        }
-
-        List<DataTableRow> getRows() {
-            return List.copyOf(rows);
-        }
-
-        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-        public void onDataTableWebhookEvent(DataTableWebhookEvent event) {
-            rows.addAll(event.getRows());
-        }
     }
 }

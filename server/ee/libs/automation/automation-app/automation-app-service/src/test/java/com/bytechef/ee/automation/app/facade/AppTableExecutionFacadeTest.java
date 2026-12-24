@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
@@ -552,6 +553,76 @@ class AppTableExecutionFacadeTest {
         }
 
         assertDataTablesUntouched();
+    }
+
+    @Test
+    void testTablesWithoutTheDataTableModuleAreListedAsUnavailable() {
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+        reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(false, AppTableDTO::available);
+        verifyNoInteractions(externalInvocationRecorder, appInstanceUsageService);
+    }
+
+    @Test
+    void testTablesOfADisabledAppAreNotListed() {
+        useStandaloneApp(null);
+        when(appInstance.isEnabled()).thenReturn(false);
+
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables())
+            .returns(AppErrorType.APP_DISABLED.getErrorKey(), ConfigurationException::getErrorKey);
+        verifyNoInteractions(appReachResolver, dataTableService);
+    }
+
+    @Test
+    void testTablesOfAnAppRunByByteChefAreNotListed() {
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+
+        authenticateAs(null);
+
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+
+        SecurityContextHolder.clearContext();
+
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+    }
+
+    @Test
+    void testTablesListEachDataTableOnce() {
+        useStandaloneApp(null);
+        reach(
+            newStatusReach(AppDataTableOperation.READ), newStatusReach(AppDataTableOperation.CREATE),
+            newReach(DATA_TABLE_ID, "requester", AppDataTableOperation.values()));
+
+        List<AppTableDTO> tables = appTableExecutionFacade.getTables();
+
+        assertThat(tables).extracting(AppTableDTO::rows)
+            .containsExactly(AppTableRows.ALL, AppTableRows.OWN);
+        assertThat(tables).extracting(AppTableDTO::available)
+            .containsExactly(true, false);
+        assertThat(tables.getFirst()).returns(
+            List.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), AppTableDTO::operations);
+        verify(dataTableService).fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong());
+    }
+
+    @Test
+    void testWritableColumnsComeFromTheNeedThatWrites() {
+        useStandaloneApp(null);
+
+        TableNeed readNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        reach(
+            new TableReach(1L, "requests", readNeed, DATA_TABLE_ID), newStatusReach(AppDataTableOperation.UPDATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(List.of("status"), AppTableDTO::writableColumns);
     }
 
     @ParameterizedTest
