@@ -6,9 +6,9 @@ import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
 import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary} from './summaries';
 import {refreshAfterWrite} from './tableWrites';
-import {useServerData} from './useServerData';
+import {checkTableName, readOptions, serialize, toTableName, useServerData} from './useServerData';
 
-import type {RowIdType, TableQueryI} from './protocol';
+import type {CallRequestI, RowIdType, TableQueryI} from './protocol';
 import type {AppUserI} from './workerSource';
 
 export type RowType = {id: RowIdType} & Record<string, unknown>;
@@ -74,7 +74,7 @@ export function useSummary(key: string, options: SummaryOptionsI) {
         hookName: 'useSummary',
         initialState: INITIAL_SUMMARY_STATE,
         isOneAtATime: true,
-        key: String(key),
+        key: toTableName(key),
         load: loadSummary,
         options: options || {},
     });
@@ -83,28 +83,33 @@ export function useSummary(key: string, options: SummaryOptionsI) {
 }
 
 export function useTable(key: string, options: TableOptionsI = {}) {
+    const tableName = toTableName(key);
+
     const {reload, state} = useServerData({
         hookName: 'useTable',
         initialState: INITIAL_TABLE_STATE,
-        key,
+        key: tableName,
         load: loadRows,
         options,
     });
 
-    const serializedOptions = JSON.stringify(options);
+    const serializedOptions = serialize(options);
 
-    const loadAll = useCallback(() => listAllRows(key, JSON.parse(serializedOptions)), [key, serializedOptions]);
+    const loadAll = useCallback(async () => {
+        checkTableName('useTable', tableName);
+
+        return await listAllRows(tableName, readOptions('useTable', tableName, serializedOptions));
+    }, [serializedOptions, tableName]);
 
     const actions = useMemo(
         () => ({
-            insert: (values: Record<string, unknown>) =>
-                refreshAfterWrite(key, callServer({key, method: 'insert', values})),
+            insert: (values: Record<string, unknown>) => writeRow(tableName, {method: 'insert', values}),
             reload,
-            remove: (rowId: RowIdType) => refreshAfterWrite(key, callServer({key, method: 'delete', rowId})),
+            remove: (rowId: RowIdType) => writeRow(tableName, {method: 'delete', rowId}),
             update: (rowId: RowIdType, values: Record<string, unknown>) =>
-                refreshAfterWrite(key, callServer({key, method: 'update', rowId, values})),
+                writeRow(tableName, {method: 'update', rowId, values}),
         }),
-        [key, reload]
+        [reload, tableName]
     );
 
     return {...state, ...actions, loadAll};
@@ -305,4 +310,10 @@ function wait(delay: number, signal?: AbortSignal) {
 
         signal?.addEventListener('abort', stopWaiting);
     });
+}
+
+async function writeRow(key: string, request: Omit<CallRequestI, 'key'>) {
+    checkTableName('useTable', key);
+
+    return await refreshAfterWrite(key, callServer({...request, key}));
 }

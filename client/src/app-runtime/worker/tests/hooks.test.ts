@@ -630,6 +630,59 @@ describe('hooks', () => {
             expect(result.current.error!.message).toBe("Unknown filter operation 'like' for the column 'item'.");
             expect(calls).toEqual([]);
         });
+
+        it.each([undefined, null, '', {limit: 5}])('gives an error once for the key %j', async (key) => {
+            let renderCount = 0;
+
+            const {result} = renderHook(() => {
+                renderCount++;
+
+                return hooks.useTable((typeof key === 'object' && key ? {...key} : key) as string);
+            });
+
+            for (let round = 0; round < 20; round++) {
+                await act(async () => undefined);
+            }
+
+            const message = "useTable needs the name of a table first, such as useTable('requests').";
+
+            expect(result.current).toMatchObject({isLoading: false, rows: []});
+            expect(result.current.error!.message).toBe(message);
+            expect(renderCount).toBeLessThanOrEqual(3);
+
+            await expect(result.current.insert({item: 'x'})).rejects.toThrow(message);
+            await expect(result.current.update(1, {item: 'x'})).rejects.toThrow(message);
+            await expect(result.current.remove(1)).rejects.toThrow(message);
+            await expect(result.current.loadAll()).rejects.toThrow(message);
+            expect(calls).toEqual([]);
+        });
+
+        it.each([
+            ['a BigInt', () => ({amount: BigInt(1)})],
+            [
+                'a circular value',
+                () => {
+                    const filter: Record<string, unknown> = {};
+
+                    filter.item = filter;
+
+                    return filter;
+                },
+            ],
+        ])('gives an error for options with %s', async (_, createFilter) => {
+            const {result} = renderHook(() => hooks.useTable('requests', {filter: createFilter()}));
+
+            await act(async () => undefined);
+
+            const message =
+                "The options of useTable('requests') cannot be read. Options hold plain values only: text, numbers, " +
+                'true, false, null and dates.';
+
+            expect(result.current).toMatchObject({isLoading: false, rows: []});
+            expect(result.current.error!.message).toBe(message);
+            await expect(result.current.loadAll()).rejects.toThrow(message);
+            expect(calls).toEqual([]);
+        });
     });
 
     describe('loadAll', () => {
@@ -1294,17 +1347,26 @@ describe('hooks', () => {
             expect(calls).toEqual([]);
         });
 
-        it('gives an error once when the key was forgotten', async () => {
-            const {result} = renderHook(() =>
-                hooks.useSummary(
-                    {measures: MEASURES} as unknown as string,
-                    undefined as unknown as Parameters<typeof hooks.useSummary>[1]
-                )
+        it.each([undefined, null, '', {measures: MEASURES}])('gives an error once for the key %j', async (key) => {
+            let renderCount = 0;
+
+            const {result} = renderHook(() => {
+                renderCount++;
+
+                return hooks.useSummary((typeof key === 'object' && key ? {...key} : key) as string, {
+                    measures: MEASURES,
+                });
+            });
+
+            for (let round = 0; round < 20; round++) {
+                await act(async () => undefined);
+            }
+
+            expect(result.current).toMatchObject({groups: [], isLoading: false});
+            expect(result.current.error!.message).toBe(
+                "useSummary needs the name of a table first, such as useSummary('requests')."
             );
-
-            await act(async () => undefined);
-
-            expect(result.current.error).toBeInstanceOf(Error);
+            expect(renderCount).toBeLessThanOrEqual(3);
             expect(calls).toEqual([]);
         });
 
