@@ -438,6 +438,7 @@ public class JobSyncExecutor {
 
     public void deleteJob(long jobId) {
         releasePausedChildJob(jobId);
+        stopCalledWorkflowsBeforeDelete(jobId);
 
         jobFacade.deleteJob(jobId);
     }
@@ -1087,6 +1088,19 @@ public class JobSyncExecutor {
             }
 
             stopUnfinishedJob(childJobId);
+        }
+    }
+
+    /**
+     * The stop event of a called workflow finds nothing to stop once its job is deleted with its caller, so its running
+     * tasks would go on after the run is gone.
+     */
+    private void stopCalledWorkflowsBeforeDelete(long jobId) {
+        try {
+            jobService.fetchJob(jobId)
+                .ifPresent(this::stopCalledWorkflows);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Failed to stop the workflows called by job {} before its deletion", jobId, runtimeException);
         }
     }
 
