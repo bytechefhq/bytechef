@@ -20,7 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
@@ -37,6 +42,7 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.PasswordChangeDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.UserErrorType;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -47,12 +53,15 @@ import com.bytechef.platform.user.web.rest.config.UserIntTestConfigurationShared
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
 import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
+import dev.samstevens.totp.code.DefaultCodeGenerator;
+import dev.samstevens.totp.time.SystemTimeProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -68,7 +77,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -84,6 +96,9 @@ import tools.jackson.databind.ObjectMapper;
 class AccountControllerIntTest {
 
     static final String TEST_USER_LOGIN = "test";
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
 
     @Autowired
     private AuthorityRepository authorityRepository;
@@ -516,7 +531,8 @@ class AccountControllerIntTest {
                 post("/api/register").contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(validUser))
                     .with(csrf()))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.ORGANIZATION_ALREADY_EXISTS.getErrorKey()));
     }
 
     @Test
@@ -1210,5 +1226,225 @@ class AccountControllerIntTest {
                     .content(objectMapper.writeValueAsBytes(keyAndPassword))
                     .with(csrf()))
             .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    @WithMockUser("unknown-account")
+    void testAccountOperationsOfAMissingUserAreRefused() throws Exception {
+        List<MockHttpServletRequestBuilder> requestBuilders = List.of(
+            get("/api/account"), get("/api/account/linked-accounts"), get("/api/account/mfa/status"),
+            get("/api/account/sessions"), post("/api/account/mfa/setup"),
+            delete("/api/account/linked-accounts/{provider}", "GOOGLE"));
+
+        for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+            restAccountMockMvc.perform(requestBuilder.with(csrf()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("User could not be found"))
+                .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
+                .andExpect(jsonPath("$.errorKey").value(AccountErrorType.USER_NOT_FOUND.getErrorKey()));
+        }
+    }
+
+    @Test
+    @Transactional
+    void testRegisterActivatesTheAccountWhenActivationIsNotRequired() throws Exception {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setActivationRequired(false);
+
+        try {
+            restAccountMockMvc
+                .perform(
+                    post("/api/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(createRegistration("register-activated")))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+        } finally {
+            signUp.setActivationRequired(true);
+        }
+
+        User user = userRepository.findByLogin("register-activated")
+            .orElseThrow();
+
+        assertThat(user.isActivated()).isTrue();
+
+        verify(mailService, never()).sendActivationEmail(any());
+    }
+
+    @Test
+    @Transactional
+    void testRegisterWhenSignUpIsDisabled() throws Exception {
+        saveUser("sign-up-disabled");
+
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setEnabled(false);
+
+        try {
+            restAccountMockMvc
+                .perform(
+                    post("/api/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(createRegistration("sign-up-refused")))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
+                .andExpect(jsonPath("$.errorKey").value(AccountErrorType.SIGN_UP_DISABLED.getErrorKey()));
+        } finally {
+            signUp.setEnabled(true);
+        }
+
+        assertThat(userRepository.findByLogin("sign-up-refused")).isEmpty();
+    }
+
+    @Test
+    @Transactional
+    void testSendActivationEmail() throws Exception {
+        saveUser("send-activation-email");
+
+        restAccountMockMvc
+            .perform(
+                post("/api/send-activation-email").content("send-activation-email@example.com")
+                    .with(csrf()))
+            .andExpect(status().isNoContent());
+
+        verify(mailService).sendActivationEmail(any(User.class));
+    }
+
+    @Test
+    void testSendActivationEmailWithUnknownEmail() throws Exception {
+        restAccountMockMvc
+            .perform(
+                post("/api/send-activation-email").content("send-activation-email-unknown@example.com")
+                    .with(csrf()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.entityClass").value("User"))
+            .andExpect(jsonPath("$.errorKey").value(UserErrorType.USER_NOT_FOUND.getErrorKey()));
+
+        verify(mailService, never()).sendActivationEmail(any());
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser("linked-accounts")
+    void testLinkedAccounts() throws Exception {
+        User user = saveUser("linked-accounts");
+
+        user.setAuthProvider("GOOGLE");
+        user.setProviderId("google-id");
+
+        userRepository.save(user);
+
+        restAccountMockMvc.perform(get("/api/account/linked-accounts"))
+            .andExpect(status().isOk())
+            .andExpect(content().json(
+                "{\"authProvider\": \"GOOGLE\", \"hasPassword\": true, \"providerId\": \"google-id\"}",
+                JsonCompareMode.STRICT));
+
+        restAccountMockMvc.perform(delete("/api/account/linked-accounts/{provider}", "GITHUB").with(csrf()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Provider does not match the user's current auth provider"))
+            .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED.getErrorKey()));
+
+        restAccountMockMvc.perform(delete("/api/account/linked-accounts/{provider}", "GOOGLE").with(csrf()))
+            .andExpect(status().isNoContent());
+
+        User updatedUser = userRepository.findByLogin("linked-accounts")
+            .orElseThrow();
+
+        assertThat(updatedUser.getProviderId()).isNull();
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser("mfa")
+    void testMfa() throws Exception {
+        saveUser("mfa");
+
+        ResultActions setupResultActions = restAccountMockMvc.perform(post("/api/account/mfa/setup").with(csrf()));
+
+        setupResultActions
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$.qrCodeDataUrl").value(startsWith("data:image/png;base64,")))
+            .andExpect(jsonPath("$.secret").value(getTotpSecret("mfa")));
+
+        performMfaRequest("enable", Map.of("code", "invalid"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.INVALID_TOTP_CODE.getErrorKey()));
+
+        verifyMfaStatus(false);
+
+        performMfaRequest("enable", Map.of("code", generateTotpCode("mfa")))
+            .andExpect(status().isNoContent());
+
+        verifyMfaStatus(true);
+
+        performMfaRequest("disable", Map.of("code", generateTotpCode("mfa"), "password", "WrongPassword1"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.INVALID_PASSWORD.getErrorKey()));
+
+        performMfaRequest("disable", Map.of("code", "invalid", "password", "Password1"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.INVALID_TOTP_CODE.getErrorKey()));
+
+        verifyMfaStatus(true);
+
+        performMfaRequest("disable", Map.of("code", generateTotpCode("mfa"), "password", "Password1"))
+            .andExpect(status().isNoContent());
+
+        verifyMfaStatus(false);
+    }
+
+    private static ManagedUserVM createRegistration(String login) {
+        ManagedUserVM managedUserVM = new ManagedUserVM();
+
+        managedUserVM.setLogin(login);
+        managedUserVM.setPassword("Password1");
+        managedUserVM.setEmail(login + "@example.com");
+        managedUserVM.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+
+        return managedUserVM;
+    }
+
+    private String generateTotpCode(String login) throws Exception {
+        DefaultCodeGenerator codeGenerator = new DefaultCodeGenerator();
+        SystemTimeProvider timeProvider = new SystemTimeProvider();
+
+        return codeGenerator.generate(getTotpSecret(login), Math.floorDiv(timeProvider.getTime(), 30));
+    }
+
+    private String getTotpSecret(String login) {
+        User user = userRepository.findByLogin(login)
+            .orElseThrow();
+
+        return user.getTotpSecret();
+    }
+
+    private ResultActions performMfaRequest(String operation, Map<String, String> body) throws Exception {
+        return restAccountMockMvc.perform(
+            post("/api/account/mfa/" + operation)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(body))
+                .with(csrf()));
+    }
+
+    private User saveUser(String login) {
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail(login + "@example.com");
+        user.setLogin(login);
+        user.setPassword(passwordEncoder.encode("Password1"));
+
+        return userRepository.save(user);
+    }
+
+    private void verifyMfaStatus(boolean totpEnabled) throws Exception {
+        restAccountMockMvc.perform(get("/api/account/mfa/status"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totpEnabled").value(totpEnabled));
     }
 }

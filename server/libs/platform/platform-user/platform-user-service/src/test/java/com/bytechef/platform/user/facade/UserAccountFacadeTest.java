@@ -1,0 +1,139 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.platform.user.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.platform.user.domain.PersistentToken;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.service.AuthorityService;
+import com.bytechef.platform.user.service.PersistentTokenService;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.service.TenantService;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/**
+ * @author Ivica Cardic
+ */
+class UserAccountFacadeTest {
+
+    private static final String EMAIL = "user@example.com";
+    private static final String LOGIN = "user";
+    private static final String SERIES = "series";
+
+    private PersistentTokenService persistentTokenService;
+    private TenantService tenantService;
+    private User user;
+    private UserAccountFacade userAccountFacade;
+    private UserService userService;
+
+    @BeforeEach
+    void setUp() {
+        persistentTokenService = mock(PersistentTokenService.class);
+        tenantService = mock(TenantService.class);
+        userService = mock(UserService.class);
+
+        user = new User();
+
+        user.setId(1L);
+        user.setLogin(LOGIN);
+
+        when(userService.fetchCurrentUser()).thenReturn(Optional.of(user));
+        when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(new UsernamePasswordAuthenticationToken(LOGIN, "", List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        userAccountFacade = new UserAccountFacadeImpl(
+            mock(AuthorityService.class), persistentTokenService, tenantService, userService);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void testInvalidateSessionDeletesOnlyTheCurrentUsersSession() {
+        PersistentToken persistentToken = new PersistentToken();
+
+        persistentToken.setSeries(SERIES);
+
+        when(persistentTokenService.getUserPersistentTokens(1L)).thenReturn(List.of(persistentToken));
+
+        userAccountFacade.invalidateSession("series-of-another-user");
+
+        verify(persistentTokenService, never()).delete(any());
+
+        userAccountFacade.invalidateSession(SERIES);
+
+        verify(persistentTokenService).delete(SERIES);
+    }
+
+    @Test
+    void testUnlinkProviderWithoutAPassword() {
+        user.setAuthProvider("GOOGLE");
+
+        assertThatThrownBy(() -> userAccountFacade.unlinkProvider("GOOGLE"))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED.getErrorKey()));
+
+        verify(userService, never()).unlinkProvider(any());
+    }
+
+    @Test
+    void testUpdateAccountWithAnEmailOfAnotherTenant() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(EMAIL);
+
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000002"));
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+
+        TenantContext.runWithTenantId("000001", () -> assertThatThrownBy(
+            () -> userAccountFacade.updateAccount(userDTO)).isInstanceOf(EmailAlreadyUsedException.class));
+
+        verify(userService, never()).update(any(), any(), any(), any(), any());
+
+        TenantContext.runWithTenantId("000002", () -> userAccountFacade.updateAccount(userDTO));
+
+        verify(userService).update(null, null, EMAIL, null, null);
+    }
+}

@@ -14,25 +14,16 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.user.web.rest.exception;
-
-import com.bytechef.exception.AbstractException;
-import org.springframework.http.HttpStatus;
+package com.bytechef.platform.user.facade;
 
 /**
  * @author Ivica Cardic
  */
-public class AccountResourceException extends AbstractException {
+public interface UserPasswordFacade {
 
-    private final AccountErrorType errorType;
+    void changePassword(String currentPassword, String newPassword);
 
-    public AccountResourceException(String message, AccountErrorType errorType) {
-        super(message, errorType);
+    void completePasswordReset(String key, String newPassword);
 
-        this.errorType = errorType;
-    }
-
-    public HttpStatus getStatus() {
-        return errorType.getStatus();
-    }
+    void requestPasswordReset(String email);
 }

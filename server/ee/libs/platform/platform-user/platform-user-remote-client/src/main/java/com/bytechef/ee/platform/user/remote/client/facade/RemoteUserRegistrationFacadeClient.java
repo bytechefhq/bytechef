@@ -7,9 +7,8 @@
 
 package com.bytechef.ee.platform.user.remote.client.facade;
 
-import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
-import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,7 +20,22 @@ import org.springframework.stereotype.Component;
 public class RemoteUserRegistrationFacadeClient implements UserRegistrationFacade {
 
     @Override
-    public Optional<User> activateRegistration(String key) {
+    public void acceptInvitation(String key, String newPassword) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void activateRegistration(String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void registerUser(AdminUserDTO userDTO, String password) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void sendActivationEmail(String email) {
         throw new UnsupportedOperationException();
     }
 }
