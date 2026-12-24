@@ -78,7 +78,7 @@ update(id, values), remove(id), loadAll()}`.
   `'1234567890.123456789'`. One column can hold both, and an `id` can be either. Use `Number(row.amount)` to calculate.
 
 `useSummary(key, {filter, groupBy, measures, sort, limit})` returns `{groups, isTruncated, isLoading, error, reload,
-timeZone}`. Use it for totals; never add up `rows`, which hold one page.
+timeZone}`. Use it for totals; never add up `rows`, which hold one page. It needs READ on the table (operation `rows`).
 
     const perMonth = useSummary('requests', {
         groupBy: [{column: 'created', unit: 'month'}, 'status'],
@@ -89,6 +89,8 @@ timeZone}`. Use it for totals; never add up `rows`, which hold one page.
   `measures`: at most five. A measure is `'count'` or `{average | max | min | sum: column}`. `sort.column` is a group
   column or a measure.
 - Without `groupBy` there is one group: `groups[0]?.total`. `groups` is empty until the first answer.
+  While a new filter loads, `groups` are the old ones and `isLoading` is true: keep the inputs of a filter outside what you
+  replace while loading.
 - Dates are the first day of the period in the person's zone, but `filter` values on a date and time are UTC. Periods
   without rows are missing. `null` is the group without a value. `count` and `sum` are 0 without rows. A `sum` can be text
   when JavaScript can't hold it exactly. An average has at most 15 significant digits.

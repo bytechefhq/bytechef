@@ -347,6 +347,25 @@ describe('hooks', () => {
             expect(result.current).toMatchObject({...PAGE, isLoading: false});
         });
 
+        it('does not say that it loads when the filter changes', async () => {
+            const {rerender, result} = renderHook(({status}) => hooks.useTable('requests', {filter: {status}}), {
+                initialProps: {status: 'open'},
+            });
+
+            await refuse(calls[0], 'The call failed');
+
+            rerender({status: 'closed'});
+
+            expect(result.current).toMatchObject({error: new Error('The call failed'), isLoading: false});
+
+            await answer(calls[1], PAGE);
+
+            rerender({status: 'late'});
+
+            expect(calls).toHaveLength(3);
+            expect(result.current).toMatchObject({...PAGE, error: null, isLoading: false});
+        });
+
         it('refreshes every mounted table with the key once after writes that finish together', async () => {
             const first = renderHook(() => hooks.useTable('requests'));
             const second = renderHook(() => hooks.useTable('requests', {limit: 5}));
@@ -1062,7 +1081,7 @@ describe('hooks', () => {
             await answer(getCalls('list')[1], PAGE);
             await waitFor(() => expect(written).toHaveBeenCalled());
 
-            expect(summary.result.current.groups).toEqual(toGroups(1));
+            expect(summary.result.current).toMatchObject({groups: toGroups(1), isLoading: false});
 
             await answer(getCalls('summarize')[1], toAnswer(2));
 
@@ -1284,10 +1303,109 @@ describe('hooks', () => {
             }
         );
 
+        it('says that it loads while the groups are those of another filter', async () => {
+            const {rerender, result} = renderStatus('open');
+
+            await answer(calls[0], toAnswer(1));
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+
+            expect(result.current).toMatchObject({error: null, groups: toGroups(1), isLoading: true});
+
+            await answer(calls[1], toAnswer(2));
+
+            expect(result.current).toMatchObject({error: null, groups: toGroups(2), isLoading: false});
+        });
+
+        it('goes on loading when the call for the filter before fails', async () => {
+            const {rerender, result} = renderStatus('open');
+
+            await answer(calls[0], toAnswer(1));
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+            rerender({status: 'late', summaryKey: 'requests'});
+
+            await refuse(calls[1], 'The call failed');
+
+            expect(getStatuses()).toEqual(['open', 'closed', 'late']);
+            expect(result.current).toMatchObject({error: null, groups: toGroups(1), isLoading: true});
+
+            await answer(calls[2], toAnswer(3));
+
+            expect(result.current).toMatchObject({error: null, groups: toGroups(3), isLoading: false});
+        });
+
+        it('has its groups at once when the first filter comes back before the answer', async () => {
+            const {rerender, result} = renderStatus('open');
+
+            await answer(calls[0], toAnswer(1));
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+
+            expect(result.current.isLoading).toBe(true);
+
+            rerender({status: 'open', summaryKey: 'requests'});
+
+            expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+
+            await answer(calls[1], toAnswer(2));
+
+            expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+
+            await answer(calls[2], toAnswer(3));
+
+            expect(result.current).toMatchObject({groups: toGroups(3), isLoading: false});
+        });
+
+        it('does not say that it loads for another limit', async () => {
+            const {rerender, result} = renderHook(
+                ({limit}) => hooks.useSummary('requests', {limit, measures: MEASURES}),
+                {initialProps: {limit: 1}}
+            );
+
+            await answer(calls[0], toAnswer(1));
+
+            rerender({limit: 2});
+
+            expect(calls).toHaveLength(2);
+            expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+        });
+
+        it('does not show the error of the old filter for the new one', async () => {
+            const {rerender, result} = renderStatus('open');
+
+            await refuse(calls[0], 'The call failed');
+
+            expect(result.current).toMatchObject({error: new Error('The call failed'), isLoading: false});
+
+            rerender({status: 'closed', summaryKey: 'requests'});
+
+            expect(result.current).toMatchObject({error: null, isLoading: true});
+
+            await refuse(calls[1], 'The second call failed');
+
+            expect(result.current).toMatchObject({error: new Error('The second call failed'), isLoading: false});
+        });
+
+        it('does not show the error of a function in the filter for the corrected filter', async () => {
+            const {rerender, result} = renderHook(
+                ({status}) => hooks.useSummary('requests', {filter: {status}, measures: MEASURES}),
+                {initialProps: {status: (() => 'open') as unknown}}
+            );
+
+            await act(async () => undefined);
+
+            expect(result.current.error).toBeInstanceOf(Error);
+
+            rerender({status: undefined});
+
+            expect(result.current).toMatchObject({error: null, isLoading: true});
+        });
+
         it('does not take a filter that changes every second for a loop', async () => {
             vi.useFakeTimers();
 
-            const {rerender} = renderStatus('0');
+            const {rerender, result} = renderStatus('0');
 
             await advance(100);
             await answer(getCalls('summarize').at(-1)!, toAnswer(1));
@@ -1297,7 +1415,13 @@ describe('hooks', () => {
                 rerender({status: String(second), summaryKey: 'requests'});
 
                 await advance(100);
+
+                expect(result.current).toMatchObject({groups: toGroups(1), isLoading: true});
+
                 await answer(getCalls('summarize').at(-1)!, toAnswer(1));
+
+                expect(result.current).toMatchObject({groups: toGroups(1), isLoading: false});
+
                 await advance(900);
             }
 
