@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
@@ -57,6 +58,57 @@ class AppProjectDeploymentPromotionExtensionTest {
             .isNotEqualTo(hashItems(Map.of("customer", 20L)))
             .isNotEqualTo(hashItems(Map.of("supplier", 10L)))
             .isNotEqualTo(hashWithoutIds);
+    }
+
+    @Test
+    void testATableNeedSaysOnlyWhatItsLinkOpens() {
+        String shown = "column customer also shows name, city of its entry in \"customers\"";
+        String searchable = "everyone who can use the app can search and see every entry in \"customers\": name, city";
+
+        assertThat(describeRequests(Set.of(AppDataTableOperation.READ), List.of()))
+            .isEqualTo("table requests (" + shown + ")");
+        assertThat(
+            describeRequests(Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), List.of("customer")))
+                .isEqualTo("table requests (" + shown + "; " + searchable + ")");
+        assertThat(describeRequests(Set.of(AppDataTableOperation.UPDATE), List.of("CUSTOMER")))
+            .isEqualTo("table requests (" + searchable + ")");
+        assertThat(describeRequests(Set.of(AppDataTableOperation.CREATE), List.of("title")))
+            .isEqualTo("table requests");
+        assertThat(describeRequests(Set.of(AppDataTableOperation.DELETE), List.of("customer")))
+            .isEqualTo("table requests");
+    }
+
+    @Test
+    void testATableNeedNamesEachOfItsLinksInOrder() {
+        LinkNeed supplierLink = new LinkNeed("suppliers", Map.of("title", ColumnType.STRING), "title");
+        LinkNeed customerLink = new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name");
+
+        TableNeed need = new TableNeed(
+            "requests", Map.of("customer", ColumnType.LINK, "supplier", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+            Map.of("supplier", supplierLink, "customer", customerLink));
+
+        assertThat(AppProjectDeploymentPromotionExtension.describeTableNeed("table requests", need))
+            .isEqualTo(
+                "table requests (column customer also shows name of its entry in \"customers\"; "
+                    + "column supplier also shows title of its entry in \"suppliers\")");
+    }
+
+    @Test
+    void testATableNeedWithoutLinksKeepsItsLabel() {
+        assertThat(AppProjectDeploymentPromotionExtension.describeTableNeed("table items", ITEMS_NEED))
+            .isEqualTo("table items");
+    }
+
+    private static String describeRequests(Set<AppDataTableOperation> operations, List<String> writableColumns) {
+        LinkNeed link = new LinkNeed(
+            "customers", Map.of("city", ColumnType.STRING, "name", ColumnType.STRING), "name");
+
+        return AppProjectDeploymentPromotionExtension.describeTableNeed(
+            "table requests",
+            new TableNeed(
+                "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK), operations, null,
+                writableColumns, Map.of(), Map.of("customer", link)));
     }
 
     private static String hashItems(Map<String, Long> linkedDataTableIds) {

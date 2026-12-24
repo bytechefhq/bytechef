@@ -36,6 +36,7 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
@@ -731,6 +732,108 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         assertThat(appDataTableService.getConfirmedRows(targetAppInstanceId)).singleElement()
             .extracting(AppDataTable::getLinkedDataTableIds)
             .isEqualTo(Map.of("customer", 7030L));
+    }
+
+    @Test
+    void testTheChangeSaysWhatTheLinksOfAMissingAGainedAndAFilledTableOpen() {
+        long stagingDataTableId = 7002L;
+        String nameAndCity = "table requests (column customer also shows name, city of its entry in \"customers\")";
+
+        stubRequestsLinkedTo(stagingDataTableId, 7020L);
+        stubLinkedTable(7020L, "customers", "name", "city");
+
+        long appId = createByteChefApp("Tables");
+
+        int nameVersion = publishTableNeeds(appId, Map.of("requests", linkedRequestsNeed("customers", "name")));
+
+        long sourceProjectDeploymentId = deploy(nameVersion, Environment.DEVELOPMENT);
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Starts switched off in Staging. May newly use in Staging once confirmed there: "
+                + "table requests (column customer also shows name of its entry in \"customers\")");
+
+        long targetAppInstanceId = getAppInstance(appId, promote(sourceProjectDeploymentId, null)).getId();
+
+        confirmRequests(targetAppInstanceId, nameVersion, stagingDataTableId);
+
+        int cityVersion = publishTableNeeds(
+            appId, Map.of("requests", linkedRequestsNeed("customers", "name", "city")));
+
+        changeVersion(sourceProjectDeploymentId, cityVersion);
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "May newly use in Staging once confirmed there: " + nameAndCity);
+
+        confirmRequests(targetAppInstanceId, cityVersion, stagingDataTableId);
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Newly uses in Staging without anyone being asked, as it is already confirmed there: " + nameAndCity);
+
+        promote(sourceProjectDeploymentId, null);
+
+        changeVersion(
+            sourceProjectDeploymentId,
+            publishTableNeeds(appId, Map.of("requests", linkedRequestsNeed("customers", "name", "city"))));
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Filled in Staging: " + nameAndCity);
+    }
+
+    @Test
+    void testAConfirmedTableThatGetsOneMoreLinkOrAWritableLinkSaysWhatItNewlyOpens() {
+        long stagingDataTableId = 7002L;
+        LinkNeed customerLink = new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name");
+
+        stubTable(
+            stagingDataTableId, "requests", new ColumnSpec("title", ColumnType.STRING),
+            linkColumn("customer", 7020L), linkColumn("supplier", 7021L));
+        stubLinkedTable(7020L, "customers", "name");
+        stubLinkedTable(7021L, "suppliers", "title");
+
+        long appId = createByteChefApp("Tables");
+
+        int oneLinkVersion = publishTableNeeds(appId, Map.of("requests", linkedRequestsNeed("customers", "name")));
+
+        long sourceProjectDeploymentId = deploy(oneLinkVersion, Environment.DEVELOPMENT);
+        long targetAppInstanceId = getAppInstance(appId, promote(sourceProjectDeploymentId, null)).getId();
+
+        confirmRequests(targetAppInstanceId, oneLinkVersion, stagingDataTableId);
+
+        TableNeed twoLinksNeed = new TableNeed(
+            "requests", Map.of("customer", ColumnType.LINK, "supplier", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+            Map.of(
+                "customer", customerLink, "supplier",
+                new LinkNeed("suppliers", Map.of("title", ColumnType.STRING), "title")));
+
+        changeVersion(sourceProjectDeploymentId, publishTableNeeds(appId, Map.of("requests", twoLinksNeed)));
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "May newly use in Staging once confirmed there: "
+                + "table requests (column customer also shows name of its entry in \"customers\"; "
+                + "column supplier also shows title of its entry in \"suppliers\")");
+
+        TableNeed writableNeed = new TableNeed(
+            "requests", Map.of("customer", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("customer"), Map.of(),
+            Map.of("customer", customerLink));
+
+        int writableVersion = publishTableNeeds(appId, Map.of("requests", writableNeed));
+
+        changeVersion(sourceProjectDeploymentId, writableVersion);
+
+        confirmRequests(targetAppInstanceId, writableVersion, stagingDataTableId);
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Newly uses in Staging without anyone being asked, as it is already confirmed there: "
+                + "table requests (column customer also shows name of its entry in \"customers\"; "
+                + "everyone who can use the app can search and see every entry in \"customers\": name)");
+    }
+
+    private void confirmRequests(long appInstanceId, int projectVersion, long dataTableId) {
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion,
+            new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of()));
     }
 
     private void assertAppWarning(long sourceProjectDeploymentId, String warningPart) {

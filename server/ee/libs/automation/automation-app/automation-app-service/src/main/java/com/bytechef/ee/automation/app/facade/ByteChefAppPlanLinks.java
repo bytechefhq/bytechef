@@ -12,7 +12,6 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.exception.ConfigurationException;
@@ -105,15 +104,6 @@ final class ByteChefAppPlanLinks {
         }
 
         return null;
-    }
-
-    static boolean isWritable(TableNeed tableNeed, String linkColumn) {
-        Set<AppDataTableOperation> operations = tableNeed.operations();
-        List<String> writableColumns = tableNeed.writableColumns();
-
-        return (operations.contains(AppDataTableOperation.CREATE) ||
-            operations.contains(AppDataTableOperation.UPDATE)) &&
-            findColumn(writableColumns, linkColumn).isPresent();
     }
 
     void checkTargets(long workspaceId, List<PlannedTable> tables) {

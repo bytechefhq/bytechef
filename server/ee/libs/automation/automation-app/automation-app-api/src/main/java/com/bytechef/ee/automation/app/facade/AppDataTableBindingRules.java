@@ -87,6 +87,16 @@ public final class AppDataTableBindingRules {
         }
     }
 
+    public static boolean isWritable(TableNeed tableNeed, String columnName) {
+        Set<AppDataTableOperation> operations = tableNeed.operations();
+        List<String> writableColumns = tableNeed.writableColumns();
+
+        return (operations.contains(AppDataTableOperation.CREATE) ||
+            operations.contains(AppDataTableOperation.UPDATE)) &&
+            writableColumns.stream()
+                .anyMatch(writableColumn -> toColumnKey(writableColumn).equals(toColumnKey(columnName)));
+    }
+
     public static ConfigurationException newNotFoundException(long dataTableId) {
         return new ConfigurationException(
             "Data table %s was not found in the workspace and environment of the app instance".formatted(dataTableId),
