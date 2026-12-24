@@ -38,11 +38,9 @@ public class CloneAssetFileToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "cloneAssetFile";
 
     private static final String DESCRIPTION = """
-        Clone an asset file into a different environment within the same workspace, copying the underlying bytes.
-        Use when the user says "promote my report.pdf to PROD" or "copy that CSV to staging." The clone preserves
-        the source's filename (or pass `newName` to override), description, and bytes. The clone is recorded as a
-        USER_UPLOAD even when the source was AI-generated — promoting through this tool is an explicit user
-        acknowledgement of the file's contents. Returns {id, name, environment}.""";
+        Clone an asset file into a different environment of the same workspace, for example to promote it to
+        PRODUCTION. The clone keeps the source's filename (or pass `newName`), description and content.
+        Returns {id, name, environment}.""";
 
     private static final String INPUT_SCHEMA =
         """

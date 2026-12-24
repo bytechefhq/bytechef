@@ -33,7 +33,8 @@ public record WorkflowSaveInfo(
     @JsonProperty("name") @JsonPropertyDescription("The name of the workflow") String name,
     @JsonProperty("version") @JsonPropertyDescription("The version of the saved workflow, to pass to the next updateWorkflow") int version,
     @JsonProperty("warnings") @JsonPropertyDescription(WARNINGS_DESCRIPTION) List<String> warnings,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("changed") @JsonPropertyDescription("The names of the nodes the operations changed. When neither this nor removed names a node and the version is the same, nothing changed and nothing was saved") @Nullable List<String> changed,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("created") @JsonPropertyDescription("The names of the nodes the operations added, nested ones included") @Nullable List<String> created,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("changed") @JsonPropertyDescription("The names of the nodes the operations changed. When neither this nor created nor removed names a node and the version is the same, nothing changed and nothing was saved") @Nullable List<String> changed,
     @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("removed") @JsonPropertyDescription("The names of the nodes that are gone, nested ones included") @Nullable List<String> removed,
     @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("other_warnings") @JsonPropertyDescription("The number of warnings about other nodes that were there before the operations") @Nullable Integer otherWarnings) {
 
@@ -46,6 +47,6 @@ public record WorkflowSaveInfo(
             "user a test run will confirm it.";
 
     public WorkflowSaveInfo(String id, Long projectWorkflowId, String name, int version, List<String> warnings) {
-        this(id, projectWorkflowId, name, version, warnings, null, null, null);
+        this(id, projectWorkflowId, name, version, warnings, null, null, null, null);
     }
 }

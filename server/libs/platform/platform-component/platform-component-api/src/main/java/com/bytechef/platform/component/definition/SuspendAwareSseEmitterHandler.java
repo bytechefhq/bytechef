@@ -85,6 +85,10 @@ public final class SuspendAwareSseEmitterHandler implements SseEmitterHandler {
         return resolveSuspend();
     }
 
+    public void markInterrupted() {
+        failureReference.compareAndSet(null, new InterruptedException("The SSE stream was interrupted"));
+    }
+
     @Override
     public void handle(SseEmitter sseEmitter) {
         sseEmitter.addTimeoutListener(

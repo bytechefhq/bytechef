@@ -418,7 +418,7 @@ test.describe('AI agent approval gate', () => {
         ]);
 
         const gateWarning =
-            "Approval gate 'approvalGate_1' in task 'aiAgent_1' delivers approval requests only to the chat channel (the default when no approval channels are configured), but the workflow does not start from a chat trigger";
+            "Approval gate 'approvalToolGate_1' in task 'aiAgent_1' delivers approval requests only to the chat channel (the default when no approval channels are configured), but the workflow does not start from a chat trigger";
 
         await test.step('Validation and the editor warn about the chat-only default', async () => {
             const [projectWorkflow] = await getProjectWorkflows(authenticatedPage, deployedProject.projectId);
@@ -598,7 +598,7 @@ test.describe('AI agent approval gate', () => {
                         expiresInUnit: 'DAYS',
                         label: 'Gate B',
                         name: gateBName,
-                        nodeName: 'approvalGate_2',
+                        nodeName: 'approvalToolGate_2',
                         tools: [buildMailServerInfoTool()],
                     }),
                 ],
@@ -737,9 +737,9 @@ test.describe('AI agent approval gate', () => {
 
     for (const {designTimeError, placement, runtimeError} of [
         {
-            designTimeError: '[approvalGate_1] An approval gate cannot be placed under a subagent',
+            designTimeError: '[approvalToolGate_1] An approval gate cannot be placed under a subagent',
             placement: 'a' as const,
-            runtimeError: "Approval gate 'approvalGate_1' cannot be attached to subagent 'subagentTool_1'",
+            runtimeError: "Approval gate 'approvalToolGate_1' cannot be attached to subagent 'subagentTool_1'",
         },
         {
             designTimeError: "[requestApproval_1] 'requestApproval' cannot be attached to an approval gate",
@@ -846,7 +846,7 @@ test.describe('AI agent approval gate', () => {
                         approvalChannels: [buildApprovalTaskChannel()],
                         label: 'Gate B',
                         name: 'Gate B',
-                        nodeName: 'approvalGate_2',
+                        nodeName: 'approvalToolGate_2',
                         tools: [buildMailServerInfoTool()],
                     }),
                 ],
@@ -866,22 +866,22 @@ test.describe('AI agent approval gate', () => {
             authenticatedPage.getByLabel(`Edge from ${sourceNodeName} to ${targetNodeName}`, {exact: true});
 
         const expectGatesOnCanvas = async () => {
-            await expectNode('approvalGate_1', 'Gate A');
+            await expectNode('approvalToolGate_1', 'Gate A');
             await expectNode('httpClient_1', 'Send notification email');
             await expectNode('emailChannel_1', 'Email');
 
-            await expectNode('approvalGate_2', 'Gate B');
+            await expectNode('approvalToolGate_2', 'Gate B');
             await expectNode('httpClient_2', 'Mail server info');
             await expectNode('approvalTaskChannel_1', 'Approval Task');
 
             for (const nodeName of ['httpClient_1', 'emailChannel_1']) {
-                await expect(getEdge('approvalGate_1', nodeName)).toHaveCount(1);
-                await expect(getEdge('approvalGate_2', nodeName)).toHaveCount(0);
+                await expect(getEdge('approvalToolGate_1', nodeName)).toHaveCount(1);
+                await expect(getEdge('approvalToolGate_2', nodeName)).toHaveCount(0);
             }
 
             for (const nodeName of ['httpClient_2', 'approvalTaskChannel_1']) {
-                await expect(getEdge('approvalGate_2', nodeName)).toHaveCount(1);
-                await expect(getEdge('approvalGate_1', nodeName)).toHaveCount(0);
+                await expect(getEdge('approvalToolGate_2', nodeName)).toHaveCount(1);
+                await expect(getEdge('approvalToolGate_1', nodeName)).toHaveCount(0);
             }
         };
 

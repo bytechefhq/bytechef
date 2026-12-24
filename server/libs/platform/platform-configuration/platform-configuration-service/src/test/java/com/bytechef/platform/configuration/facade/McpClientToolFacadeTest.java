@@ -90,7 +90,7 @@ class McpClientToolFacadeTest {
                                 {"name": "slack_1", "type": "slack/v1/sendMessage"},
                                 {
                                     "name": "aiAgentUtils_1",
-                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                     "clusterElements": {
                                         "tools": [{"name": "mcpClient_2", "type": "mcpClient/v1/mcpTools"}]
                                     }

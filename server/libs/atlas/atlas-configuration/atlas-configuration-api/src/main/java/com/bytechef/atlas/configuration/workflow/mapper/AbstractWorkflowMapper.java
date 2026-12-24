@@ -18,8 +18,7 @@ package com.bytechef.atlas.configuration.workflow.mapper;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.atlas.configuration.workflow.contributor.WorkflowReservedWordContributor;
-import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.atlas.configuration.workflow.contributor.WorkflowReservedWords;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -29,10 +28,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.ServiceConfigurationError;
-import java.util.ServiceLoader;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.util.Assert;
 import tools.jackson.core.type.TypeReference;
@@ -42,38 +37,6 @@ import tools.jackson.databind.ObjectMapper;
  * @author Matija Petanjek
  */
 abstract class AbstractWorkflowMapper implements WorkflowMapper {
-
-    private static final Logger log = LoggerFactory.getLogger(AbstractWorkflowMapper.class);
-
-    private static volatile List<String> additionalWorkflowReservedWords;
-
-    private static List<String> getAdditionalWorkflowReservedWords() {
-        if (additionalWorkflowReservedWords == null) {
-            synchronized (AbstractWorkflowMapper.class) {
-                if (additionalWorkflowReservedWords == null) {
-                    List<String> reservedWords = new ArrayList<>();
-
-                    try {
-                        ServiceLoader<WorkflowReservedWordContributor> serviceLoader = ServiceLoader.load(
-                            WorkflowReservedWordContributor.class,
-                            WorkflowReservedWordContributor.class.getClassLoader());
-
-                        for (WorkflowReservedWordContributor workflowReservedWordContributor : serviceLoader) {
-                            reservedWords.addAll(workflowReservedWordContributor.getReservedWords());
-                        }
-                    } catch (ServiceConfigurationError serviceConfigurationError) {
-                        if (log.isDebugEnabled()) {
-                            log.debug(serviceConfigurationError.getMessage(), serviceConfigurationError);
-                        }
-                    }
-
-                    additionalWorkflowReservedWords = reservedWords;
-                }
-            }
-        }
-
-        return additionalWorkflowReservedWords;
-    }
 
     private final Workflow.Format format;
     private final ObjectMapper objectMapper;
@@ -165,11 +128,7 @@ abstract class AbstractWorkflowMapper implements WorkflowMapper {
             Object v = entry.getValue();
 
             Assert.isTrue(
-                CollectionUtils.contains(
-                    CollectionUtils.concat(
-                        WorkflowConstants.WORKFLOW_DEFINITION_CONSTANTS, getAdditionalWorkflowReservedWords()),
-                    k),
-                "unknown workflow definition property: " + k);
+                WorkflowReservedWords.contains(k), "unknown workflow definition property: " + k);
 
             if (v instanceof List) {
                 List<Object> items = (List<Object>) v;

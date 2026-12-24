@@ -18,11 +18,13 @@ package com.bytechef.automation.configuration.search;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,21 +85,35 @@ class WorkflowSearchAssetProvider implements SearchAssetProvider {
         Map<String, Workflow> workflowIdToWorkflow = workflows.stream()
             .collect(Collectors.toMap(Workflow::getId, Function.identity()));
 
-        return projectWorkflows.stream()
-            .filter(projectWorkflow -> {
-                Workflow workflow = workflowIdToWorkflow.get(projectWorkflow.getWorkflowId());
+        Map<Long, String> projectNames = projectService.getProjects(List.copyOf(projectIds))
+            .stream()
+            .collect(Collectors.toMap(Project::getId, Project::getName));
 
-                return workflow != null &&
-                    (containsIgnoreCase(workflow.getLabel(), queryLower) ||
-                        containsIgnoreCase(workflow.getDescription(), queryLower));
-            })
+        Comparator<ProjectWorkflow> projectWorkflowComparator = Comparator
+            .comparing(
+                (ProjectWorkflow projectWorkflow) -> !matches(
+                    workflowIdToWorkflow.get(projectWorkflow.getWorkflowId()), queryLower))
+            .thenComparing(
+                projectWorkflow -> getName(workflowIdToWorkflow.get(projectWorkflow.getWorkflowId())),
+                String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(
+                projectWorkflow -> projectNames.get(projectWorkflow.getProjectId()), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(ProjectWorkflow::getId);
+
+        return projectWorkflows.stream()
+            .filter(projectWorkflow -> workflowIdToWorkflow.containsKey(projectWorkflow.getWorkflowId()))
+            .filter(projectWorkflow -> projectNames.containsKey(projectWorkflow.getProjectId()))
+            .filter(
+                projectWorkflow -> matches(workflowIdToWorkflow.get(projectWorkflow.getWorkflowId()), queryLower) ||
+                    containsIgnoreCase(projectNames.get(projectWorkflow.getProjectId()), queryLower))
+            .sorted(projectWorkflowComparator)
             .limit(limit)
             .map(projectWorkflow -> {
                 Workflow workflow = workflowIdToWorkflow.get(projectWorkflow.getWorkflowId());
 
                 return new WorkflowSearchResult(
                     projectWorkflow.getId(), projectWorkflow.getProjectId(),
-                    workflow.getLabel() != null ? workflow.getLabel() : workflow.getId(), workflow.getDescription());
+                    projectNames.get(projectWorkflow.getProjectId()), getName(workflow), workflow.getDescription());
             })
             .toList();
     }
@@ -114,5 +130,13 @@ class WorkflowSearchAssetProvider implements SearchAssetProvider {
 
         return text.toLowerCase(Locale.ROOT)
             .contains(query);
+    }
+
+    private String getName(Workflow workflow) {
+        return workflow.getLabel() != null ? workflow.getLabel() : workflow.getId();
+    }
+
+    private boolean matches(Workflow workflow, String query) {
+        return containsIgnoreCase(workflow.getLabel(), query) || containsIgnoreCase(workflow.getDescription(), query);
     }
 }

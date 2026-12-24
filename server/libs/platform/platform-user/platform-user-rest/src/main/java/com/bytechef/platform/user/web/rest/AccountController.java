@@ -30,6 +30,7 @@ import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.UserNotFoundException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
@@ -84,6 +85,7 @@ public class AccountController {
     private final PasswordEncoder passwordEncoder;
     private final PersistentTokenService persistentTokenService;
     private final TenantService tenantService;
+    private final UserRegistrationFacade userRegistrationFacade;
     private final UserService userService;
     private final SignUpWebhook signUpWebhook;
 
@@ -91,7 +93,7 @@ public class AccountController {
     public AccountController(
         ApplicationProperties applicationProperties, AuthorityService authorityService, MailService mailService,
         PasswordEncoder passwordEncoder, PersistentTokenService persistentTokenService, SignUpWebhook signUpWebhook,
-        TenantService tenantService, UserService userService) {
+        TenantService tenantService, UserRegistrationFacade userRegistrationFacade, UserService userService) {
 
         this.applicationProperties = applicationProperties;
         this.authorityService = authorityService;
@@ -100,6 +102,7 @@ public class AccountController {
         this.persistentTokenService = persistentTokenService;
         this.tenantService = tenantService;
         this.signUpWebhook = signUpWebhook;
+        this.userRegistrationFacade = userRegistrationFacade;
         this.userService = userService;
     }
 
@@ -205,37 +208,11 @@ public class AccountController {
      */
     @GetMapping("/activate")
     public void activateAccount(@RequestParam(value = "key") String key) {
-        if (tenantService.isMultiTenantEnabled()) {
-            String tenantId = tenantService.getTenantIdByUserActivationKey(key);
-
-            if (tenantId != null) {
-                Optional<User> userOptional = TenantContext.callWithTenantId(
-                    tenantId, () -> userService.activateRegistration(key));
-
-                if (userOptional.isEmpty()) {
-                    throw new AccountResourceException(
-                        "No user was found for this activation key", AccountErrorType.USER_NOT_FOUND);
-                }
-
-                return;
-            }
-        }
-
-        Optional<User> userOptional = userService.activateRegistration(key);
+        Optional<User> userOptional = userRegistrationFacade.activateRegistration(key);
 
         if (userOptional.isEmpty()) {
             throw new AccountResourceException(
                 "No user was found for this activation key", AccountErrorType.USER_NOT_FOUND);
-        }
-
-        User user = userOptional.get();
-
-        if (tenantService.isMultiTenantEnabled() && !tenantService.tenantIdsByUserEmailExist(user.getEmail())) {
-            String tenantId = tenantService.createTenant();
-
-            user.setId(null);
-
-            TenantContext.runWithTenantId(tenantId, () -> userService.save(user));
         }
     }
 

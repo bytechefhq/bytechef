@@ -42,6 +42,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 final class NodeRemover {
 
+    static final List<String> ROUTING_PARAMETERS = List.of("startNode", "transitions");
+
     private static final String BRANCHES = "branches";
     private static final String NODES = "nodes";
     private static final String PARAMETERS = "parameters";
@@ -91,14 +93,75 @@ final class NodeRemover {
             removeFromContainer(workflowNodeLocation);
             removeEmptySingleTaskSlot(ownerJsonNode, workflowNodeLocation.slotName());
 
-            if (isOfType(ownerJsonNode, "graph")) {
-                removeRouting((ObjectNode) ownerJsonNode.path(PARAMETERS), nodeName);
+            if (isGraph(ownerJsonNode)) {
+                ObjectNode parametersObjectNode = (ObjectNode) ownerJsonNode.path(PARAMETERS);
+
+                removeStartNode(parametersObjectNode, nodeName);
+                removeTransitions(parametersObjectNode, nodeName);
             }
         } else {
             removeFromContainer(workflowNodeLocation);
         }
 
         return ownerName;
+    }
+
+    /**
+     * Makes the first node of a graph its start node before another node is put in front of it. When the start node was
+     * removed, the node in front becomes the start instead.
+     */
+    void keepStartNode(ObjectNode graphObjectNode) {
+        ObjectNode parametersObjectNode = (ObjectNode) graphObjectNode.path(PARAMETERS);
+
+        String startNodeName = getStartNodeName(graphObjectNode);
+
+        if (!startNodeName.isEmpty() && !removedStartNodes.containsKey(getText(graphObjectNode, "name"))) {
+            parametersObjectNode.put(START_NODE, startNodeName);
+        }
+    }
+
+    /**
+     * Fits the routing a replaced graph keeps to its nodes: removes the start node and transitions that name a node it
+     * no longer holds, and names the start node when another node is first now. Routing parameters that the replacement
+     * brings itself stay as they are.
+     */
+    void updateRouting(
+        JsonNode previousGraphJsonNode, JsonNode graphJsonNode, List<String> givenRoutingParameters) {
+
+        if (!(graphJsonNode.path(PARAMETERS) instanceof ObjectNode parametersObjectNode)) {
+            return;
+        }
+
+        List<String> nodeNames = getNodeNames(parametersObjectNode);
+        String previousStartNodeName = getStartNodeName(previousGraphJsonNode);
+
+        for (String previousNodeName : getNodeNames(previousGraphJsonNode.path(PARAMETERS))) {
+            if (nodeNames.contains(previousNodeName)) {
+                continue;
+            }
+
+            if (previousNodeName.equals(previousStartNodeName)) {
+                removedStartNodes.putIfAbsent(getText(graphJsonNode, "name"), previousNodeName);
+            }
+
+            if (!givenRoutingParameters.contains(START_NODE)) {
+                removeStartNode(parametersObjectNode, previousNodeName);
+            }
+
+            if (!givenRoutingParameters.contains(TRANSITIONS)) {
+                removeTransitions(parametersObjectNode, previousNodeName);
+            }
+        }
+
+        if (!givenRoutingParameters.contains(START_NODE) && nodeNames.contains(previousStartNodeName) &&
+            !previousStartNodeName.equals(getStartNodeName(graphJsonNode))) {
+
+            if (givenRoutingParameters.contains(TRANSITIONS)) {
+                removedStartNodes.putIfAbsent(getText(graphJsonNode, "name"), previousStartNodeName);
+            } else {
+                parametersObjectNode.put(START_NODE, previousStartNodeName);
+            }
+        }
     }
 
     /**
@@ -155,7 +218,7 @@ final class NodeRemover {
             String configuredName = getText(graphJsonNode.path(PARAMETERS), START_NODE);
             String startNodeName = getStartNodeName(graphJsonNode);
 
-            if (configuredName.isBlank() && !startNodeName.isEmpty()) {
+            if (configuredName.isBlank() && !startNodeName.isEmpty() && !startNodeName.equals(entry.getValue())) {
                 warnings.add(
                     entry.getKey() + ": '" + entry.getValue() + "' was its start node; it now starts at '" +
                         startNodeName + "'");
@@ -191,6 +254,36 @@ final class NodeRemover {
         }
 
         return warnings;
+    }
+
+    static boolean isGraph(JsonNode nodeJsonNode) {
+        return isOfType(nodeJsonNode, "graph");
+    }
+
+    /**
+     * Returns whether the node starts the graph or a transition may lead to it.
+     */
+    static boolean isReachable(JsonNode graphJsonNode, String nodeName) {
+        if (nodeName.equals(getStartNodeName(graphJsonNode))) {
+            return true;
+        }
+
+        for (JsonNode transitionJsonNode : getParameter(graphJsonNode, TRANSITIONS)) {
+            String targetName = getText(transitionJsonNode, "to");
+
+            if (targetName.equals(nodeName) || targetName.startsWith("=") || targetName.contains("${")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<String> getNodeNames(JsonNode parametersJsonNode) {
+        return parametersJsonNode.path(NODES)
+            .valueStream()
+            .map(nodeJsonNode -> getText(nodeJsonNode, "name"))
+            .toList();
     }
 
     private static void addExpressions(JsonNode valueJsonNode, List<String> expressions) {
@@ -241,7 +334,7 @@ final class NodeRemover {
     }
 
     private static String getStartNodeName(JsonNode nodeJsonNode) {
-        if (!isOfType(nodeJsonNode, "graph")) {
+        if (!isGraph(nodeJsonNode)) {
             return "";
         }
 
@@ -305,11 +398,13 @@ final class NodeRemover {
         }
     }
 
-    private static void removeRouting(ObjectNode parametersObjectNode, String nodeName) {
+    private static void removeStartNode(ObjectNode parametersObjectNode, String nodeName) {
         if (nodeName.equals(getText(parametersObjectNode, START_NODE))) {
             parametersObjectNode.remove(START_NODE);
         }
+    }
 
+    private static void removeTransitions(ObjectNode parametersObjectNode, String nodeName) {
         if (parametersObjectNode.path(TRANSITIONS) instanceof ArrayNode transitionsArrayNode) {
             for (int index = transitionsArrayNode.size() - 1; index >= 0; index--) {
                 JsonNode transitionJsonNode = transitionsArrayNode.get(index);

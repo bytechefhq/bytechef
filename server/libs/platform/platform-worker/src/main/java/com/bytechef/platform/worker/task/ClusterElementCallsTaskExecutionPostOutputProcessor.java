@@ -44,6 +44,11 @@ public class ClusterElementCallsTaskExecutionPostOutputProcessor implements Task
     }
 
     @Override
+    public void onTaskExecutionCancelled(TaskExecution taskExecution) {
+        recorder.discard(Validate.notNull(taskExecution.getId(), "id"));
+    }
+
+    @Override
     public void onTaskExecutionFinished(TaskExecution taskExecution) {
         ClusterElementCallDrain drain = recorder.drain(Validate.notNull(taskExecution.getId(), "id"));
 

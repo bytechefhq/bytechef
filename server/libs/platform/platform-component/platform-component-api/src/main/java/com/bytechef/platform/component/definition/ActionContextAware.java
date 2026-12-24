@@ -64,6 +64,10 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
         return false;
     }
 
+    default ActionContextAware withoutTestRunPause() {
+        return this;
+    }
+
     /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *

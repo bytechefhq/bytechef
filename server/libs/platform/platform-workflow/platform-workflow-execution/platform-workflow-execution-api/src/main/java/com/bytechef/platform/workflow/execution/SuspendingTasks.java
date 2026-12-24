@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 public final class SuspendingTasks {
 
     private static final String APPROVAL_COMPONENT_NAME = "approval";
-    private static final String APPROVAL_GATE = "approvalGate";
+    private static final String APPROVAL_TOOL_GATE = "approvalToolGate";
     private static final String CLUSTER_ELEMENTS = "clusterElements";
     private static final String REQUEST_APPROVAL = "requestApproval";
     private static final List<String> SUSPENDING_TASK_TYPE_PREFIXES = List.of("approval/", "wait/", "waitForApproval/");
@@ -76,7 +76,7 @@ public final class SuspendingTasks {
     }
 
     private static boolean isSuspendingElement(String[] typeParts) {
-        return APPROVAL_GATE.equals(typeParts[2]) ||
+        return APPROVAL_TOOL_GATE.equals(typeParts[2]) ||
             (APPROVAL_COMPONENT_NAME.equals(typeParts[0]) && REQUEST_APPROVAL.equals(typeParts[2]));
     }
 }

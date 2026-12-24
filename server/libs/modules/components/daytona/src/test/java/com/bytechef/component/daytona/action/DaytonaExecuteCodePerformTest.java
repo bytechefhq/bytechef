@@ -21,6 +21,7 @@ import static com.bytechef.component.daytona.constant.DaytonaConstants.LANGUAGE;
 import static com.bytechef.component.daytona.constant.DaytonaConstants.SANDBOX_ID;
 import static com.bytechef.component.daytona.constant.DaytonaConstants.TIMEOUT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -28,10 +29,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -117,6 +120,42 @@ class DaytonaExecuteCodePerformTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void testPerformDeletesSandboxWhenRunIsInterrupted() throws Exception {
+        Parameters parameters = MockParametersFactory.create(Map.of(LANGUAGE, "python", CODE, "print('hi')"));
+
+        Http mockedHttp = mock(Http.class);
+        List<String> sentRequests = new ArrayList<>();
+
+        when(mockedHttp.delete(any()))
+            .thenAnswer(invocation -> createExecutor("DELETE " + invocation.getArgument(0), sentRequests));
+        when(mockedHttp.get(any()))
+            .thenAnswer(invocation -> createExecutor("GET " + invocation.getArgument(0), sentRequests));
+        when(mockedHttp.post(any()))
+            .thenAnswer(invocation -> createExecutor("POST " + invocation.getArgument(0), sentRequests));
+        when(mockedActionContext.http(any()))
+            .thenAnswer(invocation -> {
+                ContextFunction<Http, Http.Executor> httpFunction = invocation.getArgument(0);
+
+                return httpFunction.apply(mockedHttp);
+            });
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(
+                Map.of("id", "sandbox-1", "state", "started"), Map.of("url", "https://proxy.daytona.test/toolbox"));
+
+        try {
+            assertThatThrownBy(() -> DaytonaExecuteCodeAction.perform(parameters, parameters, mockedActionContext))
+                .hasRootCauseInstanceOf(InterruptedException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(sentRequests).containsExactly(
+            "POST /sandbox", "GET /sandbox/sandbox-1/toolbox-proxy-url",
+            "POST https://proxy.daytona.test/toolbox/sandbox-1/process/code-run", "DELETE /sandbox/sandbox-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void testPerformReusesProvidedSandboxWithoutCreatingOrDeleting() {
         Parameters parameters = MockParametersFactory.create(
             Map.of(LANGUAGE, "python", CODE, "print('hi')", SANDBOX_ID, "existing-sandbox"));
@@ -137,5 +176,34 @@ class DaytonaExecuteCodePerformTest {
         assertThat((Map<String, Object>) result).containsEntry("sandboxId", "existing-sandbox");
 
         verify(mockedActionContext, times(2)).http(any());
+    }
+
+    private Http.Executor createExecutor(String request, List<String> sentRequests) {
+        Http.Executor executor = mock(Http.Executor.class);
+
+        when(executor.body(any()))
+            .thenReturn(executor);
+        when(executor.configuration(any()))
+            .thenReturn(executor);
+        when(executor.execute())
+            .thenAnswer(invocation -> {
+                Thread thread = Thread.currentThread();
+
+                if (!thread.isInterrupted()) {
+                    sentRequests.add(request);
+                }
+
+                if (request.endsWith("/code-run")) {
+                    thread.interrupt();
+                }
+
+                if (thread.isInterrupted()) {
+                    throw new IllegalStateException("Unable to execute HTTP request", new InterruptedException());
+                }
+
+                return mockedResponse;
+            });
+
+        return executor;
     }
 }

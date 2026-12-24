@@ -15,9 +15,9 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo, useState} from 'react';
 
 import {
-    APPROVAL_GATE_COMPONENT_NAME,
-    APPROVAL_GATE_COMPONENT_VERSION,
-    APPROVAL_GATE_ELEMENT_NAME,
+    APPROVAL_TOOL_GATE_COMPONENT_NAME,
+    APPROVAL_TOOL_GATE_COMPONENT_VERSION,
+    APPROVAL_TOOL_GATE_ELEMENT_NAME,
     getApprovalGatePlacement,
     updateClusterElementParameters,
     wrapInApprovalGate,
@@ -28,13 +28,13 @@ import {isNewMcpElement, unmarkNewMcpElement} from '../utils/newMcpElements';
 import {resolveMainClusterRootName} from '../utils/resolveClusterRootId';
 import saveClusterElements, {getStoredClusterElements} from '../utils/saveClusterElements';
 
-const APPROVAL_GATE_LABEL = 'Approval gate';
+const APPROVAL_TOOL_GATE_LABEL = 'Approval gate';
 
-const APPROVAL_GATE_DEFINITION_REQUEST = {
-    clusterElementName: APPROVAL_GATE_ELEMENT_NAME,
+const APPROVAL_TOOL_GATE_DEFINITION_REQUEST = {
+    clusterElementName: APPROVAL_TOOL_GATE_ELEMENT_NAME,
     clusterElementType: 'TOOLS',
-    componentName: APPROVAL_GATE_COMPONENT_NAME,
-    componentVersion: APPROVAL_GATE_COMPONENT_VERSION,
+    componentName: APPROVAL_TOOL_GATE_COMPONENT_NAME,
+    componentVersion: APPROVAL_TOOL_GATE_COMPONENT_VERSION,
 };
 
 const EMPTY_PARAMETERS: McpToolParametersType = {};
@@ -118,9 +118,9 @@ const McpToolPermissionsTab = ({connectionId, updateWorkflowMutation}: McpToolPe
             const gateDefinition = await queryClient.query({
                 queryFn: () =>
                     new ClusterElementDefinitionApi().getComponentClusterElementDefinition(
-                        APPROVAL_GATE_DEFINITION_REQUEST
+                        APPROVAL_TOOL_GATE_DEFINITION_REQUEST
                     ),
-                queryKey: ClusterElementDefinitionKeys.clusterElementDefinition(APPROVAL_GATE_DEFINITION_REQUEST),
+                queryKey: ClusterElementDefinitionKeys.clusterElementDefinition(APPROVAL_TOOL_GATE_DEFINITION_REQUEST),
                 staleTime: DEFINITION_STALE_TIME,
             });
 
@@ -131,16 +131,16 @@ const McpToolPermissionsTab = ({connectionId, updateWorkflowMutation}: McpToolPe
                 updateClusterElements: (clusterElements) =>
                     getApprovalGatePlacement(clusterElements, elementName) === 'ungated'
                         ? wrapInApprovalGate(clusterElements, elementName, {
-                              label: APPROVAL_GATE_LABEL,
+                              label: APPROVAL_TOOL_GATE_LABEL,
                               metadata: {},
-                              name: getFormattedName(APPROVAL_GATE_COMPONENT_NAME),
+                              name: getFormattedName(APPROVAL_TOOL_GATE_COMPONENT_NAME),
                               parameters: {
                                   ...getParametersWithDefaultValues({
                                       properties: gateDefinition.properties as Array<PropertyAllType>,
                                   }),
-                                  name: APPROVAL_GATE_LABEL,
+                                  name: APPROVAL_TOOL_GATE_LABEL,
                               },
-                              type: `${APPROVAL_GATE_COMPONENT_NAME}/v${APPROVAL_GATE_COMPONENT_VERSION}/${APPROVAL_GATE_ELEMENT_NAME}`,
+                              type: `${APPROVAL_TOOL_GATE_COMPONENT_NAME}/v${APPROVAL_TOOL_GATE_COMPONENT_VERSION}/${APPROVAL_TOOL_GATE_ELEMENT_NAME}`,
                           })
                         : clusterElements,
                 updateWorkflowMutation,

@@ -3,7 +3,9 @@ Hub; they are not workspace projects, so the automation project tools do not rea
 listEmbeddedAutomations and listEmbeddedAutomationWorkflows. Author an Embedded automation workflow
 yourself: createEmbeddedAutomation (if needed) → createEmbeddedAutomationWorkflow →
 getWorkflowBuildInstructions and the component and task tools → updateEmbeddedAutomationWorkflow with the
-whole definition and the version getEmbeddedAutomationWorkflow returned. createEmbeddedAutomationWorkflow
+version getEmbeddedAutomationWorkflow returned and either operations, for a change to a few nodes, or the
+whole definition. To change an existing workflow, read its outline (view OUTLINE) or the nodes you need
+(nodeNames) instead of the whole definition. createEmbeddedAutomationWorkflow
 and updateEmbeddedAutomationWorkflow validate in an environment; publishEmbeddedAutomation releases a
 version. When they warn that a property might not exist in the output of a webhook trigger, script task or
 HTTP client request, save a sample output for that node with saveEmbeddedAutomationWorkflowNodeSampleOutput.

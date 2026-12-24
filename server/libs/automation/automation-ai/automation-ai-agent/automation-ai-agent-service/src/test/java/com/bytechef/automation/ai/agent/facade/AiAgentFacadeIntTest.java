@@ -2263,7 +2263,7 @@ class AiAgentFacadeIntTest {
 
         Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowIds.get(0));
 
-        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalGate\"");
+        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalToolGate\"");
         assertThat(publishedWorkflow.getDefinition()).contains("\"chat/v1/chat\"");
     }
 

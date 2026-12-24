@@ -65,7 +65,7 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
     static final String OUTLINE_RULE =
         """
-            - The context holds an outline of the workflow, not its definition. Read the nodes you need with `getWorkflow(workflowId, nodeNames=[...])`. To change parameters of existing nodes or remove nodes, call `updateWorkflow` with `operations` and the outline's version. For any other change, read the whole definition with `getWorkflow(workflowId)` before you save it with `updateWorkflow`.
+            - The context holds an outline of the workflow, not its definition. Read the nodes you need with `getWorkflow(workflowId, nodeNames=[...])`. To change parameters of existing nodes, or to add, replace or remove tasks or cluster elements, call `updateWorkflow` with `operations` and the outline's version. For any other change, read the whole definition with `getWorkflow(workflowId)` before you save it with `updateWorkflow`.
             """;
 
     private final WorkflowService workflowService;

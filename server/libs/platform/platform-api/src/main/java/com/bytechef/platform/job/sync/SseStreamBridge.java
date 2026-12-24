@@ -64,4 +64,8 @@ public interface SseStreamBridge {
      */
     default void onError(Throwable throwable) {
     }
+
+    default boolean receivesProgress() {
+        return true;
+    }
 }

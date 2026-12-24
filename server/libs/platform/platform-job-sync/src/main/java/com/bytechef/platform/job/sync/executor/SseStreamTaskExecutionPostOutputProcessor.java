@@ -111,6 +111,7 @@ class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionPostOutp
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean streamCompleted = new AtomicBoolean();
         AtomicBoolean streamFailed = new AtomicBoolean();
+        AtomicBoolean streamInterrupted = new AtomicBoolean();
 
         emitter.addCompletionListener(() -> {
             streamCompleted.set(true);
@@ -121,16 +122,20 @@ class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionPostOutp
         emitter.addErrorListener(throwable -> {
             streamFailed.set(true);
 
-            notifySseStreamBridges(key, sseStreamBridge -> sseStreamBridge.onError(throwable));
+            if (!streamInterrupted.get()) {
+                notifySseStreamBridges(key, sseStreamBridge -> sseStreamBridge.onError(throwable));
+            }
         });
 
         emitter.addTimeoutListener(() -> {
             streamFailed.set(true);
 
-            notifySseStreamBridges(
-                key,
-                sseStreamBridge -> sseStreamBridge.onError(
-                    new TimeoutException("SSE stream timed out for job " + jobId)));
+            if (!streamInterrupted.get()) {
+                notifySseStreamBridges(
+                    key,
+                    sseStreamBridge -> sseStreamBridge.onError(
+                        new TimeoutException("SSE stream timed out for job " + jobId)));
+            }
 
             latch.countDown();
         });
@@ -150,6 +155,16 @@ class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionPostOutp
                 }
             }
         } catch (InterruptedException ignored) {
+            if (latch.getCount() > 0) {
+                streamInterrupted.set(true);
+
+                if (output instanceof SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler) {
+                    suspendAwareSseEmitterHandler.markInterrupted();
+                }
+
+                emitter.triggerTimeout();
+            }
+
             Thread thread = Thread.currentThread();
 
             thread.interrupt();

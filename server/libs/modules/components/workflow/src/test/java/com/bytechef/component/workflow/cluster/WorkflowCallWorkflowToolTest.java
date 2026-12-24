@@ -161,6 +161,52 @@ class WorkflowCallWorkflowToolTest {
     }
 
     @Test
+    void testToolSuspendsInAPausableTestRun() throws Exception {
+        SubflowResolver subflowResolver = mock(SubflowResolver.class);
+        SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
+
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("wf-draft", "newWorkflowCall"));
+
+        AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
+
+        TestAgentContext agentContext = mock(TestAgentContext.class);
+
+        when(agentContext.isPausableTestRun()).thenReturn(true);
+        when(agentContext.getSuspend()).thenAnswer(invocation -> suspendRef.get());
+
+        doAnswer(invocation -> {
+            suspendRef.set(invocation.getArgument(0));
+
+            return null;
+        }).when(agentContext)
+            .suspend(any());
+
+        ClusterElementContextAware context = mock(
+            ClusterElementContextAware.class,
+            withSettings().extraInterfaces(ClusterElementContext.class));
+
+        when(context.toActionContext("workflow", 1, "callWorkflow", null)).thenReturn(agentContext);
+        when(((ClusterElementContext) context).isEditorEnvironment()).thenReturn(true);
+
+        Object result = getToolFunction(mock(SubflowDataSource.class), subflowResolver, subflowSyncExecutor).apply(
+            MockParametersFactory.create(Map.of("workflowUuid", "uuid-1", "inputs", Map.of("amount", 5))),
+            MockParametersFactory.create(Map.of()), (ClusterElementContext) context);
+
+        assertTrue(ToolSuspension.isSuspendedToolResult((String) result, suspendRef.get()));
+
+        Map<String, ?> continueParameters = suspendRef.get()
+            .continueParameters();
+
+        PendingSubflowRequest pendingSubflowRequest = assertInstanceOf(
+            PendingSubflowRequest.class, continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOW));
+
+        assertEquals("wf-draft", pendingSubflowRequest.workflowId());
+        assertEquals(true, continueParameters.get(MetadataConstants.SUBFLOW_RESUME));
+        verify(subflowSyncExecutor, never()).execute(any(), any(), any(), anyBoolean(), any(), any());
+    }
+
+    @Test
     void testToolRunsTheSubflowSynchronouslyInTheEditor() throws Exception {
         SubflowDataSource subflowDataSource = mock(SubflowDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);

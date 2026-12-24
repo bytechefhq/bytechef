@@ -857,6 +857,31 @@ class AssetFileFacadeIntTest extends AbstractAssetFileIntTest {
     }
 
     @Test
+    void testSearchFiltersByEnvironmentBeforeTheLimit() {
+        AssetFile devFile = assetFileFacade.createFromUpload(
+            workspaceId, 0, "report-dev.md", "text/markdown",
+            new ByteArrayInputStream("dev".getBytes(StandardCharsets.UTF_8)));
+
+        AssetFile prodFile = assetFileFacade.createFromUpload(
+            workspaceId, 2, "report-prod.md", "text/markdown",
+            new ByteArrayInputStream("prod".getBytes(StandardCharsets.UTF_8)));
+
+        jdbcTemplate.update(
+            "UPDATE asset_file SET last_modified_date = ? WHERE id = ?",
+            Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")), devFile.getId());
+
+        SearchAssetProvider searchAssetProvider = getAssetFileSearchAssetProvider();
+
+        List<? extends SearchResult> devResults = searchAssetProvider.search("report", 1, Set.of(workspaceId), 0L);
+        List<? extends SearchResult> allResults = searchAssetProvider.search("report", 10, Set.of(workspaceId), null);
+
+        assertThat(devResults).extracting(searchResult -> searchResult.id())
+            .containsExactly(devFile.getId());
+        assertThat(allResults).extracting(searchResult -> searchResult.id())
+            .containsExactly(prodFile.getId(), devFile.getId());
+    }
+
+    @Test
     void testDeletingTheWorkspaceDeletesCurrentAndVersionBlobsAfterCommit() {
         AssetFile assetFile = createFile(workspaceId, "x.txt", "first");
 

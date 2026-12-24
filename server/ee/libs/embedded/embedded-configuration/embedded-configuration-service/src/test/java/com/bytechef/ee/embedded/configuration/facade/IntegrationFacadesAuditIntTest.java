@@ -555,6 +555,44 @@ class IntegrationFacadesAuditIntTest {
         }
 
         @Test
+        void testUpdateIntegrationInstanceConfigurationWorkflowRecordsTheWorkflowAndTheNewState() {
+            IntegrationInstanceConfiguration integrationInstanceConfiguration =
+                createIntegrationInstanceConfiguration();
+
+            String workflowId = String.valueOf(UUID.randomUUID());
+
+            IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+                new IntegrationInstanceConfigurationWorkflow();
+
+            integrationInstanceConfigurationWorkflow.setEnabled(true);
+            integrationInstanceConfigurationWorkflow.setIntegrationInstanceConfigurationId(
+                integrationInstanceConfiguration.getId());
+            integrationInstanceConfigurationWorkflow.setWorkflowId(workflowId);
+
+            integrationInstanceConfigurationWorkflow = integrationInstanceConfigurationWorkflowService.create(
+                integrationInstanceConfigurationWorkflow);
+
+            integrationInstanceConfigurationWorkflow.setEnabled(false);
+
+            integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
+                integrationInstanceConfigurationWorkflow);
+
+            assertThat(
+                integrationInstanceConfigurationWorkflowService
+                    .getIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow.getId())
+                    .isEnabled()).isFalse();
+
+            assertThat(
+                findSingleEvent(IntegrationAuditEvents.INTEGRATION_INSTANCE_CONFIGURATION_UPDATED).getData())
+                    .containsEntry("result", "SUCCESS")
+                    .containsEntry(
+                        "integrationInstanceConfigurationId",
+                        String.valueOf(integrationInstanceConfiguration.getId()))
+                    .containsEntry("workflowId", workflowId)
+                    .containsEntry("enabled", "false");
+        }
+
+        @Test
         void testRunningAConfigurationWorkflowRecordsThePrincipalAndTheJob() {
             IntegrationInstanceConfiguration integrationInstanceConfiguration =
                 createIntegrationInstanceConfiguration();

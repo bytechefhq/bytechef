@@ -122,7 +122,7 @@ public class DaytonaExecuteCodeAction {
             return toResult(response, sandboxId);
         } finally {
             if (!reuse && !keepSandbox) {
-                DaytonaUtils.deleteSandbox(context, sandboxId);
+                DaytonaUtils.cleanUpSandbox(context, sandboxId);
             }
         }
     }

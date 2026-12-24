@@ -91,6 +91,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -495,6 +496,34 @@ class AiAgentChatActionTest {
 
         assertThat(drain.records()).noneMatch(
             callRecord -> callRecord.status() == ClusterElementCallRecord.Status.FAILED);
+    }
+
+    @Test
+    void testAnInterruptedToolSimulationEndsTheTurn() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> switch (callNumber) {
+                case 1 -> lookUpToolCallResponse();
+                case 2 -> throw new IllegalStateException("The request was interrupted", new InterruptedException());
+                default -> finalAnswer();
+            });
+
+        Map<String, Object> inputParameterValues = new HashMap<>(createInputParameters("TEXT").toMap());
+
+        inputParameterValues.put(
+            TOOL_SIMULATIONS, Map.of(LOOK_UP_TOOL_NAME, Map.of(RESPONSE_PROMPT, "Return a customer")));
+
+        try {
+            assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
+                MockParametersFactory.create(inputParameterValues), createConnectionParameters(),
+                createExtensions(false), createRecordingActionContext(new AtomicReference<>())))
+                    .isInstanceOf(CancellationException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(prompts).hasSize(2);
     }
 
     @Test

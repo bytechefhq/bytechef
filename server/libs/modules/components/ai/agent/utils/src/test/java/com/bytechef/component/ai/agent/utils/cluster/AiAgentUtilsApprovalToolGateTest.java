@@ -43,17 +43,17 @@ import org.springframework.ai.tool.ToolCallback;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class AiAgentUtilsApprovalGateTest {
+class AiAgentUtilsApprovalToolGateTest {
 
     private final ClusterElementToolCallbacks clusterElementToolCallbacks = mock(ClusterElementToolCallbacks.class);
-    private final AiAgentUtilsApprovalGate approvalGate = new AiAgentUtilsApprovalGate(
+    private final AiAgentUtilsApprovalToolGate approvalGate = new AiAgentUtilsApprovalToolGate(
         clusterElementToolCallbacks, mock(ClusterElementDefinitionService.class));
 
     @Test
     void testGateIsATypeOfTool() {
         ClusterElementDefinition<?> clusterElementDefinition = approvalGate.clusterElementDefinition;
 
-        assertThat(clusterElementDefinition.getName()).isEqualTo("approvalGate");
+        assertThat(clusterElementDefinition.getName()).isEqualTo("approvalToolGate");
 
         ClusterElementDefinition.ClusterElementType clusterElementType = clusterElementDefinition.getType();
 
@@ -74,28 +74,28 @@ class AiAgentUtilsApprovalGateTest {
 
     @Test
     void testRejectsTheSuspendingApprovalToolAsAChild() {
-        assertThatThrownBy(() -> AiAgentUtilsApprovalGate.checkGatableChild("approval", "requestApproval"))
+        assertThatThrownBy(() -> AiAgentUtilsApprovalToolGate.checkGatableChild("approval", "requestApproval"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("requestApproval");
     }
 
     @Test
     void testRejectsANestedGate() {
-        assertThatThrownBy(() -> AiAgentUtilsApprovalGate.checkGatableChild("aiAgentUtils", "approvalGate"))
+        assertThatThrownBy(() -> AiAgentUtilsApprovalToolGate.checkGatableChild("aiAgentUtils", "approvalToolGate"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("approval gate");
     }
 
     @Test
     void testRejectsTheAskUserQuestionTool() {
-        assertThatThrownBy(() -> AiAgentUtilsApprovalGate.checkGatableChild("aiAgentUtils", "askUserQuestionTool"))
+        assertThatThrownBy(() -> AiAgentUtilsApprovalToolGate.checkGatableChild("aiAgentUtils", "askUserQuestionTool"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("askUserQuestionTool");
     }
 
     @Test
     void testAcceptsAnOrdinaryTool() {
-        AiAgentUtilsApprovalGate.checkGatableChild("aiAgentUtils", "grepTool");
+        AiAgentUtilsApprovalToolGate.checkGatableChild("aiAgentUtils", "grepTool");
     }
 
     @Test

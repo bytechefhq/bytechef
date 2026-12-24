@@ -76,6 +76,9 @@ import com.bytechef.platform.component.definition.MultipleConnectionsResumePerfo
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocalAccessor;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.TenantContextThreadLocalAccessor;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -83,6 +86,7 @@ import io.micrometer.context.ContextRegistry;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -141,6 +145,34 @@ class AiAgentStreamChatActionTest {
 
             ContextRegistry.getInstance()
                 .removeThreadLocalAccessor(TenantContextThreadLocalAccessor.KEY);
+        }
+    }
+
+    @Test
+    void testExecutionContextCarriesEnvironmentToSchedulerThreads() {
+        ContextRegistry contextRegistry = ContextRegistry.getInstance();
+
+        contextRegistry.registerThreadLocalAccessor(new EnvironmentContextThreadLocalAccessor());
+
+        Hooks.enableAutomaticContextPropagation();
+
+        try {
+            EnvironmentContext.set(Environment.STAGING);
+
+            Flux<Object> environmentFlux = AiAgentStreamChatAction.withExecutionContext(
+                Flux.<Object>just("event")
+                    .publishOn(Schedulers.boundedElastic())
+                    .map(event -> EnvironmentContext.getCurrentEnvironment()));
+
+            EnvironmentContext.clear();
+
+            assertThat(environmentFlux.blockLast()).isEqualTo(Environment.STAGING);
+        } finally {
+            EnvironmentContext.clear();
+
+            Hooks.disableAutomaticContextPropagation();
+
+            contextRegistry.removeThreadLocalAccessor(EnvironmentContextThreadLocalAccessor.KEY);
         }
     }
 
@@ -285,6 +317,40 @@ class AiAgentStreamChatActionTest {
         verify(emitter, never()).complete();
 
         assertThat(throwableCaptor.getValue()).isSameAs(upstreamFailure);
+    }
+
+    @Test
+    void testErrorAfterTheTimeoutIsNotReported() {
+        SseTransport sseTransport = new SseTransport();
+        ActionContext context = mock(ActionContext.class);
+        SseEmitter emitter = mock(SseEmitter.class);
+
+        Flux<Object> upstream = Flux.from(subscriber -> subscriber.onSubscribe(new Subscription() {
+
+            @Override
+            public void request(long count) {
+                subscriber.onNext("before-timeout");
+            }
+
+            @Override
+            public void cancel() {
+                subscriber.onError(new CancellationException());
+            }
+        }));
+
+        ArgumentCaptor<Runnable> timeoutListenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+
+        AiAgentStreamChatAction
+            .createSseHandler(upstream, sseTransport, context)
+            .handle(emitter);
+
+        verify(emitter).addTimeoutListener(timeoutListenerCaptor.capture());
+
+        Runnable timeoutListener = timeoutListenerCaptor.getValue();
+
+        timeoutListener.run();
+
+        verify(emitter, never()).error(any());
     }
 
     @Test

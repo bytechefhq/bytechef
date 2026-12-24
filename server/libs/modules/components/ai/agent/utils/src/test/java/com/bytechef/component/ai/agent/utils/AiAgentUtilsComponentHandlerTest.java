@@ -45,7 +45,7 @@ public class AiAgentUtilsComponentHandlerTest {
     public void testGetComponentDefinitionHasTheBuiltInElementsTheAiAgentCompilerUses() {
         assertThat(clusterElementNames(createComponentHandler(false, false, false, null)))
             .contains(
-                AiAgentConstants.APPROVAL_GATE_ELEMENT_NAME, AiAgentConstants.ASK_USER_QUESTION_TOOL_ELEMENT_NAME,
+                AiAgentConstants.APPROVAL_TOOL_GATE_ELEMENT_NAME, AiAgentConstants.ASK_USER_QUESTION_TOOL_ELEMENT_NAME,
                 AiAgentConstants.AUTO_MEMORY_TOOL_ELEMENT_NAME);
     }
 

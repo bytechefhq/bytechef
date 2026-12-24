@@ -18,17 +18,23 @@ package com.bytechef.platform.ai.tool;
 
 import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.security.core.Authentication;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Decorator that rehydrates the request's environment, tenant, and Spring Security principal from the
@@ -66,7 +72,7 @@ public final class RehydrateContextToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput) {
-        return delegate.call(toolInput);
+        return callDelegate(toolInput, () -> delegate.call(toolInput));
     }
 
     @Override
@@ -76,18 +82,62 @@ public final class RehydrateContextToolCallback implements ToolCallback {
         String toolResult;
 
         if (invocationContext == null) {
-            toolResult = delegate.call(toolInput, toolContext);
+            toolResult = callDelegate(toolInput, () -> delegate.call(toolInput, toolContext));
         } else {
             toolResult = withEnvironment(
                 invocationContext.environmentId(),
                 () -> withTenant(
                     invocationContext.tenantId(),
-                    () -> withSecurityContext(invocationContext, () -> delegate.call(toolInput, toolContext))));
+                    () -> withSecurityContext(
+                        invocationContext,
+                        () -> callDelegate(toolInput, () -> delegate.call(toolInput, toolContext)))));
         }
 
         LookupPropertyTracker.record(toolContext, toolResult);
 
         return toolResult;
+    }
+
+    private String callDelegate(String toolInput, Supplier<String> action) {
+        try {
+            return action.get();
+        } catch (IllegalArgumentException exception) {
+            ToolDefinition toolDefinition = delegate.getToolDefinition();
+
+            List<String> missingParameterNames = getMissingParameterNames(toolDefinition, toolInput);
+
+            if (missingParameterNames.isEmpty()) {
+                throw exception;
+            }
+
+            throw new ToolExecutionException(
+                toolDefinition,
+                new IllegalArgumentException(
+                    "Error: " + toolDefinition.name() + " was not run because these required parameters are missing: " +
+                        String.join(", ", missingParameterNames) + ". Call it again with them.",
+                    exception));
+        }
+    }
+
+    private static List<String> getMissingParameterNames(ToolDefinition toolDefinition, String toolInput) {
+        List<String> missingParameterNames = new ArrayList<>();
+
+        try {
+            JsonNode inputSchemaNode = JsonUtils.readTree(toolDefinition.inputSchema());
+            JsonNode toolInputNode = JsonUtils.readTree(toolInput);
+
+            for (JsonNode requiredNode : inputSchemaNode.path("required")) {
+                String parameterName = requiredNode.asString();
+
+                if (!toolInputNode.hasNonNull(parameterName)) {
+                    missingParameterNames.add(parameterName);
+                }
+            }
+        } catch (JacksonException exception) {
+            return List.of();
+        }
+
+        return missingParameterNames;
     }
 
     private static String withEnvironment(@Nullable Long environmentId, Supplier<String> action) {

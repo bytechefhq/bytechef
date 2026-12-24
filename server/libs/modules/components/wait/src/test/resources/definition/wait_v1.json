@@ -97,196 +97,152 @@
     "perform": { },
     "processErrorResponse": null,
     "properties": [ {
-      "additionalProperties": [ ],
       "advancedOption": false,
-      "controlType": "OBJECT_BUILDER",
+      "controlType": "DATE_TIME",
       "defaultValue": null,
-      "description": null,
+      "description": "The date and time to wait until before resuming workflow execution.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
-      "label": null,
+      "label": "Date and Time",
       "metadata": { },
-      "multipleValues": true,
-      "name": "data",
+      "name": "dateTime",
       "options": [ ],
       "optionsDataSource": null,
       "placeholder": null,
-      "properties": [ {
-        "advancedOption": false,
-        "controlType": "DATE_TIME",
-        "defaultValue": null,
-        "description": "The date and time to wait until before resuming workflow execution.",
-        "displayCondition": null,
-        "exampleValue": null,
-        "expressionEnabled": true,
-        "hidden": false,
-        "label": "Date and Time",
-        "metadata": { },
-        "name": "dateTime",
-        "options": [ ],
-        "optionsDataSource": null,
-        "placeholder": null,
-        "required": true,
-        "type": "DATE_TIME"
-      }, {
-        "advancedOption": false,
-        "controlType": "SELECT",
-        "defaultValue": null,
-        "description": "The timezone in which the specified date and time should be interpreted.",
-        "displayCondition": null,
-        "exampleValue": null,
-        "expressionEnabled": true,
-        "hidden": false,
-        "label": "Timezone",
-        "languageId": null,
-        "maxLength": null,
-        "metadata": { },
-        "minLength": null,
-        "name": "timezone",
-        "options": [ {
-          "description": null,
-          "label": "GMT+00:00",
-          "value": "Etc/GMT+0"
-        }, {
-          "description": null,
-          "label": "GMT+01:00",
-          "value": "Etc/GMT-1"
-        }, {
-          "description": null,
-          "label": "GMT+02:00",
-          "value": "Etc/GMT-2"
-        }, {
-          "description": null,
-          "label": "GMT+03:00",
-          "value": "Etc/GMT-3"
-        }, {
-          "description": null,
-          "label": "GMT+04:00",
-          "value": "Etc/GMT-4"
-        }, {
-          "description": null,
-          "label": "GMT+05:00",
-          "value": "Etc/GMT-5"
-        }, {
-          "description": null,
-          "label": "GMT+06:00",
-          "value": "Etc/GMT-6"
-        }, {
-          "description": null,
-          "label": "GMT+07:00",
-          "value": "Etc/GMT-7"
-        }, {
-          "description": null,
-          "label": "GMT+08:00",
-          "value": "Etc/GMT-8"
-        }, {
-          "description": null,
-          "label": "GMT+09:00",
-          "value": "Etc/GMT-9"
-        }, {
-          "description": null,
-          "label": "GMT+10:00",
-          "value": "Etc/GMT-10"
-        }, {
-          "description": null,
-          "label": "GMT+11:00",
-          "value": "Etc/GMT-11"
-        }, {
-          "description": null,
-          "label": "GMT+12:00",
-          "value": "Etc/GMT-12"
-        }, {
-          "description": null,
-          "label": "GMT+13:00",
-          "value": "Etc/GMT-13"
-        }, {
-          "description": null,
-          "label": "GMT+14:00",
-          "value": "Etc/GMT-14"
-        }, {
-          "description": null,
-          "label": "GMT-01:00",
-          "value": "Etc/GMT+1"
-        }, {
-          "description": null,
-          "label": "GMT-02:00",
-          "value": "Etc/GMT+2"
-        }, {
-          "description": null,
-          "label": "GMT-03:00",
-          "value": "Etc/GMT+3"
-        }, {
-          "description": null,
-          "label": "GMT-04:00",
-          "value": "Etc/GMT+4"
-        }, {
-          "description": null,
-          "label": "GMT-05:00",
-          "value": "Etc/GMT+5"
-        }, {
-          "description": null,
-          "label": "GMT-06:00",
-          "value": "Etc/GMT+6"
-        }, {
-          "description": null,
-          "label": "GMT-07:00",
-          "value": "Etc/GMT+7"
-        }, {
-          "description": null,
-          "label": "GMT-08:00",
-          "value": "Etc/GMT+8"
-        }, {
-          "description": null,
-          "label": "GMT-09:00",
-          "value": "Etc/GMT+9"
-        }, {
-          "description": null,
-          "label": "GMT-10:00",
-          "value": "Etc/GMT+10"
-        }, {
-          "description": null,
-          "label": "GMT-11:00",
-          "value": "Etc/GMT+11"
-        }, {
-          "description": null,
-          "label": "GMT-12:00",
-          "value": "Etc/GMT+12"
-        } ],
-        "optionsDataSource": null,
-        "optionsLoadedDynamically": false,
-        "placeholder": null,
-        "regex": null,
-        "required": true,
-        "type": "STRING"
-      } ],
-      "required": false,
-      "type": "OBJECT"
+      "required": true,
+      "type": "DATE_TIME"
     }, {
       "advancedOption": false,
       "controlType": "SELECT",
       "defaultValue": null,
-      "description": "Whether the workflow was resumed by a webhook call.",
+      "description": "The timezone in which the specified date and time should be interpreted.",
       "displayCondition": null,
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
-      "label": null,
+      "label": "Timezone",
+      "languageId": null,
+      "maxLength": null,
       "metadata": { },
-      "name": "resumed",
+      "minLength": null,
+      "name": "timezone",
       "options": [ {
         "description": null,
-        "label": "True",
-        "value": true
+        "label": "GMT+00:00",
+        "value": "Etc/GMT+0"
       }, {
         "description": null,
-        "label": "False",
-        "value": false
+        "label": "GMT+01:00",
+        "value": "Etc/GMT-1"
+      }, {
+        "description": null,
+        "label": "GMT+02:00",
+        "value": "Etc/GMT-2"
+      }, {
+        "description": null,
+        "label": "GMT+03:00",
+        "value": "Etc/GMT-3"
+      }, {
+        "description": null,
+        "label": "GMT+04:00",
+        "value": "Etc/GMT-4"
+      }, {
+        "description": null,
+        "label": "GMT+05:00",
+        "value": "Etc/GMT-5"
+      }, {
+        "description": null,
+        "label": "GMT+06:00",
+        "value": "Etc/GMT-6"
+      }, {
+        "description": null,
+        "label": "GMT+07:00",
+        "value": "Etc/GMT-7"
+      }, {
+        "description": null,
+        "label": "GMT+08:00",
+        "value": "Etc/GMT-8"
+      }, {
+        "description": null,
+        "label": "GMT+09:00",
+        "value": "Etc/GMT-9"
+      }, {
+        "description": null,
+        "label": "GMT+10:00",
+        "value": "Etc/GMT-10"
+      }, {
+        "description": null,
+        "label": "GMT+11:00",
+        "value": "Etc/GMT-11"
+      }, {
+        "description": null,
+        "label": "GMT+12:00",
+        "value": "Etc/GMT-12"
+      }, {
+        "description": null,
+        "label": "GMT+13:00",
+        "value": "Etc/GMT-13"
+      }, {
+        "description": null,
+        "label": "GMT+14:00",
+        "value": "Etc/GMT-14"
+      }, {
+        "description": null,
+        "label": "GMT-01:00",
+        "value": "Etc/GMT+1"
+      }, {
+        "description": null,
+        "label": "GMT-02:00",
+        "value": "Etc/GMT+2"
+      }, {
+        "description": null,
+        "label": "GMT-03:00",
+        "value": "Etc/GMT+3"
+      }, {
+        "description": null,
+        "label": "GMT-04:00",
+        "value": "Etc/GMT+4"
+      }, {
+        "description": null,
+        "label": "GMT-05:00",
+        "value": "Etc/GMT+5"
+      }, {
+        "description": null,
+        "label": "GMT-06:00",
+        "value": "Etc/GMT+6"
+      }, {
+        "description": null,
+        "label": "GMT-07:00",
+        "value": "Etc/GMT+7"
+      }, {
+        "description": null,
+        "label": "GMT-08:00",
+        "value": "Etc/GMT+8"
+      }, {
+        "description": null,
+        "label": "GMT-09:00",
+        "value": "Etc/GMT+9"
+      }, {
+        "description": null,
+        "label": "GMT-10:00",
+        "value": "Etc/GMT+10"
+      }, {
+        "description": null,
+        "label": "GMT-11:00",
+        "value": "Etc/GMT+11"
+      }, {
+        "description": null,
+        "label": "GMT-12:00",
+        "value": "Etc/GMT+12"
       } ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": false,
-      "type": "BOOLEAN"
+      "regex": null,
+      "required": true,
+      "type": "STRING"
     } ],
     "resumePerform": { },
     "title": "At Specified Time",

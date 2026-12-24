@@ -15,7 +15,9 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.WorkflowViewerShaper;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationTools;
@@ -24,6 +26,9 @@ import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadEmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
+import com.bytechef.exception.AbstractErrorType;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
@@ -34,10 +39,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -51,6 +59,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnEEVersion
 class EmbeddedMcpContributorConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(EmbeddedMcpContributorConfiguration.class);
 
     static final String CODE_WORKFLOW_VIEWER_URI = "ui://bytechef/code-workflow-viewer";
 
@@ -100,6 +110,7 @@ class EmbeddedMcpContributorConfiguration {
         ObjectProvider<EmbeddedAutomationTools> embeddedAutomationToolsProvider,
         ObjectProvider<IntegrationCodeWorkflowTools> integrationCodeWorkflowToolsProvider,
         ObjectProvider<IntegrationTools> integrationToolsProvider,
+        ObjectProvider<IntegrationWorkflowFacade> integrationWorkflowFacadeProvider,
         ObjectProvider<IntegrationWorkflowTools> integrationWorkflowToolsProvider,
         ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider,
         ObjectProvider<ProjectWorkflowTools> projectWorkflowToolsProvider,
@@ -163,7 +174,7 @@ class EmbeddedMcpContributorConfiguration {
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getIntegrationWorkflow shows the canvas of an integration workflow (find its id by name " +
                             "with listIntegrationWorkflows or searchIntegrationWorkflows)",
-                        EmbeddedMcpContributorConfiguration::shapeWorkflow));
+                        resultText -> shapeWorkflow(resultText, integrationWorkflowFacadeProvider)));
             }
 
             @Override
@@ -262,6 +273,10 @@ class EmbeddedMcpContributorConfiguration {
         return toolCallback;
     }
 
+    private static ErrorType toErrorType(ExecutionException exception) {
+        return new AbstractErrorType(exception.getEntityClass(), exception.getErrorKey()) {};
+    }
+
     private static String toMcpToolNames(String text, Map<String, String> toolNames, Pattern toolNamePattern) {
         Matcher matcher = toolNamePattern.matcher(text);
 
@@ -276,9 +291,13 @@ class EmbeddedMcpContributorConfiguration {
 
         private final ToolCallback delegate;
         private final ToolDefinition toolDefinition;
+        private final Pattern toolNamePattern;
+        private final Map<String, String> toolNames;
 
         private McpNamedToolCallback(ToolCallback delegate, Map<String, String> toolNames, Pattern toolNamePattern) {
             this.delegate = delegate;
+            this.toolNamePattern = toolNamePattern;
+            this.toolNames = toolNames;
 
             ToolDefinition delegateToolDefinition = delegate.getToolDefinition();
 
@@ -301,12 +320,31 @@ class EmbeddedMcpContributorConfiguration {
 
         @Override
         public String call(String toolInput) {
-            return delegate.call(toolInput);
+            try {
+                return delegate.call(toolInput);
+            } catch (ToolExecutionException exception) {
+                throw toMcpToolExecutionException(exception);
+            }
         }
 
         @Override
         public String call(String toolInput, @Nullable ToolContext toolContext) {
-            return delegate.call(toolInput, toolContext);
+            try {
+                return delegate.call(toolInput, toolContext);
+            } catch (ToolExecutionException exception) {
+                throw toMcpToolExecutionException(exception);
+            }
+        }
+
+        private ToolExecutionException toMcpToolExecutionException(ToolExecutionException exception) {
+            if (!(exception.getCause() instanceof ExecutionException cause) || cause.getMessage() == null) {
+                return exception;
+            }
+
+            return new ToolExecutionException(
+                toolDefinition,
+                new ExecutionException(
+                    toMcpToolNames(cause.getMessage(), toolNames, toolNamePattern), cause, toErrorType(cause)));
         }
     }
 
@@ -314,16 +352,47 @@ class EmbeddedMcpContributorConfiguration {
         return Map.of("source", toSource(resultText));
     }
 
-    static @Nullable Map<String, Object> shapeWorkflow(String resultText) {
+    private static @Nullable Map<String, Object> shapeWorkflow(
+        String resultText, ObjectProvider<IntegrationWorkflowFacade> integrationWorkflowFacadeProvider) {
+
         Map<String, ?> result = JsonUtils.readMap(resultText);
 
-        Map<String, ?> definition = toDefinition(result.get(DEFINITION));
+        Object definitionValue = result.get(DEFINITION);
+
+        if (definitionValue == null && result.get("workflow_id") instanceof String workflowId) {
+            definitionValue = loadDefinition(workflowId, integrationWorkflowFacadeProvider);
+        }
+
+        Map<String, ?> definition = toDefinition(definitionValue);
 
         if (definition == null) {
             return null;
         }
 
         return Map.of(DEFINITION, definition);
+    }
+
+    private static @Nullable String loadDefinition(
+        String workflowId, ObjectProvider<IntegrationWorkflowFacade> integrationWorkflowFacadeProvider) {
+
+        IntegrationWorkflowFacade integrationWorkflowFacade = integrationWorkflowFacadeProvider.getIfAvailable();
+
+        if (integrationWorkflowFacade == null) {
+            return null;
+        }
+
+        try {
+            IntegrationWorkflowDTO integrationWorkflowDTO = integrationWorkflowFacade.getIntegrationWorkflow(
+                workflowId);
+
+            return integrationWorkflowDTO.getDefinition();
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Could not load the definition of integration workflow {} for the workflow viewer", workflowId,
+                exception);
+
+            return null;
+        }
     }
 
     @SuppressWarnings("unchecked")

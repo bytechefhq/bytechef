@@ -382,11 +382,11 @@ class AiAgentUtilsTaskToolTest {
     @Test
     void testRejectsAnApprovalGateAttachedToASubagent() {
         List<ClusterElement> subagentClusterElements = subagentClusterElements(
-            tool("approvalGate_1", "aiAgentUtils/v1/approvalGate"));
+            tool("approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate"));
 
         assertThatThrownBy(() -> AiAgentUtilsTaskTool.checkSubagentTools(subagentClusterElements))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("approvalGate_1")
+            .hasMessageContaining("approvalToolGate_1")
             .hasMessageContaining("subagent_1")
             .hasMessageContaining("cannot pause for an approval");
     }
@@ -406,13 +406,14 @@ class AiAgentUtilsTaskToolTest {
         Map<String, Object> nestedTaskTool = Map.of(
             "name", "taskTool_2", "type", "aiAgentUtils/v1/taskTool",
             "clusterElements", Map.of(
-                "subagent", List.of(subagent("subagent_2", tool("approvalGate_2", "aiAgentUtils/v1/approvalGate")))));
+                "subagent",
+                List.of(subagent("subagent_2", tool("approvalToolGate_2", "aiAgentUtils/v1/approvalToolGate")))));
 
         List<ClusterElement> subagentClusterElements = subagentClusterElements(nestedTaskTool);
 
         assertThatThrownBy(() -> AiAgentUtilsTaskTool.checkSubagentTools(subagentClusterElements))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("approvalGate_2")
+            .hasMessageContaining("approvalToolGate_2")
             .hasMessageContaining("subagent_2");
     }
 
