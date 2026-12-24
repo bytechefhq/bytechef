@@ -9,9 +9,10 @@ package com.bytechef.ee.automation.ai.mcp.promotion.contributor;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Project;
@@ -48,6 +49,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -92,8 +94,10 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     private final ConnectionService connectionService;
     private final McpComponentService mcpComponentService;
     private final McpProjectFacade mcpProjectFacade;
-    private final McpProjectService mcpProjectService;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
     private final McpServerFacade mcpServerFacade;
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
@@ -111,7 +115,8 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         ApplicationProperties applicationProperties,
         WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper,
         ConnectionService connectionService, McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade,
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
+        McpProjectAccessFacade mcpProjectAccessFacade, McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade,
+        McpProjectWorkflowService mcpProjectWorkflowService, McpServerAccessFacade mcpServerAccessFacade,
         McpServerFacade mcpServerFacade, McpServerService mcpServerService, McpToolService mcpToolService,
         ProjectDeploymentPromoter projectDeploymentPromoter, ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
@@ -122,8 +127,10 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         this.connectionService = connectionService;
         this.mcpComponentService = mcpComponentService;
         this.mcpProjectFacade = mcpProjectFacade;
-        this.mcpProjectService = mcpProjectService;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
         this.mcpServerFacade = mcpServerFacade;
         this.mcpServerService = mcpServerService;
         this.mcpToolService = mcpToolService;
@@ -748,7 +755,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     }
 
     private McpServer loadSource(long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
-        McpServer source = mcpServerService.getMcpServer(sourceId);
+        McpServer source = mcpServerAccessFacade.getMcpServer(sourceId);
 
         checkSourceEnvironment(sourceId, source.getEnvironment(), sourceEnvironment);
 
@@ -820,12 +827,12 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
             @Override
             public void deleteMapping(long mappingId) {
-                mcpProjectWorkflowService.delete(mappingId);
+                mcpProjectWorkflowAccessFacade.delete(mappingId);
             }
 
             @Override
             public void updateMappingParameters(long mappingId, Map<String, ?> parameters) {
-                mcpProjectWorkflowService.updateParameters(mappingId, parameters);
+                mcpProjectWorkflowAccessFacade.updateParameters(mappingId, parameters);
             }
         };
     }
@@ -868,7 +875,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     }
 
     private List<McpProject> sortedMcpProjects(long mcpServerId) {
-        List<McpProject> mcpProjects = new ArrayList<>(mcpProjectService.getMcpServerMcpProjects(mcpServerId));
+        List<McpProject> mcpProjects = new ArrayList<>(mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId));
 
         mcpProjects.sort(Comparator.comparing(McpProject::getId));
 
@@ -877,7 +884,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
     private long createMapping(long mcpProjectId, long projectDeploymentWorkflowId) {
         McpProjectWorkflow mcpProjectWorkflow =
-            mcpProjectWorkflowService.create(mcpProjectId, projectDeploymentWorkflowId);
+            mcpProjectWorkflowAccessFacade.create(mcpProjectId, projectDeploymentWorkflowId);
 
         return Objects.requireNonNull(mcpProjectWorkflow.getId(), "id");
     }

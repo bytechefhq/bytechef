@@ -38,6 +38,7 @@ import com.bytechef.platform.mcp.config.PlatformMcpIntTestConfiguration;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.facade.McpServerFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
@@ -534,7 +535,7 @@ class McpServerAuditIntTest {
     @Configuration
     @Import({
         AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class,
-        McpServerFacadeImpl.class
+        McpServerFacadeImpl.class, McpServerAccessFacadeImpl.class
     })
     static class AuditConfiguration {
 

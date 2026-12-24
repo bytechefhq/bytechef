@@ -69,6 +69,7 @@ public class McpServerFacadeImpl implements McpServerFacade {
     private final ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider;
     private final TagService tagService;
     private final McpToolService mcpToolService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpServerFacadeImpl(
@@ -77,7 +78,7 @@ public class McpServerFacadeImpl implements McpServerFacade {
         ObjectProvider<McpServerCatalogService> mcpServerCatalogServiceProvider, McpServerService mcpServerService,
         ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider,
         ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider, McpToolService mcpToolService,
-        TagService tagService) {
+        TagService tagService, McpServerAccessFacade mcpServerAccessFacade) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
@@ -88,6 +89,7 @@ public class McpServerFacadeImpl implements McpServerFacade {
         this.mcpToolNameResolverProvider = mcpToolNameResolverProvider;
         this.tagService = tagService;
         this.mcpToolService = mcpToolService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
     }
 
     @Override
@@ -215,6 +217,12 @@ public class McpServerFacadeImpl implements McpServerFacade {
             .stream()
             .filter(mcpComponent -> sharedAdministrationMcpServerIds.contains(mcpComponent.getMcpServerId()))
             .toList();
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
+    public String getEditableMcpServerSecretKey(long mcpServerId) {
+        return mcpServerService.getEditableMcpServerSecretKey(mcpServerId);
     }
 
     @Override
@@ -356,11 +364,12 @@ public class McpServerFacadeImpl implements McpServerFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpTool.id, 'McpTool', 'MCP_EDIT')")
+    @PreAuthorize("hasPermission(#mcpTool.id, 'McpTool', 'MCP_EDIT') and " +
+        "hasPermission(#mcpTool.mcpComponentId, 'McpComponent', 'MCP_EDIT')")
     public McpTool updateMcpTool(McpTool mcpTool) {
         long mcpToolId = Objects.requireNonNull(mcpTool.getId());
 
-        Optional<McpTool> currentMcpToolOptional = mcpToolService.fetchMcpTool(mcpToolId);
+        Optional<McpTool> currentMcpToolOptional = mcpServerAccessFacade.fetchMcpTool(mcpToolId);
 
         McpTool currentMcpTool = currentMcpToolOptional.orElseThrow(
             () -> new IllegalArgumentException("MCP tool not found: " + mcpToolId));
@@ -378,7 +387,7 @@ public class McpServerFacadeImpl implements McpServerFacade {
     }
 
     private void checkMcpServerSharedAdministration(long mcpServerId) {
-        McpServer mcpServer = mcpServerService.getMcpServer(mcpServerId);
+        McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
         checkSharedAdministration(mcpServer.getType());
     }

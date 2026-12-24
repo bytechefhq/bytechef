@@ -21,7 +21,6 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
-import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.web.McpServerTypeDefinition;
 import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -49,17 +48,15 @@ public class McpServerGraphQlController {
     private static final String MASKED_SECRET_KEY = "********";
 
     private final McpServerFacade mcpServerFacade;
-    private final McpServerService mcpServerService;
     private final McpServerTypeDefinitions mcpServerTypeDefinitions;
     private final String publicUrl;
 
     @SuppressFBWarnings("EI")
     public McpServerGraphQlController(
         ApplicationProperties applicationProperties, McpServerFacade mcpServerFacade,
-        McpServerService mcpServerService, List<McpServerTypeDefinition> mcpServerTypeDefinitions) {
+        List<McpServerTypeDefinition> mcpServerTypeDefinitions) {
 
         this.mcpServerFacade = mcpServerFacade;
-        this.mcpServerService = mcpServerService;
         this.mcpServerTypeDefinitions = new McpServerTypeDefinitions(mcpServerTypeDefinitions);
         this.publicUrl = applicationProperties.getPublicUrl();
     }
@@ -132,7 +129,7 @@ public class McpServerGraphQlController {
 
     private @Nullable String fetchEditableMcpServerSecretKey(McpServer mcpServer) {
         try {
-            return mcpServerService.getEditableMcpServerSecretKey(mcpServer.getId());
+            return mcpServerFacade.getEditableMcpServerSecretKey(mcpServer.getId());
         } catch (AccessDeniedException accessDeniedException) {
             return null;
         }

@@ -27,8 +27,8 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.web.graphql.config.AutomationMcpGraphQlConfigurationSharedMocks;
 import com.bytechef.automation.ai.mcp.web.graphql.config.AutomationMcpGraphQlTestConfiguration;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
@@ -75,7 +75,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
     private McpProjectWorkflowFacade mcpProjectWorkflowFacade;
 
     @Autowired
-    private McpProjectWorkflowService mcpProjectWorkflowService;
+    private McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
 
     @Test
     void testGetMcpProjectWorkflowById() {
@@ -83,7 +83,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
         Long workflowId = 1L;
         McpProjectWorkflow mockWorkflow = createMockMcpProjectWorkflow(workflowId, 1L, 123L);
 
-        when(mcpProjectWorkflowService.fetchMcpProjectWorkflow(workflowId)).thenReturn(Optional.of(mockWorkflow));
+        when(mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(workflowId)).thenReturn(Optional.of(mockWorkflow));
 
         // When & Then
         this.graphQlTester
@@ -107,7 +107,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
             .entity(Long.class)
             .isEqualTo(123L);
 
-        verify(mcpProjectWorkflowService).fetchMcpProjectWorkflow(workflowId);
+        verify(mcpProjectWorkflowAccessFacade).fetchMcpProjectWorkflow(workflowId);
     }
 
     @Test
@@ -115,7 +115,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
         // Given
         long workflowId = 1L;
 
-        when(mcpProjectWorkflowService.fetchMcpProjectWorkflow(workflowId)).thenReturn(Optional.empty());
+        when(mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(workflowId)).thenReturn(Optional.empty());
 
         // When & Then
         this.graphQlTester
@@ -130,7 +130,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
             .path("mcpProjectWorkflow")
             .valueIsNull();
 
-        verify(mcpProjectWorkflowService).fetchMcpProjectWorkflow(workflowId);
+        verify(mcpProjectWorkflowAccessFacade).fetchMcpProjectWorkflow(workflowId);
     }
 
     @Test
@@ -176,7 +176,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
             .errors()
             .satisfy(errors -> assertFieldUndefined(errors, "mcpProjectWorkflows"));
 
-        verifyNoInteractions(mcpProjectWorkflowService);
+        verifyNoInteractions(mcpProjectWorkflowAccessFacade);
     }
 
     @Test
@@ -193,7 +193,7 @@ class McpProjectWorkflowGraphQlControllerIntTest {
             .errors()
             .satisfy(errors -> assertFieldUndefined(errors, "mcpProjectWorkflowsByProjectDeploymentWorkflowId"));
 
-        verifyNoInteractions(mcpProjectWorkflowService);
+        verifyNoInteractions(mcpProjectWorkflowAccessFacade);
     }
 
     @Test

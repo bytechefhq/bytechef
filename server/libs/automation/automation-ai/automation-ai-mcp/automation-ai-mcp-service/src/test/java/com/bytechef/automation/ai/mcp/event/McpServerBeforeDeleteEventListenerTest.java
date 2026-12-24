@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -43,10 +43,10 @@ class McpServerBeforeDeleteEventListenerTest {
 
     @Test
     void testDeletesTheServersDeploymentsWithChecksSkipped() {
-        McpProjectService mcpProjectService = mock(McpProjectService.class);
+        McpProjectAccessFacade mcpProjectAccessFacade = mock(McpProjectAccessFacade.class);
         ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
 
-        when(mcpProjectService.getMcpServerMcpProjects(MCP_SERVER_ID))
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(MCP_SERVER_ID))
             .thenReturn(List.of(new McpProject(1L, PROJECT_DEPLOYMENT_ID, MCP_SERVER_ID)));
 
         List<Boolean> skipChecksDuringDelete = new ArrayList<>();
@@ -59,7 +59,7 @@ class McpServerBeforeDeleteEventListenerTest {
             .deleteProjectDeployment(PROJECT_DEPLOYMENT_ID);
 
         McpServerBeforeDeleteEventListener mcpServerBeforeDeleteEventListener =
-            new McpServerBeforeDeleteEventListener(mcpProjectService, projectDeploymentFacade);
+            new McpServerBeforeDeleteEventListener(projectDeploymentFacade, mcpProjectAccessFacade);
 
         @SuppressWarnings("unchecked")
         AggregateChange<McpServer> aggregateChange = mock(AggregateChange.class);

@@ -36,6 +36,7 @@ class PreAuthorizeAnnotationTest {
             "com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl",
             "com.bytechef.ee.automation.configuration.service.CustomRoleServiceImpl",
             "com.bytechef.ee.automation.configuration.service.EmbeddedUserServiceImpl",
+            "com.bytechef.ee.automation.configuration.service.PermissionServiceImpl",
             "com.bytechef.ee.automation.configuration.service.ProjectGitConfigurationServiceImpl",
             "com.bytechef.ee.automation.configuration.service.WorkspaceServiceImpl",
             "com.bytechef.ee.automation.configuration.service.WorkspaceUserServiceImpl"
@@ -51,13 +52,14 @@ class PreAuthorizeAnnotationTest {
     }
 
     @Test
-    void testEePermissionServiceMyScopeReadsRequireAuthentication() throws Exception {
+    void testEePermissionFacadeMyScopeReadsRequireAuthentication() throws Exception {
         // getMyWorkspaceScopes / getMyWorkspaceRole replaced the deleted getMyProjectScopes lookup. Both are
         // self-scoped reads gated only by isAuthenticated() — they expose the caller's own membership, so no
         // workspace-admin check is required, but an unauthenticated caller must not reach them.
         Class<?> clazz = Class.forName(
-            "com.bytechef.ee.automation.configuration.service.PermissionServiceImpl");
+            "com.bytechef.ee.automation.configuration.facade.PermissionFacadeImpl");
 
+        assertEveryPublicOverloadIsGated(clazz, "getMyEmbeddedScopes", "isAuthenticated()");
         assertEveryPublicOverloadIsGated(clazz, "getMyWorkspaceScopes", "isAuthenticated()");
         assertEveryPublicOverloadIsGated(clazz, "getMyWorkspaceRole", "isAuthenticated()");
     }
@@ -467,7 +469,7 @@ class PreAuthorizeAnnotationTest {
         assertEveryPublicOverloadIsGated(serverFacade, "updateEmbeddedMcpServer", serverEdit);
         assertEveryPublicOverloadIsGated(serverFacade, "updateEmbeddedMcpServerSecretKey", "isTenantAdmin()");
         assertEveryPublicOverloadIsGated(
-            Class.forName("com.bytechef.platform.mcp.service.McpServerServiceImpl"), "getEditableMcpServerSecretKey",
+            Class.forName("com.bytechef.platform.mcp.facade.McpServerFacadeImpl"), "getEditableMcpServerSecretKey",
             serverEdit);
         assertEveryPublicOverloadIsGated(serverFacade, "updateEmbeddedMcpServerTags", serverEdit);
         assertEveryPublicOverloadIsGated(

@@ -109,6 +109,7 @@ class WorkflowReadFacadeAuthorizationTest {
                 Map.of(
                     "checkWorkflowCache", IN_REQUESTED_ENVIRONMENT,
                     "getClusterElementOutput", IN_REQUESTED_ENVIRONMENT,
-                    "getPreviousWorkflowNodeSampleOutputs", IN_REQUESTED_ENVIRONMENT)));
+                    "getPreviousWorkflowNodeSampleOutputs", IN_REQUESTED_ENVIRONMENT,
+                    "getViewableWorkflowNodeOutput", IN_REQUESTED_ENVIRONMENT)));
     }
 }

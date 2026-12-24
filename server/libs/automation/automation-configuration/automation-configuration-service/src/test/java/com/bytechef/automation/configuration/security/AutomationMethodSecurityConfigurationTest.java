@@ -126,7 +126,7 @@ class AutomationMethodSecurityConfigurationTest {
             "WorkspaceKnowledgeBaseFacadeImpl#createWorkspaceKnowledgeBase"),
         Map.entry("KnowledgeBaseGraphQlController#deleteKnowledgeBase",
             "WorkspaceKnowledgeBaseFacadeImpl#deleteWorkspaceKnowledgeBase"),
-        Map.entry("LogFileGraphQlController#deleteJobFileLogs", "LogFileStorageImpl#deleteLogEntries"),
+        Map.entry("LogFileGraphQlController#deleteJobFileLogs", "LogFileFacadeImpl#deleteLogEntries"),
         Map.entry("McpComponentGraphQlController#createMcpComponent", "McpServerFacadeImpl#createMcpComponent"),
         Map.entry("McpComponentGraphQlController#createMcpComponentWithTools", "McpServerFacadeImpl#create"),
         Map.entry("McpComponentGraphQlController#deleteMcpComponent", "McpServerFacadeImpl#deleteMcpComponent"),

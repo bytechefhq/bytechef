@@ -31,7 +31,7 @@ import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,27 +62,28 @@ public class McpAutomationProjectConfigurationFacadeImpl implements McpAutomatio
     private final McpAutomationProjectConfigurationService mcpAutomationProjectConfigurationService;
     private final McpAutomationProjectConfigurationWorkflowService mcpAutomationProjectConfigurationWorkflowService;
     private final McpAutomationRowFacade mcpAutomationRowFacade;
-    private final McpServerService mcpServerService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpAutomationProjectConfigurationFacadeImpl(
         AutomationProjectConfigurationService automationProjectConfigurationService,
         McpAutomationProjectConfigurationService mcpAutomationProjectConfigurationService,
         McpAutomationProjectConfigurationWorkflowService mcpAutomationProjectConfigurationWorkflowService,
-        McpAutomationRowFacade mcpAutomationRowFacade, McpServerService mcpServerService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
+        McpAutomationRowFacade mcpAutomationRowFacade, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
+        McpServerAccessFacade mcpServerAccessFacade) {
 
         this.automationProjectConfigurationService = automationProjectConfigurationService;
         this.mcpAutomationProjectConfigurationService = mcpAutomationProjectConfigurationService;
         this.mcpAutomationProjectConfigurationWorkflowService = mcpAutomationProjectConfigurationWorkflowService;
         this.mcpAutomationRowFacade = mcpAutomationRowFacade;
-        this.mcpServerService = mcpServerService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
     }
 
     @Override
@@ -100,7 +101,7 @@ public class McpAutomationProjectConfigurationFacadeImpl implements McpAutomatio
         long mcpServerId, long automationProjectConfigurationId, List<String> workflowUuids,
         List<McpAutomationWorkflowConfigurationDTO> workflowConfigurations) {
 
-        McpServer mcpServer = mcpServerService.getMcpServer(mcpServerId);
+        McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
         AutomationProjectConfiguration automationProjectConfiguration =
             automationProjectConfigurationService.getConfiguration(automationProjectConfigurationId);

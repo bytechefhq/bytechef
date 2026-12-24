@@ -8,7 +8,7 @@
 package com.bytechef.ee.automation.configuration.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -45,14 +45,14 @@ import org.springframework.stereotype.Controller;
 @SuppressFBWarnings("EI2")
 public class WorkspaceUserGraphQlController {
 
-    private final PermissionService permissionService;
+    private final PermissionFacade permissionFacade;
     private final UserService userService;
     private final WorkspaceUserFacade workspaceUserFacade;
 
     public WorkspaceUserGraphQlController(
-        PermissionService permissionService, UserService userService, WorkspaceUserFacade workspaceUserFacade) {
+        PermissionFacade permissionFacade, UserService userService, WorkspaceUserFacade workspaceUserFacade) {
 
-        this.permissionService = permissionService;
+        this.permissionFacade = permissionFacade;
         this.userService = userService;
         this.workspaceUserFacade = workspaceUserFacade;
     }
@@ -103,10 +103,10 @@ public class WorkspaceUserGraphQlController {
     @QueryMapping
     public Set<String> myWorkspaceScopes(@Argument long workspaceId, @Argument @Nullable Environment environment) {
         if (environment == null) {
-            return permissionService.getMyWorkspaceScopes(workspaceId);
+            return permissionFacade.getMyWorkspaceScopes(workspaceId);
         }
 
-        return permissionService.getMyWorkspaceScopes(workspaceId, environment);
+        return permissionFacade.getMyWorkspaceScopes(workspaceId, environment);
     }
 
     /**
@@ -115,7 +115,7 @@ public class WorkspaceUserGraphQlController {
      */
     @QueryMapping
     public String myWorkspaceRole(@Argument long workspaceId) {
-        return permissionService.getMyWorkspaceRole(workspaceId);
+        return permissionFacade.getMyWorkspaceRole(workspaceId);
     }
 
     @MutationMapping

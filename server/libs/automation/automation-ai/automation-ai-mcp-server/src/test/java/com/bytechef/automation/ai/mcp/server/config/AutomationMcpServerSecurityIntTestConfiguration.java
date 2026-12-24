@@ -21,13 +21,16 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.security.web.configurer.AutomationMcpServerSecurityConfigurer;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -71,8 +74,18 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
     }
 
     @Bean
+    McpProjectAccessFacade mcpProjectAccessFacade() {
+        return mock(McpProjectAccessFacade.class);
+    }
+
+    @Bean
     McpProjectService mcpProjectService() {
         return mock(McpProjectService.class);
+    }
+
+    @Bean
+    McpServerAccessFacade mcpServerAccessFacade() {
+        return mock(McpServerAccessFacade.class);
     }
 
     @Bean
@@ -88,6 +101,15 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
     @Bean
     UserService userService() {
         return mock(UserService.class);
+    }
+
+    @Bean
+    PermissionFacade permissionFacade() {
+        PermissionFacade permissionFacade = mock(PermissionFacade.class);
+
+        when(permissionFacade.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+
+        return permissionFacade;
     }
 
     @Bean
@@ -120,7 +142,7 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(
         HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-        McpServerService mcpServerService, PermissionService permissionService, UserService userService,
+        McpServerService mcpServerService, PermissionFacade permissionFacade, UserService userService,
         WorkspaceApiKeyService workspaceApiKeyService,
         WorkspaceMcpServerService workspaceMcpServerService) throws Exception {
 
@@ -130,7 +152,7 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
             .with(
                 new AutomationMcpServerSecurityConfigurer(
                     apiKeyService, authorityService, () -> List.of(Environment.values()), mcpServerService,
-                    permissionService, userService, workspaceApiKeyService, workspaceMcpServerService),
+                    permissionFacade, userService, workspaceApiKeyService, workspaceMcpServerService),
                 Customizer.withDefaults())
             .build();
     }
