@@ -156,6 +156,8 @@ public class WorkspaceConnectionFacadeIntTest {
 
         categoryRepository.deleteAll();
         tagRepository.deleteAll();
+
+        SecurityContextHolder.clearContext();
     }
 
     @BeforeEach
@@ -529,6 +531,11 @@ public class WorkspaceConnectionFacadeIntTest {
         when(connectionService.getConnections(null, null, null, 1L, PlatformType.AUTOMATION))
             .thenReturn(List.of(connection, otherWorkspaceConnection));
 
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
+
         assertThat(workspaceConnectionFacade.getConnectionIds(workspace.getId(), 1L)).containsExactly(10L);
     }
 
@@ -564,8 +571,16 @@ public class WorkspaceConnectionFacadeIntTest {
     @Test
     public void testUpdateConnectionCredentialsDelegatesForAutomationConnection() {
         Map<String, String> parameters = Map.of("token", "new-token");
+        Connection connection = createConnection(ConnectionStatus.ACTIVE, 3);
 
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        connection.setCreatedBy("user");
+
+        when(connectionService.getConnection(1L)).thenReturn(connection);
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
 
         workspaceConnectionFacade.updateConnectionCredentials(1L, parameters, 3);
 
@@ -775,13 +790,13 @@ public class WorkspaceConnectionFacadeIntTest {
         }
 
         @Test
-        void testDisconnectRequiresTheConnectionDeleteScope() {
-            assertRequiresConnectionDeleteScope(() -> workspaceConnectionFacade.disconnectConnection(1L));
+        void testDisconnectRequiresTheConnectionDeleteScopeAndOwnership() {
+            assertRequiresConnectionDeleteScopeAndOwnership(() -> workspaceConnectionFacade.disconnectConnection(1L));
         }
 
         @Test
-        void testDisconnectFromOneWorkflowRequiresTheConnectionDeleteScope() {
-            assertRequiresConnectionDeleteScope(
+        void testDisconnectFromOneWorkflowRequiresTheConnectionDeleteScopeAndOwnership() {
+            assertRequiresConnectionDeleteScopeAndOwnership(
                 () -> workspaceConnectionFacade.disconnectConnection(1L, ConnectionWorkflowDTO.Usage.EDITOR, 1L));
         }
 
@@ -803,7 +818,15 @@ public class WorkspaceConnectionFacadeIntTest {
         }
 
         @Test
+        void testUpdateConnectionCredentialsDeniesTheOwnerWithoutTheEditScope() {
+            when(permissionService.isResourceOwner("Connection", 1L)).thenReturn(true);
+
+            assertDenied(() -> workspaceConnectionFacade.updateConnectionCredentials(1L, Map.of(), 0));
+        }
+
+        @Test
         void testUpdateConnectionCredentialsAdmitsTheConnectionOwner() {
+            when(permissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).thenReturn(true);
             when(permissionService.isResourceOwner("Connection", 1L)).thenReturn(true);
 
             assertNotDenied(() -> workspaceConnectionFacade.updateConnectionCredentials(1L, Map.of(), 0));
@@ -811,15 +834,20 @@ public class WorkspaceConnectionFacadeIntTest {
 
         @Test
         void testUpdateConnectionCredentialsAdmitsATenantAdmin() {
+            when(permissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).thenReturn(true);
             when(permissionService.isTenantAdmin()).thenReturn(true);
 
             assertNotDenied(() -> workspaceConnectionFacade.updateConnectionCredentials(1L, Map.of(), 0));
         }
 
-        private void assertRequiresConnectionDeleteScope(ThrowingCallable call) {
+        private void assertRequiresConnectionDeleteScopeAndOwnership(ThrowingCallable call) {
             assertDenied(call);
 
             when(permissionService.hasResourceScope(1L, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+
+            assertDenied(call);
+
+            when(permissionService.isResourceOwner("Connection", 1L)).thenReturn(true);
 
             assertNotDenied(call);
         }

@@ -13,10 +13,13 @@ import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
 import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
@@ -110,6 +113,11 @@ public class ApiCollectionToolIntTestConfiguration {
     }
 
     @Bean
+    ResourceVisibilityResolver resourceVisibilityResolver() {
+        return new DefaultResourceVisibilityResolver();
+    }
+
+    @Bean
     WebhookTriggerTestFacade webhookTriggerTestFacade() {
         return mock(WebhookTriggerTestFacade.class);
     }
@@ -134,6 +142,11 @@ public class ApiCollectionToolIntTestConfiguration {
         List<WorkflowRepository> workflowRepositories) {
 
         return new WorkflowServiceImpl(cacheManager, workflowCrudRepositories, workflowRepositories);
+    }
+
+    @Bean
+    WorkspaceFacade workspaceFacade() {
+        return mock(WorkspaceFacade.class);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

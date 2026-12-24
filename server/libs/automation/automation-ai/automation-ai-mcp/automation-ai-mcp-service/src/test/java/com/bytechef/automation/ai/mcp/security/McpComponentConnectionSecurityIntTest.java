@@ -153,17 +153,17 @@ class McpComponentConnectionSecurityIntTest {
         embeddedMcpComponentId = saveMcpComponent(1, embeddedMcpServerId, SAME_ENVIRONMENT_CONNECTION_ID);
 
         when(connectionService.getConnection(SAME_ENVIRONMENT_CONNECTION_ID))
-            .thenReturn(createConnection(Environment.DEVELOPMENT));
+            .thenReturn(createConnection(SAME_ENVIRONMENT_CONNECTION_ID, Environment.DEVELOPMENT));
         when(connectionService.fetchConnection(SAME_ENVIRONMENT_CONNECTION_ID))
-            .thenReturn(Optional.of(createConnection(Environment.DEVELOPMENT)));
+            .thenReturn(Optional.of(createConnection(SAME_ENVIRONMENT_CONNECTION_ID, Environment.DEVELOPMENT)));
         when(connectionService.getConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
-            .thenReturn(createConnection(Environment.PRODUCTION));
+            .thenReturn(createConnection(OTHER_ENVIRONMENT_CONNECTION_ID, Environment.PRODUCTION));
         when(connectionService.fetchConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
-            .thenReturn(Optional.of(createConnection(Environment.PRODUCTION)));
+            .thenReturn(Optional.of(createConnection(OTHER_ENVIRONMENT_CONNECTION_ID, Environment.PRODUCTION)));
         when(connectionService.getConnection(FOREIGN_WORKSPACE_CONNECTION_ID))
-            .thenReturn(createConnection(Environment.DEVELOPMENT));
+            .thenReturn(createConnection(FOREIGN_WORKSPACE_CONNECTION_ID, Environment.DEVELOPMENT));
         when(connectionService.fetchConnection(FOREIGN_WORKSPACE_CONNECTION_ID))
-            .thenReturn(Optional.of(createConnection(Environment.DEVELOPMENT)));
+            .thenReturn(Optional.of(createConnection(FOREIGN_WORKSPACE_CONNECTION_ID, Environment.DEVELOPMENT)));
 
         SecurityContextHolder.clearContext();
     }
@@ -454,11 +454,12 @@ class McpComponentConnectionSecurityIntTest {
         return currentMcpComponent;
     }
 
-    private static Connection createConnection(Environment environment) {
+    private static Connection createConnection(long connectionId, Environment environment) {
         Connection connection = new Connection();
 
         connection.setComponentName("slack");
         connection.setEnvironmentId(environment.ordinal());
+        connection.setId(connectionId);
         connection.setType(PlatformType.AUTOMATION);
 
         return connection;

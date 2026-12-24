@@ -251,6 +251,9 @@ const WorkspaceUsers = lazy(() => import('@/ee/pages/settings/automation/users/W
 const GlobalCustomRoles = lazy(() => import('@/ee/pages/settings/platform/custom-roles/GlobalCustomRoles'));
 const Workspaces = lazy(() => import('@/ee/pages/settings/automation/workspaces/Workspaces'));
 const Workspaces2 = lazy(() => import('@/ee/pages/settings/automation/workspaces2/Workspaces2'));
+const OrganizationConnections = lazy(
+    () => import('@/pages/settings/platform/organization-connections/OrganizationConnections')
+);
 const UsersPage = lazy(() => import('@/pages/settings/platform/users/UsersPage'));
 const UsersPage2 = lazy(() => import('@/pages/settings/platform/users2/UsersPage2'));
 
@@ -520,6 +523,18 @@ const platformSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'global-custom-roles',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <OrganizationConnections />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'connections',
         },
         {
             element: (

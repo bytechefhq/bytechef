@@ -32,6 +32,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.calls;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -49,11 +50,13 @@ import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.config.TestOwnerContributors;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
@@ -93,14 +96,19 @@ import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
@@ -570,6 +578,11 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testGetWorkspaceProjectDeploymentsHidesDeploymentsOfEmbeddedAutomationProjects() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "admin", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
+
         ProjectDTO automationProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
         ProjectDTO plainProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 
@@ -593,6 +606,8 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testGetProjectDeploymentsReturnsOnlyTheNonEmbeddedDeploymentsOfTheEnvironment() {
+        authenticateUser("owner");
+
         ProjectDTO automationProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
         ProjectDTO plainProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
         ProjectDTO productionProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
@@ -620,6 +635,45 @@ public class ProjectDeploymentFacadeIntTest {
         assertThat(projectDeployments).extracting(ProjectDeployment::getName)
             .contains("plain")
             .doesNotContain("admin", "production");
+    }
+
+    @Test
+    public void testGetProjectDeploymentsHidesDeploymentsOfProjectsTheCallerCannotSee() {
+        authenticateUser("owner");
+
+        ProjectDTO privateProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO workspaceProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO privateDeploymentDTO =
+            projectDeploymentFacadeHelper.createProjectDeployment(workspace.getId(), privateProjectDTO);
+        ProjectDeploymentDTO workspaceDeploymentDTO =
+            projectDeploymentFacadeHelper.createProjectDeployment(workspace.getId(), workspaceProjectDTO);
+
+        renameProjectDeployment(privateDeploymentDTO.id(), "private");
+        renameProjectDeployment(workspaceDeploymentDTO.id(), "workspace");
+
+        Project privateProject = projectRepository.findById(privateProjectDTO.id())
+            .orElseThrow();
+
+        privateProject.setVisibility(ResourceVisibility.PRIVATE);
+
+        projectRepository.save(privateProject);
+
+        authenticateUser("viewer");
+
+        List<ProjectDeployment> projectDeployments = projectDeploymentFacade.getProjectDeployments(
+            workspace.getId(), Environment.DEVELOPMENT, null, null);
+
+        assertThat(projectDeployments).extracting(ProjectDeployment::getName)
+            .contains("workspace")
+            .doesNotContain("private");
+    }
+
+    private static void authenticateUser(String login) {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    login, "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
     }
 
     @Test
@@ -4191,14 +4245,26 @@ public class ProjectDeploymentFacadeIntTest {
         private static final String WORKFLOW_ID = "workflow-1";
         private static final long WORKSPACE_ID = 5L;
 
+        @Autowired
+        private ConnectionService connectionService;
+
         @MockitoBean
         private PermissionService permissionService;
+
+        @Autowired
+        private PrincipalJobFacade principalJobFacade;
 
         @MockitoBean
         private ProjectDeploymentService projectDeploymentService;
 
         @MockitoBean
         private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+
+        @MockitoBean
+        private ProjectWorkflowService projectWorkflowService;
+
+        @MockitoBean
+        private WorkflowConnectionAccessResolver workflowConnectionAccessResolver;
 
         @BeforeEach
         void authenticateAsNonAdmin() {
@@ -4268,6 +4334,40 @@ public class ProjectDeploymentFacadeIntTest {
                 () -> projectDeploymentFacade.createProjectDeploymentWorkflowJob(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage(BODY_REACHED);
+        }
+
+        @Test
+        void testCreateProjectDeploymentWorkflowJobRefusesAnInactiveConnection() {
+            grant("DEPLOYMENT_EDIT");
+            stubDeploymentWorkflowWithConnection(9L);
+
+            doThrow(new ConfigurationException("blocked", ConnectionErrorType.CONNECTION_NOT_ACTIVE))
+                .when(connectionService)
+                .validateConnectionsActive(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, List.of(9L));
+
+            assertThatThrownBy(
+                () -> projectDeploymentFacade.createProjectDeploymentWorkflowJob(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID))
+                    .isInstanceOf(ConfigurationException.class);
+
+            verify(principalJobFacade, never()).createJob(
+                any(JobParametersDTO.class), anyLong(), any(PlatformType.class));
+        }
+
+        @Test
+        void testCreateProjectDeploymentWorkflowJobRunsWhenEveryConnectionIsActive() {
+            grant("DEPLOYMENT_EDIT");
+            stubDeploymentWorkflowWithConnection(9L);
+
+            doNothing().when(connectionService)
+                .validateConnectionsActive(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, List.of(9L));
+            when(principalJobFacade.createJob(
+                any(JobParametersDTO.class), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION)))
+                    .thenReturn(11L);
+
+            assertThat(projectDeploymentFacade.createProjectDeploymentWorkflowJob(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID))
+                .isEqualTo(11L);
+
+            verify(connectionService).validateConnectionsActive(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, List.of(9L));
         }
 
         @Test
@@ -4348,6 +4448,49 @@ public class ProjectDeploymentFacadeIntTest {
 
             verify(permissionService).canUseConnectionInWorkflow(9L, WORKFLOW_ID, Environment.PRODUCTION);
             verify(projectDeploymentWorkflowService, never()).update(any(ProjectDeploymentWorkflow.class));
+        }
+
+        @Test
+        void testUpdateProjectDeploymentWorkflowRejectsANewConnectionTheCallerCannotSee() {
+            grant(PROJECT_DEPLOYMENT_WORKFLOW_ID, "ProjectDeploymentWorkflow", "DEPLOYMENT_EDIT");
+            allowConnectionUsageInWorkflow();
+
+            doReturn(storedProjectDeploymentWorkflow(10L)).when(projectDeploymentWorkflowService)
+                .getProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_WORKFLOW_ID);
+
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflow();
+
+            projectDeploymentWorkflow.setConnections(
+                List.of(new ProjectDeploymentWorkflowConnection(42L, "connection", "node_1")));
+
+            assertThatThrownBy(
+                () -> projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionService).hasResourceScope(42L, "Connection", "CONNECTION_VIEW");
+            verify(projectDeploymentWorkflowService, never()).update(any(ProjectDeploymentWorkflow.class));
+        }
+
+        @Test
+        void testUpdateProjectDeploymentWorkflowDoesNotRecheckAnAlreadyAttachedConnection() {
+            grant(PROJECT_DEPLOYMENT_WORKFLOW_ID, "ProjectDeploymentWorkflow", "DEPLOYMENT_EDIT");
+            allowConnectionUsageInWorkflow();
+
+            doReturn(storedProjectDeploymentWorkflow(10L)).when(projectDeploymentWorkflowService)
+                .getProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_WORKFLOW_ID);
+
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflow();
+
+            projectDeploymentWorkflow.setConnections(
+                List.of(new ProjectDeploymentWorkflowConnection(10L, "connection", "node_1")));
+
+            doReturn(projectDeploymentWorkflow).when(projectDeploymentWorkflowService)
+                .update(projectDeploymentWorkflow);
+
+            projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+            verify(permissionService, never()).hasResourceScope(eq(10L), eq("Connection"), anyString());
+            verify(projectDeploymentWorkflowService).update(projectDeploymentWorkflow);
         }
 
         @Test
@@ -4434,6 +4577,46 @@ public class ProjectDeploymentFacadeIntTest {
                 .hasMessage(BODY_REACHED);
         }
 
+        private void stubDeploymentWorkflowWithConnection(long connectionId) {
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+            projectDeploymentWorkflow.setConnections(
+                List.of(new ProjectDeploymentWorkflowConnection(connectionId, "connection", "node_1")));
+
+            doReturn(projectDeploymentWorkflow).when(projectDeploymentWorkflowService)
+                .getProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID);
+            doReturn(new ProjectDeployment()).when(projectDeploymentService)
+                .getProjectDeployment(PROJECT_DEPLOYMENT_ID);
+        }
+
+        private void allowConnectionUsageInWorkflow() {
+            ProjectDeployment projectDeployment = new ProjectDeployment();
+
+            projectDeployment.setEnvironment(Environment.PRODUCTION);
+            projectDeployment.setProjectId(PROJECT_ID);
+
+            doReturn(projectDeployment).when(projectDeploymentService)
+                .getProjectDeployment(PROJECT_DEPLOYMENT_ID);
+
+            when(projectWorkflowService.getProjectWorkflows(PROJECT_ID))
+                .thenReturn(List.of(new ProjectWorkflow(PROJECT_ID, 1, WORKFLOW_ID, UUID.randomUUID())));
+            when(workflowConnectionAccessResolver.resolveConnectionAccess(eq(WORKFLOW_ID), anyLong(), anyLong()))
+                .thenReturn(ConnectionAccess.GRANTED);
+            when(permissionService.canUseConnectionInWorkflow(anyLong(), eq(WORKFLOW_ID), eq(Environment.PRODUCTION)))
+                .thenReturn(true);
+        }
+
+        private static ProjectDeploymentWorkflow storedProjectDeploymentWorkflow(long connectionId) {
+            ProjectDeploymentWorkflow storedProjectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+            storedProjectDeploymentWorkflow.setConnections(
+                List.of(new ProjectDeploymentWorkflowConnection(connectionId, "connection", "node_1")));
+            storedProjectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+            storedProjectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
+
+            return storedProjectDeploymentWorkflow;
+        }
+
         private void grant(String scope) {
             grant(PROJECT_DEPLOYMENT_ID, "ProjectDeployment", scope);
         }
@@ -4449,6 +4632,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             projectDeploymentWorkflow.setId(PROJECT_DEPLOYMENT_WORKFLOW_ID);
             projectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+            projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
 
             return projectDeploymentWorkflow;
         }

@@ -127,6 +127,14 @@ export type AdminUserPage = {
   totalPages: Scalars['Int']['output'];
 };
 
+/** A workflow affected by connection reassignment. */
+export type AffectedWorkflow = {
+  __typename?: 'AffectedWorkflow';
+  connectionIds: Array<Scalars['ID']['output']>;
+  workflowId: Scalars['String']['output'];
+  workflowName: Scalars['String']['output'];
+};
+
 export type AiAgent = {
   __typename?: 'AiAgent';
   channels: Array<AiAgentChannel>;
@@ -1098,6 +1106,28 @@ export type BuiltInRole = {
   scopes: Array<Scalars['String']['output']>;
 };
 
+export type BulkReassignFailure = {
+  __typename?: 'BulkReassignFailure';
+  connectionId: Scalars['ID']['output'];
+  /** Stable classifier the client can key on for localized rendering — either a ConnectionErrorType key or UNEXPECTED. */
+  errorCode: Scalars['String']['output'];
+  /** Human-readable fallback. Sanitized server-side so SQL/JDBC detail never reaches the admin UI. */
+  message: Scalars['String']['output'];
+};
+
+/** Outcome of a bulk connection reassignment / mark-pending operation. */
+export type BulkReassignResult = {
+  __typename?: 'BulkReassignResult';
+  failed: Scalars['Int']['output'];
+  failures: Array<BulkReassignFailure>;
+  /** Rows in a terminal state (e.g. REVOKED) that could not legally transition — counted separately from failed so a silent no-op does not look like an error. */
+  skipped: Scalars['Int']['output'];
+  /** Rows considered by the operation (pre-filter size of the candidate set). */
+  total: Scalars['Int']['output'];
+  /** Rows whose state was successfully advanced in this call. */
+  updated: Scalars['Int']['output'];
+};
+
 export type Category = {
   __typename?: 'Category';
   id?: Maybe<Scalars['ID']['output']>;
@@ -1534,6 +1564,16 @@ export type ConnectionDefinition = {
   version: Scalars['Int']['output'];
 };
 
+/** A connection that needs reassignment, with metadata about its usage. */
+export type ConnectionReassignmentItem = {
+  __typename?: 'ConnectionReassignmentItem';
+  connectionId: Scalars['ID']['output'];
+  connectionName: Scalars['String']['output'];
+  dependentWorkflowCount: Scalars['Int']['output'];
+  environmentId: Scalars['Int']['output'];
+  visibility: ResourceVisibility;
+};
+
 export type ConnectionSearchResult = SearchResult & {
   __typename?: 'ConnectionSearchResult';
   description?: Maybe<Scalars['String']['output']>;
@@ -1541,6 +1581,13 @@ export type ConnectionSearchResult = SearchResult & {
   name: Scalars['String']['output'];
   type: SearchAssetType;
 };
+
+/** Connection status indicating the lifecycle state of a connection. */
+export enum ConnectionStatus {
+  Active = 'ACTIVE',
+  PendingReassignment = 'PENDING_REASSIGNMENT',
+  Revoked = 'REVOKED'
+}
 
 export type ConnectionWorkflow = {
   __typename?: 'ConnectionWorkflow';
@@ -1659,6 +1706,17 @@ export type CreateMcpProjectInput = {
   selectedWorkflowIds: Array<Scalars['String']['input']>;
   toolParameters?: InputMaybe<Array<WorkflowToolParametersInput>>;
   workflowConfigurations?: InputMaybe<Array<WorkflowConfigurationInput>>;
+};
+
+/** Input for creating a new organization connection. */
+export type CreateOrganizationConnectionInput = {
+  authorizationType?: InputMaybe<AuthorizationType>;
+  componentName: Scalars['String']['input'];
+  connectionVersion: Scalars['Int']['input'];
+  environmentId: Scalars['Int']['input'];
+  name: Scalars['String']['input'];
+  parameters: Scalars['Map']['input'];
+  tags?: InputMaybe<Array<TagInput>>;
 };
 
 export type CreateWorkspaceMcpServerInput = {
@@ -3068,6 +3126,8 @@ export type Mutation = {
   createMcpProject?: Maybe<McpProject>;
   createMcpProjectWorkflow?: Maybe<McpProjectWorkflow>;
   createMcpTool?: Maybe<McpTool>;
+  /** Create a new connection with ORGANIZATION visibility. (admin only, EE only) */
+  createOrganizationConnection: Scalars['ID']['output'];
   /**
    * Creates a workflow chat bound to a workflow execution id. Always inserts a new chat. The caller needs the
    * workspace VIEWER role and the WORKFLOW_VIEW scope, and the workflow must be one the workspace may chat with;
@@ -3156,6 +3216,8 @@ export type Mutation = {
   deleteMcpProjectWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpTool?: Maybe<Scalars['Boolean']['output']>;
+  /** Delete an organization connection. Fails if the connection is not ORGANIZATION-scoped. (admin only, EE only) */
+  deleteOrganizationConnection: Scalars['Boolean']['output'];
   deleteRegisteredClient: Scalars['Boolean']['output'];
   deleteSharedProject: Scalars['Boolean']['output'];
   deleteSharedWorkflow: Scalars['Boolean']['output'];
@@ -3165,6 +3227,7 @@ export type Mutation = {
   deleteWorkspaceApiKey: Scalars['Boolean']['output'];
   deleteWorkspaceMcpServer?: Maybe<Scalars['Boolean']['output']>;
   disableAssetFilePublicLink: AssetFile;
+  /** Unlink a connection from all deployed workflows and test configurations, without deleting the connection itself. */
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
   disconnectConnectionFromWorkflow: Scalars['Boolean']['output'];
@@ -3197,6 +3260,10 @@ export type Mutation = {
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
+  /** Grant a named workspace member access to a connection its owner has withheld. Idempotent. (owner or admin, EE only) */
+  grantConnectionAccess: Scalars['Boolean']['output'];
+  /** Grant a named workspace member access to a project its owner has withheld. Idempotent. (owner or admin, EE only) */
+  grantProjectAccess: Scalars['Boolean']['output'];
   importAiAgent: AiAgent;
   importDataTableCsv: Scalars['Boolean']['output'];
   importOpenApiSpecification: ApiConnector;
@@ -3220,6 +3287,8 @@ export type Mutation = {
    * creating a new one.
    */
   linkEnvironmentPromotionTarget: Scalars['Boolean']['output'];
+  /** Mark all of a user's connections as pending reassignment. Returns per-row outcome so partial failures surface; a silent no-op batch does not look like an error. (admin only) */
+  markConnectionsPendingReassignment: BulkReassignResult;
   moveAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
   /** Promote a resource into another environment: creates the counterpart on first promotion, syncs it afterwards. */
   promoteToEnvironment: EnvironmentPromotionResult;
@@ -3227,6 +3296,10 @@ export type Mutation = {
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
   publishCustomComponent: CustomComponent;
+  /** Reassign all of a user's unresolved connections to a new owner. (admin only) */
+  reassignAllConnections: Scalars['Boolean']['output'];
+  /** Reassign a single connection to a new owner. Resets status to ACTIVE if pending. (admin only) */
+  reassignConnection: Scalars['Boolean']['output'];
   /**
    * Records a user-attached workflow reference as a chat
    * artifact so it appears in the sidebar artifact list. Idempotent - re-attaching the same resource hits
@@ -3264,6 +3337,10 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
+  /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
+  revokeConnectionAccess: Scalars['Boolean']['output'];
+  /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
+  revokeProjectAccess: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
@@ -3279,9 +3356,13 @@ export type Mutation = {
   saveComponentRule: ComponentRule;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
+  /** Set a connection's reach. PRIVATE withholds it from the workspace; WORKSPACE shares it. ORGANIZATION is set through createOrganizationConnection instead and is rejected here. Narrowing to PRIVATE fails while any deployment references the connection. (owner or admin, EE only) */
+  setConnectionVisibility: Scalars['Boolean']['output'];
   setDataSyncElement: DataSyncElement;
   /** Give an embedded member a role in one environment. */
   setEmbeddedUserEnvironmentRole: EmbeddedUser;
+  /** Set a project's reach. PRIVATE withholds it (and its workflows, deployments and executions) from the workspace; WORKSPACE shares it. ORGANIZATION is not supported for projects. (owner or admin, EE only) */
+  setProjectVisibility: Scalars['Boolean']['output'];
   /**
    * Give a member a role in one environment. The first such call switches the member from a
    * single workspace-wide role to per-environment roles, deleting their workspace-wide row.
@@ -3415,6 +3496,8 @@ export type Mutation = {
   updateMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   updateMcpServerUrl: Scalars['String']['output'];
   updateMcpTool?: Maybe<McpTool>;
+  /** Update an organization connection's name and tags. (admin only, EE only) */
+  updateOrganizationConnection: Scalars['Boolean']['output'];
   updateTriggerSubscriptionWebhookUrl: TriggerSubscriptionWebhookSettings;
   updateUser: AdminUser;
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
@@ -3763,6 +3846,11 @@ export type MutationCreateMcpToolArgs = {
 };
 
 
+export type MutationCreateOrganizationConnectionArgs = {
+  input: CreateOrganizationConnectionInput;
+};
+
+
 export type MutationCreateWorkflowChatAiHubChatArgs = {
   environment: Scalars['Int']['input'];
   title?: InputMaybe<Scalars['String']['input']>;
@@ -4048,6 +4136,11 @@ export type MutationDeleteMcpToolArgs = {
 };
 
 
+export type MutationDeleteOrganizationConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteRegisteredClientArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4246,6 +4339,20 @@ export type MutationGenerateWorkflowDescriptionArgs = {
 };
 
 
+export type MutationGrantConnectionAccessArgs = {
+  connectionId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationGrantProjectAccessArgs = {
+  projectId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationImportAiAgentArgs = {
   json: Scalars['String']['input'];
   projectId?: InputMaybe<Scalars['ID']['input']>;
@@ -4302,6 +4409,12 @@ export type MutationLinkEnvironmentPromotionTargetArgs = {
 };
 
 
+export type MutationMarkConnectionsPendingReassignmentArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationMoveAutomationProjectConfigurationConnectedUsersArgs = {
   connectedUserIds: Array<Scalars['ID']['input']>;
   sourceId: Scalars['ID']['input'];
@@ -4336,6 +4449,20 @@ export type MutationPublishAutomationProjectArgs = {
 
 export type MutationPublishCustomComponentArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationReassignAllConnectionsArgs = {
+  newOwnerLogin: Scalars['String']['input'];
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationReassignConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+  newOwnerLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4414,6 +4541,20 @@ export type MutationRestoreAutomationProjectVersionArgs = {
 };
 
 
+export type MutationRevokeConnectionAccessArgs = {
+  connectionId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRevokeProjectAccessArgs = {
+  projectId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationRevokeRegisteredClientGrantArgs = {
   principalName: Scalars['String']['input'];
   registeredClientId: Scalars['ID']['input'];
@@ -4486,6 +4627,13 @@ export type MutationSendTriggerSubscriptionTestEventArgs = {
 };
 
 
+export type MutationSetConnectionVisibilityArgs = {
+  connectionId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationSetDataSyncElementArgs = {
   input: SetDataSyncElementInput;
 };
@@ -4495,6 +4643,13 @@ export type MutationSetEmbeddedUserEnvironmentRoleArgs = {
   environment: EnvironmentEnum;
   role: WorkspaceRole;
   userId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetProjectVisibilityArgs = {
+  projectId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -5044,6 +5199,14 @@ export type MutationUpdateMcpToolArgs = {
 };
 
 
+export type MutationUpdateOrganizationConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+  tagIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  version: Scalars['Int']['input'];
+};
+
+
 export type MutationUpdateTriggerSubscriptionWebhookUrlArgs = {
   environmentId: Scalars['ID']['input'];
   webhookUrl: Scalars['String']['input'];
@@ -5175,6 +5338,19 @@ export type OptionsDataSource = {
   optionsLookupDependsOn?: Maybe<Array<Scalars['String']['output']>>;
 };
 
+/** An organization-scoped connection visible to all members across all workspaces. */
+export type OrganizationConnection = {
+  __typename?: 'OrganizationConnection';
+  componentName: Scalars['String']['output'];
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  environmentId: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  visibility: ResourceVisibility;
+};
+
 export type ParameterDefinitionInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   example?: InputMaybe<Scalars['String']['input']>;
@@ -5231,6 +5407,7 @@ export type Project = {
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   tags?: Maybe<Array<Maybe<Tag>>>;
+  visibility: ResourceVisibility;
 };
 
 export type ProjectDeployment = {
@@ -5545,6 +5722,8 @@ export type Query = {
   actionDefinition: ActionDefinition;
   actionDefinitions: Array<ActionDefinition>;
   adminApiKeys?: Maybe<Array<Maybe<ApiKey>>>;
+  /** Get workflows that would be affected by reassigning a user's connections. (admin only) */
+  affectedWorkflows: Array<AffectedWorkflow>;
   aiAgent?: Maybe<AiAgent>;
   aiAgentChannelDefinitions: Array<AiAgentChannelDefinition>;
   aiAgentDeployments: Array<AiAgentDeployment>;
@@ -5708,6 +5887,8 @@ export type Query = {
   connectionComponentDefinition: ComponentDefinition;
   connectionDefinition: ConnectionDefinition;
   connectionDefinitions: Array<ConnectionDefinition>;
+  /** The users a private connection has been granted to. Owner or admin only — an ordinary viewer of a shared connection must not learn who else it was handed to. (EE only) */
+  connectionGrants: Array<Scalars['Long']['output']>;
   /** The workflows that use a connection, through a deployment or through the workflow editor. */
   connectionWorkflows: Array<ConnectionWorkflow>;
   customComponent?: Maybe<CustomComponent>;
@@ -5832,6 +6013,8 @@ export type Query = {
    */
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
+  /** Get all organization-level connections, optionally filtered by environment. (admin only, EE only) */
+  organizationConnections: Array<OrganizationConnection>;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
   /**
    * Every permission scope the server recognises, grouped by the module that owns it, for composing a
@@ -5843,6 +6026,8 @@ export type Query = {
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
   project?: Maybe<Project>;
   projectDeploymentWorkflow?: Maybe<ProjectDeploymentWorkflow>;
+  /** The users a private project has been granted to. Owner or admin only; an ordinary viewer of a shared project must not learn who else it was handed to. (EE only) */
+  projectGrants: Array<Scalars['Long']['output']>;
   projectTemplate?: Maybe<ProjectTemplate>;
   projectVersionWorkflowChange: VersionWorkflowChange;
   projectVersionWorkflowChanges: VersionWorkflowChanges;
@@ -5872,6 +6057,8 @@ export type Query = {
   triggerSubscriptionWebhookSettings: TriggerSubscriptionWebhookSettings;
   triggerSubscriptions: ConnectedUserTriggerSubscriptionPage;
   unifiedApiComponentDefinitions: Array<ComponentDefinition>;
+  /** Get all connections owned by a user within a workspace, with metadata about how many workflows depend on each. (admin only) */
+  unresolvedConnections: Array<ConnectionReassignmentItem>;
   user?: Maybe<AdminUser>;
   users?: Maybe<AdminUserPage>;
   validateWorkflow: WorkflowValidationResult;
@@ -5935,6 +6122,12 @@ export type QueryActionDefinitionArgs = {
 export type QueryActionDefinitionsArgs = {
   componentName: Scalars['String']['input'];
   componentVersion: Scalars['Int']['input'];
+};
+
+
+export type QueryAffectedWorkflowsArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -6493,6 +6686,12 @@ export type QueryConnectionDefinitionsArgs = {
 };
 
 
+export type QueryConnectionGrantsArgs = {
+  connectionId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type QueryConnectionWorkflowsArgs = {
   connectionId: Scalars['ID']['input'];
 };
@@ -6921,6 +7120,11 @@ export type QueryOauth2ConsentClientArgs = {
 };
 
 
+export type QueryOrganizationConnectionsArgs = {
+  environmentId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
 export type QueryPendingApprovalsArgs = {
   environmentId?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -6945,6 +7149,12 @@ export type QueryProjectArgs = {
 
 export type QueryProjectDeploymentWorkflowArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type QueryProjectGrantsArgs = {
+  projectId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -7098,6 +7308,12 @@ export type QueryTriggerSubscriptionsArgs = {
 
 export type QueryUnifiedApiComponentDefinitionsArgs = {
   category: UnifiedApiCategory;
+};
+
+
+export type QueryUnresolvedConnectionsArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -7296,6 +7512,13 @@ export type RequestBodyDefinitionInput = {
   required?: InputMaybe<Scalars['Boolean']['input']>;
   schema: Scalars['String']['input'];
 };
+
+/** Visibility scope controlling which users can see and use a connection. */
+export enum ResourceVisibility {
+  Organization = 'ORGANIZATION',
+  Private = 'PRIVATE',
+  Workspace = 'WORKSPACE'
+}
 
 export type Resources = {
   __typename?: 'Resources';

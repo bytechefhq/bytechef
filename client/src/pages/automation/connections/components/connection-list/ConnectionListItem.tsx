@@ -1,19 +1,34 @@
 import AlertDialog from '@/components/AlertDialog';
-import {DropdownMenuItem} from '@/components/DropdownMenu/DropdownMenu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/DropdownMenu/DropdownMenu';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import TagList from '@/shared/components/TagList';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import ConnectionListItemLayout from '@/shared/components/connection/ConnectionListItemLayout';
 import ConnectionWorkflowList, {type ConnectionWorkflowI} from '@/shared/components/connection/ConnectionWorkflowList';
+import ResourceVisibilityBadge from '@/shared/components/visibility/ResourceVisibilityBadge';
+import ResourceVisibilityPicker from '@/shared/components/visibility/ResourceVisibilityPicker';
+import {useCanManageResourceSharing} from '@/shared/hooks/useCanManageResourceSharing';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
+import {useIsResourceOwnerOrTenantAdmin} from '@/shared/hooks/useIsResourceOwnerOrTenantAdmin';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
+import {useVisibilityFeatureEnabled} from '@/shared/hooks/useVisibilityFeatureEnabled';
 import {Connection, Tag} from '@/shared/middleware/automation/configuration';
 import {
     ConnectionWorkflowUsage,
+    ResourceVisibility,
+    useConnectionGrantsQuery,
     useConnectionWorkflowsQuery,
     useDisconnectConnectionFromWorkflowMutation,
+    useGrantConnectionAccessMutation,
+    useRevokeConnectionAccessMutation,
+    useSetConnectionVisibilityMutation,
+    useWorkspaceUsersQuery,
 } from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useUpdateConnectionTagsMutation} from '@/shared/mutations/automation/connectionTags.mutations';
@@ -25,11 +40,12 @@ import {
 } from '@/shared/mutations/automation/connections.mutations';
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
-import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {Link2OffIcon, Trash2Icon} from 'lucide-react';
+import {Link2OffIcon, Trash2Icon, UserCogIcon} from 'lucide-react';
 import {memo, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
+
+import ConnectionReassignmentDialog from '../ConnectionReassignmentDialog';
 
 const CONNECTION_WORKFLOWS_QUERY_KEY = ['ConnectionWorkflows'];
 
@@ -48,13 +64,21 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
     const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
     const [connectionWorkflowToDisconnect, setConnectionWorkflowToDisconnect] = useState<ConnectionWorkflowI>();
     const [workflowsOpen, setWorkflowsOpen] = useState(false);
+    const [showReassignmentDialog, setShowReassignmentDialog] = useState(false);
+    const [showVisibilityMenu, setShowVisibilityMenu] = useState(false);
 
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-    const currentUserLogin = useAuthenticationStore((state) => state.account?.login);
+    const {enabled: visibilityFeatureEnabled, workspaceId: currentWorkspaceId} = useVisibilityFeatureEnabled();
 
-    const canEdit = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_EDIT');
-    const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_DELETE');
+    const hasConnectionDeleteScope = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_DELETE');
+    const hasConnectionEditScope = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_EDIT');
+    const canManageResourceSharing = useCanManageResourceSharing(connection.createdBy);
+    const isConnectionOwnerOrTenantAdmin = useIsResourceOwnerOrTenantAdmin(connection.createdBy);
     const isTenantAdmin = useIsTenantAdmin();
+
+    const canEdit = hasConnectionEditScope && isConnectionOwnerOrTenantAdmin;
+    const canDelete = hasConnectionDeleteScope && isConnectionOwnerOrTenantAdmin;
+    const canManageSharing =
+        visibilityFeatureEnabled && canManageResourceSharing && connection.visibility !== 'ORGANIZATION';
 
     const queryClient = useQueryClient();
     const {openProjectWorkflow} = useOpenInProject();
@@ -63,6 +87,30 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         {connectionId: String(connection.id)},
         {enabled: workflowsOpen && connection.id !== undefined}
     );
+
+    const invalidateConnections = () => {
+        queryClient.invalidateQueries({queryKey: ConnectionKeys.connections});
+        queryClient.invalidateQueries({queryKey: ComponentDefinitionKeys.componentDefinitions});
+    };
+
+    const invalidateConnectionGrants = () => {
+        queryClient.invalidateQueries({queryKey: ['ConnectionGrants']});
+    };
+
+    const setConnectionVisibilityMutation = useSetConnectionVisibilityMutation({
+        onSuccess: () => {
+            invalidateConnections();
+            invalidateConnectionGrants();
+        },
+    });
+
+    const grantConnectionAccessMutation = useGrantConnectionAccessMutation({
+        onSuccess: () => invalidateConnectionGrants(),
+    });
+
+    const revokeConnectionAccessMutation = useRevokeConnectionAccessMutation({
+        onSuccess: () => invalidateConnectionGrants(),
+    });
 
     const deleteConnectionMutation = useDeleteConnectionMutation({
         onSuccess: () => {
@@ -135,6 +183,20 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         },
     });
 
+    // Only a withheld connection can have a meaningful audience, so the two lookups the picker needs are skipped for
+    // the workspace-visible majority until the sharing menu is opened.
+    const isWithheld = connection.visibility === 'PRIVATE';
+
+    const connectionGrantsQuery = useConnectionGrantsQuery(
+        {connectionId: String(connection.id), workspaceId: String(currentWorkspaceId)},
+        {enabled: canManageSharing && (isWithheld || showVisibilityMenu) && !!connection.id && !!currentWorkspaceId}
+    );
+
+    const workspaceUsersQuery = useWorkspaceUsersQuery(
+        {workspaceId: String(currentWorkspaceId)},
+        {enabled: canManageSharing && (isWithheld || showVisibilityMenu) && !!currentWorkspaceId}
+    );
+
     const componentDefinition = useMemo(() => {
         const matchingComponentDefinitions = componentDefinitions.filter(
             (definition) => definition.name === connection.componentName
@@ -168,12 +230,14 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         [connectionWorkflowsData, openProjectWorkflow]
     );
 
-    const canReplaceCredentials =
-        isTenantAdmin || (!!connection.createdBy && connection.createdBy === currentUserLogin);
-
     const canDisconnect = canDelete && connection.active === true;
+    const canReassign =
+        visibilityFeatureEnabled &&
+        isTenantAdmin &&
+        connection.status === 'PENDING_REASSIGNMENT' &&
+        !!connection.createdBy;
 
-    const hasSecondaryActions = canDisconnect || canDelete;
+    const hasSecondaryActions = canDisconnect || canDelete || canReassign;
 
     const handleAlertDeleteDialogClick = () => {
         if (connection.id) {
@@ -200,6 +264,65 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         }
     };
 
+    const grantedUserIds = (connectionGrantsQuery.data?.connectionGrants ?? []).map(Number);
+
+    const workspaceMembers = (workspaceUsersQuery.data?.workspaceUsers ?? []).map((workspaceUser) => ({
+        label: workspaceUser.user?.email ?? `User ${workspaceUser.userId}`,
+        userId: Number(workspaceUser.userId),
+    }));
+
+    const renderVisibilityPicker = () => {
+        if (!canManageSharing || !connection.id || !currentWorkspaceId) {
+            return null;
+        }
+
+        const connectionIdStr = String(connection.id);
+        const workspaceIdStr = String(currentWorkspaceId);
+
+        return (
+            <div className="min-w-64 p-3">
+                <ResourceVisibilityPicker
+                    grantedUserIds={grantedUserIds}
+                    onGrantedUserIdsChange={(nextUserIds) => {
+                        // Diff rather than replace: the server has no set-grants operation, and expressing it as
+                        // one would mean revoking every grant and re-adding it on each keystroke.
+                        grantedUserIds
+                            .filter((userId) => !nextUserIds.includes(userId))
+                            .forEach((userId) =>
+                                revokeConnectionAccessMutation.mutate({
+                                    connectionId: connectionIdStr,
+                                    userId: String(userId),
+                                    workspaceId: workspaceIdStr,
+                                })
+                            );
+
+                        nextUserIds
+                            .filter((userId) => !grantedUserIds.includes(userId))
+                            .forEach((userId) =>
+                                grantConnectionAccessMutation.mutate({
+                                    connectionId: connectionIdStr,
+                                    userId: String(userId),
+                                    workspaceId: workspaceIdStr,
+                                })
+                            );
+                    }}
+                    onVisibilityChange={(visibility) =>
+                        setConnectionVisibilityMutation.mutate({
+                            connectionId: connectionIdStr,
+                            // The picker speaks plain strings so it does not depend on generated GraphQL types.
+                            // The generated enum's values are exactly those strings, so this is a representation
+                            // cast rather than a claim about the value.
+                            visibility: visibility as ResourceVisibility,
+                            workspaceId: workspaceIdStr,
+                        })
+                    }
+                    visibility={connection.visibility || 'WORKSPACE'}
+                    workspaceMembers={workspaceMembers}
+                />
+            </div>
+        );
+    };
+
     useEffect(() => {
         if (arrived) {
             setWorkflowsOpen(true);
@@ -210,6 +333,31 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         <ConnectionListItemLayout
             active={connection.active}
             arrived={arrived}
+            badges={
+                visibilityFeatureEnabled &&
+                (canManageSharing && connection.id && currentWorkspaceId ? (
+                    <DropdownMenu onOpenChange={setShowVisibilityMenu}>
+                        <DropdownMenuTrigger asChild>
+                            <button
+                                aria-label="Change visibility"
+                                className="cursor-pointer rounded-sm hover:bg-gray-100"
+                                type="button"
+                            >
+                                <ResourceVisibilityBadge
+                                    grantedUserCount={grantedUserIds.length}
+                                    visibility={connection.visibility || 'WORKSPACE'}
+                                />
+                            </button>
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent align="start" className="p-0">
+                            {renderVisibilityPicker()}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                ) : (
+                    <ResourceVisibilityBadge visibility={connection.visibility || 'WORKSPACE'} />
+                ))
+            }
             createdDate={connection.createdDate}
             credentialStatus={connection.credentialStatus}
             expandLabel="Workflows"
@@ -225,6 +373,14 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
             menuItems={
                 hasSecondaryActions && (
                     <>
+                        {canReassign && (
+                            <DropdownMenuItem
+                                icon={<UserCogIcon />}
+                                label="Reassign owner"
+                                onClick={() => setShowReassignmentDialog(true)}
+                            />
+                        )}
+
                         {canDisconnect && (
                             <DropdownMenuItem
                                 icon={<Link2OffIcon />}
@@ -310,6 +466,15 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
                 title={`Disconnect ${connection.name} from ${connectionWorkflowToDisconnect?.workflowName}?`}
             />
 
+            {canReassign && connection.createdBy && currentWorkspaceId && (
+                <ConnectionReassignmentDialog
+                    onClose={() => setShowReassignmentDialog(false)}
+                    open={showReassignmentDialog}
+                    userLogin={connection.createdBy}
+                    workspaceId={currentWorkspaceId}
+                />
+            )}
+
             {showEditDialog && componentDefinitions && (
                 <ConnectionDialog
                     componentDefinitions={componentDefinitions}
@@ -321,7 +486,7 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
                     platformType={PlatformType.AUTOMATION}
                     useGetConnectionTagsQuery={useGetConnectionTagsQuery}
                     useUpdateConnectionCredentialsMutation={
-                        canReplaceCredentials ? useUpdateConnectionCredentialsMutation : undefined
+                        canEdit ? useUpdateConnectionCredentialsMutation : undefined
                     }
                     useUpdateConnectionMutation={useUpdateConnectionMutation}
                 />

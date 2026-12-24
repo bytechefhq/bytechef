@@ -48,6 +48,7 @@ const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'audit-events',
     'billing',
     'components',
+    'connections',
     'git-configuration',
     'global-custom-roles',
     'identity-providers',

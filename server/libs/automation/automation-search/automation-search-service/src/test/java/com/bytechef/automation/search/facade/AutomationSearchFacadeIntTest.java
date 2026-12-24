@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacadeImpl;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.automation.configuration.service.WorkspaceServiceImpl;
 import com.bytechef.automation.search.SearchAssetProvider;
@@ -341,7 +342,7 @@ class AutomationSearchFacadeIntTest {
     @EnableAutoConfiguration
     @Import({
         AutomationSearchFacadeImpl.class, CacheConfiguration.class, CurrentUserResolverImpl.class,
-        LiquibaseConfiguration.class,
+        DefaultResourceVisibilityResolver.class, LiquibaseConfiguration.class,
         PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class, UserCallback.class, UserServiceImpl.class,
         WorkspaceFacadeImpl.class, WorkspaceServiceImpl.class
     })
