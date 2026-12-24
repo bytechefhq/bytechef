@@ -154,6 +154,12 @@ public class AppServiceImpl implements AppService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> getProjectIds(@Nullable Long workspaceId) {
+        return Set.copyOf(appRepository.findProjectIds(workspaceId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Set<Long> getProjectIdsWithAcceptedApps(Collection<Long> projectIds) {
         if (projectIds.isEmpty()) {
             return Set.of();

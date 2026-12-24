@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
@@ -62,6 +63,10 @@ import org.springframework.security.access.AccessDeniedException;
  * @version ee
  */
 class AppProjectDeploymentIntTest extends AbstractAppDeploymentIntTest {
+
+    private static final String API_ENDPOINT_DEFINITION = """
+        {"label": "Endpoint", "tasks": [], "triggers": [
+            {"name": "trigger_1", "type": "apiPlatform/v1/newApiRequest"}]}""";
 
     @Autowired
     private AppReachResolver appReachResolver;
@@ -739,6 +744,37 @@ class AppProjectDeploymentIntTest extends AbstractAppDeploymentIntTest {
                 workspaceId, (long) Environment.PRODUCTION.ordinal(), projectId, null, true))
                     .extracting(ProjectDeploymentDTO::id)
                     .containsExactly(projectDeploymentId);
+    }
+
+    @Test
+    void testADeploymentOfAProjectWithAnAppAndOnlyApiEndpointsIsListed() {
+        deleteWorkflows();
+
+        long otherProjectId = createProject("Only endpoints");
+
+        addApiEndpointWorkflow(projectId);
+        addApiEndpointWorkflow(otherProjectId);
+
+        long appId = publishStandaloneApp("sendMessage");
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        deploy(1, Environment.PRODUCTION);
+        projectDeploymentFacade.deployProject(otherProjectId, 1, Environment.PRODUCTION, "Only endpoints", null);
+
+        appFacade.deleteApp(appId);
+
+        assertThat(projectFacade.getWorkspaceProjects(false, null, false, true, null, null, workspaceId))
+            .extracting(ProjectDTO::id)
+            .containsExactly(projectId);
+        assertThat(projectService.getProjects(false, null, true, null, null, null))
+            .extracting(Project::getId)
+            .contains(projectId)
+            .doesNotContain(otherProjectId);
+    }
+
+    private void addApiEndpointWorkflow(long workflowProjectId) {
+        projectWorkflowFacade.addWorkflow(workflowProjectId, API_ENDPOINT_DEFINITION);
     }
 
     private void deleteWorkflows() {

@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -33,6 +34,10 @@ public interface ProjectContentContributor {
     Map<String, byte[]> exportProjectContent(long projectId, int projectVersion);
 
     void importProjectContent(long projectId, long workspaceId, Map<String, byte[]> files);
+
+    default Set<Long> getProjectIdsWithDeployableContent(@Nullable Long workspaceId) {
+        return Set.of();
+    }
 
     default Set<Long> getProjectIdsWithPublishableContent(Collection<Long> projectIds) {
         return Set.of();

@@ -143,6 +143,28 @@ class AppProjectH2IntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testADeployedProjectWithAnAppAndOnlyApiEndpointsIsListed() {
+        long appId = createAcceptedStandaloneApp("Portal");
+        long otherProjectId = createProject("Only endpoints");
+
+        for (long workflowProjectId : List.of(projectId, otherProjectId)) {
+            projectWorkflowFacade.addWorkflow(
+                workflowProjectId,
+                """
+                    {"label": "Endpoint", "tasks": [], "triggers": [
+                        {"name": "trigger_1", "type": "apiPlatform/v1/newApiRequest"}]}""");
+        }
+
+        publishProject();
+        insertAppInstance(appId, Environment.PRODUCTION, AppHostingTarget.VERCEL);
+
+        assertThat(projectService.getProjects(false, null, true, null, null, workspaceId)).extracting(Project::getId)
+            .containsExactly(projectId);
+        assertThat(projectService.getProjects(false, null, null, null, null, null)).extracting(Project::getId)
+            .containsExactly(projectId);
+    }
+
+    @Test
     void testAppRepositoryQueries() {
         long appId = createAcceptedStandaloneApp("Portal");
         String uuid = getUuid(appId);

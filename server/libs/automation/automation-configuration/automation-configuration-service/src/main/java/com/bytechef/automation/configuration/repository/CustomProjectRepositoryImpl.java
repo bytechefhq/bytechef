@@ -17,10 +17,12 @@
 package com.bytechef.automation.configuration.repository;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -41,8 +43,8 @@ public class CustomProjectRepositoryImpl implements CustomProjectRepository {
 
     @Override
     public List<Project> findAllProjects(
-        Boolean apiCollections, Long categoryId, Boolean projectDeployments, Long tagId, Integer status,
-        Long workspaceId) {
+        Boolean apiCollections, Long categoryId, Boolean projectDeployments,
+        Set<Long> projectIdsWithDeployableContent, Long tagId, Integer status, Long workspaceId) {
 
         List<Object> arguments = new ArrayList<>();
         String query = "SELECT DISTINCT project.*, LOWER(project.name) AS lower_name FROM project ";
@@ -73,7 +75,25 @@ public class CustomProjectRepositoryImpl implements CustomProjectRepository {
             if (apiCollections) {
                 query += "AND workflow.definition LIKE '%newApiRequest%' ";
             } else {
-                query += "AND (project_workflow.id IS NULL OR workflow.definition NOT LIKE '%newApiRequest%') ";
+                query += "AND (project_workflow.id IS NULL OR workflow.definition NOT LIKE '%newApiRequest%'";
+
+                if (!projectIdsWithDeployableContent.isEmpty()) {
+                    arguments.addAll(projectIdsWithDeployableContent);
+
+                    String placeholders = String.join(
+                        ", ", Collections.nCopies(projectIdsWithDeployableContent.size(), "?"));
+
+                    query += " OR (project.id IN (" + placeholders + ")";
+
+                    if (projectDeployments != null && projectDeployments) {
+                        query += " AND " + projectOwnershipService.getExcludeProjectDeploymentsCondition(
+                            EnumSet.allOf(ProjectDeploymentOwner.class), "project_deployment.id");
+                    }
+
+                    query += ")";
+                }
+
+                query += ") ";
             }
         }
 
