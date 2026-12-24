@@ -190,9 +190,10 @@ public final class AppNeedRules {
 
     private static boolean areLinksWithin(Map<String, LinkNeed> links, Map<String, LinkNeed> confirmedLinks) {
         for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
+            LinkNeed link = entry.getValue();
             LinkNeed confirmedLink = confirmedLinks.get(entry.getKey());
 
-            if (confirmedLink == null || !isLinkWithin(entry.getValue(), confirmedLink)) {
+            if (link == null || confirmedLink == null || !isLinkWithin(link, confirmedLink)) {
                 return false;
             }
         }
@@ -272,7 +273,7 @@ public final class AppNeedRules {
     private static Map<String, Object> toCanonicalForm(LinkNeed link) {
         Map<String, Object> canonicalForm = new TreeMap<>();
 
-        canonicalForm.put("columns", toCanonicalMap(link.columns(), Enum::name));
+        canonicalForm.put("columns", toCanonicalMap(link.columns(), AppNeedRules::toCanonicalType));
 
         String labelColumn = link.labelColumn();
 
@@ -293,7 +294,7 @@ public final class AppNeedRules {
         Map<String, LinkNeed> links = need.links();
 
         if (!links.isEmpty()) {
-            canonicalForm.put("links", toCanonicalMap(links, AppNeedRules::toCanonicalForm));
+            canonicalForm.put("links", toCanonicalMap(links, AppNeedRules::toCanonicalLink));
         }
 
         canonicalForm.put(
@@ -326,6 +327,10 @@ public final class AppNeedRules {
         return canonicalForm;
     }
 
+    private static @Nullable Object toCanonicalLink(@Nullable LinkNeed link) {
+        return link == null ? null : toCanonicalForm(link);
+    }
+
     private static <T> Map<String, Object> toCanonicalMap(Map<String, T> values, Function<T, Object> toCanonicalForm) {
         Map<String, Object> canonicalMap = new TreeMap<>();
 
@@ -334,6 +339,10 @@ public final class AppNeedRules {
         }
 
         return canonicalMap;
+    }
+
+    private static @Nullable Object toCanonicalType(@Nullable ColumnType columnType) {
+        return columnType == null ? null : columnType.name();
     }
 
     private static Map<String, Object> toCanonicalValues(Map<String, AppServerSetValue> serverSetValues) {

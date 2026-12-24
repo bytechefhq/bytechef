@@ -10,8 +10,6 @@ package com.bytechef.ee.automation.app.needs;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,7 +43,7 @@ public record AppNeeds(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, LinkNeed> links) {
 
         public TableNeed {
-            links = withoutNullValues(links);
+            links = links == null ? Map.of() : links;
         }
 
         public TableNeed(
@@ -61,7 +59,7 @@ public record AppNeeds(
     public record LinkNeed(String tableName, Map<String, ColumnType> columns, String labelColumn) {
 
         public LinkNeed {
-            columns = withoutNullValues(columns);
+            columns = columns == null ? Map.of() : columns;
         }
     }
 
@@ -73,21 +71,5 @@ public record AppNeeds(
 
     @SuppressFBWarnings("EI")
     public record ApiCollectionNeed(String name, List<String> endpoints) {
-    }
-
-    private static <T> Map<String, T> withoutNullValues(@Nullable Map<String, T> values) {
-        if (values == null) {
-            return Map.of();
-        }
-
-        Map<String, T> presentValues = new LinkedHashMap<>();
-
-        for (Map.Entry<String, T> entry : values.entrySet()) {
-            if (entry.getValue() != null) {
-                presentValues.put(entry.getKey(), entry.getValue());
-            }
-        }
-
-        return Collections.unmodifiableMap(presentValues);
     }
 }

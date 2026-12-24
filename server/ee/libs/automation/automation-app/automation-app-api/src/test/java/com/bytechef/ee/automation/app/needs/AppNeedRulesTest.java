@@ -548,12 +548,27 @@ class AppNeedRulesTest {
 
         Map<String, LinkNeed> links = need.links();
 
-        assertThat(links).containsOnlyKeys("customer", "owner");
-        assertThat(links.get("customer")).isEqualTo(
-            new LinkNeed("customers", Map.of("name", ColumnType.STRING), null));
+        LinkNeed customerLink = links.get("customer");
+
+        assertThat(links).containsOnlyKeys("customer", "supplier", "owner");
+        assertThat(links.get("supplier")).isNull();
+        assertThat(customerLink.columns()).containsOnlyKeys("name", "city")
+            .containsEntry("name", ColumnType.STRING)
+            .containsEntry("city", null);
         assertThat(links.get("owner")).isEqualTo(new LinkNeed(null, Map.of(), null));
         assertThat(AppNeedRules.hash(need)).hasSize(64);
         assertThat(AppNeedRules.isWithin(need, withLinks(Map.of()))).isFalse();
+        assertThat(AppNeedRules.isWithin(need, need)).isFalse();
+        assertThat(AppNeedRules.isWithin(withCustomerLink(CUSTOMER_LINK), need)).isFalse();
+
+        TableNeed needWithoutLinks = JsonUtils.read(
+            """
+                {"tableName": "stock", "columns": {}, "operations": [], "ownerColumn": null, "writableColumns": [],
+                 "serverSetValues": {}, "links": null}
+                """,
+            TableNeed.class);
+
+        assertThat(needWithoutLinks.links()).isEmpty();
     }
 
     @Test
