@@ -868,7 +868,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
         DataTableSummaryQuery summaryQuery = new DataTableSummaryQuery(
-            columnSpecs, summary, isH2(), this::escapeIdentifier);
+            columnSpecs, summary, isH2(), this::escapeIdentifier,
+            linkSpec -> getLinkedTable(linkSpec, environmentId));
         WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
 
         List<String> zoneParameters = summaryQuery.zoneParameters();
@@ -1845,6 +1846,14 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             .orElseThrow(() -> new IllegalArgumentException(
                 "Unknown column: %s; available columns: %s".formatted(
                     columnName, String.join(", ", getColumnNames(columnSpecs)))));
+    }
+
+    private DataTableSummaryQuery.LinkedTable getLinkedTable(LinkSpec linkSpec, long environmentId) {
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(
+            environmentId, linkSpec.targetDataTableId());
+
+        return new DataTableSummaryQuery.LinkedTable(
+            escapeIdentifier(physicalName), listPhysicalColumns(physicalName));
     }
 
     private void checkHasId(long dataTableId, String physicalName) {
