@@ -682,8 +682,11 @@ column in `columns` and in `links`:
 - **Writing.** The app sends the id or an object with an `id`, or `null`. The server checks that the row exists.
 - **Filters.** Only equal, not equal, empty and not empty, and only with ids. Rows can't be sorted by a link.
 - **`options {key, column, search, limit, offset}`** returns the rows a person can choose from as `{options,
-  isTruncated}`: at most 50 for one call, a search of at most 200 characters in the label column. It needs a link the
-  app may write and `CREATE` or `UPDATE`, else 403 `APP_OPERATION_NOT_ALLOWED`. In the app it is `LinkSelect`.
+  isTruncated}`: at most 50 for one call, an `offset` of at most 10,000, a search of at most 200 characters in the label
+  column. It needs a link the app may write and `CREATE` or `UPDATE`, else 403 `APP_OPERATION_NOT_ALLOWED`. A column that
+  is no link gets 400 `APP_DATA_TABLE_REQUEST_INVALID`. Each of its up to three queries stops after
+  `bytechef.app.data-table.summary-timeout`: 504 `APP_DATA_TABLE_TIMEOUT`. In the app it is `LinkSelect`, which always
+  starts at offset 0.
 - **Summaries** group by the linked row, so two customers with one name are two groups. The answer carries the label and
   the id: `customer` and `customerId` in `useSummary`.
 
@@ -709,17 +712,25 @@ ids to the other environment.
 
 **A moved link** points to another table than the stored id, or the column is no longer a link. Every call to that table
 need answers 409 `APP_DATA_TABLE_UNAVAILABLE`, and nothing of the new table shows. The need counts as missing, and
-`linkColumn` of `appMissingNeeds` names the column. So a new version, a promotion and switching the app on are refused
-with `APP_NEEDS_NOT_CONFIRMED` until a person confirms again. That works when the new table has the name in the need, for
-example after it was deleted and created again. For a table with another name the need has to be changed first.
+`linkColumn` of `appMissingNeeds` names the first such column. Switching the app on is refused with
+`APP_NEEDS_NOT_CONFIRMED` until a person confirms again. So are a new version and a promotion, but only while the app is
+switched on in that deployment. Confirming works when the new table has the name in the need, for example after it was
+deleted and created again. For a table with another name the need has to be changed first.
+
+A move doesn't switch the app off. `AppInstance.movedLinks` names every moved column of the tables the live version uses,
+and `AppConfirmedNeed.movedLinkColumns` those of one confirmed need. The row of the app in the deployment, its panel and
+the **Preview** tab show them and who can confirm again. `AppMovedLinks` reads the links of all instances in a list
+together. An app whose links didn't move costs no query of its own.
 
 **Deleting.** A link has a rule for the deletion of the row it points to: `BLOCK` or `CLEAR`. An app deletes rows only
 when every link to its table has `BLOCK`, because `CLEAR` would change rows of a table that the app may not touch. The
 rule is checked when a person confirms a need with `DELETE`, and before and after each delete in its transaction. Links
 in tables the app doesn't know count too. New link columns of a plan in AI Hub always get `BLOCK`.
 
-**What the app is told.** The texts are fixed and name no table, column or id of other data. The last one stands for
-every other error of the data table. The real reason is in the server log.
+**What the app is told.** The texts are fixed and name no table, column or id of other data. The last one stands for the
+errors of the data table that have no text of their own. A value that can't be stored, the storage limit, an unknown
+column and a wrong comparison of a link have one. For the first, second and last row of this list the real reason is in
+the server log. The third is refused before anything is deleted, without a log line.
 
 | Error | Text |
 |---|---|
@@ -2646,6 +2657,14 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - Choosing the same table again in the needs editor adds its new plain columns to the need. **What saving accepts** lists
   them.
 - `useTable` shows a changed label only after a reload, because a write to the linked table reloads only that table.
+- After a linked table is renamed, the **Preview** tab, the dialog that confirms the needs, the panel of the deployed app
+  and the text of a promotion still show the name in the need. The server compares the id, so the app keeps working.
+- A delete and a change of a link at the same moment can block each other when two tables link to the same table. The
+  database then stops one of them. If it is the delete, the app gets the general 500, nothing is deleted, and a second try
+  works.
+- A chart made from `data` remembers which labels are links for the 10,000 links used last. For older ones, two rows with
+  the same name become one line or give an error. A chart of a summary isn't affected.
+- A select with two empty options goes back to the first one.
 
 ### Execution and proxy
 
