@@ -73,6 +73,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -140,6 +141,23 @@ class SlackTypedAnswerHandlerTest {
     @Test
     void testAMessageSharedWithTheChannelIsAnAnswer() throws Exception {
         assertAnswers(threadQuestion(1), changedEvent("subtype", "thread_broadcast"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "R&amp;D, R&D", "&lt;b&gt;, <b>", "&amp;lt;, &lt;", "<@U2> knows, <@U2> knows",
+        "<https://example.com|label>, <https://example.com|label>"
+    })
+    void testAReplyIsReadAsThePersonTypedIt(String text, String reply) throws Exception {
+        openQuestionService.add(threadQuestion(1));
+
+        when(jobResumeFacade.resumeJobWithReply(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+
+        expectAnsweredMessage();
+
+        assertThat(handle(body(changedEvent("text", text)))).isEqualTo(Result.ANSWERED);
+
+        verify(jobResumeFacade).resumeJobWithReply(RESUME_ID, reply, RESPONDER);
     }
 
     @Test

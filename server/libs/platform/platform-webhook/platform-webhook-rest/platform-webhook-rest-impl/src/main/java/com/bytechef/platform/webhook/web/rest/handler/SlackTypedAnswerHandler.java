@@ -167,7 +167,7 @@ public class SlackTypedAnswerHandler {
             }
 
             jobResumeOutcome = jobResumeFacade.resumeJobWithReply(
-                openQuestion.getResumeId(), typedMessage.text(),
+                openQuestion.getResumeId(), unescape(typedMessage.text()),
                 Responder.slack(
                     typedMessage.userId(), typedMessage.mention(), Set.of(openQuestion.getConnectionId())));
         } catch (Exception exception) {
@@ -391,6 +391,12 @@ public class SlackTypedAnswerHandler {
 
     private static Result toFailedLookupResult(int retryNumber) {
         return retryNumber >= LAST_RETRY_NUMBER ? Result.PASSED_ON : Result.RETRY;
+    }
+
+    private static String unescape(String text) {
+        return text.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&");
     }
 
     public enum Result {
