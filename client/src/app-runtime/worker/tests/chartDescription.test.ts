@@ -984,6 +984,42 @@ describe('createChartDescription', () => {
             expect(chartDescription.isAnswered({...answeredOptions, summary: {...summary, error: ERROR}})).toBe(false);
         });
 
+        it('keeps what is drawn while a summary without groups loads', () => {
+            const summary = rememberStatus();
+
+            const summaryOptions: ChartOptionsI = {series: TOTAL, summary, title: 'Old', type: 'bar', x: 'status'};
+            const dataOptions: ChartOptionsI = {data: GROUPS, series: TOTAL, title: 'Old', type: 'bar', x: 'status'};
+
+            const loadingOptions: ChartOptionsI = {
+                ...NEW_OPTIONS,
+                summary: {groups: [], isLoading: true},
+                type: 'bar',
+            };
+
+            const getOptions = (options: ChartOptionsI, drawnOptions?: ChartOptionsI) =>
+                chartDescription.getShownOptions(options, undefined, drawnOptions);
+
+            expect(getOptions(loadingOptions, summaryOptions)).toEqual({
+                ...summaryOptions,
+                summary: {error: null, groups: summary.groups, isLoading: true},
+            });
+            expect(getOptions(loadingOptions, dataOptions)).toEqual(dataOptions);
+            expect(getOptions(loadingOptions)).toBe(loadingOptions);
+
+            const brokenOptions = {...NEW_OPTIONS, summary: {isLoading: true}} as unknown as ChartOptionsI;
+
+            expect(chartDescription.getShownOptions(brokenOptions, dataOptions, dataOptions)).toEqual(dataOptions);
+
+            for (const otherSummary of [
+                {error: ERROR, groups: []},
+                {groups: GROUPS, isLoading: true},
+            ]) {
+                const otherOptions: ChartOptionsI = {...NEW_OPTIONS, summary: otherSummary, type: 'bar'};
+
+                expect(getOptions(otherOptions, summaryOptions)).toBe(otherOptions);
+            }
+        });
+
         it('reports no mistake for options that do not fit the old groups', () => {
             const summary = rememberStatus();
 
