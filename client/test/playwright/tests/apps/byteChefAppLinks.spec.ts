@@ -397,9 +397,10 @@ test.describe('Linked data tables in apps run by ByteChef', () => {
 
         await expect(app.getByRole('alert').filter({hasText: UNAVAILABLE_MESSAGE})).toBeVisible();
 
-        await expect(app.getByRole('group', {exact: true, name: 'Requests per customer'})).toContainText(
-            UNAVAILABLE_MESSAGE
-        );
+        await expect(
+            app.getByText(UNAVAILABLE_MESSAGE, {exact: true}),
+            'the picker and the chart show the error'
+        ).toHaveCount(2);
 
         await expect(app.getByRole('button', {name: /^Edit /})).toHaveCount(0);
 

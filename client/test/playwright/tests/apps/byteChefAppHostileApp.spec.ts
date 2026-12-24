@@ -68,7 +68,7 @@ const toStatus = (answer: unknown): number => {
         return 404;
     }
 
-    return answer.startsWith('The app may not') ? 403 : 400;
+    return answer.startsWith('The app may not choose') ? 403 : 400;
 };
 
 const toColumnAnswer = (column: string) => `'${column}' is not a column of the data table`;
