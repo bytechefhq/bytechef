@@ -1,13 +1,16 @@
 import Button from '@/components/Button/Button';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
+import {LinkDialog} from './LinkDialog';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
+import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
 
 export interface ViewerPageProps {
@@ -38,6 +41,7 @@ const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
     const [isSessionEnded, setIsSessionEnded] = useState(false);
+    const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
@@ -154,6 +158,14 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         }
     }, [state]);
 
+    const closeLinkDialog = useCallback(() => setLinkAddress(undefined), []);
+
+    const openLink = useCallback(() => {
+        if (linkAddress) {
+            window.open(linkAddress.href, '_blank', 'noopener,noreferrer');
+        }
+    }, [linkAddress]);
+
     useEffect(() => () => previewReports?.close(), [previewReports]);
 
     useEffect(() => {
@@ -179,6 +191,15 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
         const sendCall = createCallSender(instanceId);
 
+        const receiveReport = (report: AppReportI) => {
+            previewRun?.reportError(report);
+
+            setReports(({count, latest}) => ({
+                count: count + 1,
+                latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
+            }));
+        };
+
         const session = startAppSession({
             container: containerRef.current,
             frameDocument,
@@ -190,15 +211,21 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                 setState({app, end, type: 'ended'});
             },
-            onRendered: () => previewRun?.reportRendered(),
-            onReport: (report) => {
-                previewRun?.reportError(report);
+            onOpenLink: (address) => {
+                const openableAddress = toOpenableAddress(address, [window.location.origin, app.publicUrl]);
 
-                setReports(({count, latest}) => ({
-                    count: count + 1,
-                    latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
-                }));
+                if (openableAddress) {
+                    setLinkAddress((currentAddress) => currentAddress ?? openableAddress);
+                } else if (parseLinkAddress(address)) {
+                    receiveReport({
+                        kind: 'error',
+                        message: 'A link to the address of ByteChef cannot be opened from an app.',
+                        where: 'event',
+                    });
+                }
             },
+            onRendered: () => previewRun?.reportRendered(),
+            onReport: receiveReport,
             sendCall: async (call, signal) => {
                 try {
                     return await sendCall(call, signal);
@@ -220,6 +247,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             session.stop();
 
             sessionRef.current = null;
+
+            setLinkAddress(undefined);
 
             run.finish('clean');
         };
@@ -273,6 +302,10 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                     {state.type === 'ended' && <EndMessage end={state.end} />}
                 </main>
+            )}
+
+            {state.type === 'running' && linkAddress && (
+                <LinkDialog address={linkAddress} onClose={closeLinkDialog} onOpen={openLink} />
             )}
         </div>
     );

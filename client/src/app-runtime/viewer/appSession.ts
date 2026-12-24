@@ -26,6 +26,7 @@ export interface AppSessionOptionsI {
     frameDocument: string;
     onCallError: (error: Error) => void;
     onEnd: (end: AppEndI) => void;
+    onOpenLink: (address: string) => void;
     onRendered: () => void;
     onReport: (report: AppReportI) => void;
     sendCall: (call: CallRequestI, signal: AbortSignal) => Promise<unknown>;
@@ -59,6 +60,7 @@ export function startAppSession({
     frameDocument,
     onCallError,
     onEnd,
+    onOpenLink,
     onRendered,
     onReport,
     sendCall,
@@ -221,6 +223,10 @@ export function startAppSession({
             receiveReport(data.kind, data);
         } else if (data.kind === 'rendered') {
             receiveRendered(data);
+        } else if (data.kind === 'openLink') {
+            if (typeof data.address === 'string') {
+                onOpenLink(data.address);
+            }
         } else if (data.kind === 'pong') {
             heartbeat.receive(data.sequence);
         } else if (data.kind === 'budgetExceeded') {
