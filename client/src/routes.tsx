@@ -1,6 +1,7 @@
 import ImportApp from '@/ImportApp';
 import AiHubEnabled from '@/ee/pages/automation/ai-hub/AiHubEnabled';
 import AiHubPageSkeleton from '@/ee/pages/automation/ai-hub/AiHubPageSkeleton';
+import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/AppEventListSkeleton';
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import ConnectedUserListSkeleton from '@/ee/pages/embedded/connected-users2/components/ConnectedUserListSkeleton';
@@ -863,18 +864,26 @@ export const loadEnvironments = async (queryClient: QueryClient) => {
     }
 };
 
-export const redirectAutomationIndex = async (queryClient: QueryClient) => {
-    await ensureApplicationInfoLoaded();
+const isAiHubFirstPage = async () => {
+    if (!useAiHubSettingsStore.getState().firstPage) {
+        return false;
+    }
+
+    try {
+        await ensureApplicationInfoLoaded();
+    } catch {
+        return false;
+    }
 
     const {ai, application} = applicationInfoStore.getState();
 
+    return application?.edition === EditionType.EE && ai.hub.enabled;
+};
+
+export const redirectAutomationIndex = async (queryClient: QueryClient) => {
     const automationIndexRedirectPath = await loadAutomationIndexRedirect(queryClient);
 
-    if (
-        application?.edition === EditionType.EE &&
-        ai.hub.enabled &&
-        automationIndexRedirectPath !== AUTOMATION_GETTING_STARTED_ROUTE_PATH
-    ) {
+    if (automationIndexRedirectPath !== AUTOMATION_GETTING_STARTED_ROUTE_PATH && (await isAiHubFirstPage())) {
         return redirect('ai-hub');
     }
 

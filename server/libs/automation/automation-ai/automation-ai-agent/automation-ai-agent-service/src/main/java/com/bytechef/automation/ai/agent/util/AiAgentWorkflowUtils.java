@@ -25,13 +25,13 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.AI_AGEN
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_COMPONENT;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_EXPIRES_IN_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_EXPIRES_IN_UNIT_PARAM;
-import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_ELEMENT_NAME;
-import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NAME_PARAM;
-import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NAME_VALUE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NODE_SUFFIX;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TASK_CHANNEL_ELEMENT_NAME;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TASK_COMPONENT;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_ELEMENT_NAME;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_GATE_ELEMENT_NAME;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_GATE_NAME_PARAM;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_GATE_NAME_VALUE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_NODE_SUFFIX;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.ASK_USER_QUESTION_TOOL_ELEMENT_NAME;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.AUTO_MEMORY_TOOL_ELEMENT_NAME;
@@ -1040,7 +1040,7 @@ public final class AiAgentWorkflowUtils {
 
         Map<String, Object> gateParameters = new LinkedHashMap<>();
 
-        gateParameters.put(APPROVAL_GATE_NAME_PARAM, APPROVAL_GATE_NAME_VALUE);
+        gateParameters.put(APPROVAL_TOOL_GATE_NAME_PARAM, APPROVAL_TOOL_GATE_NAME_VALUE);
 
         if (approvalGateElement != null) {
             Map<String, ?> approvalGateParameters = approvalGateElement.getParameters();
@@ -1084,7 +1084,7 @@ public final class AiAgentWorkflowUtils {
         Map<String, Object> approvalGateTool = new LinkedHashMap<>();
 
         approvalGateTool.put("name", gateNodeName);
-        approvalGateTool.put("type", "%s/v1/%s".formatted(AI_AGENT_UTILS_COMPONENT, APPROVAL_GATE_ELEMENT_NAME));
+        approvalGateTool.put("type", "%s/v1/%s".formatted(AI_AGENT_UTILS_COMPONENT, APPROVAL_TOOL_GATE_ELEMENT_NAME));
         approvalGateTool.put("parameters", gateParameters);
         approvalGateTool.put("clusterElements", gateClusterElements);
 

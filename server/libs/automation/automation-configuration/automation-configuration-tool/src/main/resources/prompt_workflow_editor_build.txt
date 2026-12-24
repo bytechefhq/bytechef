@@ -42,11 +42,14 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    - Do NOT call `validateTask` or `validateWorkflow` before saving; the save runs the same validation.
    - A warning that a property might not exist in the output of a node whose output is only known after it runs (a webhook trigger, a script task, an HTTP client request) means that node has no sample output yet. Keep the reference and call `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` once for that node, with a JSON sample holding every field later steps reference, with the value types and realistic values the request implies. Tell the user the sample is a guess that the first test run replaces.
 
-   **Changing parameters** of nodes that already exist and **removing nodes**: call `updateWorkflow(workflowId, version, operations)` with the version of the latest outline, `getWorkflow` or `updateWorkflow` result. Do not read or send the definition for that.
+   **Changing parameters** of nodes that already exist and **adding, replacing, moving or removing tasks and cluster elements**: call `updateWorkflow(workflowId, version, operations)` with the version of the latest outline, `getWorkflow` or `updateWorkflow` result. Do not read or send the definition for that.
    - `{"op": "SET_PARAMETERS", "node": "slack_1", "values": {"text": "Hi", "items[0].name": "Ann"}}` sets parameters by path; `{"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["channel"]}` deletes them. Put all changes into one call.
    - `{"op": "REMOVE_NODE", "node": "slack_1"}` removes a task or cluster element with everything nested in it. When other nodes use its output, change or delete those parameters in the same call.
+   - `{"op": "PUT_TASK", "task": {"label": "Notify", "type": "slack/v1/sendChannelMessage", "parameters": {...}}, "position": {"after": "slack_1"}}` adds a task. `position` is `{"after": ...}`, `{"before": ...}` or `{"parent": "condition_1", "slot": "caseTrue"}` (also `index`, `caseKey` for `cases`, `branchIndex` for `branches`); without it the task goes to the end. Give the task a `name` when another operation of the call or a reference uses it, otherwise one is generated and returned in `created`.
+   - `PUT_TASK` with the name of an existing task replaces it in its place. The given `parameters` replace all its old ones; nested tasks, cluster elements and other fields you leave out stay. To move a task, `REMOVE_NODE` it and `PUT_TASK` it at the new position in the same call.
+   - `{"op": "PUT_CLUSTER_ELEMENT", "node": "aiAgent_1", "clusterElementType": "tools", "element": {"type": "slack/v1/sendChannelMessage", "parameters": {...}}}` adds a cluster element to a task, or to a cluster element that holds others, such as an approval gate. With the name of an element already in that slot it replaces it, by the rules of `PUT_TASK`. A slot for one element, such as `model`, takes no second one: use the name of the one it holds. To move an element, for example into an approval gate, `REMOVE_NODE` it and put it in the new node in the same call.
    - Read the nodes first with `getWorkflow(workflowId, nodeNames=[...])` only when you need their current values or do not know the parameter's name.
-   - Adding, moving or renaming nodes, and every change to a trigger other than its parameters, still needs the complete definition, and so does every other change.
+   - Renaming a node and every change to a trigger other than its parameters still needs the complete definition, and so does every other change.
 
 7. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - save the workflow (step 6); pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry
@@ -136,7 +139,7 @@ updateWorkflow(workflowId, workflow, version)
 - A cluster element's type is "<componentName>/v<version>/<clusterElementName>" from getClusterElement or searchClusterElements; the save rejects any other type.
 - "Our knowledge base" is ByteChef's built-in knowledge base: "knowledgeBase/v1/vectorStore" for RAG (inside a "questionAnswerRag/v1/rag" element in the agent's rag slot, never on the agent itself), the knowledgeBase load action or element for loading. Never use pgVector, Pinecone or another store unless the user names it, even when no knowledge base exists yet. When the knowledgeBase component is not found, the built-in knowledge base is turned off on this server: use the vector store the user named, otherwise ask which one to use, and never pick one silently.
 - An approval step ("approval/v1/requestApproval") delivers the request itself through its own clusterElements {"approvalChannels": [...]}: "slack/v1/slack", "email/v1/email", "chat/v1/chat", and so on. Never send the request with separate Slack or email tasks. Its output already has "approved" and "comment".
-- When a human must approve what an AI Agent does, wrap those tools in "aiAgentUtils/v1/approvalGate".
+- When a human must approve what an AI Agent does, wrap those tools in "aiAgentUtils/v1/approvalToolGate".
 - To block or redact personal data (PII) in an AI Agent, use its guardrails ("checkForViolations" or "sanitizeText" with "pii/v1/piiCheck"), never a script and a condition.
 - An AI Agent tool's parameters that the agent decides at run time are fromAi expressions.
 - A time of day or a calendar rhythm in the request ("every morning", "daily at 9", "every Monday") needs a schedule trigger, with the work done by actions such as searchEmail. A polling trigger such as newEmailPolling checks every few minutes and cannot run at a time of day; use it only when the request says to react as soon as something arrives.
@@ -171,7 +174,7 @@ source fields (e.g. piping an email body straight into a Slack message) and nami
 The workflow definition is environment-agnostic. A node's `connections` block ONLY declares the
 required component, e.g. `"connections": {"slack": {"componentName": "slack", "componentVersion": 1}}`.
 - NEVER add a `connectionId`, `id`, or any concrete connection instance to the definition JSON. Doing so
-  fails validation with "unknown workflow definition property: connectionId" (or "id").
+  fails validation with "Unknown field 'connectionId'" (or 'id').
 - The connection the user picks is bound separately, per environment, via `saveWorkflowTestConnection`.
 - Flow: build the definition (with the `connections` block declaring the component) → create
   or update the workflow, which validates it → then call `saveWorkflowTestConnection(workflowId, nodeName, connectionKey, connectionId)`

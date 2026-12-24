@@ -76,9 +76,9 @@ class ApprovalFormApiControllerIntTest {
     }
 
     @Test
-    void testGetApprovalFormIsConflictWhenTheApprovalWaitsForAnotherStep() throws Exception {
+    void testGetApprovalFormIsConflictWhenTheRunHasNotPausedForTheApproval() throws Exception {
         when(approvalFormFacade.fetchApprovalForm(TOKEN)).thenReturn(Optional.empty());
-        when(approvalFormFacade.isQueued(TOKEN)).thenReturn(true);
+        when(approvalFormFacade.isNotYetPaused(TOKEN)).thenReturn(true);
 
         mockMvc.perform(get(APPROVAL_FORM_PATH, TOKEN))
             .andExpect(status().isConflict());

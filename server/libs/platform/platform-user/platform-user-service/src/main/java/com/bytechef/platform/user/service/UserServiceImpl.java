@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.slf4j.Logger;
@@ -57,7 +58,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -75,6 +81,7 @@ public class UserServiceImpl implements UserService {
     private final CacheManager cacheManager;
     private final PasswordEncoder passwordEncoder;
     private final PersistentTokenRepository persistentTokenRepository;
+    private final TransactionTemplate suspendingTransactionTemplate;
     private final SecretGenerator totpSecretGenerator = new DefaultSecretGenerator();
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
@@ -82,13 +89,18 @@ public class UserServiceImpl implements UserService {
     @SuppressFBWarnings("EI")
     public UserServiceImpl(
         AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
-        PersistentTokenRepository persistentTokenRepository, UserRepository userRepository) {
+        PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
+        UserRepository userRepository) {
 
         this.authorityRepository = authorityRepository;
         this.cacheManager = cacheManager;
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
         this.userRepository = userRepository;
+
+        suspendingTransactionTemplate = new TransactionTemplate(transactionManager);
+
+        suspendingTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
 
         totpCodeVerifier = new DefaultCodeVerifier(new DefaultCodeGenerator(), new SystemTimeProvider());
 
@@ -132,18 +144,24 @@ public class UserServiceImpl implements UserService {
 
         return userRepository.findByActivationKey(key)
             .filter(user -> !user.isInvited())
+            .map(this::activateRegisteredUser);
+    }
+
+    @Override
+    public Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer) {
+        log.debug("Activating user with a locked registration for activation key {}", key);
+
+        return userRepository.findLockedByActivationKey(key)
+            .filter(user -> !user.isInvited())
             .map(user -> {
-                // activate given user for the registration key.
-                user.setActivated(true);
-                user.setActivationKey(null);
+                User activatedUser = activateRegisteredUser(user);
 
-                user = userRepository.save(user);
+                clearUserCachesAfterCommit(activatedUser);
 
-                this.clearUserCaches(user);
+                suspendingTransactionTemplate.executeWithoutResult(
+                    status -> activatedUserConsumer.accept(activatedUser));
 
-                log.debug("Activated user: {}", user);
-
-                return user;
+                return activatedUser;
             });
     }
 
@@ -715,6 +733,19 @@ public class UserServiceImpl implements UserService {
             });
     }
 
+    private User activateRegisteredUser(User user) {
+        user.setActivated(true);
+        user.setActivationKey(null);
+
+        User savedUser = userRepository.save(user);
+
+        clearUserCaches(savedUser);
+
+        log.debug("Activated user: {}", savedUser);
+
+        return savedUser;
+    }
+
     private void clearUserCaches(User user) {
         Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_LOGIN_CACHE))
             .evict(TenantCacheKeyUtils.getKey(user.getLogin()));
@@ -725,12 +756,29 @@ public class UserServiceImpl implements UserService {
         }
     }
 
+    private void clearUserCachesAfterCommit(User user) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+                clearUserCaches(user);
+            }
+        });
+    }
+
     private boolean removePendingRegistration(User existingUser) {
         if (existingUser.isActivated() || existingUser.getActivationKey() == null || existingUser.isInvited()) {
             return false;
         }
 
-        userRepository.delete(existingUser);
+        Optional<Long> lockedUserId = userRepository.lockPendingRegistration(
+            existingUser.getId(), existingUser.getActivationKey());
+
+        if (lockedUserId.isPresent()) {
+            userRepository.delete(existingUser);
+        } else if (userRepository.existsById(existingUser.getId())) {
+            return false;
+        }
 
         this.clearUserCaches(existingUser);
 

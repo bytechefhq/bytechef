@@ -15,7 +15,16 @@ query automationSearch($query: String!, $limit: Int, $types: [SearchAssetType!],
         }
         ... on WorkflowSearchResult {
             projectId
+            projectName
             label
+        }
+        ... on AiAgentSearchResult {
+            projectId
+            projectName
+        }
+        ... on DataSyncSearchResult {
+            projectId
+            projectName
         }
         ... on KnowledgeBaseDocumentSearchResult {
             knowledgeBaseId

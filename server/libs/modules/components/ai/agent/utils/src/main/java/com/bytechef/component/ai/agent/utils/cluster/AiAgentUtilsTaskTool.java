@@ -152,7 +152,7 @@ public class AiAgentUtilsTaskTool {
     private static void checkSubagentTool(ClusterElement subagentClusterElement, ClusterElement toolClusterElement) {
         String clusterElementName = toolClusterElement.getClusterElementName();
 
-        if (AiAgentUtilsApprovalGate.APPROVAL_GATE.equals(clusterElementName)) {
+        if (AiAgentUtilsApprovalToolGate.APPROVAL_TOOL_GATE.equals(clusterElementName)) {
             throw new IllegalStateException(
                 ("Approval gate '%s' cannot be attached to subagent '%s' — a subagent cannot pause for an approval. " +
                     "Attach the gate directly to the agent instead.")
@@ -160,8 +160,8 @@ public class AiAgentUtilsTaskTool {
                             toolClusterElement.getWorkflowNodeName(), subagentClusterElement.getWorkflowNodeName()));
         }
 
-        if (AiAgentUtilsApprovalGate.APPROVAL.equals(toolClusterElement.getComponentName()) &&
-            AiAgentUtilsApprovalGate.REQUEST_APPROVAL.equals(clusterElementName)) {
+        if (AiAgentUtilsApprovalToolGate.APPROVAL.equals(toolClusterElement.getComponentName()) &&
+            AiAgentUtilsApprovalToolGate.REQUEST_APPROVAL.equals(clusterElementName)) {
 
             throw new IllegalStateException(
                 ("'requestApproval' tool '%s' cannot be attached to subagent '%s' — a subagent cannot pause for an " +

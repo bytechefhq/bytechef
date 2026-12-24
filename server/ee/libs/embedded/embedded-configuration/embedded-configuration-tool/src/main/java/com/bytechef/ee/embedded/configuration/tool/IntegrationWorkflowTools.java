@@ -9,6 +9,13 @@ package com.bytechef.ee.embedded.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.WorkflowDefinitionEditor;
+import com.bytechef.automation.configuration.tool.WorkflowDefinitionEditor.EditedDefinition;
+import com.bytechef.automation.configuration.tool.WorkflowOutlineRenderer;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.exception.IntegrationWorkflowErrorType;
@@ -16,12 +23,15 @@ import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.model.CreatedIntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSaveInfo;
+import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSummaryInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -60,26 +70,59 @@ public class IntegrationWorkflowTools {
         }
         """;
 
+    private static final String RETRY_DEFINITION =
+        "Call getWorkflow to re-read it, re-apply your changes to the current definition and retry updateWorkflow " +
+            "with the current version.";
+    private static final String RETRY_OPERATIONS =
+        "Call getWorkflow with view OUTLINE for the current version, read again the nodes your operations depend " +
+            "on, and send the operations again with that version.";
+
+    static final String GET_WORKFLOW_DESCRIPTION =
+        "Get a workflow: workflow_id, integration_workflow_id, name, description, version (pass it to " +
+            "updateWorkflow), dates and, by default, its whole definition. Pass view OUTLINE for a short outline " +
+            "instead of the definition, or nodeNames to read only the nodes you need.";
+
+    static final String LIST_WORKFLOWS_DESCRIPTION =
+        "List all workflows in an integration. Returns a list of workflows with their basic information including " +
+            "workflow_id, integration_workflow_id, name and description. Definitions are not included: call " +
+            "getWorkflow with a workflow id to read one.";
+
+    static final String SEARCH_WORKFLOWS_DESCRIPTION =
+        "Full-text search across integration workflows. Returns a list of workflows matching the search query in " +
+            "name or description. Definitions are not included: call getWorkflow with a workflow id to read one.";
+
     static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
         WorkflowNodeSampleOutputToolUtils.DESCRIPTION_PREFIX + "createIntegrationWorkflow or updateWorkflow" +
             WorkflowNodeSampleOutputToolUtils.DESCRIPTION_SUFFIX;
 
     private final IntegrationWorkflowFacade integrationWorkflowFacade;
+    private final WorkflowDefinitionEditor workflowDefinitionEditor;
+    private final WorkflowOutlineRenderer workflowOutlineRenderer;
     private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
 
     @SuppressFBWarnings("EI")
     public IntegrationWorkflowTools(
         IntegrationWorkflowFacade integrationWorkflowFacade,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider,
+        ObjectProvider<WorkflowEditFacade> workflowEditFacadeProvider,
         ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider) {
 
         this.integrationWorkflowFacade = integrationWorkflowFacade;
+        this.workflowDefinitionEditor = new WorkflowDefinitionEditor(
+            workflowEditFacadeProvider, workflowValidatorFacadeProvider);
+        this.workflowOutlineRenderer = new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider, false);
         this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
     }
 
-    @Tool(
-        description = "Get comprehensive information about a specific workflow. Returns detailed information including workflow_id, integration_workflow_id, name, description, version (pass it to updateWorkflow), definition, created date, last modified date.")
+    @Tool(description = GET_WORKFLOW_DESCRIPTION)
     public IntegrationWorkflowInfo getWorkflow(
-        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId) {
+        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_VIEW_DESCRIPTION) @Nullable WorkflowView view,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_NODE_NAMES_DESCRIPTION) @Nullable List<String> nodeNames) {
 
         try {
             IntegrationWorkflowDTO integrationWorkflowDTO =
@@ -91,7 +134,23 @@ public class IntegrationWorkflowTools {
                     integrationWorkflowDTO.getIntegrationWorkflowId());
             }
 
-            return toIntegrationWorkflowInfo(integrationWorkflowDTO);
+            boolean readsNodes = nodeNames != null && !nodeNames.isEmpty();
+
+            if (!readsNodes && view != WorkflowView.OUTLINE) {
+                return toIntegrationWorkflowInfo(integrationWorkflowDTO);
+            }
+
+            String definition = integrationWorkflowDTO.getDefinition();
+
+            Map<String, Object> nodes = readsNodes
+                ? WorkflowDefinitionEditor.readNodes(definition, nodeNames) : null;
+
+            return new IntegrationWorkflowInfo(
+                integrationWorkflowDTO.getId(), integrationWorkflowDTO.getIntegrationWorkflowId(),
+                integrationWorkflowDTO.getWorkflowUuid(), integrationWorkflowDTO.getLabel(),
+                integrationWorkflowDTO.getDescription(), null, integrationWorkflowDTO.getVersion(),
+                integrationWorkflowDTO.getCreatedDate(), integrationWorkflowDTO.getLastModifiedDate(),
+                workflowOutlineRenderer.render(workflowId, definition, integrationWorkflowDTO.getVersion()), nodes);
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "getWorkflow(" + workflowId + ")", "Failed to get workflow", exception,
@@ -99,16 +158,15 @@ public class IntegrationWorkflowTools {
         }
     }
 
-    @Tool(
-        description = "List all workflows in an integration. Returns a list of workflows with their basic information including workflow_id, integration_workflow_id, name and description")
-    public List<IntegrationWorkflowInfo> listWorkflows(
+    @Tool(description = LIST_WORKFLOWS_DESCRIPTION)
+    public List<IntegrationWorkflowSummaryInfo> listWorkflows(
         @ToolParam(description = "The ID of the integration") long integrationId) {
 
         try {
             List<IntegrationWorkflowDTO> workflows = integrationWorkflowFacade.getIntegrationWorkflows(integrationId);
 
-            List<IntegrationWorkflowInfo> workflowInfos = workflows.stream()
-                .map(IntegrationWorkflowTools::toIntegrationWorkflowInfo)
+            List<IntegrationWorkflowSummaryInfo> workflowInfos = workflows.stream()
+                .map(IntegrationWorkflowTools::toIntegrationWorkflowSummaryInfo)
                 .toList();
 
             if (log.isDebugEnabled()) {
@@ -123,9 +181,8 @@ public class IntegrationWorkflowTools {
         }
     }
 
-    @Tool(
-        description = "Full-text search across integration workflows. Returns a list of workflows matching the search query in name or description.")
-    public List<IntegrationWorkflowInfo> searchWorkflows(
+    @Tool(description = SEARCH_WORKFLOWS_DESCRIPTION)
+    public List<IntegrationWorkflowSummaryInfo> searchWorkflows(
         @ToolParam(description = "The search query to match against workflow names and descriptions") String query,
         @ToolParam(required = false, description = "The ID of the integration") Long integrationId) {
 
@@ -136,7 +193,7 @@ public class IntegrationWorkflowTools {
 
             String lowerQuery = StringUtils.trim(query.toLowerCase());
 
-            List<IntegrationWorkflowInfo> matchingWorkflows = allWorkflows.stream()
+            List<IntegrationWorkflowSummaryInfo> matchingWorkflows = allWorkflows.stream()
                 .filter(workflow -> {
                     String name = workflow.getLabel();
 
@@ -148,7 +205,7 @@ public class IntegrationWorkflowTools {
 
                     return name.contains(lowerQuery) || description.contains(lowerQuery);
                 })
-                .map(IntegrationWorkflowTools::toIntegrationWorkflowInfo)
+                .map(IntegrationWorkflowTools::toIntegrationWorkflowSummaryInfo)
                 .toList();
 
             if (log.isDebugEnabled()) {
@@ -174,7 +231,8 @@ public class IntegrationWorkflowTools {
                 DEFAULT_DEFINITION) String definition) {
 
         try {
-            validateBeforeSave(definition, null, IntegrationWorkflowErrorType.CREATE_WORKFLOW);
+            List<String> warnings = validateBeforeSave(
+                definition, null, IntegrationWorkflowErrorType.CREATE_WORKFLOW);
 
             long integrationWorkflowId = integrationWorkflowFacade.addWorkflow(integrationId, definition);
 
@@ -191,7 +249,7 @@ public class IntegrationWorkflowTools {
                 integrationWorkflowDTO.getId(), integrationWorkflowDTO.getIntegrationWorkflowId(), integrationId,
                 integrationWorkflowDTO.getIntegrationVersion(), integrationWorkflowDTO.getWorkflowUuid(),
                 integrationWorkflowDTO.getCreatedDate(),
-                integrationWorkflowDTO.getLastModifiedDate());
+                integrationWorkflowDTO.getLastModifiedDate(), warnings);
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "createIntegrationWorkflow(" + integrationId + ")", "Failed to create integration workflow",
@@ -273,45 +331,35 @@ public class IntegrationWorkflowTools {
     }
 
     @Tool(
-        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the workflow must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent.")
+        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the workflow must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent."
+            +
+            ProjectWorkflowTools.UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public IntegrationWorkflowSaveInfo updateWorkflow(
         @ToolParam(description = "The ID of the workflow to update") String workflowId,
         @ToolParam(
+            required = false,
             description = "The new definition of the workflow. Needs to be in JSON format similar to " +
-                DEFAULT_DEFINITION) String definition,
+                DEFAULT_DEFINITION) @Nullable String definition,
         @ToolParam(
-            description = "The version of the workflow, as returned by the getWorkflow call this definition is " +
-                "based on") int version) {
+            description = "The version of the workflow, as returned by the getWorkflow call this change is " +
+                "based on") int version,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.OPERATIONS_DESCRIPTION) @Nullable List<WorkflowOperationInput> operations) {
+
+        boolean hasDefinition = definition != null && !definition.isBlank();
+        boolean hasOperations = operations != null && !operations.isEmpty();
+
+        if (hasDefinition == hasOperations) {
+            throw new ExecutionException(
+                hasDefinition
+                    ? "Pass either definition or operations, not both" : "Pass definition or operations",
+                IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
+        }
 
         try {
-            IntegrationWorkflowDTO integrationWorkflowDTO =
-                integrationWorkflowFacade.getIntegrationWorkflow(workflowId);
-
-            if (integrationWorkflowDTO.getVersion() != version) {
-                throw staleWorkflowVersionException(workflowId, version, null);
-            }
-
-            List<String> warnings = validateBeforeSave(
-                definition, workflowId, IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
-
-            IntegrationWorkflowDTO updatedIntegrationWorkflowDTO;
-
-            try {
-                updatedIntegrationWorkflowDTO = integrationWorkflowFacade.updateWorkflow(
-                    workflowId, definition, version);
-            } catch (OptimisticLockingFailureException exception) {
-                throw staleWorkflowVersionException(workflowId, version, exception);
-            }
-
-            if (log.isDebugEnabled()) {
-                log.debug(
-                    "updateWorkflow({}): Updated workflow {} with name '{}'", workflowId, workflowId,
-                    updatedIntegrationWorkflowDTO.getLabel());
-            }
-
-            return new IntegrationWorkflowSaveInfo(
-                updatedIntegrationWorkflowDTO.getId(), updatedIntegrationWorkflowDTO.getIntegrationWorkflowId(),
-                updatedIntegrationWorkflowDTO.getLabel(), updatedIntegrationWorkflowDTO.getVersion(), warnings);
+            return hasOperations
+                ? applyOperations(workflowId, version, operations) : replaceDefinition(workflowId, definition, version);
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "updateWorkflow(" + workflowId + ", " + version + ")", "Failed to update workflow", exception,
@@ -319,38 +367,82 @@ public class IntegrationWorkflowTools {
         }
     }
 
+    private IntegrationWorkflowSaveInfo applyOperations(
+        String workflowId, int version, List<WorkflowOperationInput> operations) {
+
+        IntegrationWorkflowDTO integrationWorkflowDTO = integrationWorkflowFacade.getIntegrationWorkflow(workflowId);
+
+        EditedDefinition editedDefinition = workflowDefinitionEditor.applyOperations(
+            workflowId, integrationWorkflowDTO.getDefinition(), integrationWorkflowDTO.getVersion(), version,
+            operations, definition -> {}, IntegrationWorkflowTools::resolveValidationEnvironmentId,
+            IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
+
+        IntegrationWorkflowDTO updatedIntegrationWorkflowDTO = editedDefinition.modified()
+            ? saveDefinition(workflowId, editedDefinition.definition(), version, RETRY_OPERATIONS)
+            : integrationWorkflowDTO;
+
+        return new IntegrationWorkflowSaveInfo(
+            updatedIntegrationWorkflowDTO.getId(), updatedIntegrationWorkflowDTO.getIntegrationWorkflowId(),
+            updatedIntegrationWorkflowDTO.getLabel(), updatedIntegrationWorkflowDTO.getVersion(),
+            editedDefinition.warnings(), editedDefinition.created(), editedDefinition.changed(),
+            editedDefinition.removed(), editedDefinition.otherWarnings());
+    }
+
+    private IntegrationWorkflowSaveInfo replaceDefinition(String workflowId, String definition, int version) {
+        IntegrationWorkflowDTO integrationWorkflowDTO = integrationWorkflowFacade.getIntegrationWorkflow(workflowId);
+
+        if (integrationWorkflowDTO.getVersion() != version) {
+            throw staleWorkflowVersionException(workflowId, version, RETRY_DEFINITION, null);
+        }
+
+        List<String> warnings = validateBeforeSave(
+            definition, workflowId, IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
+
+        IntegrationWorkflowDTO updatedIntegrationWorkflowDTO = saveDefinition(
+            workflowId, definition, version, RETRY_DEFINITION);
+
+        return new IntegrationWorkflowSaveInfo(
+            updatedIntegrationWorkflowDTO.getId(), updatedIntegrationWorkflowDTO.getIntegrationWorkflowId(),
+            updatedIntegrationWorkflowDTO.getLabel(), updatedIntegrationWorkflowDTO.getVersion(), warnings);
+    }
+
+    private IntegrationWorkflowDTO saveDefinition(
+        String workflowId, String definition, int version, String retryInstruction) {
+
+        IntegrationWorkflowDTO updatedIntegrationWorkflowDTO;
+
+        try {
+            updatedIntegrationWorkflowDTO = integrationWorkflowFacade.updateWorkflow(workflowId, definition, version);
+        } catch (OptimisticLockingFailureException exception) {
+            throw staleWorkflowVersionException(workflowId, version, retryInstruction, exception);
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "updateWorkflow({}): Updated workflow {} with name '{}'", workflowId, workflowId,
+                updatedIntegrationWorkflowDTO.getLabel());
+        }
+
+        return updatedIntegrationWorkflowDTO;
+    }
+
     private List<String> validateBeforeSave(
         String definition, @Nullable String workflowId, IntegrationWorkflowErrorType integrationWorkflowErrorType) {
 
-        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
+        return workflowDefinitionEditor.validateBeforeSave(
+            definition, workflowId, IntegrationWorkflowTools::resolveValidationEnvironmentId,
+            integrationWorkflowErrorType);
+    }
 
-        if (workflowValidatorFacade == null) {
-            return List.of();
-        }
-
-        long environmentId = ToolEnvironmentContext.resolveEnvironmentId(null, null);
-
-        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
-            workflowValidatorFacade.validateWorkflow(definition, workflowId, environmentId);
-
-        List<String> errors = workflowValidationResult.savingErrors();
-
-        if (!errors.isEmpty()) {
-            throw new ExecutionException(
-                "Nothing was saved: the workflow definition has " + errors.size() + " validation error(s). Fix " +
-                    "every one of them and save the complete definition again.\n- " + String.join("\n- ", errors),
-                integrationWorkflowErrorType);
-        }
-
-        return workflowValidationResult.warnings();
+    private static long resolveValidationEnvironmentId() {
+        return ToolEnvironmentContext.resolveEnvironmentId(null, null);
     }
 
     private static ExecutionException staleWorkflowVersionException(
-        String workflowId, int version, @Nullable Exception cause) {
+        String workflowId, int version, String retryInstruction, @Nullable Exception cause) {
 
-        String message = ("Workflow %s was modified after version %d was read, so nothing was written. Call " +
-            "getWorkflow to re-read it, re-apply your changes to the current definition and retry updateWorkflow " +
-            "with the current version.").formatted(workflowId, version);
+        String message = "Workflow %s was modified after version %d was read, so nothing was written. %s".formatted(
+            workflowId, version, retryInstruction);
 
         if (cause == null) {
             return new ExecutionException(message, IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
@@ -366,5 +458,15 @@ public class IntegrationWorkflowTools {
             integrationWorkflowDTO.getDescription(), integrationWorkflowDTO.getDefinition(),
             integrationWorkflowDTO.getVersion(), integrationWorkflowDTO.getCreatedDate(),
             integrationWorkflowDTO.getLastModifiedDate());
+    }
+
+    private static IntegrationWorkflowSummaryInfo toIntegrationWorkflowSummaryInfo(
+        IntegrationWorkflowDTO integrationWorkflowDTO) {
+
+        return new IntegrationWorkflowSummaryInfo(
+            integrationWorkflowDTO.getId(), integrationWorkflowDTO.getIntegrationWorkflowId(),
+            integrationWorkflowDTO.getWorkflowUuid(), integrationWorkflowDTO.getLabel(),
+            integrationWorkflowDTO.getDescription(), integrationWorkflowDTO.getVersion(),
+            integrationWorkflowDTO.getCreatedDate(), integrationWorkflowDTO.getLastModifiedDate());
     }
 }

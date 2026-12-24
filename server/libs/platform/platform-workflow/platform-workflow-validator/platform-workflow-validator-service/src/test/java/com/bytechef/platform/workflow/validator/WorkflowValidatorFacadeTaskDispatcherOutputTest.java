@@ -602,6 +602,30 @@ class WorkflowValidatorFacadeTaskDispatcherOutputTest {
     }
 
     @Test
+    void aClusterElementWithTheConnectionOfAnotherComponentIsMissingItsConnection() {
+        stubComponent("aiAgent", "AI Agent", false);
+        stubComponent("openAi", "OpenAI", true);
+        stubComponent("httpClient", "HTTP Client", false);
+        stubTestConnections("aiAgent_1", testConnection("openAi_1", 7L));
+
+        Connection connection = new Connection();
+
+        connection.setComponentName("anthropic");
+
+        when(connectionService.getConnection(7L)).thenReturn(connection);
+
+        WorkflowValidationResult result = workflowValidatorFacade.validateWorkflow(AGENT_WORKFLOW, "wf-1", 3L);
+
+        assertEquals(List.of("[openAi_1] Missing required connection: OpenAI"), result.errors());
+
+        connection.setComponentName("openAi");
+
+        result = workflowValidatorFacade.validateWorkflow(AGENT_WORKFLOW, "wf-1", 3L);
+
+        assertEquals(List.of(), result.errors());
+    }
+
+    @Test
     void aNodeInsideABranchCaseMissingItsConnectionIsReported() {
         stubComponent("affinity", "Affinity", true);
         when(taskDispatcherDefinitionService.getTaskDispatcherDefinition("branch", 1))

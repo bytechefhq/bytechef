@@ -50,6 +50,7 @@ class WebSocketEmitter implements WebSocketHandler.WebSocketEmitter {
     private volatile boolean completed;
     private volatile boolean errored;
     private volatile @Nullable Throwable lastError;
+    private volatile boolean timedOut;
 
     WebSocketEmitter() {
         this.timeout = null;
@@ -129,11 +130,15 @@ class WebSocketEmitter implements WebSocketHandler.WebSocketEmitter {
 
     @Override
     public void addTimeoutListener(Runnable listener) {
-        if (completed) {
+        if (completed && !timedOut) {
             return;
         }
 
         timeoutListeners.add(listener);
+
+        if (timedOut) {
+            runTimeoutListeners();
+        }
     }
 
     @Override
@@ -248,12 +253,20 @@ class WebSocketEmitter implements WebSocketHandler.WebSocketEmitter {
     }
 
     public void triggerTimeout() {
+        timedOut = true;
+
+        runTimeoutListeners();
+    }
+
+    private void runTimeoutListeners() {
         for (Runnable listener : timeoutListeners) {
-            try {
-                listener.run();
-            } catch (Exception exception) {
-                if (log.isTraceEnabled()) {
-                    log.trace(exception.getMessage(), exception);
+            if (timeoutListeners.remove(listener)) {
+                try {
+                    listener.run();
+                } catch (Exception exception) {
+                    if (log.isTraceEnabled()) {
+                        log.trace(exception.getMessage(), exception);
+                    }
                 }
             }
         }

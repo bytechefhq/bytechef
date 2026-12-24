@@ -16,6 +16,7 @@
 
 package com.bytechef.task.dispatcher.on.error;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -36,9 +37,11 @@ import com.bytechef.task.dispatcher.loop.completion.LoopTaskCompletionHandler;
 import com.bytechef.task.dispatcher.on.error.completition.OnErrorTaskCompletionHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,6 +132,38 @@ public class OnErrorTaskDispatcherIntTest {
         Assertions.assertInstanceOf(List.class, testVarTaskHandler.get("errorStackTraceVar"));
         Assertions.assertFalse(((List<?>) testVarTaskHandler.get("errorStackTraceVar")).isEmpty());
         Assertions.assertEquals("end", testVarTaskHandler.get("endVar"));
+    }
+
+    @Test
+    public void testBranchTasksKeepTheirClusterElements() {
+        Map<String, Map<String, ?>> handledExtensions = new ConcurrentHashMap<>();
+
+        TaskHandler<Object> agentTaskHandler = taskExecution -> {
+            WorkflowTask workflowTask = taskExecution.getWorkflowTask();
+
+            handledExtensions.put(taskExecution.getName(), workflowTask.getExtensions());
+
+            return "agent output";
+        };
+
+        Map<String, TaskHandler<?>> taskHandlerMap = new HashMap<>(getTaskHandlerMap());
+
+        taskHandlerMap.put("agent/v1/chat", agentTaskHandler);
+
+        taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("on-error_v1-cluster-elements".getBytes(StandardCharsets.UTF_8)),
+            Collections.emptyMap(),
+            this::getTaskCompletionHandlerFactories,
+            this::getTaskDispatcherResolverFactories,
+            () -> taskHandlerMap);
+
+        for (String prefix : List.of("mainFirst", "mainSecond", "errorFirst", "errorSecond")) {
+            Assertions.assertEquals(
+                Map.of(
+                    "clusterElements",
+                    Map.of("model", Map.of("name", prefix + "Model", "type", "openAi/v1/model"))),
+                handledExtensions.get(prefix + "Agent"), prefix + "Agent");
+        }
     }
 
     @Test

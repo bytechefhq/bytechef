@@ -41,8 +41,8 @@ public class ApprovalFormApiController implements ApprovalFormApi {
 
     private static final Logger log = LoggerFactory.getLogger(ApprovalFormApiController.class);
 
-    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
-        "This approval is still open, but the run is waiting for another step first.";
+    private static final String NOT_YET_PAUSED_TEXT =
+        "This approval is still open, but the run has not paused for it yet.";
 
     private final ApprovalFormFacade approvalFormFacade;
     private final ConversionService conversionService;
@@ -56,12 +56,12 @@ public class ApprovalFormApiController implements ApprovalFormApi {
     @Override
     public ResponseEntity<ApprovalFormModel> getApprovalForm(String id) {
         Optional<Map<String, ?>> approvalFormOptional;
-        boolean queued;
+        boolean notYetPaused;
 
         try {
             approvalFormOptional = approvalFormFacade.fetchApprovalForm(id);
 
-            queued = approvalFormOptional.isEmpty() && approvalFormFacade.isQueued(id);
+            notYetPaused = approvalFormOptional.isEmpty() && approvalFormFacade.isNotYetPaused(id);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid id: " + id, exception);
         } catch (RuntimeException exception) {
@@ -71,8 +71,8 @@ public class ApprovalFormApiController implements ApprovalFormApi {
                 HttpStatus.INTERNAL_SERVER_ERROR, "Unable to load the approval form.", exception);
         }
 
-        if (queued) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, WAITING_FOR_ANOTHER_STEP_TEXT);
+        if (notYetPaused) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, NOT_YET_PAUSED_TEXT);
         }
 
         Map<String, ?> approvalForm = approvalFormOptional.orElseThrow(

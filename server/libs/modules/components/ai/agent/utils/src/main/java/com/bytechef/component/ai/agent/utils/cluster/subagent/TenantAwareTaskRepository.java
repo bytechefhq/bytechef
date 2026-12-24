@@ -16,17 +16,23 @@
 
 package com.bytechef.component.ai.agent.utils.cluster.subagent;
 
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import com.bytechef.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.agent.tools.task.repository.BackgroundTask;
-import org.springaicommunity.agent.tools.task.repository.DefaultTaskRepository;
 import org.springaicommunity.agent.tools.task.repository.TaskRepository;
 
 /**
@@ -34,20 +40,22 @@ import org.springaicommunity.agent.tools.task.repository.TaskRepository;
  */
 public class TenantAwareTaskRepository implements TaskRepository {
 
-    private final DefaultTaskRepository defaultTaskRepository;
+    private final Map<String, BackgroundTask> backgroundTasks = new ConcurrentHashMap<>();
+    private final ExecutorService executorService;
 
+    @SuppressFBWarnings("EI")
     public TenantAwareTaskRepository(ExecutorService executorService) {
-        this.defaultTaskRepository = new DefaultTaskRepository(executorService, false);
+        this.executorService = executorService;
     }
 
     @Override
     public void clear() {
-        defaultTaskRepository.clear();
+        backgroundTasks.clear();
     }
 
     @Override
     public BackgroundTask getTasks(String taskId) {
-        BackgroundTask backgroundTask = defaultTaskRepository.getTasks(taskId);
+        BackgroundTask backgroundTask = backgroundTasks.get(taskId);
 
         if (backgroundTask == null) {
             return lostTask(taskId);
@@ -63,20 +71,55 @@ public class TenantAwareTaskRepository implements TaskRepository {
         AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
         ClusterElementCallRef callRef = ClusterElementCallScope.current();
 
-        return defaultTaskRepository.putTask(
-            taskId,
-            () -> TenantContext.callWithTenantId(
-                tenantId,
-                () -> ClusterElementCallScope.callWith(callRef, () -> callWithAiUsage(aiUsageContext, supplier))));
+        AgentStopSignal agentStopSignal = AgentStopSignal.fetchCurrent();
+
+        CompletableFuture<String> resultFuture = new CompletableFuture<>();
+
+        Future<?> execution = executorService.submit(
+            () -> complete(
+                resultFuture,
+                () -> TenantContext.callWithTenantId(
+                    tenantId,
+                    () -> ClusterElementCallScope.callWith(
+                        callRef,
+                        () -> AgentStopSignal.callWith(
+                            agentStopSignal, () -> callWithAiUsage(aiUsageContext, supplier))))));
+
+        if (agentStopSignal != null) {
+            Runnable stopListener = () -> stop(resultFuture, execution);
+
+            agentStopSignal.addStopListener(stopListener);
+
+            resultFuture.whenComplete((result, throwable) -> agentStopSignal.removeStopListener(stopListener));
+        }
+
+        BackgroundTask backgroundTask = new BackgroundTask(taskId, resultFuture);
+
+        backgroundTasks.put(taskId, backgroundTask);
+
+        return backgroundTask;
     }
 
     @Override
     public void removeTask(String taskId) {
-        defaultTaskRepository.removeTask(taskId);
+        backgroundTasks.remove(taskId);
     }
 
     private static String callWithAiUsage(@Nullable AiUsageContext aiUsageContext, Supplier<String> supplier) {
         return aiUsageContext == null ? supplier.get() : AiUsageContextHolder.callWith(aiUsageContext, supplier);
+    }
+
+    @SuppressWarnings("PMD.AvoidCatchingThrowable")
+    private static void complete(CompletableFuture<String> resultFuture, Callable<String> callable) {
+        if (resultFuture.isDone()) {
+            return;
+        }
+
+        try {
+            resultFuture.complete(callable.call());
+        } catch (Throwable throwable) {
+            resultFuture.completeExceptionally(throwable);
+        }
     }
 
     private static BackgroundTask lostTask(String taskId) {
@@ -85,5 +128,13 @@ public class TenantAwareTaskRepository implements TaskRepository {
             CompletableFuture.completedFuture(
                 "Task '%s' is no longer available. Background tasks do not survive a restart, so re-issue the task if you still need its result."
                     .formatted(taskId)));
+    }
+
+    private static void stop(CompletableFuture<String> resultFuture, Future<?> execution) {
+        resultFuture.completeExceptionally(
+            new CancellationException(
+                "The sub-agent was stopped, because the run that started it was stopped."));
+
+        execution.cancel(true);
     }
 }

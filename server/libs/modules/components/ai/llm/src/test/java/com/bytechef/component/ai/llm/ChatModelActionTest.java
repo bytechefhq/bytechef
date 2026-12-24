@@ -60,7 +60,7 @@ class ChatModelActionTest extends AbstractActionTest {
 
     @Test
     void testGetResponse() {
-        when(mockedParameters.getRequiredString(FORMAT))
+        when(mockedParameters.getString(FORMAT))
             .thenReturn(ChatModel.Format.ADVANCED.name());
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ChatModel.Message("QUESTION", List.of(), ChatModel.Role.USER)));
@@ -85,7 +85,7 @@ class ChatModelActionTest extends AbstractActionTest {
 
     @Test
     void testGetResponseRecordsItsAiUsage() {
-        when(mockedParameters.getRequiredString(FORMAT))
+        when(mockedParameters.getString(FORMAT))
             .thenReturn(ChatModel.Format.ADVANCED.name());
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ChatModel.Message("QUESTION", List.of(), ChatModel.Role.USER)));
@@ -118,7 +118,7 @@ class ChatModelActionTest extends AbstractActionTest {
 
     @Test
     void testGetResponseWithTextResponseFormatDoesNotReprompt() {
-        when(mockedParameters.getRequiredString(FORMAT))
+        when(mockedParameters.getString(FORMAT))
             .thenReturn(ChatModel.Format.ADVANCED.name());
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ChatModel.Message("QUESTION", List.of(), ChatModel.Role.USER)));
@@ -147,7 +147,7 @@ class ChatModelActionTest extends AbstractActionTest {
 
     @Test
     void testGetResponseWithJsonResponseFormatRepromptsOnSchemaViolation() {
-        when(mockedParameters.getRequiredString(FORMAT))
+        when(mockedParameters.getString(FORMAT))
             .thenReturn(ChatModel.Format.ADVANCED.name());
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ChatModel.Message("QUESTION", List.of(), ChatModel.Role.USER)));

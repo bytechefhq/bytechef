@@ -109,11 +109,62 @@ class AiAgentUtilsSmartWebFetchToolTest {
         assertThat(requestedPaths).isEmpty();
     }
 
+    @Test
+    void testAnInterruptedModelCallKeepsTheInterrupt() throws Exception {
+        String result;
+
+        try {
+            result = fetch("http://localhost:" + port + "/public", prompt -> {
+                throw new IllegalStateException("The request was aborted", new InterruptedException());
+            });
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(result).contains("Error summarizing content:");
+        assertThat(requestedPaths).containsExactly("/public");
+    }
+
+    @Test
+    void testAFailedModelCallDoesNotInterruptTheThread() throws Exception {
+        String result = fetch("http://localhost:" + port + "/public", prompt -> {
+            throw new IllegalStateException("The model is overloaded");
+        });
+
+        assertThat(Thread.interrupted()).isFalse();
+        assertThat(result).contains("Error summarizing content:");
+    }
+
+    @Test
+    void testAnInterruptedPageFetchKeepsTheInterrupt() throws Exception {
+        Thread fetchThread = Thread.currentThread();
+
+        httpServer.createContext("/interrupting", httpExchange -> {
+            fetchThread.interrupt();
+
+            respond(httpExchange, 503, null, "");
+        });
+
+        String result;
+
+        try {
+            result = fetch("http://localhost:" + port + "/interrupting");
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(result).contains("Error fetching URL:");
+    }
+
     private String fetch(String url) throws Exception {
+        return fetch(url, new EchoChatModel());
+    }
+
+    private String fetch(String url, ChatModel chatModel) throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
 
         ModelFunction modelFunction =
-            (inputParameters, connectionParameters, responseFormatRequired) -> new EchoChatModel();
+            (inputParameters, connectionParameters, responseFormatRequired) -> chatModel;
 
         when(clusterElementDefinitionService.<ModelFunction>getClusterElement(eq("openAi"), eq(1), eq("model")))
             .thenReturn(modelFunction);

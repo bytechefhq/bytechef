@@ -41,15 +41,12 @@ public class GetAiAgentToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "getAiAgent";
 
     private static final String DESCRIPTION = """
-        Get the full configuration of one AI Agent by id: its title/description/instructions, every
-        channel (inbound trigger: channelType, parameters, connectionId), every element (building
-        block: kind, referenceId, parameters, connectionId; kinds are MODEL, TOOL, SKILL, SUB_AGENT,
-        KNOWLEDGE_BASE, CHAT_MEMORY, APPROVAL_GATE, APPROVAL_TOOL), the settings
-        object (streamResponse plus the builtInTools on/off switches), and
-        unpublishedChanges/lastPublishedVersion. Always call
-        this before modifying an agent so you know its current channels and elements. An agent is
-        published by publishing its project (the projectId listAiAgents returns) with publishProject,
-        which publishes every workflow and agent in that project.""";
+        Get the full configuration of one AI Agent by id: title, description, instructions, every channel
+        (channelType, parameters, connectionId), every element (kind, referenceId, parameters, connectionId),
+        the settings object (streamResponse plus the builtInTools switches), and
+        unpublishedChanges/lastPublishedVersion. Always call this before modifying an agent. An agent is
+        published by publishing its project (the projectId listAiAgents returns) with publishProject, which
+        publishes every workflow and agent in that project.""";
 
     private static final String INPUT_SCHEMA = """
         {

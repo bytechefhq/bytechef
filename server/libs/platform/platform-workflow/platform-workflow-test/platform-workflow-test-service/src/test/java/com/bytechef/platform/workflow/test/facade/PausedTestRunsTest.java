@@ -178,6 +178,6 @@ class PausedTestRunsTest {
     }
 
     private static PausedTestRun createPausedTestRun(long jobId, Instant pausedAt) {
-        return new PausedTestRun(jobId, TenantContext.getCurrentTenantId(), "workflow1", "user", pausedAt);
+        return new PausedTestRun(jobId, jobId, TenantContext.getCurrentTenantId(), "workflow1", "user", pausedAt);
     }
 }

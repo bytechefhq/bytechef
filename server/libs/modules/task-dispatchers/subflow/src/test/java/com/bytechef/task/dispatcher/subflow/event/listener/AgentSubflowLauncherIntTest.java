@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -81,6 +82,7 @@ import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -91,6 +93,7 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
@@ -1062,6 +1065,89 @@ class AgentSubflowLauncherIntTest {
     }
 
     @Test
+    void testChildStoppedBeforeItsStartIsHandledNeverRuns() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch childStartHandledLatch = new CountDownLatch(1);
+        CountDownLatch childStopHandledLatch = new CountDownLatch(1);
+
+        rig.beforeStartReference.set(jobId -> {
+            if (rig.isAgentSubflow(jobId)) {
+                await(childStopHandledLatch);
+            }
+        });
+        rig.afterStartReference.set(jobId -> {
+            if (rig.isAgentSubflow(jobId)) {
+                childStartHandledLatch.countDown();
+            }
+        });
+        rig.afterStopReference.set(jobId -> childStopHandledLatch.countDown());
+
+        long agentJobId = rig.startParallelAgent(List.of(SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+            rig.stopJob(agentJobId);
+
+            await(childStartHandledLatch);
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            long childJobId = childJobIds.getFirst();
+
+            Job childJob = rig.jobService.getJob(childJobId);
+
+            assertEquals(Job.Status.CANCELLED, childJob.getStatus());
+            assertNotNull(childJob.getEndDate());
+            assertEquals(List.of(), rig.taskExecutionService.getJobTaskExecutions(childJobId));
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testChildWhoseStopLosesToItsStartIsStopped() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean started = new AtomicBoolean();
+        CountDownLatch childStopHandledLatch = new CountDownLatch(1);
+
+        rig.beforeStartReference.set(jobId -> {
+            if (rig.isAgentSubflow(jobId)) {
+                await(childStopHandledLatch);
+            }
+        });
+        rig.beforeSaveReference.set(job -> {
+            long jobId = Objects.requireNonNull(job.getId());
+
+            if (job.getStatus() == Job.Status.CANCELLED && rig.isAgentSubflow(jobId) && !started.getAndSet(true)) {
+                rig.jobService.setStatusToStarted(jobId);
+            }
+        });
+        rig.afterStopReference.set(jobId -> childStopHandledLatch.countDown());
+
+        long agentJobId = rig.startParallelAgent(List.of(SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+            rig.stopJob(agentJobId);
+
+            await(childStopHandledLatch);
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            Job childJob = rig.awaitJobEnded(childJobIds.getFirst());
+
+            assertTrue(started.get(), "The start must land while the stop is saved");
+            assertEquals(Job.Status.STOPPED, childJob.getStatus());
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
     void testFailedAgentStopsItsRunningChildren() throws InterruptedException {
         Rig rig = new Rig();
 
@@ -1569,9 +1655,11 @@ class AgentSubflowLauncherIntTest {
         private final AtomicReference<LongConsumer> afterCompleteIfNotCancelledReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> afterCompletionReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterLaunchReference = new AtomicReference<>();
+        private final AtomicReference<LongConsumer> afterStartReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeCompletionHandlerReference =
             new AtomicReference<>();
+        private final AtomicReference<LongConsumer> beforeStartReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> beforeStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
         private final AtomicReference<Consumer<Job>> beforeSaveReference = new AtomicReference<>();
@@ -1616,7 +1704,7 @@ class AgentSubflowLauncherIntTest {
             jobResumeFacade = new JobResumeFacadeImpl(
                 eventPublisher, beanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
                 beanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
-                taskExecutionService, taskStateFacade);
+                taskExecutionService, taskStateFacade, mock(TempFileStorage.class));
 
             StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
 
@@ -1716,20 +1804,10 @@ class AgentSubflowLauncherIntTest {
                 event -> taskCoordinator.onResumeJobEvent((ResumeJobEvent) event));
             receive(
                 TaskCoordinatorMessageRoute.JOB_START_EVENTS,
-                event -> taskCoordinator.onStartJobEvent((StartJobEvent) event));
+                event -> handleStartJobEvent((StartJobEvent) event));
             receive(
                 TaskCoordinatorMessageRoute.JOB_STOP_EVENTS,
-                event -> {
-                    StopJobEvent stopJobEvent = (StopJobEvent) event;
-
-                    runHook(beforeStopReference, stopJobEvent.getJobId());
-
-                    try {
-                        taskCoordinator.onStopJobEvent(stopJobEvent);
-                    } finally {
-                        runHook(afterStopReference, stopJobEvent.getJobId());
-                    }
-                });
+                event -> handleStopJobEvent((StopJobEvent) event));
             receive(
                 TaskCoordinatorMessageRoute.TASK_EXECUTION_COMPLETE_EVENTS,
                 event -> {
@@ -1942,6 +2020,13 @@ class AgentSubflowLauncherIntTest {
                 new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
         }
 
+        boolean isAgentSubflow(long jobId) {
+            Job job = jobService.getJob(jobId);
+
+            return AgentSubflowLink.fromMetadata(job.getMetadata())
+                .isPresent();
+        }
+
         /**
          * Stops a job as {@code JobApiController.stopJob} does.
          */
@@ -2008,6 +2093,26 @@ class AgentSubflowLauncherIntTest {
             firstErrorReference.compareAndSet(null, String.valueOf(errorEvent.getError()));
 
             taskExecutionErrorEventListener.onErrorEvent(errorEvent);
+        }
+
+        private void handleStartJobEvent(StartJobEvent startJobEvent) {
+            runHook(beforeStartReference, startJobEvent.getJobId());
+
+            try {
+                taskCoordinator.onStartJobEvent(startJobEvent);
+            } finally {
+                runHook(afterStartReference, startJobEvent.getJobId());
+            }
+        }
+
+        private void handleStopJobEvent(StopJobEvent stopJobEvent) {
+            runHook(beforeStopReference, stopJobEvent.getJobId());
+
+            try {
+                taskCoordinator.onStopJobEvent(stopJobEvent);
+            } finally {
+                runHook(afterStopReference, stopJobEvent.getJobId());
+            }
         }
 
         private void receive(MessageRoute messageRoute, MemoryMessageBroker.Receiver receiver) {

@@ -21,12 +21,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -53,7 +55,9 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -68,6 +72,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokensImpl;
 import com.bytechef.tenant.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.InputStream;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -177,6 +182,9 @@ class JobResumeFacadeIntTest {
 
     @Autowired
     private TaskStateFacade taskStateFacade;
+
+    @MockitoBean
+    private TempFileStorage tempFileStorage;
 
     @MockitoBean
     private WorkflowService workflowService;
@@ -1818,6 +1826,9 @@ class JobResumeFacadeIntTest {
     @Nested
     class ApprovalInputs {
 
+        private static final List<Map<String, Object>> FILE_INPUTS = List.of(
+            Map.of("fieldName", "invoice", "fieldLabel", "Invoice", "fieldType", 4, "required", true));
+
         private static final List<Map<String, Object>> INPUTS = List.of(
             Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6, "required", true),
             Map.of("fieldName", "amount", "fieldLabel", "Amount", "fieldType", 9, "required", true),
@@ -1910,6 +1921,41 @@ class JobResumeFacadeIntTest {
         }
 
         @Test
+        void testResumeJobStoresAnUploadedFile() {
+            FileEntry fileEntry = new FileEntry("invoice.pdf", "file://invoice");
+
+            when(tempFileStorage.storeFileContent(eq("invoice.pdf"), any(InputStream.class))).thenReturn(fileEntry);
+
+            long jobId = saveApprovalJob(Map.of("inputs", FILE_INPUTS), Map.of());
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                signedToken(jobId),
+                Map.of("approved", true, "invoice", Map.of("name", "invoice.pdf", "content", "aGVsbG8=")));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true, "invoice", fileEntry));
+        }
+
+        @Test
+        void testResumeJobRejectsAReferenceToAStoredFile() {
+            long jobId = saveApprovalJob(Map.of("inputs", FILE_INPUTS), Map.of());
+
+            String signedToken = signedToken(jobId);
+
+            Map<String, Object> data = Map.of(
+                "approved", true, "invoice", Map.of("name", "invoice.pdf", "url", "file://invoice"));
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, data))
+                .isInstanceOf(ApprovalInputException.class)
+                .hasMessage("The approval form is incomplete: 'Invoice' must be a file.");
+
+            assertNothingResumed();
+
+            verifyNoInteractions(tempFileStorage);
+        }
+
+        @Test
         void testResumeJobReadsTheInputsOfAnApprovalToolFromItsSuspend() {
             long jobId = saveApprovalJob(Map.of(), Map.of());
 
@@ -1991,7 +2037,7 @@ class JobResumeFacadeIntTest {
 
         return new JobResumeFacadeImpl(
             applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryProvider,
-            transactionOperations, taskExecutionService, taskStateFacade);
+            transactionOperations, taskExecutionService, taskStateFacade, tempFileStorage);
     }
 
     private static String encodeToken(String tenantId, long jobId, UUID uuid) {

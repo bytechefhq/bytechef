@@ -406,6 +406,87 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testStartOfAJobStoppedBeforeItsStartIsHandledRunsNothing() {
+        long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        AtomicInteger guardCalls = new AtomicInteger();
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        JobService guardedJobService = new JobServiceImpl(jobRepository, List.of(job -> {
+            guardCalls.incrementAndGet();
+
+            return true;
+        }));
+
+        TaskCoordinator taskCoordinator = new TaskCoordinator(
+            List.of(), List.of(), eventPublisher, jobExecutor, guardedJobService, mock(TaskCompletionHandler.class),
+            newTaskDispatcher(), taskExecutionService);
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        Instant endDate = getJob(jobId).getEndDate();
+
+        taskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+        verify(jobExecutor, never()).execute(any());
+
+        ArgumentCaptor<JobStatusApplicationEvent> jobStatusApplicationEventArgumentCaptor = ArgumentCaptor.forClass(
+            JobStatusApplicationEvent.class);
+
+        verify(eventPublisher).publishEvent(jobStatusApplicationEventArgumentCaptor.capture());
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = jobStatusApplicationEventArgumentCaptor.getValue();
+
+        assertThat(jobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.CANCELLED);
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getEndDate()).isEqualTo(endDate);
+        assertThat(job.getStartDate()).isNull();
+        assertThat(guardCalls.get()).isZero();
+    }
+
+    @Test
+    public void testStopThatLosesToTheStartOfTheJobStopsTheStartedJob() {
+        long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            new JobServiceImpl(
+                racingJobRepository(saveCall -> saveCall == 1, () -> jobService.setStatusToStarted(jobId))),
+            newTaskDispatcher());
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getEndDate()).isNotNull();
+    }
+
+    @Test
+    public void testStopGivesUpAfterFiveConflicts() {
+        long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
+
+        AtomicInteger concurrentWrites = new AtomicInteger();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            new JobServiceImpl(
+                racingJobRepository(
+                    saveCall -> true,
+                    () -> putJobMetadata(jobId, "concurrentWrite", concurrentWrites.incrementAndGet()))),
+            newTaskDispatcher());
+
+        StopJobEvent stopJobEvent = new StopJobEvent(jobId);
+
+        assertThatThrownBy(() -> taskCoordinator.onStopJobEvent(stopJobEvent))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(concurrentWrites.get()).isEqualTo(5);
+    }
+
+    @Test
     public void testResumeOfFailedJobDispatchesFailedTaskWithCompletedTaskOutputs() {
         Job job = new Job();
 
@@ -752,6 +833,22 @@ public class TaskCoordinatorIntTest {
         job.setMetadata(jobMetadata);
 
         jobService.update(job);
+    }
+
+    private JobRepository racingJobRepository(IntPredicate raceOnSaveCall, Runnable concurrentWrite) {
+        JobRepository racingJobRepository = mock(JobRepository.class, AdditionalAnswers.delegatesTo(jobRepository));
+        AtomicInteger saveCalls = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (raceOnSaveCall.test(saveCalls.incrementAndGet())) {
+                concurrentWrite.run();
+            }
+
+            return jobRepository.save(invocation.getArgument(0));
+        }).when(racingJobRepository)
+            .save(any(Job.class));
+
+        return racingJobRepository;
     }
 
     private JobService racingJobService(IntPredicate raceOnUpdateCall, Runnable concurrentWrite) {

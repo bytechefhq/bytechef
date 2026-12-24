@@ -16,6 +16,8 @@ import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
+import com.bytechef.automation.configuration.tool.WorkflowOutlineRenderer;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAgentType;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
@@ -47,6 +49,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -108,7 +111,8 @@ public class EmbeddedCopilotConfiguration {
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         @Qualifier("questionAnswerAdvisor") Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -116,8 +120,8 @@ public class EmbeddedCopilotConfiguration {
                 workflowInstructionTools));
 
         WorkflowEditorSpringAIAgent springAIAgent = WorkflowEditorSpringAIAgent.builder(
-            workflowService, workflowNodeOutputFacade, permissionService,
-            securityContextRehydrator)
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+            new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider, false))
             .agentId(EmbeddedAgentType.WORKFLOW_EDITOR_EMBEDDED_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -139,7 +143,8 @@ public class EmbeddedCopilotConfiguration {
         IntegrationWorkflowTools integrationWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         PermissionService permissionService, SecurityContextRehydrator securityContextRehydrator,
-        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -147,8 +152,8 @@ public class EmbeddedCopilotConfiguration {
                 workflowInstructionTools));
 
         return WorkflowEditorSpringAIAgent.builder(
-            workflowService, workflowNodeOutputFacade, permissionService,
-            securityContextRehydrator)
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+            new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider, false))
             .agentId(EmbeddedAgentType.WORKFLOW_EDITOR_EMBEDDED_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)

@@ -1290,7 +1290,7 @@
     "smartWebFetchTool": [ "MODEL" ],
     "globTool": [ ],
     "todoWriteTool": [ ],
-    "approvalGate": [ "TOOLS", "APPROVAL_CHANNELS" ],
+    "approvalToolGate": [ "TOOLS", "APPROVAL_CHANNELS" ],
     "updateAiSkill": [ ],
     "appendFilesToAiSkill": [ ],
     "grepTool": [ ],
@@ -1331,7 +1331,7 @@
     "required": false
   } ],
   "clusterElements": [ {
-    "name": "approvalGate",
+    "name": "approvalToolGate",
     "description": "Require human approval before the agent may call any tool attached to this gate.",
     "element": { },
     "help": null,
@@ -1409,7 +1409,7 @@
       "required": false,
       "type": "STRING"
     } ],
-    "title": "Approval Gate Tool",
+    "title": "Approval Tool Gate",
     "type": {
       "name": "TOOLS",
       "key": "tools",

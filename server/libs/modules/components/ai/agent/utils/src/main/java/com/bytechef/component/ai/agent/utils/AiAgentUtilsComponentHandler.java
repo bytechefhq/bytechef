@@ -32,7 +32,7 @@ import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsCreateAiSkillAct
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsDeleteAiSkillAction;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsRemoveFileFromAiSkillAction;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsUpdateAiSkillAction;
-import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalGate;
+import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsAskUserQuestionTool;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsAutoMemoryTool;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsBraveWebSearchTool;
@@ -78,7 +78,7 @@ import org.springframework.util.unit.DataSize;
 @Component("aiAgentUtils_v1_ComponentHandler")
 public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
-    private static final String APPROVAL_GATE = "approvalGate";
+    private static final String APPROVAL_TOOL_GATE = "approvalToolGate";
     private static final String SMART_WEB_FETCH_TOOL = "smartWebFetchTool";
     private static final String SUBAGENT_TOOL = "subagentTool";
     private static final String TASK_TOOL = "taskTool";
@@ -106,12 +106,12 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
             clusterElementDefinitionService, allowedPrivateHosts);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
-        AiAgentUtilsApprovalGate agentUtilsApprovalGate = new AiAgentUtilsApprovalGate(
+        AiAgentUtilsApprovalToolGate agentUtilsApprovalToolGate = new AiAgentUtilsApprovalToolGate(
             new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers),
             clusterElementDefinitionService);
 
         List<ClusterElementDefinition<?>> clusterElements = new ArrayList<>(List.of(
-            agentUtilsApprovalGate.clusterElementDefinition,
+            agentUtilsApprovalToolGate.clusterElementDefinition,
             AiAgentUtilsAskUserQuestionTool.of(jobService)));
 
         ApplicationProperties.Ai.AgentUtils.FileSystem fileSystem = agentUtils.getFileSystem();
@@ -231,7 +231,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         clusterElementClusterElementTypes.put(TASK_TOOL, List.of(MODEL.name(), SUBAGENT.name()));
         clusterElementClusterElementTypes.put(SUBAGENT_TOOL, List.of(MODEL.name(), TOOLS.name()));
         clusterElementClusterElementTypes.put(SMART_WEB_FETCH_TOOL, List.of(MODEL.name()));
-        clusterElementClusterElementTypes.put(APPROVAL_GATE, List.of(TOOLS.name(), APPROVAL_CHANNELS.name()));
+        clusterElementClusterElementTypes.put(APPROVAL_TOOL_GATE, List.of(TOOLS.name(), APPROVAL_CHANNELS.name()));
 
         return clusterElementClusterElementTypes;
     }

@@ -18,6 +18,7 @@ package com.bytechef.platform.job.sync.executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -37,6 +38,12 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Flow;
+import java.util.concurrent.SubmissionPublisher;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +55,7 @@ import org.mockito.InOrder;
 class WebSocketStreamTaskExecutionPostOutputProcessorTest {
 
     private static final long JOB_ID = 100L;
+    private static final String TENANT_ID = "public";
 
     private final Cache<String, CopyOnWriteArrayList<SseStreamBridge>> sseStreamBridges = Caffeine.newBuilder()
         .build();
@@ -57,7 +65,7 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
 
     @BeforeEach
     void beforeEach() {
-        TenantContext.setCurrentTenantId("public");
+        TenantContext.setCurrentTenantId(TENANT_ID);
 
         sseStreamBridges.put(TenantCacheKeyUtils.getKey(JOB_ID), new CopyOnWriteArrayList<>(List.of(sseStreamBridge)));
     }
@@ -280,6 +288,69 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
         verify(sseStreamBridge, never()).onComplete();
     }
 
+    @Test
+    void testInterruptDuringTheWaitCancelsTheStreamWithoutAnError() throws Exception {
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            ActionDefinition.WebSocketHandler webSocketHandler = emitter -> {
+                emitter.send("chunk");
+
+                publisher.subscribe(new StreamSubscriber(emitter));
+            };
+
+            ProcessOutcome processOutcome = interruptDuringTheWait(
+                () -> processor.process(createTaskExecution(), webSocketHandler));
+
+            assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+
+        verify(sseStreamBridge).onEvent("chunk");
+        verify(sseStreamBridge, never()).onComplete();
+        verify(sseStreamBridge, never()).onError(any());
+    }
+
+    @Test
+    void testInterruptCancelsAStreamThatRegistersItsTimeoutListenerLater() throws Exception {
+        AtomicReference<ActionDefinition.WebSocketHandler.WebSocketEmitter> emitterReference = new AtomicReference<>();
+
+        ActionDefinition.WebSocketHandler webSocketHandler = emitterReference::set;
+
+        interruptDuringTheWait(() -> processor.process(createTaskExecution(), webSocketHandler));
+
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            publisher.subscribe(new StreamSubscriber(emitterReference.get()));
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+    }
+
+    @Test
+    void testInterruptAfterTheStreamCompletedDoesNotCancelIt() {
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        Thread currentThread = Thread.currentThread();
+
+        ActionDefinition.WebSocketHandler webSocketHandler = emitter -> {
+            emitter.addTimeoutListener(cancelCount::incrementAndGet);
+            emitter.send("chunk");
+            emitter.complete();
+
+            currentThread.interrupt();
+        };
+
+        try {
+            processor.process(createTaskExecution(), webSocketHandler);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(cancelCount).hasValue(0);
+
+        verify(sseStreamBridge).onComplete();
+        verify(sseStreamBridge, never()).onError(any());
+    }
+
     private static TaskExecution createTaskExecution() {
         TaskExecution taskExecution = TaskExecution.builder()
             .build();
@@ -287,5 +358,71 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
         taskExecution.setJobId(JOB_ID);
 
         return taskExecution;
+    }
+
+    private static ProcessOutcome interruptDuringTheWait(Supplier<Object> processSupplier) throws Exception {
+        AtomicReference<ProcessOutcome> processOutcomeReference = new AtomicReference<>();
+
+        Thread thread = Thread.ofPlatform()
+            .daemon()
+            .start(() -> {
+                TenantContext.setCurrentTenantId(TENANT_ID);
+
+                Object output = null;
+                RuntimeException failure = null;
+
+                try {
+                    output = processSupplier.get();
+                } catch (RuntimeException exception) {
+                    failure = exception;
+                }
+
+                Thread currentThread = Thread.currentThread();
+
+                processOutcomeReference.set(new ProcessOutcome(output, failure, currentThread.isInterrupted()));
+            });
+
+        await().until(() -> thread.getState() == Thread.State.WAITING);
+
+        thread.interrupt();
+
+        assertThat(thread.join(Duration.ofSeconds(10))).isTrue();
+
+        return processOutcomeReference.get();
+    }
+
+    private record ProcessOutcome(
+        @Nullable Object output, @Nullable RuntimeException failure, boolean interrupted) {
+    }
+
+    private static final class StreamSubscriber implements Flow.Subscriber<Object> {
+
+        private final ActionDefinition.WebSocketHandler.WebSocketEmitter emitter;
+
+        private StreamSubscriber(ActionDefinition.WebSocketHandler.WebSocketEmitter emitter) {
+            this.emitter = emitter;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            emitter.addTimeoutListener(subscription::cancel);
+
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(Object item) {
+            emitter.send(item);
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            emitter.error(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            emitter.complete();
+        }
     }
 }

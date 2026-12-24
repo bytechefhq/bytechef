@@ -33,9 +33,9 @@ public final class AiAgentConstants {
     public static final String APPROVAL_COMPONENT = "approval";
     public static final String APPROVAL_EXPIRES_IN_PARAM = "approvalExpiresIn";
     public static final String APPROVAL_EXPIRES_IN_UNIT_PARAM = "approvalExpiresInUnit";
-    public static final String APPROVAL_GATE_ELEMENT_NAME = "approvalGate";
-    public static final String APPROVAL_GATE_NAME_PARAM = "name";
-    public static final String APPROVAL_GATE_NAME_VALUE = "Requires approval";
+    public static final String APPROVAL_TOOL_GATE_ELEMENT_NAME = "approvalToolGate";
+    public static final String APPROVAL_TOOL_GATE_NAME_PARAM = "name";
+    public static final String APPROVAL_TOOL_GATE_NAME_VALUE = "Requires approval";
     public static final String APPROVAL_GATE_NODE_SUFFIX = "approvalGate";
     public static final String APPROVAL_TASK_CHANNEL_ELEMENT_NAME = "approvalTask";
     public static final String APPROVAL_TASK_COMPONENT = "approvalTask";

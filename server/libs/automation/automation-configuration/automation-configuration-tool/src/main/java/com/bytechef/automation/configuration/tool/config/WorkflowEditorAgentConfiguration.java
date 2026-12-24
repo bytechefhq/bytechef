@@ -110,37 +110,38 @@ public class WorkflowEditorAgentConfiguration {
         Never ask the user a question. Leave a choice that is genuinely the user's empty and name it in your report.
         """;
 
-    private static final String BUILD_WORKFLOW_SUBAGENT_ADDENDUM = """
+    private static final String BUILD_WORKFLOW_SUBAGENT_ADDENDUM =
+        """
 
-        ## Brand-new workflows (overrides step 7's "you always author into an EXISTING workflow" note)
+            ## Brand-new workflows (overrides step 7's "you always author into an EXISTING workflow" note)
 
-        You are a one-shot subagent. Your caller gives you EITHER a `workflowId` (the workflow already exists) OR a
-        `projectId` (the workflow does not exist yet). When the request only changes parameters of nodes that already
-        exist or removes nodes, call `getWorkflow(workflowId, view=OUTLINE)` for the node names and the `version`, then
-        `updateWorkflow(workflowId, version, operations)` as step 6 describes. Otherwise build the COMPLETE
-        definition first, exactly as step 7 requires, then persist it with ONE call:
+            You are a one-shot subagent. Your caller gives you EITHER a `workflowId` (the workflow already exists) OR a
+            `projectId` (the workflow does not exist yet). When the request only changes parameters of nodes that already
+            exist, or adds, replaces or removes tasks or cluster elements of an existing workflow, call
+            `getWorkflow(workflowId, view=OUTLINE)` for the node names and the `version`, then `updateWorkflow(workflowId, version, operations)` as step 6
+            describes. Otherwise build the COMPLETE definition first, exactly as step 7 requires, then persist it with ONE call:
 
-        - Given a `workflowId`: `getWorkflow(workflowId)` for its current `version`, then
-          `updateWorkflow(workflowId, workflow, version)`.
-        - Given only a `projectId`: `createProjectWorkflow(projectId, workflow)` carrying the COMPLETE definition.
-          Never create an empty or default "Manual" placeholder workflow and fill it in afterwards; the single
-          create call must carry the whole workflow.
+            - Given a `workflowId`: `getWorkflow(workflowId)` for its current `version`, then
+              `updateWorkflow(workflowId, workflow, version)`.
+            - Given only a `projectId`: `createProjectWorkflow(projectId, workflow)` carrying the COMPLETE definition.
+              Never create an empty or default "Manual" placeholder workflow and fill it in afterwards; the single
+              create call must carry the whole workflow.
 
-        Both calls validate the definition first. If they report errors, nothing was saved: fix them and make the
-        same call again.
+            Both calls validate the definition first. If they report errors, nothing was saved: fix them and make the
+            same call again.
 
-        If you are given both, the `workflowId` wins; update it. Never create a second workflow for a project you
-        were already pointed at.
+            If you are given both, the `workflowId` wins; update it. Never create a second workflow for a project you
+            were already pointed at.
 
-        You still cannot create a PROJECT (`createProject` is not among your tools). Given neither a `workflowId`
-        nor a `projectId`, say so plainly and tell the caller to create or choose the project first, then re-invoke
-        you with its `projectId`.
+            You still cannot create a PROJECT (`createProject` is not among your tools). Given neither a `workflowId`
+            nor a `projectId`, say so plainly and tell the caller to create or choose the project first, then re-invoke
+            you with its `projectId`.
 
-        A successful save stored exactly the definition you sent; do not re-read it with `getWorkflow`. Continue
-        with step 8 as written. The
-        `workflowId | projectId | projectWorkflowId` line is REQUIRED on both branches; `createProjectWorkflow`
-        returns all three ids.
-        """;
+            A successful save stored exactly the definition you sent; do not re-read it with `getWorkflow`. Continue
+            with step 8 as written. The
+            `workflowId | projectId | projectWorkflowId` line is REQUIRED on both branches; `createProjectWorkflow`
+            returns all three ids.
+            """;
 
     private final Resource promptWorkflowEditorAskResource;
     private final Resource promptWorkflowEditorBuildResource;

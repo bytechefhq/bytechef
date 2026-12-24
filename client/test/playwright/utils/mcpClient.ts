@@ -161,6 +161,8 @@ export function toolResultText(toolCallResult: McpToolCallResultI): string {
 
 export const BUILD_WORKFLOW_QUESTION_MARKER = 'needs a decision before continuing';
 
+const DELEGATE_CONTEXT_MARKER = '(pass it back on the follow-up call):';
+
 const MAX_BUILD_WORKFLOW_QUESTIONS = 2;
 
 export async function buildWorkflowAnsweringQuestions(
@@ -187,8 +189,13 @@ export async function callAgentToolAnsweringQuestions(
         const questionText = toolResultText(toolResult);
         const question = questionText.split('\n').find((line) => line.trim().endsWith('?')) ?? 'your question';
         const firstOption = /^1\.\s+(.+)$/m.exec(questionText)?.[1] ?? 'the first option';
+        const delegateContext = questionText.split(DELEGATE_CONTEXT_MARKER)[1]?.trim();
 
         instruction = `${instruction} Answer to "${question.trim()}": ${firstOption.trim()}.`;
+
+        if (delegateContext) {
+            instruction = `${instruction}\n\nEstablished before you asked: ${delegateContext}`;
+        }
 
         toolResult = await mcpClient.callTool(toolName, {...toolArguments, [instructionField]: instruction});
     }

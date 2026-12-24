@@ -5,17 +5,23 @@ import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatD
 import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
 import {BASE_PATH, WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {windowResizeObserver} from '@/shared/util/test-utils';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, ThreadMessageLike} from '@assistant-ui/react';
-import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AgentTestChatRuntimeProvider, useAgentTestChatRuntime} from '../AgentTestChatRuntimeProvider';
 
 vi.mock('@/shared/hooks/useSSE', () => ({
-    useSSE: vi.fn(() => ({close: vi.fn(), connectionState: 'IDLE', data: null, error: null})),
+    useSSE: vi.fn(() => ({
+        close: vi.fn(),
+        connectionState: 'IDLE',
+        data: null,
+        error: null,
+    })),
 }));
 
 vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
@@ -76,7 +82,12 @@ describe('useAgentTestChatRuntime', () => {
     beforeEach(() => {
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        mockUseSSE.mockReturnValue({close: vi.fn(), connectionState: 'IDLE', data: null, error: null} as never);
+        mockUseSSE.mockReturnValue({
+            close: vi.fn(),
+            connectionState: 'IDLE',
+            data: null,
+            error: null,
+        } as never);
     });
 
     afterEach(() => {
@@ -193,7 +204,12 @@ describe('useAgentTestChatRuntime', () => {
 
         expect(result.current.isRunning).toBe(true);
 
-        mockUseSSE.mockReturnValue({close: vi.fn(), connectionState: 'ERROR', data: null, error: null} as never);
+        mockUseSSE.mockReturnValue({
+            close: vi.fn(),
+            connectionState: 'ERROR',
+            data: null,
+            error: null,
+        } as never);
 
         rerender();
 
@@ -276,6 +292,8 @@ describe('AgentTestChatRuntimeProvider', () => {
 
         mockUseSSE.mockImplementation(actual.useSSE);
 
+        clearWorkflowTestRunStops();
+
         windowResizeObserver();
 
         Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
@@ -286,7 +304,9 @@ describe('AgentTestChatRuntimeProvider', () => {
         vi.stubGlobal('fetch', vi.fn(server.fetch));
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await act(async () => cleanup());
+
         stopWorkflowTestSpy.mockRestore();
         vi.unstubAllGlobals();
         mockUseSSE.mockReset();
@@ -337,7 +357,9 @@ describe('AgentTestChatRuntimeProvider', () => {
 
         await clickApprove();
 
-        expect(await screen.findByText('This test run expired. Send the message again.')).toBeInTheDocument();
+        expect(
+            await screen.findByText('This test run has ended or expired. Send the message again.')
+        ).toBeInTheDocument();
         expect(getAssistantMessages()).toHaveLength(2);
         expect(screen.queryByText(/The test request failed/)).not.toBeInTheDocument();
         expect(screen.queryByText('Submitting…')).not.toBeInTheDocument();
@@ -387,5 +409,233 @@ describe('AgentTestChatRuntimeProvider', () => {
         unmount();
 
         expect(stopWorkflowTestSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops a run whose chat was cleared before it started and leaves a new run alone', async () => {
+        const {rerender} = render(toChat());
+
+        await sendMessage('First');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+        rerender(toChat(1));
+
+        await sendMessage('Second');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+        await act(async () => {
+            server.send('start', {jobId: '42'}, 1);
+            server.send('start', {jobId: JOB_ID}, 0);
+            server.send('stream', 'Late text', 0);
+        });
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+        await act(async () => server.send('stream', 'Second reply', 1));
+
+        expect(await screen.findByText('Second reply')).toBeInTheDocument();
+        expect(screen.queryByText(/Late text/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument();
+        expect(server.stoppedUrls).toHaveLength(1);
+    });
+
+    it('stops a run whose chat was closed before it started', async () => {
+        const {unmount} = render(toChat());
+
+        await sendMessage('Send it');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+        unmount();
+
+        expect(server.stoppedUrls).toEqual([]);
+
+        await act(async () => server.send('start', {jobId: JOB_ID}));
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+    });
+
+    describe('while a run works', () => {
+        const startWorkingRun = async () => {
+            const view = render(toChat());
+
+            await sendMessage('Send it');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+            await act(async () => {
+                server.send('start', {jobId: JOB_ID});
+                server.send('stream', 'Let me check.');
+            });
+
+            await screen.findByText('Let me check.');
+
+            return view;
+        };
+
+        const startRunResumedByApproval = async () => {
+            const view = await startPausedRun();
+
+            await clickApprove();
+            await screen.findByText('Approved — the workflow is continuing.');
+
+            return view;
+        };
+
+        const startRunResumedByAnswer = async () => {
+            const view = await startPausedRun(QUESTION_EVENT);
+
+            await sendMessage('Blue');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => {
+                server.send('start', {jobId: JOB_ID, resumed: true});
+                server.send('stream', 'Thinking.');
+            });
+
+            await screen.findByText('Thinking.');
+
+            return view;
+        };
+
+        const clearChat = (view: ReturnType<typeof render>) => view.rerender(toChat(1));
+        const closeChat = (view: ReturnType<typeof render>) => view.unmount();
+
+        it.each([
+            ['a started run when the chat is cleared', startWorkingRun, clearChat],
+            ['a started run when the chat is closed', startWorkingRun, closeChat],
+            ['an approved run when the chat is cleared', startRunResumedByApproval, clearChat],
+            ['an approved run when the chat is closed', startRunResumedByApproval, closeChat],
+            ['an answered run when the chat is cleared', startRunResumedByAnswer, clearChat],
+            ['an answered run when the chat is closed', startRunResumedByAnswer, closeChat],
+        ])('stops %s', async (_, startRun, endChat) => {
+            const view = await startRun();
+
+            await act(async () => endChat(view));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(server.streamRequests.at(-1)!.disconnected).toBe(true);
+
+            await act(async () => {
+                server.send('stream', 'Late text');
+                server.send(APPROVAL_EVENT.type, APPROVAL_EVENT);
+            });
+
+            expect(getAssistantMessages()).toHaveLength(0);
+            expect(screen.queryByRole('button', {name: 'Stop generating'})).not.toBeInTheDocument();
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        describe.each([
+            ['a started run', startWorkingRun],
+            ['an approved run', startRunResumedByApproval],
+            ['an answered run', startRunResumedByAnswer],
+        ])('and the connection of %s is lost', (_, startRun) => {
+            describe.each([
+                ['by a network error', () => server.breakStream()],
+                ['by the end of its stream', () => server.end()],
+            ])('%s', (_, loseConnection) => {
+                it.each([
+                    ['the chat is cleared', clearChat],
+                    ['the chat is closed', closeChat],
+                    ['the next message is sent', () => sendMessage('Next')],
+                    ['the page is left', () => void window.dispatchEvent(new Event('pagehide'))],
+                ])('stops it once when %s', async (_, endChat) => {
+                    const view = await startRun();
+
+                    await act(async () => loseConnection());
+                    await waitUntilNotRunning();
+
+                    expect(server.stoppedUrls).toEqual([]);
+
+                    await act(async () => endChat(view));
+
+                    await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+                    view.unmount();
+
+                    expect(server.stoppedUrls).toHaveLength(1);
+                });
+            });
+        });
+
+        it('leaves the next run alone when the stop of a lost run is answered late', async () => {
+            await startWorkingRun();
+            await act(async () => server.breakStream());
+            await screen.findByText('The connection to the agent was lost.');
+
+            server.holdStops();
+
+            await sendMessage('Next');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+            await act(async () => server.send('start', {jobId: '42'}));
+            await act(async () => server.releaseStops());
+            await act(async () => server.send('stream', 'Next answer.'));
+
+            await screen.findByText('Next answer.');
+
+            expect(server.stoppedUrls).toEqual([STOP_URL]);
+            expect(server.streamRequests[1].disconnected).toBeUndefined();
+        });
+
+        it('stops the paused run once when the page is left', async () => {
+            const {unmount} = await startPausedRun();
+
+            await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+            unmount();
+
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it('stops nothing when the connection is lost before the run started', async () => {
+            const {unmount} = render(toChat());
+
+            await sendMessage('Send it');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+            await act(async () => server.breakStream());
+            await waitUntilNotRunning();
+
+            unmount();
+
+            expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['a result', () => server.send('result', {job: {outputs: {message: 'Done'}, status: 'COMPLETED'}})],
+            ['an error', () => server.send('error', 'No connection')],
+        ])('does not stop a run after %s', async (_, endRun) => {
+            const {unmount} = await startWorkingRun();
+
+            await act(async () => endRun());
+            await waitUntilNotRunning();
+
+            await sendMessage('Next');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => server.send('start', {jobId: '42'}));
+            await act(async () => endRun());
+            await waitUntilNotRunning();
+
+            unmount();
+
+            expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    it.each([
+        [
+            {errorCode: 'TEST_RUN_OWNER_REQUIRED', status: 403},
+            'Only the person who started this test run can answer it.',
+        ],
+        [undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
+    ])('names the owner on the card only when the refusal is %j', async (problemDetail, errorMessage) => {
+        await startPausedRun();
+
+        server.refuseNextStream(403, problemDetail);
+
+        await clickApprove();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(errorMessage);
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
     });
 });
