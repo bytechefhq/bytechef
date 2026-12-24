@@ -41,6 +41,9 @@ describe('guide', () => {
 
         expect(words).toContain('Use it for totals; never add up `rows`, which hold one page.');
         expect(words).toContain('`filter` values on a date and time are UTC');
+        expect(words).toContain('`measures`: at most five.');
+        expect(words).toContain('Without `groupBy` there is one group: `groups[0]?.total`.');
+        expect(words).toContain('A `sum` can be text');
         expect(words).toContain('Totals follow a moment after a write.');
     });
 });

@@ -85,11 +85,13 @@ timeZone}`. Use it for totals; never add up `rows`, which hold one page.
         measures: {total: 'count', cost: {sum: 'amount'}},
     });  // groups: [{created: '2026-12-01', status: 'open', total: 12, cost: 12.5}]
 
-- `filter` works as in `useTable`. `groupBy`: at most two. `unit`: `day`, `week`, `month`, `quarter`, `year`. A measure is
-  `'count'` or `{average | max | min | sum: column}`. `sort.column` is a group column or a measure.
+- `filter` works as in `useTable`. `groupBy`: at most two. `unit`: `day`, `week`, `month`, `quarter`, `year`.
+  `measures`: at most five. A measure is `'count'` or `{average | max | min | sum: column}`. `sort.column` is a group
+  column or a measure.
+- Without `groupBy` there is one group: `groups[0]?.total`. `groups` is empty until the first answer.
 - Dates are the first day of the period in the person's zone, but `filter` values on a date and time are UTC. Periods
-  without rows are missing. `null` is the group without a value. `count` and `sum` are 0 without rows. An average has at
-  most 15 significant digits.
+  without rows are missing. `null` is the group without a value. `count` and `sum` are 0 without rows. A `sum` can be text
+  when JavaScript can't hold it exactly. An average has at most 15 significant digits.
 - `limit` is 100 by default, at most 500. `isTruncated`: groups are missing, the oldest ones when the first grouping is a
   date and there is no `sort`.
 - Totals follow a moment after a write.

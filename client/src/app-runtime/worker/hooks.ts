@@ -4,7 +4,7 @@ import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
-import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary} from './summaries';
+import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary, refuseFunction} from './summaries';
 import {refreshAfterWrite} from './tableWrites';
 import {checkTableName, readOptions, serialize, toTableName, useServerData} from './useServerData';
 
@@ -77,6 +77,7 @@ export function useSummary(key: string, options: SummaryOptionsI) {
         key: toTableName(key),
         load: loadSummary,
         options: options || {},
+        replacer: refuseFunction,
     });
 
     return {...state, reload};

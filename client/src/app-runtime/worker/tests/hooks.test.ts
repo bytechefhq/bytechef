@@ -1284,6 +1284,59 @@ describe('hooks', () => {
             }
         );
 
+        it('does not take a filter that changes every second for a loop', async () => {
+            vi.useFakeTimers();
+
+            const {rerender} = renderStatus('0');
+
+            await advance(100);
+            await answer(getCalls('summarize').at(-1)!, toAnswer(1));
+            await advance(900);
+
+            for (let second = 1; second <= 60; second++) {
+                rerender({status: String(second), summaryKey: 'requests'});
+
+                await advance(100);
+                await answer(getCalls('summarize').at(-1)!, toAnswer(1));
+                await advance(900);
+            }
+
+            expect(getStatuses()).toEqual(Array.from({length: 61}, (_, second) => String(second)));
+            expect(getErrorMessages()).toEqual([]);
+        });
+
+        it('hides the groups of the old filter from a person who picks another one while it is slowed down', async () => {
+            vi.useFakeTimers();
+
+            const {acknowledgeEvent} = await import('../operationQueue');
+
+            const {rerender, result} = renderStatus('0');
+
+            for (let count = 1; count <= 12; count++) {
+                await answer(getCalls('summarize').at(-1)!, toAnswer(1));
+
+                rerender({status: String(count), summaryKey: 'requests'});
+            }
+
+            await advance(2000);
+
+            expect(getErrorMessages()).toHaveLength(1);
+            expect(getStatuses().at(-1)).toBe('12');
+
+            acknowledgeEvent(1);
+
+            rerender({status: 'picked', summaryKey: 'requests'});
+
+            await answer(getCalls('summarize').at(-1)!, toAnswer(12));
+
+            expect(result.current.groups).toEqual(toGroups(1));
+            expect(getStatuses().at(-1)).toBe('picked');
+
+            await answer(getCalls('summarize').at(-1)!, toAnswer(20));
+
+            expect(result.current.groups).toEqual(toGroups(20));
+        });
+
         it('slows down and still shows groups when a clock changes the filter during every call', async () => {
             vi.useFakeTimers();
 
@@ -1333,6 +1386,17 @@ describe('hooks', () => {
             ['a limit that is too high', {limit: 501, measures: MEASURES}, 'from 1 to 500'],
             ['an unknown filter operation', {filter: {item: {like: 'x'}}, measures: MEASURES}, "operation 'like'"],
             ['a value that cannot be sent', {filter: {amount: BigInt(1)}, measures: MEASURES}, 'cannot be read'],
+            ['a function in the filter', {filter: {status: () => 'open'}, measures: MEASURES}, 'useSummary'],
+            ['a symbol in the filter', {filter: {status: Symbol('open')}, measures: MEASURES}, 'plain values'],
+            ['a function as the grouping', {groupBy: () => 'status', measures: MEASURES}, 'plain values'],
+            ['a function in the groupings', {groupBy: ['status', () => 'a'], measures: MEASURES}, 'plain values'],
+            ['a function as a measure', {measures: {cost: () => 'count', total: 'count'}}, 'plain values'],
+            ['a function as an unknown option', {having: () => true, measures: MEASURES}, 'plain values'],
+            [
+                'a unit that is an object',
+                {groupBy: {column: 'created', unit: {toString: 1}}, measures: MEASURES},
+                "'day', 'week', 'month', 'quarter' or 'year'",
+            ],
             ['no options', undefined, "'count' or {average | max | min | sum: column}"],
             ['options that are null', null, "'count' or {average | max | min | sum: column}"],
         ])('gives a helpful error for %s and sends nothing', async (_, options, message) => {
