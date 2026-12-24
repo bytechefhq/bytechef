@@ -34,10 +34,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * Finds the moved links of many instances at once. One query reads the confirmed tables and one per environment reads
- * where their link columns point; only an instance where the two differ goes through the full check of its confirmed
- * needs.
- *
  * @version ee
  *
  * @author Ivica Cardic
