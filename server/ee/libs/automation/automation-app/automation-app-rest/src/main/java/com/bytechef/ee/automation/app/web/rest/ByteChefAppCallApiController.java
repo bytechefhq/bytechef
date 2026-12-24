@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
@@ -26,9 +27,11 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -188,6 +191,8 @@ public class ByteChefAppCallApiController {
                 toPage(appTableExecutionFacade.list(listRows.key(), listRows.query()));
             case ByteChefAppCallRequest.RunWorkflow(String key, Map<String, Object> input) ->
                 toRun(appWorkflowExecutionFacade.executeWorkflow(key, input, null));
+            case ByteChefAppCallRequest.SummarizeRows summarizeRows ->
+                toSummary(appTableExecutionFacade.summarize(summarizeRows.key(), summarizeRows.query()));
             case ByteChefAppCallRequest.UpdateRow(String key, long rowId, Map<String, Object> values) ->
                 appTableExecutionFacade.update(key, rowId, values);
         };
@@ -260,5 +265,26 @@ public class ByteChefAppCallApiController {
         run.put("errorMessage", appWorkflowRunDTO.errorMessage());
 
         return run;
+    }
+
+    private static Map<String, Object> toSummary(AppTableSummaryDTO appTableSummaryDTO) {
+        List<Map<String, Object>> groups = new ArrayList<>();
+
+        for (Group group : appTableSummaryDTO.groups()) {
+            Map<String, Object> groupValues = new LinkedHashMap<>();
+
+            groupValues.put("keys", group.keys());
+            groupValues.put("values", group.values());
+
+            groups.add(groupValues);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+
+        summary.put("groups", groups);
+        summary.put("isTruncated", appTableSummaryDTO.truncated());
+        summary.put("timeZone", appTableSummaryDTO.timeZone());
+
+        return summary;
     }
 }

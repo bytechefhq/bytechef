@@ -29,6 +29,8 @@ import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
@@ -55,7 +57,12 @@ import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Operation;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
@@ -65,8 +72,10 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,6 +98,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -126,6 +136,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 class AppTableExecutionFacadeIntTest {
 
+    private static final Measure COUNT_MEASURE = new Measure("rows", Function.COUNT, null);
     private static final int ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
     private static final String KEY = "requests";
     private static final long OTHER_WORKSPACE_ID = 2L;
@@ -809,6 +820,7 @@ class AppTableExecutionFacadeIntTest {
         bind(AppDataTableOperation.UPDATE);
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertRefused(() -> summarize(null, null), AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRefused(
             () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
@@ -960,6 +972,7 @@ class AppTableExecutionFacadeIntTest {
         appInstanceService.updateEnabled(appInstanceId, false);
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_DISABLED);
+        assertRefused(() -> summarize(null, null), AppErrorType.APP_DISABLED);
 
         appInstanceService.updateEnabled(appInstanceId, true);
         appService.updateStatus(appInstance.getAppId(), AppStatus.SUSPENDED);
@@ -977,7 +990,7 @@ class AppTableExecutionFacadeIntTest {
         authenticateAs(appInstanceId, null);
 
         assertEveryCallIsDenied(rowId);
-        assertThat(captureRecordedEvents()).hasSize(4)
+        assertThat(captureRecordedEvents()).hasSize(5)
             .allSatisfy(event -> {
                 assertThat(event.status()).isEqualTo(ExternalInvocationStatus.ERROR);
                 assertThat(event.userId()).isNull();
@@ -1158,9 +1171,11 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
         assertRefused(
             () -> appTableExecutionFacade.list(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+        assertRefused(
+            () -> appTableExecutionFacade.summarize(KEY, null), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
 
         assertThat(countRows()).isEqualTo(1);
-        assertThat(captureRecordedEvents()).hasSize(3);
+        assertThat(captureRecordedEvents()).hasSize(4);
     }
 
     @ParameterizedTest
@@ -1200,6 +1215,142 @@ class AppTableExecutionFacadeIntTest {
             .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_REQUEST_INVALID"));
 
         assertThat(countRows()).isZero();
+    }
+
+    @Test
+    void testSummarizeGivesEveryPersonTheTotalsOfTheirOwnRows() {
+        insertRowOf(USER_A_ID, "Laptop", 10);
+        insertRowOf(USER_A_ID, "Desk", 5);
+        insertRowOf(USER_B_ID, "Laptop", 100);
+        insertRowOf(USER_B_ID, "Phone", 1000);
+        insertRow(Map.of("title", "Laptop", "amount", 10000));
+
+        List<List<DataTableRowFilter>> conditions = List.of(
+            List.of(filter("title", Operation.EQUALS, "Laptop")), List.of(filter("title", Operation.EQUALS, "Phone")));
+
+        assertTotals(null, 2, 15);
+        assertTotals(List.of(), 2, 15);
+        assertTotals(List.of(List.of()), 2, 15);
+        assertTotals(conditions, 1, 10);
+        assertTotals(
+            List.of(
+                List.of(filter("requester", Operation.EQUALS, String.valueOf(USER_B_ID))),
+                List.of(filter("title", Operation.EQUALS, "Phone"))),
+            0, 0);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        assertTotals(null, 2, 1100);
+        assertTotals(conditions, 2, 1100);
+    }
+
+    @Test
+    void testSummarizeAddsTheOwnerConditionWhenTheNeedDoesNotNameTheOwnerColumn() {
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.READ), Map.of("amount", ColumnType.NUMBER));
+
+        insertRowOf(USER_A_ID, "Laptop", 10);
+        insertRowOf(USER_B_ID, "Laptop", 100);
+
+        assertTotals(null, 1, 10);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "requester", "status", "external_id", "missing"
+    })
+    void testSummarizeRefusesAColumnThatIsNotNamed(String columnName) {
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.values()), Map.of("title", ColumnType.STRING));
+
+        insertRowOf(USER_A_ID, "Laptop");
+
+        String message = "'" + columnName + "' is not a column of the data table";
+
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(new GroupColumn(columnName, null)), COUNT_MEASURE, null), message);
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(), new Measure("largest", Function.MAXIMUM, columnName), null), message);
+        assertRefusedWithMessage(
+            () -> summarize(
+                List.of(List.of(filter(columnName, Operation.NOT_EMPTY, null))), List.of(), COUNT_MEASURE, null),
+            message);
+    }
+
+    @Test
+    void testSummarizeTakesTheIdOnlyAsAFilter() {
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+        insertRowOf(USER_A_ID, "Desk");
+
+        String message = "'id' is not a column of the data table";
+
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(new GroupColumn("id", null)), COUNT_MEASURE, null), message);
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(), new Measure("largest", Function.MAXIMUM, "id"), null), message);
+
+        AppTableSummaryDTO summary = summarize(
+            List.of(List.of(filter("id", Operation.EQUALS, rowId))), List.of(), COUNT_MEASURE, null);
+
+        assertThat(summary.groups()).extracting(Group::values)
+            .containsExactly(Map.of("rows", 1L));
+    }
+
+    @Test
+    void testSummarizeRefusesAColumnInAnotherCase() {
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(new GroupColumn("Title", null)), COUNT_MEASURE, null),
+            "The column 'Title' doesn't exist, use 'title'");
+        assertRefusedWithMessage(
+            () -> summarize(null, List.of(), new Measure("total", Function.SUM, "AMOUNT"), null),
+            "The column 'AMOUNT' doesn't exist, use 'amount'");
+    }
+
+    @Test
+    void testSummarizeUsesTheTimeZone() {
+        insertRowAt("2026-11-30T23:30:00Z");
+
+        AppTableSummaryDTO summary = summarize(null, "Europe/Zagreb");
+
+        assertThat(summary.timeZone()).isEqualTo("Europe/Zagreb");
+        assertThat(summary.groups()).extracting(Group::keys)
+            .containsExactly(Map.of("created_at", LocalDate.of(2026, 12, 1)));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "Mars/Phobos", "Etc/Unknown", "UTC+5", "", " ", "SystemV/EST5EDT", "UTC"
+    })
+    void testSummarizeFallsBackToUtc(@Nullable String timeZone) {
+        insertRowAt("2026-11-30T23:30:00Z");
+
+        AppTableSummaryDTO summary = summarize(null, timeZone);
+
+        assertThat(summary.timeZone()).isEqualTo("UTC");
+        assertThat(summary.groups()).containsExactly(
+            new Group(Map.of("created_at", LocalDate.of(2026, 11, 1)), Map.of("rows", 1L)));
+    }
+
+    @Test
+    void testSummarizeCallAnswersDatesAsTextAndRefusesTheLimit() throws Exception {
+        insertRowAt("2026-11-30T23:30:00Z");
+
+        String body = "{\"method\":\"summarize\",\"key\":\"requests\",\"query\":{\"groupBy\":[" +
+            "{\"column\":\"created_at\",\"unit\":\"MONTH\"}],\"measures\":[" +
+            "{\"name\":\"first\",\"function\":\"MINIMUM\",\"column\":\"created_at\"}],\"limit\":%d}}";
+
+        performCall(body.formatted(500))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.groups[0].keys.created_at").value("2026-11-01"))
+            .andExpect(jsonPath("$.groups[0].values.first").value("2026-11-30T23:30:00Z"))
+            .andExpect(jsonPath("$.isTruncated").value(false))
+            .andExpect(jsonPath("$.timeZone").value("UTC"));
+
+        for (int limit : List.of(0, 501)) {
+            performCall(body.formatted(limit))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_REQUEST_INVALID"));
+        }
     }
 
     private void assertEveryCallIsDenied(long rowId) {
@@ -1256,6 +1407,34 @@ class AppTableExecutionFacadeIntTest {
             .hasMessageNotContaining("\u0000")
             .extracting(exception -> AppErrorType.nameOf(((ConfigurationException) exception).getErrorKey()))
             .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey()));
+    }
+
+    private static void assertRefusedWithMessage(ThrowingCallable throwingCallable, String message) {
+        assertRefused(throwingCallable, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+
+        assertThatThrownBy(throwingCallable).hasMessage(message);
+    }
+
+    private void assertTotals(
+        @Nullable List<List<DataTableRowFilter>> conditions, long expectedCount, long expectedTotal) {
+
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
+            KEY,
+            new AppTableSummaryQueryDTO(
+                conditions, List.of(), List.of(COUNT_MEASURE, new Measure("total", Function.SUM, "amount")), List.of(),
+                100, null));
+
+        List<Group> groups = summary.groups();
+
+        assertThat(groups).hasSize(1);
+
+        Group group = groups.getFirst();
+
+        Map<String, @Nullable Object> values = group.values();
+
+        assertThat(values.get("rows")).isEqualTo(expectedCount);
+        assertThat(new BigDecimal(String.valueOf(values.get("total")))).isEqualByComparingTo(
+            BigDecimal.valueOf(expectedTotal));
     }
 
     private void assertUnavailableWithoutValues(Map<String, Object> values) {
@@ -1389,7 +1568,8 @@ class AppTableExecutionFacadeIntTest {
 
     private List<ThrowingCallable> getEveryCall(long rowId) {
         return List.of(
-            () -> list(KEY, null), () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
+            () -> list(KEY, null), () -> summarize(null, null),
+            () -> appTableExecutionFacade.insert(KEY, Map.of("title", "Desk")),
             () -> appTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")),
             () -> appTableExecutionFacade.delete(KEY, rowId));
     }
@@ -1428,6 +1608,14 @@ class AppTableExecutionFacadeIntTest {
 
     private long insertRowOf(long userId, String title) {
         return insertRow(Map.of("title", title, "requester", String.valueOf(userId)));
+    }
+
+    private long insertRowOf(long userId, String title, int amount) {
+        return insertRow(Map.of("title", title, "requester", String.valueOf(userId), "amount", amount));
+    }
+
+    private void insertRowAt(String createdAt) {
+        insertRow(Map.of("created_at", createdAt, "requester", String.valueOf(USER_A_ID)));
     }
 
     private AppTablePageDTO list(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
@@ -1475,6 +1663,22 @@ class AppTableExecutionFacadeIntTest {
             post("/internal/bytechef-app-instances/{id}/calls", appInstanceId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
+    }
+
+    private AppTableSummaryDTO summarize(
+        @Nullable List<List<DataTableRowFilter>> conditions, @Nullable String timeZone) {
+
+        return summarize(
+            conditions, List.of(new GroupColumn("created_at", Unit.MONTH)), COUNT_MEASURE, timeZone);
+    }
+
+    private AppTableSummaryDTO summarize(
+        @Nullable List<List<DataTableRowFilter>> conditions, List<GroupColumn> groupColumns, Measure measure,
+        @Nullable String timeZone) {
+
+        return appTableExecutionFacade.summarize(
+            KEY,
+            new AppTableSummaryQueryDTO(conditions, groupColumns, List.of(measure), List.of(), 100, timeZone));
     }
 
     private void setMaxSizeBytes(long maxSizeBytes) {

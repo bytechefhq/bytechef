@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 
@@ -33,6 +34,9 @@ sealed interface ByteChefAppCallRequest {
 
     @SuppressFBWarnings("EI")
     record RunWorkflow(String key, Map<String, Object> input) implements ByteChefAppCallRequest {
+    }
+
+    record SummarizeRows(String key, AppTableSummaryQueryDTO query) implements ByteChefAppCallRequest {
     }
 
     @SuppressFBWarnings("EI")

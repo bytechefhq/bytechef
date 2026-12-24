@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(82);
+        assertThat(constantCount).isEqualTo(83);
     }
 
     @Test
@@ -211,6 +211,13 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.APP_PLAN_CHANGED.getErrorKey()).isEqualTo(192);
         assertThat(AppErrorType.nameOf(192)).isEqualTo("APP_PLAN_CHANGED");
         assertThat(AppErrorStatuses.toHttpStatus(192)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testDataTableTimeoutContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_DATA_TABLE_TIMEOUT.getErrorKey()).isEqualTo(193);
+        assertThat(AppErrorType.nameOf(193)).isEqualTo("APP_DATA_TABLE_TIMEOUT");
+        assertThat(AppErrorStatuses.toHttpStatus(193)).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
     }
 
     @Test
