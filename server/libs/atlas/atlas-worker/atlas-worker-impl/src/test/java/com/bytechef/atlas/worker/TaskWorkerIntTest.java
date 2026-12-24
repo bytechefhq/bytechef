@@ -356,6 +356,39 @@ class TaskWorkerIntTest {
     }
 
     @Test
+    void testFinalizeTaskOfACancelledTaskDoesNotStartInterrupted() {
+        String tempDirectoryPath = createTempDirectoryPath();
+
+        TaskExecution taskExecution = createTaskExecution(
+            Map.of(
+                NAME, "name",
+                TYPE, "interruptedSleep",
+                PRE, List.of(
+                    Map.of(
+                        NAME, "name",
+                        TYPE, "mkdir",
+                        PARAMETERS, Map.of("path", tempDirectoryPath))),
+                FINALIZE, List.of(
+                    Map.of(
+                        NAME, "name",
+                        TYPE, "blockingRm",
+                        PARAMETERS, Map.of("path", tempDirectoryPath)))));
+
+        sendTaskExecutionEvent(taskExecution);
+
+        awaitTaskExecutionRegistered(taskExecution);
+
+        await().atMost(EVENT_TIMEOUT)
+            .until(() -> new File(tempDirectoryPath).exists());
+
+        sendCancelControlTaskEvent(taskExecution);
+
+        awaitTaskExecutionUnregistered(taskExecution);
+
+        assertThat(new File(tempDirectoryPath)).doesNotExist();
+    }
+
+    @Test
     void testCancelControlTaskEventCancelsTheRunningTask() {
         TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
 
@@ -371,6 +404,49 @@ class TaskWorkerIntTest {
 
         assertThat(findCompletedTaskExecution(taskExecution)).isEmpty();
         assertThat(findFailedTaskExecution(taskExecution)).isEmpty();
+    }
+
+    @Test
+    void testNotifiesPostOutputProcessorsOnlyOfTheCancelledTask() {
+        TaskExecution cancelledTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
+        TaskExecution completedTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "done"));
+
+        sendTaskExecutionEvent(completedTaskExecution);
+
+        awaitCompletedTaskExecution(completedTaskExecution);
+        awaitTaskExecutionUnregistered(completedTaskExecution);
+
+        sendTaskExecutionEvent(cancelledTaskExecution);
+
+        awaitTaskStartedApplicationEvent(cancelledTaskExecution);
+        awaitTaskExecutionRegistered(cancelledTaskExecution);
+
+        sendCancelControlTaskEvent(cancelledTaskExecution);
+
+        awaitTaskExecutionUnregistered(cancelledTaskExecution);
+
+        assertThat(handlerObservations.cancelledTaskExecutionIds())
+            .contains(cancelledTaskExecution.getId())
+            .doesNotContain(completedTaskExecution.getId());
+    }
+
+    @Test
+    void testNotifiesPostOutputProcessorsOfTheTaskCancelledByItsTimeLimit() {
+        TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep", "timeout", "0.2S"));
+
+        sendTaskExecutionEvent(taskExecution);
+
+        TaskExecution failedTaskExecution = awaitFailedTaskExecution(taskExecution);
+
+        Set<Long> cancelledTaskExecutionIds = handlerObservations.cancelledTaskExecutionIds();
+
+        await().atMost(EVENT_TIMEOUT)
+            .until(() -> cancelledTaskExecutionIds.contains(taskExecution.getId()));
+
+        awaitTaskExecutionUnregistered(taskExecution);
+
+        assertThat(failedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.FAILED);
+        assertThat(findCompletedTaskExecution(taskExecution)).isEmpty();
     }
 
     @Test
@@ -576,7 +652,8 @@ class TaskWorkerIntTest {
         }
     }
 
-    record HandlerObservations(Set<String> existingPaths, Set<Long> handledTaskExecutionIds) {
+    record HandlerObservations(
+        Set<Long> cancelledTaskExecutionIds, Set<String> existingPaths, Set<Long> handledTaskExecutionIds) {
     }
 
     @Configuration
@@ -641,7 +718,8 @@ class TaskWorkerIntTest {
 
         @Bean
         HandlerObservations handlerObservations() {
-            return new HandlerObservations(ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
+            return new HandlerObservations(
+                ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
         }
 
         @Bean
@@ -661,6 +739,26 @@ class TaskWorkerIntTest {
                 @Override
                 public void onTaskExecutionFinished(TaskExecution taskExecution) {
                     taskExecution.putMetadata(FINISHED, true);
+                }
+            };
+        }
+
+        @Bean
+        TaskExecutionPostOutputProcessor cancellationRecordingTaskExecutionPostOutputProcessor(
+            HandlerObservations handlerObservations) {
+
+            return new TaskExecutionPostOutputProcessor() {
+
+                @Override
+                public Object process(TaskExecution taskExecution, Object output) {
+                    return output;
+                }
+
+                @Override
+                public void onTaskExecutionCancelled(TaskExecution taskExecution) {
+                    Set<Long> cancelledTaskExecutionIds = handlerObservations.cancelledTaskExecutionIds();
+
+                    cancelledTaskExecutionIds.add(taskExecution.getId());
                 }
             };
         }
@@ -739,6 +837,37 @@ class TaskWorkerIntTest {
                 try {
                     TimeUnit.SECONDS.sleep(30);
                 } catch (InterruptedException interruptedException) {
+                    throw new TaskExecutionException("Unable to sleep due interruption");
+                }
+
+                return null;
+            };
+        }
+
+        @Bean(name = "blockingRm")
+        TaskHandler<Boolean> blockingRmTaskHandler() {
+            return taskExecution -> {
+                try {
+                    TimeUnit.MILLISECONDS.sleep(1);
+                } catch (InterruptedException interruptedException) {
+                    throw new TaskExecutionException("Unable to sleep due interruption");
+                }
+
+                return FileSystemUtils.deleteRecursively(
+                    new File(MapUtils.getRequiredString(taskExecution.getParameters(), "path")));
+            };
+        }
+
+        @Bean(name = "interruptedSleep")
+        TaskHandler<Object> interruptedSleepTaskHandler() {
+            return taskExecution -> {
+                try {
+                    TimeUnit.SECONDS.sleep(30);
+                } catch (InterruptedException interruptedException) {
+                    Thread thread = Thread.currentThread();
+
+                    thread.interrupt();
+
                     throw new TaskExecutionException("Unable to sleep due interruption");
                 }
 

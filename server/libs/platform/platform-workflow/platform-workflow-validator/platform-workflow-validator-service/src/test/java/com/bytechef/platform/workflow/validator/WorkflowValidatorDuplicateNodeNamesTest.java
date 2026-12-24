@@ -150,8 +150,8 @@ class WorkflowValidatorDuplicateNodeNamesTest {
                                 "tools": [
                                     {
                                         "label": "Approval Gate",
-                                        "name": "approvalGate_1",
-                                        "type": "aiAgentUtils/v1/approvalGate",
+                                        "name": "approvalToolGate_1",
+                                        "type": "aiAgentUtils/v1/approvalToolGate",
                                         "parameters": {"name": "Post to Slack"},
                                         "clusterElements": {
                                             "approvalChannels": [

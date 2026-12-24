@@ -142,12 +142,22 @@ public class ToolSearchCatalogFeeder {
         Optional<String> storedHash = readStoredHash(sessionId);
 
         if (currentHash.equals(storedHash.orElse(null))) {
-            log.info(
-                "Tool search session {} unchanged (hash matches {} entries); skipping re-embedding", sessionId,
-                entries.size());
+            int rowCount = countRows(sessionId);
 
-            return;
+            if (rowCount >= entries.size()) {
+                log.info(
+                    "Tool search session {} unchanged (hash matches {} entries); skipping re-embedding", sessionId,
+                    entries.size());
+
+                return;
+            }
+
+            log.warn(
+                "Tool search session {} has {} rows for {} entries; indexing it again", sessionId, rowCount,
+                entries.size());
         }
+
+        deleteStoredHash(sessionId);
 
         int indexed = indexEntries(sessionId, entries);
 
@@ -185,6 +195,15 @@ public class ToolSearchCatalogFeeder {
         if (deleted > 0 && log.isDebugEnabled()) {
             log.debug("Cleared {} stale tool search rows for session {}", deleted, sessionId);
         }
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private int countRows(String sessionId) {
+        Integer count = pgVectorJdbcTemplate.queryForObject(
+            "SELECT count(*) FROM " + qualifiedVectorTableName + " WHERE metadata->>'sessionId' = ?", Integer.class,
+            sessionId);
+
+        return count == null ? 0 : count;
     }
 
     record CatalogEntry(String toolName, String summary) {
@@ -244,6 +263,11 @@ public class ToolSearchCatalogFeeder {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private void deleteStoredHash(String sessionId) {
+        pgVectorJdbcTemplate.update("DELETE FROM " + qualifiedMetaTableName + " WHERE session_id = ?", sessionId);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

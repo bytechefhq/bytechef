@@ -52,6 +52,7 @@ class SelectConnectionToolCallbackTest {
     void testReturnsSelectConnectionMarkerThatWaitsForTheUser() throws Exception {
         ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
+        when(componentDefinition.getName()).thenReturn("slack");
         when(componentDefinition.getTitle()).thenReturn("Slack");
         when(componentDefinitionService.fetchComponentDefinition(eq("slack"), any()))
             .thenReturn(Optional.of(componentDefinition));
@@ -67,9 +68,29 @@ class SelectConnectionToolCallbackTest {
     }
 
     @Test
+    void testReturnsTheCatalogNameWhenTheNameDiffersOnlyInCase() throws Exception {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("openAi");
+        when(componentDefinition.getTitle()).thenReturn("OpenAI");
+        when(componentDefinitionService.fetchComponentDefinition(eq("openai"), any()))
+            .thenReturn(Optional.of(componentDefinition));
+
+        JsonNode node = jsonMapper.readTree(callback.call("{\"componentName\":\"openai\"}"));
+
+        assertThat(node.get("componentName")
+            .asString()).isEqualTo("openAi");
+        assertThat(node.get("resolvedFromComponentName")
+            .asString()).isEqualTo("openai");
+    }
+
+    @Test
     void testRejectsAComponentOutsideTheAllowList() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("hubspot");
         when(componentDefinitionService.fetchComponentDefinition(eq("hubspot"), any()))
-            .thenReturn(Optional.of(mock(ComponentDefinition.class)));
+            .thenReturn(Optional.of(componentDefinition));
 
         String result = callback.call("{\"componentName\":\"hubspot\"}", SLACK_ONLY_TOOL_CONTEXT);
 

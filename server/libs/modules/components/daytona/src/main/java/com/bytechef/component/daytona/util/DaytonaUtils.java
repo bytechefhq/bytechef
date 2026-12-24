@@ -21,6 +21,7 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.TypeReference;
 import java.time.Duration;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,7 +40,25 @@ public final class DaytonaUtils {
     private DaytonaUtils() {
     }
 
+    public static void cleanUpSandbox(ActionContext context, String sandboxId) {
+        boolean interrupted = Thread.interrupted();
+
+        try {
+            deleteSandbox(context, sandboxId);
+        } finally {
+            if (interrupted) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+            }
+        }
+    }
+
     public static String createSandbox(ActionContext context, String language) {
+        return createSandbox(context, language, System::nanoTime);
+    }
+
+    static String createSandbox(ActionContext context, String language, LongSupplier nanoTimeSupplier) {
         Map<String, Object> body = Map.of();
 
         if (language != null && !language.isBlank()) {
@@ -61,7 +80,13 @@ public final class DaytonaUtils {
 
         String sandboxId = String.valueOf(id);
 
-        waitUntilStarted(context, sandboxId, sandbox);
+        try {
+            waitUntilStarted(context, sandboxId, sandbox, nanoTimeSupplier);
+        } catch (RuntimeException runtimeException) {
+            cleanUpSandbox(context, sandboxId);
+
+            throw runtimeException;
+        }
 
         return sandboxId;
     }
@@ -103,8 +128,10 @@ public final class DaytonaUtils {
         return toolboxUrl + "/" + sandboxId;
     }
 
-    private static void waitUntilStarted(ActionContext context, String sandboxId, Map<String, Object> sandbox) {
-        long deadline = System.nanoTime() + SANDBOX_START_TIMEOUT.toNanos();
+    private static void waitUntilStarted(
+        ActionContext context, String sandboxId, Map<String, Object> sandbox, LongSupplier nanoTimeSupplier) {
+
+        long deadline = nanoTimeSupplier.getAsLong() + SANDBOX_START_TIMEOUT.toNanos();
 
         Map<String, Object> currentSandbox = sandbox;
 
@@ -116,7 +143,7 @@ public final class DaytonaUtils {
                     "Daytona sandbox " + sandboxId + " failed to start: " + currentSandbox.get("errorReason"));
             }
 
-            if (System.nanoTime() > deadline) {
+            if (nanoTimeSupplier.getAsLong() > deadline) {
                 throw new IllegalStateException(
                     "Daytona sandbox " + sandboxId + " did not start within " + SANDBOX_START_TIMEOUT.toSeconds() +
                         " seconds (state: " + state + ")");

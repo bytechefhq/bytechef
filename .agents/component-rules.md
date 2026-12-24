@@ -37,7 +37,7 @@ the `ClusterElementToolCallbacks` it builds, and `build()` wraps every callback 
 `RuleEnforcingToolCallback` (`server/libs/modules/components/ai/llm/.../tool/`). That covers:
 
 - the agent's own TOOLS (`AbstractAiAgentChatAction`, chat and streaming chat),
-- tools nested in the approval gate (`AiAgentUtilsApprovalGate`),
+- tools nested in the approval gate (`AiAgentUtilsApprovalToolGate`),
 - a subagent's tools (`AiAgentUtilsTaskTool`).
 
 Two more paths execute a component tool directly through `ClusterElementDefinitionFacade` instead of building

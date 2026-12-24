@@ -68,6 +68,7 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     private static final Logger log = LoggerFactory.getLogger(RuleEnforcingToolCallback.class);
 
     private final ActionContextAware actionContext;
+    private final @Nullable AgentStopSignal agentStopSignal;
     private final ClusterElement clusterElement;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final List<ComponentRuleEnforcer> componentRuleEnforcers;
@@ -86,6 +87,7 @@ public class RuleEnforcingToolCallback implements ToolCallback {
         ClusterElementDefinitionService clusterElementDefinitionService, boolean suspendable,
         Function<Map<String, Object>, Map<String, ?>> inputParametersResolver) {
 
+        this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;
         this.inputParametersResolver = inputParametersResolver;
         this.suspendable = suspendable;
@@ -113,6 +115,8 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
+        AgentStopSignal.throwIfStopped(agentStopSignal);
+
         if (componentRuleEnforcers.isEmpty()) {
             return delegate.call(toolInput, toolContext);
         }

@@ -185,6 +185,24 @@ class AsyncConfigurationTest {
     }
 
     @Test
+    void testTestRunExecutorIsADistinctUnboundedBean() {
+        new ApplicationContextRunner()
+            .withUserConfiguration(AsyncConfiguration.class)
+            .withBean(ContextPropagatingTaskDecorator.class, ContextPropagatingTaskDecorator::new)
+            .withBean(TaskExecutionProperties.class, TaskExecutionProperties::new)
+            .withPropertyValues("spring.threads.virtual.enabled=true")
+            .run(context -> {
+                assertNull(context.getStartupFailure(), "context failed to start");
+
+                SimpleAsyncTaskExecutor testRunExecutor = context.getBean(
+                    "testRunExecutor", SimpleAsyncTaskExecutor.class);
+
+                assertNotSame(context.getBean("syncWorkerExecutor"), testRunExecutor);
+                assertFalse(testRunExecutor.isThrottleActive());
+            });
+    }
+
+    @Test
     void testTaskExecutorLimitMatchesSimpleConcurrencyLimit() {
         SimpleAsyncTaskExecutor taskExecutor = (SimpleAsyncTaskExecutor) asyncConfiguration.getAsyncExecutor();
 
@@ -280,8 +298,8 @@ class AsyncConfigurationTest {
     void testEveryExecutorPropagatesTenantId() throws Exception {
         List<TaskExecutor> executors = List.of(
             asyncConfiguration.getAsyncExecutor(), asyncConfiguration.messageEventExecutor(),
-            asyncConfiguration.syncWorkerExecutor(), asyncConfiguration.webhookDeliveryExecutor(),
-            asyncConfiguration.workerExecutor());
+            asyncConfiguration.syncWorkerExecutor(), asyncConfiguration.testRunExecutor(),
+            asyncConfiguration.webhookDeliveryExecutor(), asyncConfiguration.workerExecutor());
 
         for (TaskExecutor executor : executors) {
             CompletableFuture<String> tenantIdSeenByTask = new CompletableFuture<>();
@@ -310,8 +328,8 @@ class AsyncConfigurationTest {
 
         List<TaskExecutor> executors = List.of(
             recordingAsyncConfiguration.getAsyncExecutor(), recordingAsyncConfiguration.messageEventExecutor(),
-            recordingAsyncConfiguration.syncWorkerExecutor(), recordingAsyncConfiguration.webhookDeliveryExecutor(),
-            recordingAsyncConfiguration.workerExecutor());
+            recordingAsyncConfiguration.syncWorkerExecutor(), recordingAsyncConfiguration.testRunExecutor(),
+            recordingAsyncConfiguration.webhookDeliveryExecutor(), recordingAsyncConfiguration.workerExecutor());
 
         for (TaskExecutor executor : executors) {
             CompletableFuture<Boolean> taskRan = new CompletableFuture<>();
@@ -321,7 +339,7 @@ class AsyncConfigurationTest {
             assertTrue(taskRan.get(5, TimeUnit.SECONDS));
         }
 
-        assertEquals(5, recordingContextPropagatingTaskDecorator.decorateCount.get());
+        assertEquals(6, recordingContextPropagatingTaskDecorator.decorateCount.get());
     }
 
     @Test

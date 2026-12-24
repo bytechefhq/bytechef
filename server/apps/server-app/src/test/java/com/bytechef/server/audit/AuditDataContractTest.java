@@ -192,8 +192,6 @@ class AuditDataContractTest {
         Map.entry("IntegrationCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.updateCodeWorkflowSource", DEFINITION_EDIT),
         Map.entry("IntegrationInstanceConfigurationFacadeImpl.updateIntegrationInstanceConfigurationTags", TAGS),
-        Map.entry("IntegrationInstanceConfigurationFacadeImpl.updateIntegrationInstanceConfigurationWorkflow",
-            WORKFLOW_INPUTS),
         Map.entry("IntegrationInstanceConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("IntegrationInstanceConfigurationPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("IntegrationInstanceFacadeImpl.disableIntegrationInstanceTriggers", TENANT_TEARDOWN),

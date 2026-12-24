@@ -46,13 +46,11 @@ public class CreateDataTableToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "createDataTable";
 
     private static final String DESCRIPTION = """
-        Create a new, EMPTY data table with an explicit column schema. Use when the user asks for a new
-        table and describes (or you can derive) its columns — e.g. as the storage target of a workflow being
-        built. Supply baseName (snake_case identifier) and a columns array of {name, type}; supported types:
-        STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN. The table is created immediately with no rows —
-        NEVER insert placeholder/sample rows to establish a schema; this tool makes that unnecessary. Only
-        use createDataTableFromCsv when the user provides actual CSV data to import. Returns the created
-        table's id, base name, and column schema.""";
+        Create a new, EMPTY data table with an explicit column schema, for example as the storage target of a
+        workflow. Supply baseName (snake_case identifier) and a columns array of {name, type}; supported
+        types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN. NEVER insert placeholder rows to establish a
+        schema. Use createDataTableFromCsv only when the user provides actual CSV data to import. Returns the
+        created table's id, base name, and column schema.""";
 
     private static final String INPUT_SCHEMA =
         """

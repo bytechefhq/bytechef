@@ -20,6 +20,7 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -40,7 +41,8 @@ public interface AssetFileService {
 
     List<AssetFile> getAllByWorkspaceId(Long workspaceId);
 
-    List<AssetFile> searchByName(String query, int limit, Collection<Long> workspaceIds);
+    List<AssetFile> searchByName(
+        String query, int limit, Collection<Long> workspaceIds, @Nullable Integer environment);
 
     long sumSizeBytesByWorkspaceIdAndEnvironment(Long workspaceId, int environment);
 

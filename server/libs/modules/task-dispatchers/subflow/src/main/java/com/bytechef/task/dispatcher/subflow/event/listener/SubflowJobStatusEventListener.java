@@ -35,6 +35,7 @@ import com.bytechef.component.definition.ActionDefinition.CallableResponse;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +82,7 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
             Job.Status status = jobStatusApplicationEvent.getStatus();
             Job job = jobService.getJob(jobStatusApplicationEvent.getJobId());
 
-            if (job.getParentTaskExecutionId() == null) {
+            if (job.getParentTaskExecutionId() == null || isCalledByAgent(job)) {
                 return;
             }
 
@@ -134,6 +135,12 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
                 default -> throw new IllegalArgumentException("Unknown status=%s".formatted(status));
             }
         }
+    }
+
+    private static boolean isCalledByAgent(Job job) {
+        Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
+
+        return agentSubflowLinkOptional.isPresent();
     }
 
     private void stopParentJob(Job job) {

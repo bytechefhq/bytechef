@@ -41,4 +41,18 @@ public class TestRunInteractionUtils {
 
         return Optional.of(interaction);
     }
+
+    public static boolean isResumable(Suspend suspend) {
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (continueParameters != null &&
+            Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME))) {
+
+            return true;
+        }
+
+        Optional<Map<?, ?>> interactionOptional = fetchInteraction(suspend);
+
+        return interactionOptional.isPresent();
+    }
 }

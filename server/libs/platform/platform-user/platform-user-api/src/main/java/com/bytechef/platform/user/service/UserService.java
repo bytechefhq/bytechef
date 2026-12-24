@@ -20,6 +20,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -31,6 +32,8 @@ public interface UserService {
     Optional<User> activateInvitation(String key, String newPassword);
 
     Optional<User> activateRegistration(String key);
+
+    Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer);
 
     void changePassword(String currentClearTextPassword, String newPassword);
 

@@ -20,12 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.configuration.domain.Task;
-import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
-import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -35,6 +35,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.test.coordinator.task.completion.PausableTestRunSuspendTaskCompletionHandler;
@@ -92,11 +93,10 @@ class WorkflowTestConfigurationTest {
     void testEveryTaskDispatcherOnClasspathIsRegistered() {
         Set<String> registeredClassNames = workflowTestConfiguration
             .getTaskDispatcherResolverFactories(
-                mock(SubflowAiAgentDataSource.class), mock(ContextService.class), mock(CounterService.class),
-                mock(Evaluator.class), mock(ApplicationEventPublisher.class), new JobFacadeFactoryImpl(),
-                mock(JobService.class),
-                mock(SubflowResolver.class), mock(TaskExecutionService.class), mock(TaskFileStorage.class),
-                mock(WorkflowService.class))
+                mock(SubflowAiAgentDataSource.class), mock(ChildJobPrincipalFactory.class), mock(ContextService.class),
+                mock(CounterService.class), mock(Evaluator.class), mock(ApplicationEventPublisher.class),
+                mock(JobService.class), mock(SubflowResolver.class), mock(TaskExecutionService.class),
+                mock(TaskFileStorage.class))
             .stream()
             .map(
                 taskDispatcherResolverFactory -> taskDispatcherResolverFactory.createTaskDispatcherResolver(
@@ -106,6 +106,21 @@ class WorkflowTestConfigurationTest {
             .collect(Collectors.toSet());
 
         assertThat(registeredClassNames).containsAll(findClassNames(TaskDispatcherResolver.class));
+    }
+
+    @Test
+    void testEverySubflowEventListenerOnClasspathIsRegistered() {
+        Set<String> registeredClassNames = workflowTestConfiguration
+            .getApplicationEventListeners(
+                mock(ChildJobPrincipalFactory.class), mock(Evaluator.class), mock(ApplicationEventPublisher.class),
+                mock(JobFacade.class), mock(JobService.class), 10, mock(TaskExecutionService.class),
+                mock(TaskFileStorage.class), new InMemoryTaskStateFacade())
+            .stream()
+            .map(applicationEventListener -> applicationEventListener.getClass()
+                .getName())
+            .collect(Collectors.toSet());
+
+        assertThat(registeredClassNames).containsAll(findClassNames(ApplicationEventListener.class));
     }
 
     private List<TaskCompletionHandler> createTaskCompletionHandlers() {

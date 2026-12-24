@@ -62,6 +62,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -593,6 +594,56 @@ class RuleEnforcingToolCallbackTest {
             null);
 
         verify(componentRuleEnforcer).recordApprovalResolution(List.of(7L), toolCall, true, "@jane", null);
+    }
+
+    @Test
+    void testAStoppedAgentMakesNoRuleDecisionAndRaisesNoApproval() throws Exception {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        AtomicReference<AgentStopSignal> agentStopSignalReference = new AtomicReference<>();
+
+        RuleEnforcingToolCallback toolCallback = AgentStopSignal.callAgentTurn(() -> {
+            agentStopSignalReference.set(AgentStopSignal.fetchCurrent());
+
+            return createToolCallback();
+        });
+
+        AgentStopSignal agentStopSignal = agentStopSignalReference.get();
+
+        agentStopSignal.stop();
+
+        assertThatTheStoppedCallDoesNothing(toolCallback);
+    }
+
+    @Test
+    void testAnInterruptedThreadMakesNoRuleDecisionAndRaisesNoApproval() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        assertThatTheStoppedCallDoesNothing(toolCallback);
+    }
+
+    private void assertThatTheStoppedCallDoesNothing(RuleEnforcingToolCallback toolCallback) {
+        try {
+            assertThatThrownBy(() -> toolCallback.call("{}", null)).isInstanceOf(CancellationException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        verify(componentRuleEnforcer, never()).enforceBeforeCall(any());
+        verify(componentRuleEnforcer, never()).recordAfterCall(any(), any());
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
+        verify(actionContext, never()).getApprovalLinks(any());
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(anyString(), any());
     }
 
     private ToolCall captureToolCall() {

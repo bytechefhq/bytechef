@@ -61,13 +61,12 @@ public class SelectTriggerPropertyOptionToolCallback implements ToolCallback {
     private static final Logger log = LoggerFactory.getLogger(SelectTriggerPropertyOptionToolCallback.class);
 
     private static final String DESCRIPTION = """
-        Ask the user to PICK a value for a component TRIGGER property that has a dynamic option list (its descriptor
-        shows "lookupRequired": true), e.g. a Slack channel. The client renders a searchable dropdown of ALL options
-        fetched from the connection; the user's pick (its real value/id) is captured as their next message. Satisfy any
-        "lookupDependsOn" siblings via inputParameters and pass connectionId when required. Pass the canonical property
-        name and triggerName from the descriptor, never the human label. Use this instead of hand-building
-        askUserQuestion for option properties. On a wrong name the tool returns trigger_not_found / property_not_found
-        with the valid names; retry with one of those.""";
+        Ask the user to PICK a value for a component TRIGGER property whose descriptor shows "lookupRequired":
+        true, e.g. a Slack channel. The client renders a searchable dropdown of ALL options, and the user's
+        pick (its real value/id) arrives as their next message. Satisfy any "lookupDependsOn" siblings via
+        inputParameters and pass connectionId when required. Pass the canonical names from the descriptor,
+        never the human labels. Use this instead of hand-building askUserQuestion for option properties. On
+        trigger_not_found / property_not_found retry with one of the valid names the tool returns.""";
 
     private static final String INPUT_SCHEMA = """
         {

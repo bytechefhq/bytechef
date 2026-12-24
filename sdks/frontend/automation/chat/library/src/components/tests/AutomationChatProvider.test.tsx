@@ -392,3 +392,134 @@ describe('AutomationChatProvider answers', () => {
         });
     });
 });
+
+describe('AutomationChatProvider failures', () => {
+    const ERROR_MESSAGE = 'Something went wrong. Please try again.';
+
+    const fetchSpy = vi.fn<typeof fetch>();
+    const originalFetch = globalThis.fetch;
+
+    function getRuntimeOptions() {
+        return vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            isRunning: boolean;
+            onNew: (message: AppendMessage) => Promise<void>;
+        };
+    }
+
+    function getLastMessage() {
+        const {messages} = useChatStore.getState();
+
+        return messages[messages.length - 1];
+    }
+
+    async function sendMessage(text: string) {
+        await act(async () => {
+            await getRuntimeOptions().onNew({content: [{text, type: 'text'}]} as unknown as AppendMessage);
+        });
+    }
+
+    function dispatchEvent(name: string, data: unknown) {
+        const options = useSSEMock.mock.lastCall![1] as UseSSEOptionsType;
+
+        act(() => {
+            options.eventHandlers![name](data);
+        });
+    }
+
+    beforeEach(() => {
+        globalThis.fetch = fetchSpy;
+
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        useSSEMock.mockReturnValue({close: vi.fn(), connectionState: 'CONNECTED', data: null, error: null});
+
+        useChatStore.setState({messages: [], pendingApproval: null, resumeUrl: null});
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        capturedResolution.current = null;
+
+        vi.restoreAllMocks();
+        vi.clearAllMocks();
+    });
+
+    it('shows a message without the error details when the run fails', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('error', '401: Incorrect API key provided');
+
+        expect(getLastMessage()).toEqual({content: ERROR_MESSAGE, role: 'assistant'});
+        expect(getRuntimeOptions().isRunning).toBe(false);
+        expect(console.error).toHaveBeenCalledWith(expect.any(String), '401: Incorrect API key provided');
+    });
+
+    it('keeps the streamed text when the run fails after it', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('stream', 'Looking up the order.');
+        dispatchEvent('error', 'timeout');
+
+        expect(getLastMessage()).toEqual({
+            content: `Looking up the order.\n\n${ERROR_MESSAGE}`,
+            role: 'assistant',
+        });
+    });
+
+    it('shows a message when the server cannot be reached', async () => {
+        renderProvider();
+
+        useSSEMock.mockReturnValue({
+            close: vi.fn(),
+            connectionState: 'ERROR',
+            data: null,
+            error: 'Connection error occurred',
+        });
+
+        await sendMessage('Refund order 42');
+
+        expect(getLastMessage()).toEqual({content: ERROR_MESSAGE, role: 'assistant'});
+        expect(getRuntimeOptions().isRunning).toBe(false);
+    });
+
+    it('shows a message when the resumed run stops streaming after an approval', async () => {
+        renderProvider();
+
+        dispatchApprovalRequest({formTitle: 'Approve refund', resumeId: 'abc'});
+
+        const body = new ReadableStream({
+            start(controller) {
+                controller.error(new Error('connection lost'));
+            },
+        });
+
+        fetchSpy.mockResolvedValue(new Response(body, {headers: {'Content-Type': 'text/event-stream'}, status: 200}));
+
+        await act(async () => {
+            await capturedResolution.current!.resolveApproval(useChatStore.getState().pendingApproval!, {
+                approved: true,
+            });
+        });
+
+        await waitFor(() => expect(getLastMessage()).toEqual({content: ERROR_MESSAGE, role: 'assistant'}));
+    });
+
+    it('shows a message when a request without streaming cannot reach the server', async () => {
+        render(
+            <AutomationChatProvider config={{webhookUrl: 'https://bytechef.example.com/webhooks/123'}}>
+                <ApprovalResolutionCapture />
+            </AutomationChatProvider>
+        );
+
+        fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
+
+        await sendMessage('Refund order 42');
+
+        expect(getLastMessage()).toEqual({content: ERROR_MESSAGE, role: 'assistant'});
+        expect(getRuntimeOptions().isRunning).toBe(false);
+    });
+});

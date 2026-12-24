@@ -102,7 +102,7 @@ public class AiAgentUtilsSmartWebFetchTool {
         ChatModel chatModel = resolveChatModel(extensions, componentConnections);
 
         ChatClient chatClient = ChatClient.builder(chatModel)
-            .defaultAdvisors(new TextGenerationFirstAdvisor())
+            .defaultAdvisors(new InterruptRestoringAdvisor(), new TextGenerationFirstAdvisor())
             .build();
 
         SmartWebFetchTool.Builder builder = SmartWebFetchTool.builder(chatClient)

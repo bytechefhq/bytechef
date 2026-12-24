@@ -60,7 +60,8 @@ Never guess a component, action or parameter name. Look each one up:
 - For nested sub-components, find the options for a cluster element type with
   `searchClusterElements` and read the chosen one with `getClusterElement`.
 - Before a later step references an earlier step's result, check what that step returns with
-  `getOutputProperty`, and reference only fields that exist.
+  `getOutputProperty`, and reference only fields that exist. An HTTP Client step returns the response
+  body itself (`httpClient_1.id`, not `httpClient_1.body.id`), unless its `fullResponse` is on.
 
 Fill every required parameter whose value the user has already given. Some parameters take their
 options from the user's account (a channel, a folder, a spreadsheet); their definition shows
@@ -81,8 +82,8 @@ the workflow with `getWorkflow`.
 
 Pick one read, by what you need:
 
-- **The whole definition** (`getWorkflow` with only the id): when you are about to add, remove, move or
-  rename nodes, or need the parameters of most of them. One such read covers both, so do not read an
+- **The whole definition** (`getWorkflow` with only the id): when you are about to rename nodes or add or
+  remove a trigger, or need the parameters of most nodes. One such read covers both, so do not read an
   outline first.
 - **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
   full, a dispatcher with every task nested in it, together with the outline.
@@ -96,18 +97,47 @@ call `getWorkflow` with it to read the current definition and `version`.
 
 Save with `updateWorkflow`, in one of two ways, always with the `version` the change is based on:
 
-- **Parameters of existing nodes, and removing nodes**: pass `operations`, not the definition. Read the
-  outline for the node names and the version, or the nodes themselves (`nodeNames`) when you need their
-  current values or parameter names. Put all changes into one call; if one fails, for example because the action has no
-  parameter with that name, nothing is saved:
+- **Parameters of existing nodes, and adding, replacing, moving or removing tasks and cluster
+  elements**: pass `operations`, not the definition. Read the outline for the node names and the version, or the
+  nodes themselves (`nodeNames`) when you need their current values or parameter names. Put all
+  changes into one call; if one fails, for example because the action has no parameter with that
+  name, nothing is saved:
 
   ```json
   [
     {"op": "SET_PARAMETERS", "node": "httpClient_1", "values": {"uri": "https://example.com", "body.id": 7}},
     {"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["attachments[0]"]},
-    {"op": "REMOVE_NODE", "node": "logger_1"}
+    {"op": "REMOVE_NODE", "node": "logger_1"},
+    {
+      "op": "PUT_TASK",
+      "task": {"label": "Log the answer", "type": "logger/v1/info", "parameters": {"text": "=httpClient_1.answer"}},
+      "position": {"parent": "condition_1", "slot": "caseTrue"}
+    },
+    {
+      "op": "PUT_CLUSTER_ELEMENT",
+      "node": "aiAgent_1",
+      "clusterElementType": "tools",
+      "element": {"type": "slack/v1/sendChannelMessage", "parameters": {"channel": "C012AB3CD", "text": "Done"}}
+    }
   ]
   ```
+
+  `PUT_TASK` without the name of an existing task adds a task: at the end, or at `position`, which is
+  `after` or `before` a node, or `parent` with its `slot` (`caseTrue`, `caseFalse`, `iteratee`, `tasks`,
+  `nodes`, ...). Add `index` for a place inside the slot, `caseKey` for the slot `cases` and `branchIndex`
+  for `branches`. Without a `name` the task gets one; `created` in the result lists the new names. Give it
+  a name yourself when another operation of the same call uses it. In a `graph`, also set `transitions` so
+  that one leads to the new node.
+
+  `PUT_TASK` with the name of an existing task replaces that task in its place. The `parameters` you send
+  replace all its old ones; nested tasks, cluster elements and other fields you leave out stay. To move a
+  task, remove it and put it at the new position in the same call.
+
+  `PUT_CLUSTER_ELEMENT` puts a cluster element, such as the model or a tool of an AI agent, into the slot
+  `clusterElementType` of `node`: a task, or a cluster element that holds others, such as an approval gate.
+  With the name of an element already in that slot it replaces it, by the same rules. A slot for one
+  element, such as `model`, takes no second one: use the name of the one it holds. To move an element,
+  remove it and put it in the new node in the same call.
 
   `REMOVE_NODE` removes a task or cluster element with everything nested in it, and `removed` in the result
   names what is gone. If other nodes use its output, change or delete those parameters in the same call;

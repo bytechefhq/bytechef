@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
+import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
@@ -47,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -262,10 +265,63 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
+    void testIntegrationOutlineStillDrawsTheCanvas() {
+        McpAppUiDescriptor descriptor = contributor.getMcpAppUiDescriptors()
+            .get("getIntegrationWorkflow");
+
+        assertThat(
+            descriptor.structuredContentShaper()
+                .apply("{\"workflow_id\":\"abc\",\"outline\":\"version 1\"}"))
+                    .isEqualTo(Map.of("definition", Map.of("label", "Integration")));
+    }
+
+    @Test
+    void testIntegrationOutlineDrawsNoCanvasWhenTheWorkflowCannotBeRead() {
+        McpAppUiDescriptor descriptor = contributor.getMcpAppUiDescriptors()
+            .get("getIntegrationWorkflow");
+
+        assertThat(
+            descriptor.structuredContentShaper()
+                .apply("{\"workflow_id\":\"missing\",\"outline\":\"version 1\"}")).isNull();
+    }
+
+    @Test
+    void testInstructionsDescribeChangingWorkflowsWithOperations() {
+        assertThat(contributor.getInstructions(Set.of("createIntegrationWorkflow")))
+            .singleElement()
+            .asString()
+            .contains("operations", "OUTLINE");
+        assertThat(contributor.getInstructions(Set.of("createEmbeddedAutomationWorkflow")))
+            .singleElement()
+            .asString()
+            .contains("operations", "OUTLINE");
+    }
+
+    @Test
+    void testErrorsNameTheRenamedTools() {
+        Map<String, ToolCallback> toolCallbacksByName = toolCallbacksByName();
+
+        ToolCallback integrationToolCallback = toolCallbacksByName.get("updateIntegrationWorkflow");
+
+        assertThat(
+            integrationToolCallback.call(
+                "{\"workflowId\":\"abc\",\"version\":3,\"definition\":\"{}\",\"environment\":\"DEVELOPMENT\"}"))
+                    .contains("was modified after version 3 was read", "Call getIntegrationWorkflow")
+                    .contains("retry updateIntegrationWorkflow");
+
+        ToolCallback deleteToolCallback = toolCallbacksByName.get("deleteIntegrationWorkflow");
+
+        assertThatThrownBy(() -> deleteToolCallback.call("{\"workflowId\":\"missing\"}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage("Failed to delete workflow: NullPointerException");
+    }
+
+    @Test
     void testServesNothingWithoutTheEmbeddedTools() {
         McpServerToolCallbackContributor emptyContributor = new EmbeddedMcpContributorConfiguration()
             .embeddedMcpContributor(emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(),
-                emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider());
+                emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(),
+                emptyProvider());
 
         assertThat(emptyContributor.getToolCallbacks()).isEmpty();
     }
@@ -284,11 +340,18 @@ class EmbeddedMcpContributorConfigurationTest {
         when(projectWorkflowDTO.getDefinition()).thenReturn("{\"label\":\"Test\"}");
         when(projectWorkflowFacade.getProjectWorkflow("abc")).thenReturn(projectWorkflowDTO);
 
+        IntegrationWorkflowDTO integrationWorkflowDTO = mock(IntegrationWorkflowDTO.class);
+        IntegrationWorkflowFacade integrationWorkflowFacade = mock(IntegrationWorkflowFacade.class);
+
+        when(integrationWorkflowDTO.getDefinition()).thenReturn("{\"label\":\"Integration\"}");
+        when(integrationWorkflowFacade.getIntegrationWorkflow("abc")).thenReturn(integrationWorkflowDTO);
+
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
             Map.of(
                 "integrationTools", new IntegrationTools(mock(IntegrationFacade.class)),
                 "integrationWorkflowTools",
-                new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), emptyProvider()),
+                new IntegrationWorkflowTools(
+                    integrationWorkflowFacade, emptyProvider(), emptyProvider(), emptyProvider()),
                 "automationProjectFacade", mock(AutomationProjectFacade.class),
                 "embeddedAutomationTools", new EmbeddedAutomationTools(mock(AutomationProjectFacade.class)),
                 "embeddedAutomationCodeWorkflowTools",
@@ -308,12 +371,16 @@ class EmbeddedMcpContributorConfigurationTest {
                     mock(ToolArtifactRecorder.class), emptyProvider(), emptyProvider(),
                     mock(WorkspaceConnectionFacade.class), mock(WorkspaceFacade.class))));
 
+        StaticListableBeanFactory facadeBeanFactory = new StaticListableBeanFactory(
+            Map.of("integrationWorkflowFacade", integrationWorkflowFacade));
+
         return new EmbeddedMcpContributorConfiguration().embeddedMcpContributor(
             beanFactory.getBeanProvider(AutomationProjectFacade.class),
             beanFactory.getBeanProvider(EmbeddedAutomationCodeWorkflowTools.class),
             beanFactory.getBeanProvider(EmbeddedAutomationTools.class),
             beanFactory.getBeanProvider(IntegrationCodeWorkflowTools.class),
             beanFactory.getBeanProvider(IntegrationTools.class),
+            facadeBeanFactory.getBeanProvider(IntegrationWorkflowFacade.class),
             beanFactory.getBeanProvider(IntegrationWorkflowTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowFacade.class),
             beanFactory.getBeanProvider(ProjectWorkflowTools.class),

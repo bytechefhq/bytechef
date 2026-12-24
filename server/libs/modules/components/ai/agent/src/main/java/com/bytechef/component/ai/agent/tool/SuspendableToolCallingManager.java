@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -217,7 +218,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .orElse(null);
 
         if (toolCallGeneration == null) {
-            return delegate.executeToolCalls(prompt, chatResponse);
+            return executeDelegateToolCalls(prompt, chatResponse);
         }
 
         AssistantMessage assistantMessage = toolCallGeneration.getOutput();
@@ -225,7 +226,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
 
         if (toolCalls.size() < 2) {
-            return delegate.executeToolCalls(prompt, chatResponse);
+            return executeDelegateToolCalls(prompt, chatResponse);
         }
 
         List<Message> previousMessages = null;
@@ -253,7 +254,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                 .toolCalls(List.of(toolCall))
                 .build();
 
-            ToolExecutionResult toolExecutionResult = delegate.executeToolCalls(
+            ToolExecutionResult toolExecutionResult = executeDelegateToolCalls(
                 prompt,
                 new ChatResponse(
                     List.of(new Generation(singleToolCallAssistantMessage, toolCallGeneration.getMetadata())),
@@ -299,6 +300,24 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .conversationHistory(conversation)
             .returnDirect(returnDirect)
             .build();
+    }
+
+    private ToolExecutionResult executeDelegateToolCalls(Prompt prompt, ChatResponse chatResponse) {
+        throwIfInterrupted();
+
+        ToolExecutionResult toolExecutionResult = delegate.executeToolCalls(prompt, chatResponse);
+
+        throwIfInterrupted();
+
+        return toolExecutionResult;
+    }
+
+    private static void throwIfInterrupted() {
+        Thread thread = Thread.currentThread();
+
+        if (thread.isInterrupted()) {
+            throw new CancellationException("The agent was stopped while it was calling tools.");
+        }
     }
 
     private static ChatResponse withUniqueToolCallIds(ChatResponse chatResponse) {

@@ -426,7 +426,7 @@ Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobi
 only when every configured channel fails. Besides the chat card, five resolve in place through a signed interactivity
 callback: Slack, Discord, Telegram, WhatsApp (Meta) and Mattermost.
 
-The gate is the `aiAgentUtils/v1/approvalGate` cluster element. It wraps every tool nested in it in
+The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
 arguments, and any calls the suspend deferred are issued again (`DeferredToolCallReplay`). A gate inside a gate,
 `requestApproval` inside a gate, and either of them under a subagent are rejected both by `WorkflowValidator` and at
@@ -439,9 +439,10 @@ The resume contract:
 
 An expired approval FAILS the run, and its links answer 410. A synchronous run cannot pause: a workflow with a
 step that could pause it, an approval gate included, is rejected before it starts. An editor chat test run started with
-`pausable: true` is the one exception: it pauses in memory and is resumed through
-`POST /internal/workflow-tests/{jobId}/resume` by the user who started it, without a signed token; no channel runs and
-the self-approval rule does not apply. Expiry runs a 15-minute platform-coordinator sweep, acting only on approval
+`pausable: true` and an AI agent Playground turn are the exceptions: they pause in memory and are resumed through
+`POST /internal/workflow-tests/{jobId}/resume` (`POST /internal/ai-agent-tests/{testId}/resume` for the AI agent
+Playground) by the user who started the run, without a signed token; no channel runs and the self-approval rule does
+not apply. Expiry runs a 15-minute platform-coordinator sweep, acting only on approval
 suspends. There are no approval reminders or escalation.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
@@ -493,11 +494,12 @@ deployment.
     - Resolve collection dependencies via `context.beanProvider(Class).orderedStream().toList()` (replaces `beanFactory.getBeansOfType()`)
     - Resolve named beans via `context.bean("beanName", Class)` in supplier
     - Test `BeanRegistrar` specs by capturing `Consumer<Spec<T>>` with `ArgumentCaptor`, applying to mock `Spec`, and verifying fluent calls
-- **Five executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
+- **Six executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
   `bytechef.async.concurrency-limit`), `workerExecutor` (task handlers + trigger executions, limit
   `bytechef.worker.task.subscriptions.default`), `syncWorkerExecutor` (the API-Platform sync path and the editor's
   Test button, limit `bytechef.worker.task.sync-concurrency-limit`), `messageEventExecutor` (Spring-event→broker
-  bridge, unbounded) and `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
+  bridge, unbounded), `testRunExecutor` (one thread per streamed editor or Playground test run, waiting for the run to
+  end; unbounded) and `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
   notification webhooks, Slack; unbounded). The sync lane is a bulkhead, not extra capacity:
   without it a burst of scheduled runs saturates the worker lane and an interactive caller blocks on a permit while
   holding a request thread.
@@ -511,12 +513,14 @@ deployment.
   (up to 30 s) is abandoned when the JVM exits. Virtual threads change only the thread factory —
   they do not lift a limit, which is why these are not `ThreadPoolTaskExecutor`s. The bridge stays unbounded
   because it only hands messages to the broker: starving it stalls every workflow, while the real work is already
-  bounded at `workerExecutor` (and DB connections at Hikari's `maximum-pool-size`). Don't bound
+  bounded at `workerExecutor` (and DB connections at Hikari's `maximum-pool-size`). `testRunExecutor` stays unbounded
+  because its threads only wait: the tasks of a run are already limited by `syncWorkerExecutor`, and a limit
+  here would make the request thread that starts the next run wait for a permit, up to 5 minutes. Don't bound
   `AsyncMessageBroker`'s own dispatch executor either — it carries work-initiating and completion events together,
   and each `JobSyncExecutor` builds a private instance whose latch waits on events from it, so a bound there can
   wedge the API-Platform sync path and the editor's Test button. Its per-route ordered executors (single thread,
   bounded queue, blocking put) are a separate, deliberate case and stay bounded. `AsyncConfigurationTest`
-  enumerates them, so it catches the decorator being dropped from `createExecutor` — a sixth executor built
+  enumerates them, so it catches the decorator being dropped from `createExecutor` — a seventh executor built
   outside that factory isn't covered; every executor must go through `createExecutor`. The one deliberate exception is
   `WorkflowSubflowSyncExecutorConfiguration`, which builds its own unbounded executor: subflows nest through a
   `SubflowTaskDispatcher`, so a parent holds a permit while its child needs one, and a shared bounded lane would

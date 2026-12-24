@@ -82,6 +82,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacadeImpl;
@@ -277,7 +278,7 @@ class AiAgentChatActionIntTest {
         jobResumeFacade = new JobResumeFacadeImpl(
             event -> {}, approvalTokensBeanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
             meterRegistryBeanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
-            taskExecutionService, taskStateFacade);
+            taskExecutionService, taskStateFacade, mock(TempFileStorage.class));
 
         StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
 

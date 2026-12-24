@@ -143,7 +143,15 @@ class HttpClientExecutor {
                     "bodyContentType: {}, body: {}", body.getContentType(), describeBody(body)));
             }
 
-            httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
+            try {
+                httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
+            } catch (InterruptedException interruptedException) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+
+                throw interruptedException;
+            }
 
             return handleResponse(httpResponse, configuration, context);
         }

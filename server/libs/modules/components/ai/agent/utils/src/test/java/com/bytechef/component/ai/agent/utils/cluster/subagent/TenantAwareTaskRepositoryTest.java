@@ -18,14 +18,18 @@ package com.bytechef.component.ai.agent.utils.cluster.subagent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import com.bytechef.tenant.TenantContext;
+import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,5 +147,96 @@ class TenantAwareTaskRepositoryTest {
 
         assertThat(taskRepository.getTasks("task-1")
             .getResult()).containsIgnoringCase("re-issue");
+    }
+
+    @Test
+    void testAStoppedTaskIsInterruptedAndReportsThatItWasStopped() throws Exception {
+        TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
+
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicReference<AgentStopSignal> agentStopSignalReference = new AtomicReference<>();
+
+        BackgroundTask backgroundTask = AgentStopSignal.callAgentTurn(() -> {
+            agentStopSignalReference.set(AgentStopSignal.fetchCurrent());
+
+            return taskRepository.putTask("task-1", () -> {
+                started.countDown();
+
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException interruptedException) {
+                    interrupted.countDown();
+                }
+
+                return "done";
+            });
+        });
+
+        assertThat(started.await(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(backgroundTask.isCompleted()).isFalse();
+
+        AgentStopSignal agentStopSignal = agentStopSignalReference.get();
+
+        agentStopSignal.stop();
+
+        assertThat(backgroundTask.waitForCompletion(5000L)).isTrue();
+        assertThat(backgroundTask.getStatus()).contains("was stopped");
+        assertThat(backgroundTask.getResult()).isNull();
+        assertThat(interrupted.await(20, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void testATaskStartedAfterTheStopDoesNotRunToSuccess() throws Exception {
+        TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
+
+        BackgroundTask backgroundTask = AgentStopSignal.callAgentTurn(() -> {
+            AgentStopSignal agentStopSignal = Objects.requireNonNull(AgentStopSignal.fetchCurrent());
+
+            agentStopSignal.stop();
+
+            return taskRepository.putTask("task-1", () -> {
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException interruptedException) {
+                    throw new IllegalStateException(interruptedException);
+                }
+
+                return "done";
+            });
+        });
+
+        assertThat(backgroundTask.waitForCompletion(5000L)).isTrue();
+        assertThat(backgroundTask.getStatus()).contains("was stopped");
+    }
+
+    @Test
+    void testATaskStartedOnTheInterruptedThreadOfARunningTurnIsStopped() throws Exception {
+        TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
+
+        try {
+            AgentStopSignal.callAgentTurn(() -> {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+
+                BackgroundTask backgroundTask = taskRepository.putTask("task-1", () -> {
+                    try {
+                        new CountDownLatch(1).await();
+                    } catch (InterruptedException interruptedException) {
+                        throw new IllegalStateException(interruptedException);
+                    }
+
+                    return "done";
+                });
+
+                assertThat(backgroundTask.isCompleted()).isTrue();
+                assertThat(backgroundTask.getStatus()).contains("was stopped");
+
+                return backgroundTask;
+            });
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
     }
 }

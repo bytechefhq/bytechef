@@ -199,6 +199,10 @@ public class JobServiceImpl implements JobService {
     public Job setStatusToStarted(long id) {
         Job job = OptionalUtils.get(jobRepository.findById(id), String.format("Unknown job %s", id));
 
+        if (!isStartable(job)) {
+            return job;
+        }
+
         job.setCurrentTask(0);
         job.setStartDate(Instant.now());
 
@@ -247,6 +251,12 @@ public class JobServiceImpl implements JobService {
         Job.Status status = job.getStatus();
 
         return status == Job.Status.STOPPED || status == Job.Status.FAILED || status == Job.Status.PAYMENT_REQUIRED;
+    }
+
+    private static boolean isStartable(Job job) {
+        Job.Status status = job.getStatus();
+
+        return status == Job.Status.CREATED || status == Job.Status.STARTED;
     }
 
     private static Job getJob(JobParametersDTO jobParametersDTO, Workflow workflow) {

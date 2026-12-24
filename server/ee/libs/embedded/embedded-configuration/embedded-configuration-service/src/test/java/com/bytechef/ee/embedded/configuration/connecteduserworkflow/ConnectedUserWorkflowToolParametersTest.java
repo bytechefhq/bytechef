@@ -79,7 +79,7 @@ class ConnectedUserWorkflowToolParametersTest {
     void testChecksToolsNestedInAnotherElement() {
         Workflow workflow = createAgentWorkflow(
             """
-                {"name":"approvalGate_1","type":"aiAgentUtils/v1/approvalGate",
+                {"name":"approvalToolGate_1","type":"aiAgentUtils/v1/approvalToolGate",
                  "clusterElements":{"tools":[
                      {"name":"enableWorkflow_1","type":"connectedUserWorkflow/v1/enableWorkflow",
                       "parameters":{"group":" "}}]}}

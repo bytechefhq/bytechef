@@ -13,6 +13,7 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public Optional<User> activateRegistration(String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer) {
         throw new UnsupportedOperationException();
     }
 

@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
@@ -50,6 +51,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -460,6 +462,59 @@ class ApprovalGateToolCallbackTest {
 
         assertThat(deliverToTelegram(Map.of("chat_id", "7", "shortResumeId", "spoofed")))
             .doesNotContainKey("shortResumeId");
+    }
+
+    @Test
+    void testAStoppedAgentRaisesNoApproval() throws Exception {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        AtomicReference<AgentStopSignal> agentStopSignalReference = new AtomicReference<>();
+
+        ApprovalGateToolCallback gate = AgentStopSignal.callAgentTurn(() -> {
+            agentStopSignalReference.set(AgentStopSignal.fetchCurrent());
+
+            return createGate();
+        });
+
+        AgentStopSignal agentStopSignal = agentStopSignalReference.get();
+
+        agentStopSignal.stop();
+
+        assertThatTheStoppedCallDoesNothing(gate);
+    }
+
+    @Test
+    void testAnInterruptedThreadRaisesNoApproval() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        ApprovalGateToolCallback gate = createGate();
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        assertThatTheStoppedCallDoesNothing(gate);
+    }
+
+    private void assertThatTheStoppedCallDoesNothing(ApprovalGateToolCallback gate) {
+        try {
+            assertThatThrownBy(() -> gate.call("{}", null)).isInstanceOf(CancellationException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
+        verify(actionContext, never()).getApprovalLinks(any());
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(any());
+        verify(delegate, never()).call(any(), any());
+    }
+
+    private ApprovalGateToolCallback createGate() {
+        return new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, List.of(), Map.of(), clusterElementDefinitionService,
+            actionContext, null);
     }
 
     @SuppressWarnings("unchecked")

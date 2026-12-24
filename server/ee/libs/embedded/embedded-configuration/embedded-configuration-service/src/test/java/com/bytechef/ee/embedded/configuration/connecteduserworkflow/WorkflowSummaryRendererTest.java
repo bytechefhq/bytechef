@@ -102,7 +102,7 @@ class WorkflowSummaryRendererTest {
                           {"name":"aiAgent_1","label":"Triage tickets","type":"aiAgent/v1/chat",
                            "clusterElements":{"tools":[
                              {"name":"getTicket_1","label":"Get ticket","type":"zendesk/v1/getTicket"},
-                             {"name":"approvalGate_1","type":"aiAgentUtils/v1/approvalGate",
+                             {"name":"approvalToolGate_1","type":"aiAgentUtils/v1/approvalToolGate",
                               "clusterElements":{"tools":[
                                 {"name":"updateTicket_1","label":"Update ticket","type":"zendesk/v1/updateTicket"}
                               ]}}]}},
@@ -132,7 +132,7 @@ class WorkflowSummaryRendererTest {
                              "model":{"name":"model_1","label":"Model","type":"openAi/v1/model"},
                              "tools":[
                                {"name":"getTicket_1","label":"Get ticket","type":"zendesk/v1/getTicket"},
-                               {"name":"approvalGate_1","type":"aiAgentUtils/v1/approvalGate",
+                               {"name":"approvalToolGate_1","type":"aiAgentUtils/v1/approvalToolGate",
                                 "clusterElements":{"tools":[
                                   {"name":"updateTicket_1","label":"Update ticket","type":"zendesk/v1/updateTicket"}
                                 ]}}]}},
@@ -164,7 +164,7 @@ class WorkflowSummaryRendererTest {
                  "triggers":[{"name":"trigger_1","type":"manual/v1/manual"}],
                  "tasks":[{"name":"aiAgent_1","label":"Triage tickets","type":"aiAgent/v1/chat",
                            "clusterElements":{"tools":[
-                             {"name":"approvalGate_1","type":"aiAgentUtils/v1/approvalGate",
+                             {"name":"approvalToolGate_1","type":"aiAgentUtils/v1/approvalToolGate",
                               "clusterElements":{"tools":[
                                 {"name":"updateTicket_1","label":"Update ticket","type":"zendesk/v1/updateTicket"}
                               ]}}]}},

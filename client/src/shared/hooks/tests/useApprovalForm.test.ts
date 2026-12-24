@@ -1,4 +1,6 @@
 import {FieldType} from '@/shared/constants';
+import {ApprovalFormFromJSON, ResponseError} from '@/shared/middleware/platform/workflow/execution';
+import {MAX_APPROVAL_FILE_SIZE} from '@/shared/util/approval-form-files';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -8,7 +10,8 @@ const {mutateAsyncMock, resumeJobMutationState, useGetApprovalFormQueryMock} = v
     useGetApprovalFormQueryMock: vi.fn(),
 }));
 
-vi.mock('@/shared/queries/platform/approvalForms.queries', () => ({
+vi.mock('@/shared/queries/platform/approvalForms.queries', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/queries/platform/approvalForms.queries')>()),
     useGetApprovalFormQuery: useGetApprovalFormQueryMock,
 }));
 
@@ -75,6 +78,46 @@ describe('useApprovalForm', () => {
         resumeJobMutationState.isSuccess = false;
         useGetApprovalFormQueryMock.mockReset();
         useGetApprovalFormQueryMock.mockReturnValue({data: definition, error: null, isLoading: false});
+    });
+
+    it('reports a delayed pause only after the first quick attempts', () => {
+        const failureReason = new ResponseError(new Response(null, {status: 409}));
+
+        useGetApprovalFormQueryMock.mockReturnValue({
+            data: undefined,
+            error: null,
+            failureCount: 4,
+            failureReason,
+            isLoading: true,
+        });
+
+        const {rerender, result} = renderHook(() => useApprovalForm('abc123'));
+
+        expect(result.current.pauseDelayed).toBe(false);
+
+        useGetApprovalFormQueryMock.mockReturnValue({
+            data: undefined,
+            error: null,
+            failureCount: 5,
+            failureReason,
+            isLoading: true,
+        });
+
+        rerender();
+
+        expect(result.current.pauseDelayed).toBe(true);
+    });
+
+    it('uses a form it is given instead of fetching it', () => {
+        useGetApprovalFormQueryMock.mockReturnValue({data: undefined, error: null, isLoading: false});
+
+        const approvalForm = ApprovalFormFromJSON(definition);
+
+        const {result} = renderHook(() => useApprovalForm('abc123', {approvalForm}));
+
+        expect(useGetApprovalFormQueryMock).toHaveBeenLastCalledWith('abc123', false);
+        expect(result.current.uiDefinition?.inputs).toHaveLength(3);
+        expect(result.current.form.getValues()).toEqual({amount: '5', urgent: true});
     });
 
     it('derives the ui definition and seeds the form defaults from the inputs', () => {
@@ -161,6 +204,50 @@ describe('useApprovalForm', () => {
         expect(result.current.approved).toBe(false);
         expect(result.current.submitted).toBe(true);
         expect(result.current.submitting).toBe(false);
+        expect(result.current.submitError).toBeNull();
+    });
+
+    it('sends a picked file with an approval and leaves it out of a discard', async () => {
+        const submitOverride = vi.fn().mockResolvedValue(undefined);
+        const invoice = new File(['hello'], 'invoice.txt');
+
+        const {result} = renderHook(() => useApprovalForm('abc123', {submitOverride}));
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, true);
+        });
+
+        expect(submitOverride).toHaveBeenLastCalledWith({invoice: {content: 'aGVsbG8=', name: 'invoice.txt'}}, true);
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, false);
+        });
+
+        expect(submitOverride).toHaveBeenLastCalledWith({}, false);
+    });
+
+    it('refuses a file that is too large and clears the message on the next submission', async () => {
+        const invoice = new File(['hello'], 'invoice.txt');
+
+        Object.defineProperty(invoice, 'size', {value: MAX_APPROVAL_FILE_SIZE + 1});
+
+        mutateAsyncMock.mockResolvedValue(undefined);
+
+        const {result} = renderHook(() => useApprovalForm('abc123'));
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, true);
+        });
+
+        expect(mutateAsyncMock).not.toHaveBeenCalled();
+        expect(result.current.submitError).toBe('invoice.txt is too large. The limit is 10 MB.');
+        expect(result.current.submitting).toBe(false);
+
+        await act(async () => {
+            await result.current.handleSubmit({invoice}, false);
+        });
+
+        expect(mutateAsyncMock).toHaveBeenCalledWith({approved: false, data: {}, id: 'abc123'});
         expect(result.current.submitError).toBeNull();
     });
 

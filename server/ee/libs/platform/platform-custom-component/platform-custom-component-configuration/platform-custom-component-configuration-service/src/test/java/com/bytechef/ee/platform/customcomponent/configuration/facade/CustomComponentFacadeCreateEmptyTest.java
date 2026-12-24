@@ -28,6 +28,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -105,6 +106,8 @@ class CustomComponentFacadeCreateEmptyTest {
         assertThat(createdCustomComponent.getPublishedDate()).isNull();
     }
 
+    // Starting the Python engine alone can take longer than the default 30 seconds on a busy CI runner.
+    @Timeout(120)
     @ParameterizedTest
     @EnumSource(value = Language.class, names = {
         "JAVASCRIPT", "PYTHON"
