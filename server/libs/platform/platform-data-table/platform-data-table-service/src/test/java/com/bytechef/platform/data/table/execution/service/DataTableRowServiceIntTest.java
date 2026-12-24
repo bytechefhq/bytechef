@@ -24,8 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 
@@ -91,6 +94,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -100,6 +104,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -2185,6 +2191,27 @@ class DataTableRowServiceIntTest {
             assertEquals(0, countUpdates());
             assertEquals(0, countStatementsContaining("FOR UPDATE"));
             assertEquals(3, countStatementsContaining("RETURNING"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "23001", "23503"
+        })
+        @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+        void testDeleteThatALinkBlocksIsRecognizedByItsSqlState(String sqlState) {
+            DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+                "delete", new SQLException("violates foreign key constraint \"fk_dt_link_1\"", sqlState));
+
+            doThrow(dataIntegrityViolationException).when(jdbcTemplate)
+                .query(contains("DELETE FROM"), any(PreparedStatementSetter.class), any(RowMapper.class));
+
+            DataTableException dataTableException = assertThrows(
+                DataTableException.class,
+                () -> dataTableRowService.deleteRows(
+                    rowsId, DataTableRowConditions.of(List.of(filter("title", Operation.EQUALS, "Apple"))),
+                    DEV_ENVIRONMENT_ID));
+
+            assertEquals(DataTableErrorType.ROW_STILL_LINKED, dataTableException.getErrorType());
         }
 
         private long countStatementsContaining(String text) {

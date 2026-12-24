@@ -93,6 +93,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     private static final String CALL_REFUSED_MESSAGE = "The request could not be carried out.";
     private static final Duration DEFAULT_SUMMARY_TIMEOUT = Duration.ofSeconds(10);
+    private static final String DELETE_NOT_ALLOWED_MESSAGE =
+        "Rows of this table cannot be deleted here, because other data would change.";
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final String ROW_IN_USE_MESSAGE = "This row is still used by other data and cannot be deleted.";
@@ -321,8 +323,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         for (DataTableLinkColumn linkToDataTable : linksToDataTable) {
             if (linkToDataTable.getOnDelete() != LinkDeleteRule.BLOCK) {
                 throw new ConfigurationException(
-                    "Rows of this table cannot be deleted here, because other data would change.",
-                    AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED);
+                    DELETE_NOT_ALLOWED_MESSAGE, AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED);
             }
         }
     }
@@ -355,6 +356,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         if (deletedDataTableRows.isEmpty()) {
             throw newRowNotFoundException(key, rowId);
         }
+
+        checkDeleteChangesNoOtherData(tableCall);
 
         return deletedDataTableRows;
     }
