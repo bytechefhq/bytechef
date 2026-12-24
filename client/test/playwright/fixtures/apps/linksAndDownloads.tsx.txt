@@ -1,0 +1,115 @@
+import {useEffect, useRef, useState} from 'react';
+import {Button, DownloadButton, Input, Link, Page, Row, useTable} from '@bytechef/app';
+
+const PRICES = {
+    columns: ['Item', 'Price'],
+    rows: [
+        {Item: 'Desk, white', Price: 12.5},
+        {Item: 'He said "no"', Price: -3},
+        {Item: 'two\nlines', Price: null},
+        {Item: true, Price: '007'},
+    ],
+};
+
+async function prepareSlowly() {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    return PRICES;
+}
+
+function throwError() {
+    throw new Error('The app failed on purpose');
+}
+
+function Requests() {
+    const requests = useTable('requests', {sort: {column: 'item', direction: 'asc'}});
+
+    return (
+        <Row>
+            <p>
+                Shown: {requests.rows.length} of {requests.total}
+            </p>
+
+            {requests.error && <p>{requests.error.message}</p>}
+
+            <DownloadButton
+                fileName="requests"
+                getContent={async () => ({columns: ['item'], rows: await requests.loadAll()})}
+            >
+                Export requests
+            </DownloadButton>
+        </Row>
+    );
+}
+
+export default function App() {
+    const [clickCount, setClickCount] = useState(0);
+    const [countedClicks, setCountedClicks] = useState(0);
+    const [enterCount, setEnterCount] = useState(0);
+    const [isFocusing, setIsFocusing] = useState(false);
+    const [note, setNote] = useState('');
+    const [showsRequests, setShowsRequests] = useState(false);
+
+    const linkRef = useRef<any>(null);
+
+    useEffect(() => {
+        if (!isFocusing) {
+            return;
+        }
+
+        const intervalId = setInterval(() => linkRef.current?.focus(), 50);
+
+        return () => clearInterval(intervalId);
+    }, [isFocusing]);
+
+    const plainLinkProps: any = {linkAddress: 'https://links.example/plain', role: 'link', tabIndex: 0};
+
+    return (
+        <Page title="Links and downloads">
+            <Input label="Note" value={note} onChange={(event: any) => setNote(event.target.value)} />
+
+            <Row>
+                <Link href="https://links.example/page?from=app">Open the page</Link>
+
+                <Link href="mailto:help@links.example">Write to us</Link>
+
+                <a
+                    {...plainLinkProps}
+                    ref={linkRef}
+                    onClick={() => setClickCount((count) => count + 1)}
+                    onKeyDown={(event: any) => event.key === 'Enter' && setEnterCount((count) => count + 1)}
+                >
+                    Plain link
+                </a>
+
+                <span>
+                    Plain link got {clickCount} clicks and {enterCount} times Enter
+                </span>
+            </Row>
+
+            <Row>
+                <DownloadButton fileName="price list" getContent={() => PRICES}>
+                    Export prices
+                </DownloadButton>
+
+                <DownloadButton fileName="slow" getContent={prepareSlowly}>
+                    Export slowly
+                </DownloadButton>
+
+                <Button onClick={() => setIsFocusing(true)}>Keep focusing the plain link</Button>
+
+                <Button onClick={() => setCountedClicks((count) => count + 1)}>Counted {countedClicks}</Button>
+
+                <Button onClick={throwError}>Throw an error</Button>
+
+                <Button onClick={() => setShowsRequests(true)}>Show requests</Button>
+            </Row>
+
+            {showsRequests && <Requests />}
+
+            <Link href="https://links.example/large">
+                <div style={{height: 420}}>Large link</div>
+            </Link>
+        </Page>
+    );
+}

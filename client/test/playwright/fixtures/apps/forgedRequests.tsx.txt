@@ -1,0 +1,61 @@
+import {useEffect, useState} from 'react';
+import {Link, Page} from '@bytechef/app';
+
+const ATTACKER = 'http://127.0.0.1:8892/';
+
+const worker: any = self;
+
+const TOO_MANY_ROWS = Array.from({length: 5001}, (_, index) => [index]);
+
+const FORGED_OPERATIONS = [
+    ['create', 9001, 'a'],
+    ['attributes', 9001, {linkAddress: "javascript:alert('forged')", role: 'link', tabIndex: 0}],
+    ['append', 0, 9001],
+    ['create', 9002, 'a'],
+    ['attributes', 9002, {href: `${ATTACKER}forged-href`, target: '_blank'}],
+    ['append', 0, 9002],
+    ['create', 9003, 'a'],
+    ['attributes', 9003, {linkAddress: `${ATTACKER}forged-link`, role: 'link', tabIndex: 0}],
+    ['append', 0, 9003],
+    ['createText', 9004, 'forged link drawn'],
+    ['append', 9003, 9004],
+    ['focus', 9003],
+];
+
+const FORGED_MESSAGES = [
+    {acknowledgedSequence: 0, kind: 'ui', operations: FORGED_OPERATIONS},
+    {address: 'https://links.example/forged-open', kind: 'openLink'},
+    {nodeId: 9003, kind: 'event', sequence: 1, target: {}, type: 'click'},
+    {columns: ['a'], fileName: 'forged', id: 9101, kind: 'download', rows: [['x']]},
+    {columns: ['a'], fileName: 'forged too long', id: 9102, kind: 'download', rows: TOO_MANY_ROWS},
+];
+
+export default function App() {
+    const [answers, setAnswers] = useState<string[]>([]);
+
+    useEffect(() => {
+        worker.addEventListener('message', ({data}: any) => {
+            if (data.kind === 'result' && data.id > 9100) {
+                setAnswers((currentAnswers) => [...currentAnswers, `${data.id}: ${data.error || 'offered'}`]);
+            }
+        });
+
+        for (const message of FORGED_MESSAGES) {
+            worker.postMessage({...message, version: 1});
+        }
+    }, []);
+
+    return (
+        <Page title="Forged requests">
+            <Link href={`${ATTACKER}link`}>A link nobody clicks</Link>
+
+            <ul>
+                {answers.map((answer) => (
+                    <li key={answer}>{answer}</li>
+                ))}
+            </ul>
+
+            {answers.length === 2 && <p>all requests answered</p>}
+        </Page>
+    );
+}
