@@ -70,6 +70,7 @@ const plan = {
 const review = {
     builtWorkflowKeys: [] as string[],
     changes: [] as string[],
+    links: [] as Record<string, unknown>[],
     planDeploymentOpen: false,
     planPublishOpen: false,
     problems: [] as string[],
@@ -115,6 +116,45 @@ const renderUpdate = (args: Record<string, unknown>, resolved = false) => {
 
     return onBlockedChange;
 };
+
+const linkedPlan = {
+    ...plan,
+    tables: [
+        {
+            columns: ['title', 'customer'],
+            dataTableId: 40,
+            key: 'requests',
+            links: {customer: {columns: ['name', 'city'], dataTableId: 41, labelColumn: 'name'}},
+            operations: ['READ', 'CREATE'],
+            writableColumns: ['title', 'customer'],
+        },
+    ],
+};
+
+const reviewedLink = {
+    blocksDeletes: false,
+    column: 'customer',
+    columns: ['name', 'city'],
+    key: 'requests',
+    labelColumn: 'name',
+    tableName: 'customers',
+    writable: true,
+};
+
+const READ_SENTENCE =
+    "With each row, the app also shows name and city of its entry in 'customers' (column 'customer').";
+
+const WRITE_SENTENCE =
+    "Everyone who can use the app can search and see every entry in 'customers' (name, city), to choose one.";
+
+const DELETE_SENTENCE =
+    "An entry in 'customers' that is in use can then no longer be deleted: not in this app, in other apps, in workflows or on the data table page.";
+
+const UNNAMED_READ_SENTENCE =
+    "With each row, the app also shows name and city of its entry in the table that the column 'customer' links to.";
+
+const UNNAMED_WRITE_SENTENCE =
+    "Everyone who can use the app can search and see every entry in the table that the column 'customer' links to (name, city), to choose one.";
 
 const getReason = () => document.getElementById('reason');
 
@@ -302,6 +342,149 @@ describe('CreateByteChefAppApprovalBody', () => {
         expect(graphQlRequests).toEqual([]);
     });
 
+    describe('with a link column', () => {
+        const withTable = (overrides: Record<string, unknown>) => ({
+            plan: {...linkedPlan, tables: [{...linkedPlan.tables[0], ...overrides}]},
+        });
+
+        it.each([
+            ['READ and writable', ['READ', 'CREATE'], true, [READ_SENTENCE, WRITE_SENTENCE], []],
+            ['READ only', ['READ'], false, [READ_SENTENCE], [WRITE_SENTENCE]],
+            ['writable only', ['UPDATE'], true, [WRITE_SENTENCE], [READ_SENTENCE]],
+            ['neither', ['CREATE'], false, [], [READ_SENTENCE, WRITE_SENTENCE]],
+        ])(
+            'says only what the link opens with %s',
+            async (_case, operations, writable, sentences, missingSentences) => {
+                stubGraphQl(answer({links: [{...reviewedLink, writable}]}));
+
+                const onBlockedChange = renderCreate(
+                    withTable({operations, writableColumns: writable ? ['customer'] : ['title']})
+                );
+
+                await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+                const requests = screen.getByRole('listitem', {name: 'Data table requests'});
+
+                sentences.forEach((sentence) => expect(within(requests).getByText(sentence)).toBeInTheDocument());
+                missingSentences.forEach((sentence) =>
+                    expect(within(requests).queryByText(sentence)).not.toBeInTheDocument()
+                );
+            }
+        );
+
+        it('warns that entries of the linked table can no longer be deleted', async () => {
+            stubGraphQl(answer({links: [{...reviewedLink, blocksDeletes: true}]}));
+
+            renderCreate({plan: linkedPlan});
+
+            expect((await screen.findByText(DELETE_SENTENCE)).parentElement).toHaveClass(
+                'text-content-warning-primary'
+            );
+            expect(screen.getByText(WRITE_SENTENCE).parentElement).toHaveClass('text-content-warning-primary');
+            expect(screen.getByText(READ_SENTENCE).parentElement).not.toHaveClass('text-content-warning-primary');
+        });
+
+        it('shows the links of the arguments without a table name while the review is pending', async () => {
+            stubGraphQl({...answer(), byteChefAppPlanReview: neverAnswer});
+
+            renderCreate({plan: linkedPlan});
+
+            await waitFor(() => expect(operationNames()).toContain('byteChefAppPlanReview'));
+
+            expect(screen.getByText(UNNAMED_READ_SENTENCE)).toBeInTheDocument();
+            expect(screen.getByText(UNNAMED_WRITE_SENTENCE)).toBeInTheDocument();
+            expect(getReason()).toHaveTextContent('Checking the plan.');
+        });
+
+        it('shows them when the review fails and when it leaves a link out because of a problem', async () => {
+            stubGraphQl({MyWorkspaceScopes: answer().MyWorkspaceScopes});
+
+            renderCreate({plan: linkedPlan});
+
+            await screen.findByRole('button', {name: 'Retry'});
+
+            expect(screen.getByText(UNNAMED_READ_SENTENCE)).toBeInTheDocument();
+
+            stubGraphQl(answer({links: [], problems: ['A problem']}));
+
+            await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+            expect(await screen.findByText('A problem')).toBeInTheDocument();
+            expect(screen.getByText(UNNAMED_WRITE_SENTENCE)).toBeInTheDocument();
+        });
+
+        it('shows them once the card is resolved', () => {
+            renderCreate({plan: linkedPlan}, true);
+
+            expect(screen.getByText(UNNAMED_READ_SENTENCE)).toBeInTheDocument();
+            expect(screen.getByText(UNNAMED_WRITE_SENTENCE)).toBeInTheDocument();
+        });
+
+        it.each([
+            [{dataTableId: 41}, 'customer: links to data table 41', true],
+            [{tableKey: 'customers'}, "customer: links to the planned table 'customers'", false],
+        ])('says from the arguments where a new link column goes: %j', (linkTo, text, blocksDeletes) => {
+            const newTable = {
+                key: 'requests',
+                links: linkedPlan.tables[0].links,
+                newColumns: [{linkTo, name: 'customer', type: 'LINK'}],
+                newTableName: 'requests',
+                operations: ['READ'],
+            };
+
+            const customers = {
+                key: 'customers',
+                newColumns: [{name: 'name', type: 'STRING'}],
+                newTableName: 'customers',
+                operations: ['READ'],
+            };
+
+            renderCreate({plan: {...plan, tables: [newTable, customers]}}, true);
+
+            expect(screen.getByText(text)).toBeInTheDocument();
+            expect(screen.queryAllByText(/can then no longer be deleted/)).toHaveLength(blocksDeletes ? 1 : 0);
+        });
+
+        it('says that a new link column opens something even when the plan lists no linked columns', () => {
+            const newTable = {
+                key: 'requests',
+                newColumns: [{linkTo: {dataTableId: 41}, name: 'customer', type: 'LINK'}],
+                newTableName: 'requests',
+                operations: ['READ'],
+            };
+
+            renderCreate({plan: {...plan, tables: [newTable]}}, true);
+
+            expect(
+                screen.getByText(
+                    "With each row, the app also shows columns of its entry in the table that the column 'customer' links to."
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('makes hidden characters of the link visible', async () => {
+            stubGraphQl(answer({links: [{...reviewedLink, tableName: 'cust\u202Eomers'}]}));
+
+            renderCreate({plan: linkedPlan});
+
+            expect(
+                await screen.findByText(
+                    "With each row, the app also shows name and city of its entry in 'cust<U+202E>omers' (column 'customer')."
+                )
+            ).toBeInTheDocument();
+        });
+
+        it.each([
+            ['links', withTable({links: {customer: {columns: ['name'], everyRow: true}}})],
+            ['linkTo', withTable({newColumns: [{linkTo: {everyRow: true}, name: 'customer', type: 'LINK'}]})],
+        ])('cannot be allowed with an unknown field in %s', (_case, args) => {
+            const onBlockedChange = renderCreate(args);
+
+            expect(getReason()).toHaveTextContent('The arguments of this call cannot be read');
+            expect(onBlockedChange).toHaveBeenLastCalledWith(true);
+        });
+    });
+
     it('makes no request once it is resolved and shows the plan of its arguments', () => {
         renderCreate({plan}, true);
 
@@ -333,7 +516,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
             plan: currentPlan,
             planSha256: 'f'.repeat(64),
             projectId: '3',
-            tables: [{key: 'requests', tableName: 'equipment_requests'}],
+            tables: [{key: 'requests', links: [], tableName: 'equipment_requests'}],
             workflows: [
                 {key: 'notify', name: 'Notify team'},
                 {key: 'escalate', name: 'Escalate'},
@@ -399,6 +582,93 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         expect(screen.getByRole('listitem', {name: 'Workflow approve, added'})).toBeInTheDocument();
         expect(screen.getByRole('listitem', {name: 'Workflow escalate, removed'})).toHaveTextContent('Escalate (w-2)');
         expect(screen.getByRole('listitem', {name: 'Workflow notify'})).toBeInTheDocument();
+    });
+
+    describe('with a link column', () => {
+        const toLinkedPlan = (columns: string[]) => ({
+            ...linkedPlan,
+            tables: [{...linkedPlan.tables[0], links: {customer: {columns, dataTableId: 41, labelColumn: 'name'}}}],
+        });
+
+        const stubLinkedState = (planSha256 = 'f'.repeat(64)) =>
+            stubGraphQl({
+                ...answer({links: [reviewedLink]}),
+                byteChefAppBuilderState: () =>
+                    builderState({
+                        plan: toLinkedPlan(['name', 'street']),
+                        planSha256,
+                        tables: [
+                            {
+                                key: 'requests',
+                                links: [
+                                    {
+                                        column: 'customer',
+                                        columns: [
+                                            {name: 'name', type: 'STRING'},
+                                            {name: 'street', type: 'STRING'},
+                                        ],
+                                        labelColumn: 'name',
+                                        tableName: 'customers',
+                                    },
+                                ],
+                                tableName: 'equipment_requests',
+                            },
+                        ],
+                    }),
+            });
+
+        it('marks a new linked column as added and a dropped one as removed', async () => {
+            stubLinkedState();
+
+            const onBlockedChange = renderUpdate({...args, plan: linkedPlan});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            const toItem = (text: string) => screen.getByText(text).closest('li');
+
+            expect(toItem('customer: city')).toHaveTextContent(/Added$/);
+            expect(toItem('customer: street')).toHaveTextContent(/Removed$/);
+            expect(toItem('customer: name')).toHaveTextContent(/^customer: name$/);
+            expect(toItem("customer: links to 'customers' (data table 41)")).not.toHaveTextContent(/Added|Removed/);
+            expect(screen.getByText(READ_SENTENCE)).toBeInTheDocument();
+        });
+
+        it('does not call a link changed that the plan repeats without the id of its table', async () => {
+            stubLinkedState();
+
+            const links = {customer: {columns: ['name', 'city'], labelColumn: 'name'}};
+
+            const onBlockedChange = renderUpdate({
+                ...args,
+                plan: {...linkedPlan, tables: [{...linkedPlan.tables[0], links}]},
+            });
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(screen.getByText("customer: links to 'customers'").closest('li')).not.toHaveTextContent(/Added/);
+        });
+
+        it('names no table from a review of a plan that was replaced', async () => {
+            stubLinkedState('e'.repeat(64));
+
+            renderUpdate({...args, plan: linkedPlan});
+
+            await waitFor(() => expect(getReason()).toHaveTextContent('The app was changed after this card was made.'));
+
+            expect(screen.getByText(UNNAMED_READ_SENTENCE)).toBeInTheDocument();
+            expect(screen.queryByText(READ_SENTENCE)).not.toBeInTheDocument();
+        });
+
+        it('says of a removed table nothing that it opens', async () => {
+            stubLinkedState();
+
+            const onBlockedChange = renderUpdate({...args, plan: {...linkedPlan, tables: []}});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(screen.getByRole('listitem', {name: 'Data table requests, removed'})).toBeInTheDocument();
+            expect(screen.queryByText(/^With each row|^Everyone who can use the app/)).not.toBeInTheDocument();
+        });
     });
 
     it('names the app and its project', async () => {

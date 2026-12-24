@@ -245,6 +245,36 @@ describe('DeployedAppPanel', () => {
         });
     });
 
+    it('shows the links of a confirmed table and does not split a name that has a semicolon', () => {
+        hoisted.confirmedNeeds = [
+            {
+                ...hoisted.confirmedNeeds[0],
+                need: {
+                    columns: {customer: 'LINK'},
+                    links: {
+                        customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'cust\u202Eomers; all'},
+                    },
+                    operations: ['READ'],
+                    tableName: 'stock',
+                    writableColumns: [],
+                },
+            },
+        ];
+
+        renderPanel();
+
+        const stockItem = screen.getByRole('listitem', {name: 'table stock'});
+
+        expect(
+            within(stockItem).getByText('link customer: cust<U+202E>omers; all (name (STRING)), label: name')
+        ).toBeInTheDocument();
+        expect(
+            within(stockItem).getByText(
+                "With each row, the app also shows name of its entry in 'cust<U+202E>omers; all' (column 'customer')."
+            )
+        ).toBeInTheDocument();
+    });
+
     it('warns that withdrawing a need the live version uses makes its calls fail at once', async () => {
         renderPanel();
 

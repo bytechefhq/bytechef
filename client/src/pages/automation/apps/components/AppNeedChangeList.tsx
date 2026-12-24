@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import {APP_NEED_GROUP_LABELS, AppNeedChangeI, AppNeedChangeKindType} from '@/pages/automation/apps/utils/appNeeds';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
@@ -8,8 +9,23 @@ const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
     removed: 'Removed',
 };
 
-const NeedText = ({text = ''}: {text?: string}) => (
-    <bdi className="break-words text-content-neutral-secondary">{toVisibleName(text)}</bdi>
+interface NeedLinesProps {
+    label?: string;
+    lines?: string[];
+}
+
+const NeedLines = ({label, lines = []}: NeedLinesProps) => (
+    <div className="text-content-neutral-secondary">
+        {label && <span className="font-medium">{label}</span>}
+
+        <ul aria-label={label}>
+            {lines.map((line, index) => (
+                <li className="break-words" key={`${index}:${line}`}>
+                    <bdi>{toVisibleName(line)}</bdi>
+                </li>
+            ))}
+        </ul>
+    </div>
 );
 
 interface AppNeedChangeListProps {
@@ -41,19 +57,21 @@ const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps)
                             <span className="text-content-neutral-secondary">{`Changed: ${change.changedFields.join(', ')}`}</span>
                         )}
 
-                        {change.before === change.after ? (
-                            <NeedText text={change.after} />
+                        {change.before?.join('\n') === change.after?.join('\n') ? (
+                            <NeedLines lines={change.after} />
                         ) : (
                             <>
-                                <NeedText text={`Was: ${change.before}`} />
+                                <NeedLines label="Was" lines={change.before} />
 
-                                <NeedText text={`Now: ${change.after}`} />
+                                <NeedLines label="Now" lines={change.after} />
                             </>
                         )}
                     </>
                 ) : (
-                    <NeedText text={change.after ?? change.before} />
+                    <NeedLines lines={change.after ?? change.before} />
                 )}
+
+                <AppLinkTexts texts={change.linkTexts ?? []} />
             </li>
         ))}
     </ul>

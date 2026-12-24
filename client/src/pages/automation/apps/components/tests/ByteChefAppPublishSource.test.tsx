@@ -1,6 +1,6 @@
 import {ByteChefAppPublishSourceType} from '@/pages/automation/apps/hooks/useByteChefAppPublishSources';
 import {monacoDiffEditorStub} from '@/shared/util/monaco-test-utils';
-import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ByteChefAppPublishSource from '../ByteChefAppPublishSource';
@@ -16,6 +16,7 @@ const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: 
 const tableNeed = {
     columns: [{name: 'title', type: 'STRING'}],
     key: 'requests',
+    links: [],
     operations: ['READ'],
     ownerColumn: null,
     serverSetValues: [],
@@ -57,7 +58,10 @@ describe('ByteChefAppPublishSource', () => {
         expect(screen.getByTestId('current-source')).toHaveTextContent('const next = 1;');
         expect(screen.getByText('Compared with project version 2.')).toBeInTheDocument();
         expect(screen.getByText('Changed: operations')).toBeInTheDocument();
-        expect(screen.getByText(/^Now: .*DELETE/)).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('list', {name: 'Now'})).getByText('operations: READ, DELETE')
+        ).toBeInTheDocument();
+        expect(within(screen.getByRole('list', {name: 'Was'})).getByText('operations: READ')).toBeInTheDocument();
     });
 
     it('makes hidden characters of the source and of the needs visible', async () => {
@@ -78,7 +82,55 @@ describe('ByteChefAppPublishSource', () => {
 
         expect(await screen.findByTestId('current-source')).toHaveTextContent('const a<U+200B> = 1;');
         expect(screen.getByText(/The file has 1 character shown as/)).toBeInTheDocument();
-        expect(screen.getByText(/^Now: table pay<U\+202E>roll/)).toBeInTheDocument();
+        expect(within(screen.getByRole('list', {name: 'Now'})).getByText('table pay<U+202E>roll')).toBeInTheDocument();
+    });
+
+    it('shows a change of one linked column and what the link opens', () => {
+        const link = {
+            column: 'customer',
+            columns: [{name: 'name', type: 'STRING'}],
+            labelColumn: 'name',
+            tableName: 'customers',
+        };
+
+        const linkedTableNeed = {
+            ...tableNeed,
+            columns: [{name: 'customer', type: 'LINK'}],
+            links: [link],
+            operations: ['READ', 'CREATE'],
+            writableColumns: ['customer'],
+        };
+
+        const changedLink = {...link, columns: [...link.columns, {name: 'city', type: 'STRING'}]};
+
+        render(
+            <ByteChefAppPublishSource
+                appName="Requests"
+                shown={false}
+                sourceState={toState({
+                    acceptedNeeds: {...emptyNeeds, tables: [{...linkedTableNeed, links: [changedLink]}]} as never,
+                    publishedNeeds: {...emptyNeeds, tables: [linkedTableNeed]} as never,
+                })}
+                workspaceId="7"
+            />
+        );
+
+        expect(screen.getByText('Changed: linked columns')).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('list', {name: 'Was'})).getByText(
+                'link customer: customers (name (STRING)), label: name'
+            )
+        ).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('list', {name: 'Now'})).getByText(
+                'link customer: customers (name (STRING), city (STRING)), label: name'
+            )
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "Everyone who can use the app can search and see every entry in 'customers' (name, city), to choose one."
+            ).parentElement
+        ).toHaveClass('text-content-warning-primary');
     });
 
     it('says that the published source is missing instead of showing an empty difference', async () => {

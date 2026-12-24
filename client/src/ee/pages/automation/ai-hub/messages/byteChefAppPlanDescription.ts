@@ -1,5 +1,6 @@
 import {APP_DATA_TABLE_OPERATION_LABELS, APP_SERVER_SET_VALUE_TYPE_LABELS} from '@/pages/automation/apps/constants';
-import {AppServerSetValueType} from '@/shared/middleware/graphql';
+import {type AppLinkTextI, describeLinkTexts, isLinkWritable} from '@/pages/automation/apps/utils/appLinkTexts';
+import {AppDataTableOperation, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
 
 import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
 
@@ -45,6 +46,7 @@ export interface PlanEntryI {
     change?: PlanChangeType;
     fields: PlanFieldI[];
     key: string;
+    linkTexts?: AppLinkTextI[];
     state: PlanEntryStateType;
 }
 
@@ -54,9 +56,20 @@ export interface PlanDescriptionI {
     workflows: PlanEntryI[];
 }
 
+export interface PlanLinkI {
+    blocksDeletes?: boolean;
+    column: string;
+    columns: string[];
+    key: string;
+    labelColumn: string;
+    tableName: string;
+    writable?: boolean;
+}
+
 export interface PlanNamesI {
     builtWorkflowKeys?: string[];
     builtWorkflowUuids?: Record<string, string>;
+    links?: PlanLinkI[];
     problems?: string[];
     tableNames?: Record<string, string>;
     triggeredWorkflowNames?: Record<string, string[]>;
@@ -116,11 +129,86 @@ const describeServerSetValues = ({serverSetValues}: PlannedTableType) =>
         })
     );
 
-const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI => {
+interface TableLinkI {
+    blocksDeletes: boolean;
+    column: string;
+    columns: string[];
+    dataTableId?: string | null;
+    labelColumn?: string | null;
+    tableKey?: string | null;
+    tableName?: string;
+    writable: boolean;
+}
+
+const sameColumn = (first: string, second: string) => first.toLowerCase() === second.toLowerCase();
+
+const getTableLinks = (table: PlannedTableType, tables: PlannedTableType[], names: PlanNamesI): TableLinkI[] => {
+    const reviewedLinks = (names.links ?? []).filter((link) => link.key === table.key);
+
+    const linkColumns = [
+        ...Object.keys(table.links),
+        ...table.newColumns.filter(({linkTo, type}) => linkTo || type === ColumnType.Link).map(({name}) => name),
+        ...reviewedLinks.map(({column}) => column),
+    ].filter((column, index, columns) => columns.findIndex((other) => sameColumn(other, column)) === index);
+
+    return linkColumns.map((column) => {
+        const [, plannedLink] = Object.entries(table.links).find(([name]) => sameColumn(name, column)) ?? [];
+        const linkTo = table.newColumns.find(({name}) => sameColumn(name, column))?.linkTo;
+        const reviewedLink = reviewedLinks.find((link) => sameColumn(link.column, column));
+
+        const targetTable = tables.find(({key}) => linkTo?.tableKey != null && key === linkTo.tableKey);
+        const dataTableId = linkTo ? (linkTo.dataTableId ?? targetTable?.dataTableId) : plannedLink?.dataTableId;
+
+        return {
+            blocksDeletes: reviewedLink?.blocksDeletes ?? (table.dataTableId == null && dataTableId != null),
+            column,
+            columns: reviewedLink?.columns ?? plannedLink?.columns ?? [],
+            dataTableId,
+            labelColumn: reviewedLink?.labelColumn ?? plannedLink?.labelColumn,
+            tableKey: linkTo?.tableKey,
+            tableName: reviewedLink?.tableName,
+            writable: reviewedLink?.writable ?? isLinkWritable(table, column),
+        };
+    });
+};
+
+const describeLinkTarget = ({dataTableId, tableKey, tableName}: TableLinkI) => {
+    if (tableName) {
+        return dataTableId == null ? `'${tableName}'` : `'${tableName}' (data table ${dataTableId})`;
+    }
+
+    if (dataTableId != null) {
+        return `data table ${dataTableId}`;
+    }
+
+    return tableKey ? `the planned table '${tableKey}'` : 'another table';
+};
+
+const describeLinkItems = (link: TableLinkI): PlanItemI[] => {
+    const {column, columns, dataTableId, labelColumn, tableKey, tableName} = link;
+
+    const columnId = column.toLowerCase();
+    const targetId = tableName?.toLowerCase() ?? dataTableId ?? tableKey ?? '';
+
+    return [
+        {id: `${columnId}:table:${targetId}`, text: `${column}: links to ${describeLinkTarget(link)}`},
+        ...columns.map((linkedColumn) => ({
+            id: `${columnId}:column:${linkedColumn.toLowerCase()}`,
+            text: `${column}: ${linkedColumn}`,
+        })),
+        ...(labelColumn
+            ? [{id: `${columnId}:label:${labelColumn.toLowerCase()}`, text: `${column}: ${labelColumn} is the label`}]
+            : []),
+    ];
+};
+
+const describeTable = (table: PlannedTableType, tables: PlannedTableType[], names: PlanNamesI): PlanEntryI => {
     const triggeredWorkflowNames =
         names.triggeredWorkflowNames && Object.hasOwn(names.triggeredWorkflowNames, table.key)
             ? names.triggeredWorkflowNames[table.key]
             : [];
+
+    const links = getTableLinks(table, tables, names);
 
     const newColumns = toItems(table.newColumns.map(({name, type}) => `${name} (${type})`));
 
@@ -138,6 +226,7 @@ const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI =
             ...(table.dataTableId != null || table.columns.length > 0
                 ? [toField('Readable columns', toItems(table.columns), 'None')]
                 : []),
+            ...(links.length > 0 ? [toField('Linked columns', links.flatMap(describeLinkItems), 'None')] : []),
             toField(
                 'Owner column',
                 toItems([table.ownerColumn]),
@@ -150,6 +239,9 @@ const describeTable = (table: PlannedTableType, names: PlanNamesI): PlanEntryI =
                 : []),
         ],
         key: table.key,
+        linkTexts: links.flatMap((link) =>
+            describeLinkTexts({...link, readable: table.operations.includes(AppDataTableOperation.Read)})
+        ),
         state: table.dataTableId == null ? 'new' : 'existing',
     };
 };
@@ -211,7 +303,7 @@ export const describePlan = (plan: ByteChefAppPlanType, names: PlanNamesI = {}):
         toField('Description', toItems([plan.description]), 'None'),
         toField('Screens', toItems(plan.screens), 'None'),
     ],
-    tables: plan.tables.map((table) => describeTable(table, names)),
+    tables: plan.tables.map((table) => describeTable(table, plan.tables, names)),
     workflows: plan.workflows.map((workflow) => describeWorkflow(workflow, names)),
 });
 
@@ -254,7 +346,7 @@ const compareEntries = (before: PlanEntryI[], after: PlanEntryI[]): PlanEntryI[]
     }),
     ...before
         .filter((entry) => !after.some((currentEntry) => currentEntry.key === entry.key))
-        .map((entry) => ({...entry, change: 'removed' as const})),
+        .map((entry) => ({...entry, change: 'removed' as const, linkTexts: []})),
 ];
 
 export const comparePlans = (before: PlanDescriptionI, after: PlanDescriptionI): PlanDescriptionI => ({

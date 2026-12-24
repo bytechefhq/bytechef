@@ -5,5 +5,6 @@ query appMissingNeeds($appInstanceId: ID!, $projectVersion: Int!) {
         label
         need
         needHash
+        linkColumn
     }
 }

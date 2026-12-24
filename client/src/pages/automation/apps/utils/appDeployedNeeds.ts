@@ -1,6 +1,7 @@
 import {AppMissingNeedsQuery, AppNeedKind, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
 
-import {AppNeedGroupType, AppNeedsType, AppWorkflowNeedType} from './appNeeds';
+import {AppLinkTextI, describeMovedLinks, getTableLinkTexts} from './appLinkTexts';
+import {AppNeedGroupType, AppNeedsType, AppTableNeedType, AppWorkflowNeedType} from './appNeeds';
 
 export type MissingAppNeedType = AppMissingNeedsQuery['appMissingNeeds'][number];
 
@@ -28,6 +29,9 @@ const toStringList = (value: unknown): string[] => (Array.isArray(value) ? value
 export const toRecord = (value: unknown): Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
+const toColumns = (value: unknown): AppTableNeedType['columns'] =>
+    Object.entries(toRecord(value)).map(([name, type]) => ({name, type: type as ColumnType}));
+
 export interface ConfirmedAppNeedI {
     group: AppNeedGroupType;
     need: AppNeedsType[AppNeedGroupType][number];
@@ -41,11 +45,18 @@ export const fromConfirmedAppNeed = (kind: AppNeedKind, storedNeed: unknown): Co
         return {
             group,
             need: {
-                columns: Object.entries(toRecord(need.columns)).map(([name, type]) => ({
-                    name,
-                    type: type as ColumnType,
-                })),
+                columns: toColumns(need.columns),
                 key: '',
+                links: Object.entries(toRecord(need.links)).map(([column, storedLink]) => {
+                    const {columns, labelColumn, tableName} = toRecord(storedLink);
+
+                    return {
+                        column,
+                        columns: toColumns(columns),
+                        labelColumn: String(labelColumn ?? ''),
+                        tableName: String(tableName ?? ''),
+                    };
+                }),
                 operations: toStringList(need.operations) as AppNeedsType['tables'][number]['operations'],
                 ownerColumn: (need.ownerColumn as string | null | undefined) ?? null,
                 serverSetValues: Object.entries(toRecord(need.serverSetValues)).map(([column, serverSetValue]) => {
@@ -92,3 +103,15 @@ export const fromConfirmedAppNeed = (kind: AppNeedKind, storedNeed: unknown): Co
         },
     };
 };
+
+export const getMissingNeedLinkTexts = ({
+    kind,
+    linkColumn,
+    need,
+}: Pick<MissingAppNeedType, 'kind' | 'linkColumn' | 'need'>): AppLinkTextI[] =>
+    kind === AppNeedKind.Table
+        ? [
+              ...(linkColumn ? describeMovedLinks([linkColumn]) : []),
+              ...getTableLinkTexts(fromConfirmedAppNeed(kind, need).need as AppTableNeedType),
+          ]
+        : [];

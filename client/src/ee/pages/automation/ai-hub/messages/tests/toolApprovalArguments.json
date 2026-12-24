@@ -228,6 +228,96 @@
         "tool": "createByteChefApp"
     },
     {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"dataTableId\": 41, \"columns\": [\"name\", \"city\"], \"labelColumn\": \"name\"}}}]}}",
+        "name": "links of an existing table",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"columns\": [\"name\"]}}}]}}",
+        "name": "a link with only its columns",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"customer\", \"type\": \"LINK\", \"linkTo\": {\"tableKey\": \"customers\", \"dataTableId\": null}}], \"links\": {\"customer\": {\"dataTableId\": null, \"columns\": null, \"labelColumn\": null}}}]}}",
+        "name": "a link whose optional fields are null",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"links\": null}]}}",
+        "name": "links that are null",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"customer\", \"type\": \"LINK\", \"linkTo\": {\"dataTableId\": \"41\"}}]}]}}",
+        "name": "a new link column to an existing table",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"customer\", \"type\": \"LINK\", \"linkTo\": \"customers\"}]}]}}",
+        "name": "a link target that is text",
+        "problem": "The plan is not valid at tables[0].newColumns[0].linkTo: it must be a JSON object, not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"customer\", \"type\": \"LINK\", \"linkTo\": {\"key\": \"customers\"}}]}]}}",
+        "name": "an unknown field of a link target",
+        "problem": "The plan has an unknown field at tables[0].newColumns[0].linkTo.key. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"customer\", \"type\": \"LINK\", \"linkTo\": {\"dataTableId\": \"customers\"}}]}]}}",
+        "name": "a link target with a name as its id",
+        "problem": "The plan is not valid at tables[0].newColumns[0].linkTo.dataTableId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": []}]}}",
+        "name": "links that are a list",
+        "problem": "The plan is not valid at tables[0].links: it must be a JSON object. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": null}}]}}",
+        "name": "a link that is empty",
+        "problem": "The plan is not valid at tables[0].links.customer: it must be a JSON object. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"columns\": [\"name\"], \"everyRow\": true}}}]}}",
+        "name": "an unknown field of a link",
+        "problem": "The plan has an unknown field at tables[0].links.customer.everyRow. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"columns\": \"name\"}}}]}}",
+        "name": "linked columns that are text",
+        "problem": "The plan is not valid at tables[0].links.customer.columns: it must be a JSON array such as [\"name\"], not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"columns\": [\"name\"], \"labelColumn\": 5}}}]}}",
+        "name": "a label that is a number",
+        "problem": "The plan is not valid at tables[0].links.customer.labelColumn: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"customer\": {\"dataTableId\": \"customers\", \"columns\": [\"name\"]}}}]}}",
+        "name": "a linked table with a name as its id",
+        "problem": "The plan is not valid at tables[0].links.customer.dataTableId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"requests\", \"dataTableId\": 12, \"columns\": [\"customer\"], \"links\": {\"__proto__\": {\"columns\": [\"name\"]}}}]}}",
+        "name": "a hidden link column",
+        "problem": "The plan has an unknown field at tables[0].links.__proto__. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
         "arguments": "{\"plan\": {\"name\": \"A\", \"workflows\": [{\"key\": \"one\", \"uuid\": \"x\"}]}}",
         "name": "an unknown field of a workflow",
         "problem": "The plan has an unknown field at workflows[0].uuid. Call the tool again.",

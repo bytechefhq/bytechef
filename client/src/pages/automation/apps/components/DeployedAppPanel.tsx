@@ -7,6 +7,7 @@ import AppInstanceDeploymentSettingsDialog from '@/pages/automation/apps/compone
 import AppInstanceDialog from '@/pages/automation/apps/components/AppInstanceDialog';
 import AppInstanceEnableSwitch from '@/pages/automation/apps/components/AppInstanceEnableSwitch';
 import AppInstanceShareDialog from '@/pages/automation/apps/components/AppInstanceShareDialog';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppReleasesList from '@/pages/automation/apps/components/AppReleasesList';
 import AppRotateKeyDialog from '@/pages/automation/apps/components/AppRotateKeyDialog';
 import {APP_USER_AUTH_MODE_LABELS, HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
@@ -16,7 +17,8 @@ import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNam
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {ProjectDeploymentAppInstanceType} from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import {fromConfirmedAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
-import {describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
+import {getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
+import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
 import {
     AppConfirmedNeedsFieldsFragment,
     AppConfirmedNeedsQuery,
@@ -29,6 +31,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {ReactNode, useMemo, useState} from 'react';
 
 type ConfirmedNeedType = AppConfirmedNeedsFieldsFragment['needs'][number];
@@ -177,9 +180,13 @@ const DeployedAppPanel = ({
     const describeConfirmedNeed = (confirmedNeed: ConfirmedNeedType) => {
         const {group, need} = fromConfirmedAppNeed(confirmedNeed.kind, confirmedNeed.need);
 
-        const [title, ...details] = describeAppNeed(group, need, {workflowLabel}).split('; ');
+        const [title, ...details] = describeAppNeed(group, need, {workflowLabel}).map(toVisibleName);
 
-        return {details: details.join('; '), title};
+        return {
+            details,
+            linkTexts: group === 'tables' ? getTableLinkTexts(need as AppTableNeedType) : [],
+            title,
+        };
     };
 
     const closeDialog = (nextOpen: boolean) => {
@@ -330,7 +337,7 @@ const DeployedAppPanel = ({
                         {confirmedNeeds.length > 0 && (
                             <ul className="space-y-2">
                                 {confirmedNeeds.map((confirmedNeed) => {
-                                    const {details, title} = describeConfirmedNeed(confirmedNeed);
+                                    const {details, linkTexts, title} = describeConfirmedNeed(confirmedNeed);
                                     const fillingName = getFillingName(confirmedNeed);
 
                                     return (
@@ -340,11 +347,17 @@ const DeployedAppPanel = ({
                                             key={`${confirmedNeed.kind}:${confirmedNeed.key}:${confirmedNeed.needHash}`}
                                         >
                                             <div className="flex min-w-0 flex-col">
-                                                <span className="font-medium text-content-neutral-primary">
+                                                <bdi className="font-medium break-words text-content-neutral-primary">
                                                     {title}
-                                                </span>
+                                                </bdi>
 
-                                                {details && <span className="text-xs">{details}</span>}
+                                                {details.map((detail, index) => (
+                                                    <bdi className="text-xs break-words" key={`${index}:${detail}`}>
+                                                        {detail}
+                                                    </bdi>
+                                                ))}
+
+                                                <AppLinkTexts texts={linkTexts} />
 
                                                 <span className="text-xs">
                                                     {fillingName ? `Filled with ${fillingName}` : 'Filled'}

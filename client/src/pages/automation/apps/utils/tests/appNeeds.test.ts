@@ -17,11 +17,25 @@ const tableNeed = {
         {name: 'created_at', type: ColumnType.DateTime},
     ],
     key: 'requests',
+    links: [],
     operations: [AppDataTableOperation.Read, AppDataTableOperation.Create],
     ownerColumn: 'owner_id',
     serverSetValues: [{column: 'created_at', type: AppServerSetValueType.Now, value: null}],
     tableName: 'requests',
     writableColumns: ['title'],
+};
+
+const customerLink = {
+    column: 'customer',
+    columns: [{name: 'name', type: ColumnType.String}],
+    labelColumn: 'name',
+    tableName: 'customers',
+};
+
+const linkedTableNeed = {
+    ...tableNeed,
+    columns: [...tableNeed.columns, {name: 'customer', type: ColumnType.Link}],
+    links: [customerLink],
 };
 
 const connectionNeed = {
@@ -68,7 +82,7 @@ describe('validateAppNeeds', () => {
         expect(errors[1]).toMatch(/'support-crm' and 'support_crm' collide/);
     });
 
-    it('refuses link and built-in columns, an owner column that is written, and a missing operation', () => {
+    it('refuses built-in columns, an owner column that is written, and a missing operation', () => {
         const errors = validateAppNeeds(
             AppKind.Bytechef,
             needsWith({
@@ -79,15 +93,6 @@ describe('validateAppNeeds', () => {
                         operations: [],
                         writableColumns: ['owner_id'],
                     },
-                    {
-                        ...tableNeed,
-                        columns: [{name: 'customer', type: ColumnType.Link}],
-                        key: 'linked',
-                        ownerColumn: null,
-                        serverSetValues: [],
-                        tableName: 'linked',
-                        writableColumns: [],
-                    },
                 ],
             })
         );
@@ -95,8 +100,96 @@ describe('validateAppNeeds', () => {
         expect(errors).toContain("Column 'id' is a built-in column.");
         expect(errors).toContain("'requests' needs at least one operation.");
         expect(errors).toContain("The owner column 'owner_id' cannot be writable.");
-        expect(errors).toContain("Data table 'linked' has the link column 'customer' and cannot be used by an app.");
     });
+
+    it('accepts a link column with an entry in links, read-only or writable', () => {
+        expect(validateAppNeeds(AppKind.Bytechef, needsWith({tables: [linkedTableNeed]}))).toEqual([]);
+        expect(
+            validateAppNeeds(
+                AppKind.Bytechef,
+                needsWith({tables: [{...linkedTableNeed, writableColumns: ['customer']}]})
+            )
+        ).toEqual([]);
+    });
+
+    it.each([
+        ['no entry', {links: []}, "The link column 'customer' of data table 'requests' needs an entry in links."],
+        [
+            'an entry for a column that is no link',
+            {links: [customerLink, {...customerLink, column: 'title'}]},
+            "Column 'title' has an entry in links, but is not a listed link column of data table 'requests'.",
+        ],
+        [
+            'two entries for one column',
+            {links: [customerLink, {...customerLink, column: 'Customer'}]},
+            "The link column 'Customer' has more than one entry in links.",
+        ],
+        [
+            'a link to its own table',
+            {links: [{...customerLink, tableName: 'Requests'}]},
+            "The link column 'customer' links to its own data table 'requests'.",
+        ],
+        [
+            'a link without a table',
+            {links: [{...customerLink, tableName: ' '}]},
+            "The link column 'customer' needs a data table.",
+        ],
+        [
+            'no linked column',
+            {links: [{...customerLink, columns: [], labelColumn: ''}]},
+            "The link column 'customer' lists no column of data table 'customers'.",
+        ],
+        [
+            'a linked built-in column',
+            {links: [{...customerLink, columns: [...customerLink.columns, {name: 'id', type: ColumnType.Number}]}]},
+            "Column 'id' is a built-in column.",
+        ],
+        [
+            'a linked column that is a link',
+            {links: [{...customerLink, columns: [...customerLink.columns, {name: 'region', type: ColumnType.Link}]}]},
+            "The link column 'customer' lists 'region', which is a link column itself.",
+        ],
+        [
+            'a label that is no listed text column',
+            {
+                links: [
+                    {
+                        ...customerLink,
+                        columns: [...customerLink.columns, {name: 'size', type: ColumnType.Integer}],
+                        labelColumn: 'size',
+                    },
+                ],
+            },
+            "The label column 'size' of the link column 'customer' must be one of its listed text columns.",
+        ],
+        [
+            'a link column as the owner column',
+            {ownerColumn: 'customer'},
+            "The owner column 'customer' of 'requests' cannot be a link column.",
+        ],
+        [
+            'a constant in a link column',
+            {serverSetValues: [{column: 'customer', type: AppServerSetValueType.Constant, value: 5}]},
+            "Column 'customer' of type LINK cannot hold the server-set value CONSTANT in 'requests'.",
+        ],
+    ])('refuses %s', (_case, overrides, error) => {
+        expect(validateAppNeeds(AppKind.Bytechef, needsWith({tables: [{...linkedTableNeed, ...overrides}]}))).toEqual([
+            error,
+        ]);
+    });
+
+    it.each([false, true])(
+        'refuses a link to a table of which a need shows only own rows (reversed: %s)',
+        (reversed) => {
+            const tables = [linkedTableNeed, {...tableNeed, key: 'mine', tableName: 'Customers'}];
+
+            expect(
+                validateAppNeeds(AppKind.Bytechef, needsWith({tables: reversed ? tables.toReversed() : tables}))
+            ).toEqual([
+                "The link column 'customer' of data table 'requests' links to a table of which 'mine' shows only own rows.",
+            ]);
+        }
+    );
 
     it('refuses a server-set value the column cannot hold', () => {
         const errors = validateAppNeeds(
@@ -169,8 +262,12 @@ describe('diffAppNeeds', () => {
         });
 
         expect(diffAppNeeds(before, after)).toEqual([
-            {after: 'p1 / w1', change: 'added', group: 'workflows', key: 'approve'},
-            expect.objectContaining({after: expect.stringContaining('DELETE'), change: 'changed', key: 'requests'}),
+            {after: ['p1 / w1'], change: 'added', group: 'workflows', key: 'approve'},
+            expect.objectContaining({
+                after: expect.arrayContaining([expect.stringContaining('DELETE')]),
+                change: 'changed',
+                key: 'requests',
+            }),
             expect.objectContaining({change: 'removed', key: 'old-table'}),
         ]);
     });
@@ -259,6 +356,43 @@ describe('diffAppNeeds', () => {
         ).toEqual([]);
     });
 
+    it('shows a table that differs only by one linked column, and what its links open', () => {
+        const changedLink = {
+            ...customerLink,
+            columns: [...customerLink.columns, {name: 'city', type: ColumnType.String}],
+        };
+
+        expect(
+            diffAppNeeds(
+                needsWith({tables: [linkedTableNeed]}),
+                needsWith({tables: [{...linkedTableNeed, links: [changedLink]}]})
+            )
+        ).toEqual([
+            {
+                after: expect.arrayContaining(['link customer: customers (name (STRING), city (STRING)), label: name']),
+                before: expect.arrayContaining(['link customer: customers (name (STRING)), label: name']),
+                change: 'changed',
+                changedFields: ['linked columns'],
+                group: 'tables',
+                key: 'requests',
+                linkTexts: [
+                    {
+                        text: "With each row, the app also shows name and city of its entry in 'customers' (column 'customer').",
+                        warning: false,
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it('says what the links of an added table open, and nothing of a removed one', () => {
+        const [added] = diffAppNeeds(null, needsWith({tables: [linkedTableNeed]}));
+        const [removed] = diffAppNeeds(needsWith({tables: [linkedTableNeed]}), EMPTY_APP_NEEDS);
+
+        expect(added.linkTexts).toHaveLength(1);
+        expect(removed.linkTexts).toBeUndefined();
+    });
+
     it('treats every need as added when nothing was accepted', () => {
         expect(diffAppNeeds(null, needsWith({connections: [connectionNeed]}))).toEqual([
             expect.objectContaining({change: 'added', group: 'connections', key: 'slack'}),
@@ -274,7 +408,7 @@ describe('describeAppNeed', () => {
                 {inputSchema: null, key: 'approve', outputSchema: null, projectUuid: 'p1', workflowUuid: 'w1'},
                 {workflowLabel: () => 'Billing / Approve invoice'}
             )
-        ).toBe('Billing / Approve invoice');
+        ).toEqual(['Billing / Approve invoice']);
     });
 
     it('names the column types and the value of a constant server-set value', () => {
@@ -283,8 +417,15 @@ describe('describeAppNeed', () => {
             serverSetValues: [{column: 'title', type: AppServerSetValueType.Constant, value: 'draft'}],
         });
 
-        expect(description).toContain('owner_id (NUMBER)');
-        expect(description).toContain('title (CONSTANT: "draft")');
+        expect(description[0]).toBe('table requests');
+        expect(description).toContain('columns: owner_id (NUMBER), title (STRING), created_at (DATE_TIME)');
+        expect(description).toContain('set by the server: title (CONSTANT: "draft")');
+    });
+
+    it('does not split a name that has a semicolon', () => {
+        expect(
+            describeAppNeed('apiCollections', {endpoints: ['GET /a; b'], key: 'orders', name: 'Orders; all'})
+        ).toEqual(['collection Orders; all', 'endpoints: GET /a; b']);
     });
 });
 
@@ -295,5 +436,13 @@ describe('toAppNeedsInput', () => {
         );
 
         expect(input.connections[0].proxyAllowedMethods).toEqual([]);
+    });
+
+    it('sends the links of a table without the type names of GraphQL', () => {
+        const [table] = toAppNeedsInput(
+            needsWith({tables: [{...linkedTableNeed, links: [{...customerLink, __typename: 'Link'} as never]}]})
+        ).tables;
+
+        expect(table.links).toEqual([customerLink]);
     });
 });
