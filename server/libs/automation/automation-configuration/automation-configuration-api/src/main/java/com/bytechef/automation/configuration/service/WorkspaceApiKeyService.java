@@ -29,6 +29,8 @@ public interface WorkspaceApiKeyService {
 
     void delete(long id);
 
+    void deleteUserWorkspaceApiKeys(long userId);
+
     List<WorkspaceApiKey> getWorkspaceApiKeys(long workspaceId);
 
     void deleteWorkspaceApiKey(long apiKeyId);

@@ -27,6 +27,10 @@ import org.springframework.stereotype.Repository;
 @ConditionalOnEEVersion
 public interface SigningKeyRepository extends ListCrudRepository<SigningKey, Long> {
 
+    @Modifying
+    @Query("DELETE FROM signing_key WHERE user_id = :userId")
+    void deleteAllByUserId(@Param("userId") long userId);
+
     Optional<SigningKey> findByKeyIdAndEnvironment(String keyId, int environment);
 
     List<SigningKey> findAllByTypeAndEnvironment(int type, int environment);

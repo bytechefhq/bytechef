@@ -30,6 +30,8 @@ public interface ApiKeyService {
 
     void delete(long id);
 
+    void deleteUserApiKeys(long userId);
+
     boolean exists(String secretKey, long environmentId);
 
     Optional<ApiKey> fetchApiKey(String secretKey);

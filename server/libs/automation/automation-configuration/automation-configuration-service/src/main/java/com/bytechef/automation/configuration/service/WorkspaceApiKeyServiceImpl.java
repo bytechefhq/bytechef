@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.audit.WorkspaceApiKeyAuditMapper;
 import com.bytechef.automation.configuration.domain.WorkspaceApiKey;
 import com.bytechef.automation.configuration.repository.WorkspaceApiKeyRepository;
 import com.bytechef.platform.audit.Audited;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class WorkspaceApiKeyServiceImpl implements WorkspaceApiKeyService {
 
     private final WorkspaceApiKeyRepository workspaceApiKeyRepository;
 
+    @SuppressFBWarnings("EI")
     public WorkspaceApiKeyServiceImpl(WorkspaceApiKeyRepository workspaceApiKeyRepository) {
         this.workspaceApiKeyRepository = workspaceApiKeyRepository;
     }
@@ -50,6 +52,11 @@ public class WorkspaceApiKeyServiceImpl implements WorkspaceApiKeyService {
     public void delete(long id) {
         workspaceApiKeyRepository.findById(id)
             .ifPresent(workspaceApiKey -> workspaceApiKeyRepository.deleteById(id));
+    }
+
+    @Override
+    public void deleteUserWorkspaceApiKeys(long userId) {
+        workspaceApiKeyRepository.deleteAllByApiKeyUserId(userId);
     }
 
     @Override

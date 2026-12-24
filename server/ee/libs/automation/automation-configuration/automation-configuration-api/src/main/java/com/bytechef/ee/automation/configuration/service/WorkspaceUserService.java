@@ -27,6 +27,13 @@ public interface WorkspaceUserService {
      */
     long countByCustomRoleId(long customRoleId);
 
+    /**
+     * Removes the given user from every workspace, the last admin included, because the user itself is being deleted.
+     *
+     * @return the removed memberships
+     */
+    List<WorkspaceUser> deleteUserWorkspaceUsers(long userId);
+
     Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId);
 
     List<WorkspaceUser> getUserWorkspaceUsers(long userId);

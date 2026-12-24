@@ -141,4 +141,17 @@ class WorkspaceApiKeyServiceIntTest {
 
         assertThat(workspaceApiKeyRepository.findById(workspaceApiKey.getId())).isEmpty();
     }
+
+    @Test
+    void testDeleteUserWorkspaceApiKeysDeletesOnlyTheBindingsOfThatUser() {
+        WorkspaceApiKey workspaceApiKey = workspaceApiKeyRepository.save(new WorkspaceApiKey(apiKeyId, workspaceId));
+
+        workspaceApiKeyService.deleteUserWorkspaceApiKeys(2L);
+
+        assertThat(workspaceApiKeyRepository.findById(workspaceApiKey.getId())).isPresent();
+
+        workspaceApiKeyService.deleteUserWorkspaceApiKeys(1L);
+
+        assertThat(workspaceApiKeyRepository.findById(workspaceApiKey.getId())).isEmpty();
+    }
 }

@@ -29,6 +29,7 @@ import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -53,11 +54,14 @@ import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Integration tests for {@link UserService}.
  */
+@RecordApplicationEvents
 @SpringBootTest(classes = UserIntTestConfiguration.class)
 @Transactional
 class UserServiceIntTest {
@@ -71,6 +75,9 @@ class UserServiceIntTest {
     private static final String DEFAULT_LANGKEY = "dummy";
     private static final String NEW_PASSWORD = "new-password";
     private static final String REGISTRATION_EMAIL = "johndoe@example.com";
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private CacheManager cacheManager;
@@ -682,6 +689,45 @@ class UserServiceIntTest {
         User savedUser = userRepository.save(user);
 
         return Objects.requireNonNull(savedUser.getId());
+    }
+
+    @Test
+    void testDeleteRemovesTheUserWithItsPersistentTokensAndPublishesTheEvent() {
+        User dbUser = userRepository.save(user);
+
+        generateUserToken(dbUser, "1111-1111", LocalDate.now());
+
+        userService.delete(DEFAULT_LOGIN);
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(persistentTokenRepository.findAllByUserId(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
+    }
+
+    @Test
+    void testDeleteOfAnUnknownLoginPublishesNoEvent() {
+        userService.delete("unknown-login");
+
+        assertThat(applicationEvents.stream(UserDeletingEvent.class)).isEmpty();
+    }
+
+    @Test
+    void testRemoveNotActivatedUsersPublishesTheEvent() {
+        Instant now = Instant.now();
+
+        when(dateTimeProvider.getNow()).thenReturn(Optional.of(now.minus(4, ChronoUnit.DAYS)));
+
+        user.setActivated(false);
+        user.setActivationKey(ACTIVATION_KEY);
+
+        User dbUser = userRepository.save(user);
+
+        userService.removeNotActivatedUsers();
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
     }
 
     @SuppressWarnings("PMD.AvoidUsingHardCodedIP")

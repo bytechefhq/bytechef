@@ -156,6 +156,29 @@ class ApprovalTaskServiceIntTest {
         assertThat(approvalTaskService.fetchApprovalTaskByJobResumeId("unknown")).isEmpty();
     }
 
+    @Test
+    void testUnassignUserApprovalTasksKeepsTheTaskWithoutItsAssignee() {
+        ApprovalTask approvalTask = new ApprovalTask();
+
+        approvalTask.setAssigneeId(1L);
+        approvalTask.setJobResumeId("jobResumeId-" + System.nanoTime());
+        approvalTask.setName("name");
+        approvalTask.setStatus(Status.OPEN);
+
+        approvalTask = approvalTaskService.create(approvalTask);
+
+        approvalTaskService.unassignUserApprovalTasks(2L);
+
+        assertThat(getApprovalTask(approvalTask).getAssigneeId()).isEqualTo(1L);
+
+        approvalTaskService.unassignUserApprovalTasks(1L);
+
+        ApprovalTask storedApprovalTask = getApprovalTask(approvalTask);
+
+        assertThat(storedApprovalTask.getAssigneeId()).isNull();
+        assertThat(storedApprovalTask.getStatus()).isEqualTo(Status.OPEN);
+    }
+
     private void assertUnchanged(ApprovalTask approvalTask, Status status) {
         ApprovalTask storedApprovalTask = getApprovalTask(approvalTask);
 
