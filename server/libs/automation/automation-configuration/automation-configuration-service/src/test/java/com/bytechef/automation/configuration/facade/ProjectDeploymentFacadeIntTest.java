@@ -1157,7 +1157,6 @@ public class ProjectDeploymentFacadeIntTest {
             .containsExactly(1001L);
     }
 
-    @Disabled
     @Test
     public void testCreateProjectDeploymentRejectsAConnectionOfAnotherWorkspace() {
         stubScheduleConnection(1101L, Environment.DEVELOPMENT, foreignWorkspaceId());
@@ -2855,6 +2854,7 @@ public class ProjectDeploymentFacadeIntTest {
         return projectDeploymentWorkflow;
     }
 
+    @Disabled
     @Test
     public void testUpdateProjectDeploymentTags() {
         // TODO
