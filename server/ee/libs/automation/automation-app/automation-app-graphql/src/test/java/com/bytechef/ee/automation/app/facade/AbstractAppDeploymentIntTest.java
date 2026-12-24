@@ -102,6 +102,20 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                     .isEqualTo(appErrorType.getErrorKey()));
     }
 
+    static void assertDataTableNotFound(ThrowingCallable throwingCallable, long dataTableId) {
+        ConfigurationException notFoundException = AppDataTableBindingRules.newNotFoundException(dataTableId);
+
+        assertErrorType(throwingCallable, AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+        assertThatThrownBy(throwingCallable).hasMessage(notFoundException.getMessage());
+    }
+
+    static void assertLinkedTableNotFound(ThrowingCallable throwingCallable) {
+        assertErrorType(throwingCallable, AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        assertThatThrownBy(throwingCallable).hasMessage(
+            "The link column 'customer' of data table 'requests' links to a table that was not found in the "
+                + "workspace and environment of the app");
+    }
+
     static AppNeeds chatNeeds(String... actionNames) {
         return new AppNeeds(
             Map.of(), Map.of(),
@@ -156,6 +170,20 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
             .orElseThrow();
     }
 
+    void denyDataTableScope(long dataTableId, String scope) {
+        when(permissionService.hasResourceScope(eq(dataTableId), eq("DataTable"), eq(scope))).thenReturn(false);
+    }
+
+    long publishStandaloneTableNeeds(Map<String, TableNeed> tableNeeds) {
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, new AppNeeds(Map.of(), tableNeeds, Map.of(), Map.of()));
+
+        publishProject();
+
+        return appId;
+    }
+
     void grantAppDeployOnly() {
         when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), eq("APP_MANAGE"), any()))
             .thenReturn(false);
@@ -190,6 +218,12 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
 
     static AppNeedChoices ordersChoice(long apiCollectionId) {
         return new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of(ORDERS, apiCollectionId));
+    }
+
+    static TableNeed writingItemsNeed(AppDataTableOperation operation) {
+        return new TableNeed(
+            ITEMS, Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ, operation), null,
+            List.of("name"), Map.of());
     }
 
     void stubDataTable(long dataTableId, long dataTableWorkspaceId, ColumnType nameColumnType) {

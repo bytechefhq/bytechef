@@ -77,24 +77,16 @@ final class AppInstanceByteChefRules {
     }
 
     static void checkNeeds(App app, AppNeeds needs) {
-        if (app.getKind() == AppKind.BYTECHEF) {
-            Map<String, ?> connections = needs.connections();
-            Map<String, ?> apiCollections = needs.apiCollections();
-
-            if (!connections.isEmpty() || !apiCollections.isEmpty()) {
-                throw newNotAllowedException(
-                    "App %s is run by ByteChef and cannot need connections or API collections"
-                        .formatted(app.getId()));
-            }
-
+        if (app.getKind() != AppKind.BYTECHEF) {
             return;
         }
 
-        Map<String, ?> tables = needs.tables();
+        Map<String, ?> connections = needs.connections();
+        Map<String, ?> apiCollections = needs.apiCollections();
 
-        if (!tables.isEmpty()) {
+        if (!connections.isEmpty() || !apiCollections.isEmpty()) {
             throw newNotAllowedException(
-                "App %s is not run by ByteChef and cannot need data tables".formatted(app.getId()));
+                "App %s is run by ByteChef and cannot need connections or API collections".formatted(app.getId()));
         }
     }
 

@@ -38,6 +38,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
@@ -1225,6 +1226,28 @@ class AppTableExecutionFacadeIntTest {
         authenticateAs(vercelInstanceId, USER_A_ID);
 
         assertEveryCallIsDenied(rowId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AppHostingTarget.class, names = "BYTECHEF", mode = EnumSource.Mode.EXCLUDE)
+    void testNoRowCallOfAStandaloneAppGetsThrough(AppHostingTarget hostingTarget) {
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+        long standaloneInstanceId = insertAppInstance("standalone-app", hostingTarget);
+
+        AppInstance standaloneInstance = appInstanceService.getAppInstance(standaloneInstanceId);
+
+        jdbcTemplate.update(
+            "UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), standaloneInstance.getAppId());
+
+        confirmTable(standaloneInstanceId, newBinding(AppDataTableOperation.values()));
+
+        for (Long userId : Arrays.asList(USER_A_ID, null)) {
+            authenticateAs(standaloneInstanceId, userId);
+
+            assertEveryCallIsDenied(rowId);
+            assertThatThrownBy(() -> appTableExecutionFacade.options(KEY, "title", null, 10, 0))
+                .isInstanceOf(AccessDeniedException.class);
+        }
     }
 
     @Test

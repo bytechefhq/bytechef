@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -36,8 +37,10 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +55,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.format.support.FormattingConversionService;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -262,6 +266,38 @@ class AppManagementApiIntTest extends AbstractAppDeploymentIntTest {
             .getContentAsString()).contains("APP_PREVIEW_NOT_SUPPORTED");
     }
 
+    @Test
+    void testTheApiKeyOfTheCliConfirmsOnlyATableItsUserMaySee() throws Exception {
+        long appId = publishStandaloneTableNeeds(itemsNeeds().tables());
+        long appInstanceId = getAppInstance(appId, deployThroughTheApi(1)).getId();
+        List<Authentication> checkedAuthentications = new ArrayList<>();
+
+        stubDataTable(71L, workspaceId, ColumnType.STRING);
+
+        when(dataTableService.fetchDataTableInfo(eq(72L), anyLong())).thenReturn(Optional.empty());
+        when(permissionService.hasResourceScope(eq(71L), eq("DataTable"), eq("DATA_TABLE_VIEW")))
+            .thenAnswer(invocation -> {
+                SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                checkedAuthentications.add(securityContext.getAuthentication());
+
+                return checkedAuthentications.size() > 1;
+            });
+
+        String hiddenTableAnswer = confirmItemsWithTheApiKey(appInstanceId, 71L, 404);
+        String missingTableAnswer = confirmItemsWithTheApiKey(appInstanceId, 72L, 404);
+
+        assertThat(hiddenTableAnswer).contains("APP_DATA_TABLE_NOT_FOUND")
+            .isEqualTo(missingTableAnswer.replace("72", "71"));
+
+        String confirmedNeeds = confirmItemsWithTheApiKey(appInstanceId, 71L, 200);
+
+        assertThat(JsonUtils.read(confirmedNeeds, "$.needs[*].key", List.class)).containsExactly(ITEMS);
+        assertThat(checkedAuthentications).hasSize(2)
+            .allSatisfy(
+                authentication -> assertThat(authentication).isInstanceOf(AutomationApiKeyAuthenticationToken.class));
+    }
+
     @AfterEach
     void afterEachManagementApiTest() {
         authenticate(userAuthentication);
@@ -305,11 +341,40 @@ class AppManagementApiIntTest extends AbstractAppDeploymentIntTest {
         return JsonUtils.read(rotatedKey, "$.secretKey", String.class);
     }
 
-    private String sendWithTheApiKey(MockHttpServletRequestBuilder requestBuilder, String body) throws Exception {
+    private static void authenticateWithTheApiKey() {
         User user = new User("admin@localhost.com", "", List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN)));
 
         authenticate(
             new AutomationApiKeyAuthenticationToken(Environment.PRODUCTION.ordinal(), user, API_KEY_ID, null));
+    }
+
+    private String confirmItemsWithTheApiKey(long appInstanceId, long dataTableId, int expectedStatus)
+        throws Exception {
+
+        authenticateWithTheApiKey();
+
+        try {
+            MvcResult mvcResult = mockMvc
+                .perform(
+                    post("/v1/app-instances/" + appInstanceId + "/confirmed-needs")
+                        .header("X-Environment", "PRODUCTION")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            "{\"projectVersion\":1,\"choices\":{\"tables\":{\"items\":" + dataTableId + "}}}"))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getStatus()).isEqualTo(expectedStatus);
+
+            return response.getContentAsString();
+        } finally {
+            authenticate(userAuthentication);
+        }
+    }
+
+    private String sendWithTheApiKey(MockHttpServletRequestBuilder requestBuilder, String body) throws Exception {
+        authenticateWithTheApiKey();
 
         try {
             return send(requestBuilder, Environment.PRODUCTION, body);

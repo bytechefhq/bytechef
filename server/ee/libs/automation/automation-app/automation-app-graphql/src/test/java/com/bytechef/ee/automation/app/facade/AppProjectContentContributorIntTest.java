@@ -42,7 +42,11 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.configuration.domain.ProjectGitConfiguration;
 import com.bytechef.ee.automation.configuration.dto.ProjectPullResultDTO;
@@ -50,6 +54,7 @@ import com.bytechef.ee.automation.configuration.facade.ProjectGitFacade;
 import com.bytechef.ee.platform.configuration.dto.GitConfigurationDTO;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -489,6 +494,49 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
         assertThat(importedWorkflowNeed.projectUuid()).isEqualTo(getProjectUuid(importedProjectId));
         assertThat(importedWorkflowNeed.workflowUuid()).isEqualTo(getWorkflowUuid(importedProjectId));
+    }
+
+    @Test
+    void testExportAndImportKeepTheTableNeedOfAStandaloneApp() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        long appId = createStandaloneApp("Portal");
+
+        TableNeed tableNeed = new TableNeed(
+            "Requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("title"), Map.of(),
+            Map.of("customer", new LinkNeed("Customers", Map.of("name", ColumnType.STRING), "name")));
+
+        AppNeeds connectionNeeds = connectionNeeds("sendMessage");
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                workflowNeeds.workflows(), Map.of("requests", tableNeed), connectionNeeds.connections(), Map.of()));
+
+        TableNeed storedNeed = appDraft.needs()
+            .tables()
+            .get("requests");
+
+        long importedProjectId = projectFacade.importProject(projectFacade.exportProject(projectId, null), workspaceId);
+
+        List<App> importedApps = appService.getProjectApps(importedProjectId);
+
+        assertThat(importedApps).hasSize(1);
+
+        App importedApp = importedApps.getFirst();
+
+        AppNeeds importedNeeds = Objects.requireNonNull(importedApp.getNeeds());
+
+        TableNeed importedNeed = importedNeeds.tables()
+            .get("requests");
+
+        assertThat(importedApp.getKind()).isEqualTo(AppKind.STANDALONE);
+        assertThat(importedApp.getAcceptedNeeds()).isNull();
+        assertThat(importedNeed).isEqualTo(storedNeed);
+        assertThat(AppNeedRules.hash(importedNeed)).isEqualTo(AppNeedRules.hash(storedNeed));
+        assertThat(importedNeeds.connections()).isEqualTo(connectionNeeds.connections());
+        assertThat(importedNeeds.workflows()).containsOnlyKeys("approve");
     }
 
     @Test

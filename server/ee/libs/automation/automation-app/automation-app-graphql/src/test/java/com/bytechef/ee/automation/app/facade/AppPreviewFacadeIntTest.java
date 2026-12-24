@@ -40,14 +40,19 @@ import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.oauth2.authorizationserver.domain.ClientRegistrationRequest;
 import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -538,6 +543,152 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
             () -> appInstanceFacade.enableAppInstance(appInstanceId, true), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
     }
 
+    @Test
+    void testAStandaloneAppFillsItsTableAndAWiderNeedAsksAgain() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        long appId = createStandaloneApp("Portal");
+
+        stubTable(
+            71L, "requests", new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("status", ColumnType.STRING));
+
+        AppPreviewDTO appPreview = updateStandaloneNeeds(
+            appId, projectWorkflow, requestsNeed(AppDataTableOperation.READ, "title"));
+
+        assertThat(appPreview.missingNeeds()).containsExactlyInAnyOrder("table requests", "connection chat");
+
+        long connectionId = createConnection(Environment.DEVELOPMENT);
+
+        AppPreviewDTO filledPreview = appPreviewFacade.setChoices(
+            appId, new AppNeedChoices(Map.of("requests", 71L), Map.of(CHAT, connectionId), Map.of(), Map.of()), null);
+
+        assertThat(filledPreview.missingNeeds()).isEmpty();
+
+        List<TableNeed> widerNeeds = List.of(
+            requestsNeed(AppDataTableOperation.READ, "title", "status"),
+            requestsNeed(AppDataTableOperation.DELETE, "title", "status"));
+
+        for (TableNeed widerNeed : widerNeeds) {
+            assertThat(updateStandaloneNeeds(appId, projectWorkflow, widerNeed).missingNeeds())
+                .containsExactly("table requests");
+            assertThat(appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+                .missingNeeds()).isEmpty();
+        }
+    }
+
+    @Test
+    void testADraftSaveOfAStandaloneAppKeepsATableTheSaverMayNotSee() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        long appId = createStandaloneApp("Portal");
+
+        stubTable(
+            71L, "requests", new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("status", ColumnType.STRING));
+
+        updateStandaloneNeeds(appId, projectWorkflow, requestsNeed(AppDataTableOperation.READ, "title", "status"));
+
+        appPreviewFacade.setChoices(
+            appId,
+            new AppNeedChoices(
+                Map.of("requests", 71L), Map.of(CHAT, createConnection(Environment.DEVELOPMENT)), Map.of(), Map.of()),
+            null);
+
+        denyDataTableScope(71L, "DATA_TABLE_VIEW");
+
+        assertThat(
+            updateStandaloneNeeds(
+                appId, projectWorkflow, requestsNeed(AppDataTableOperation.READ, "title", "status")).missingNeeds())
+                    .isEmpty();
+        assertThat(
+            updateStandaloneNeeds(appId, projectWorkflow, requestsNeed(AppDataTableOperation.READ, "title"))
+                .missingNeeds()).isEmpty();
+        assertThat(
+            updateStandaloneNeeds(appId, projectWorkflow, requestsNeed(AppDataTableOperation.READ, "title", "status"))
+                .missingNeeds()).containsExactly("table requests");
+        assertDataTableNotFound(() -> appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null), 71L);
+    }
+
+    @Test
+    void testATableTheCallerMayNotSeeCannotFillTheStandalonePreview() {
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, itemsNeeds());
+
+        stubDataTable(71L, workspaceId, ColumnType.NUMBER);
+        denyDataTableScope(71L, "DATA_TABLE_VIEW");
+
+        when(dataTableService.fetchDataTableInfo(eq(72L), anyLong())).thenReturn(Optional.empty());
+
+        assertDataTableNotFound(() -> appPreviewFacade.setChoices(appId, itemsChoice(71L), null), 71L);
+        assertDataTableNotFound(() -> appPreviewFacade.setChoices(appId, itemsChoice(72L), null), 72L);
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table items");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AppDataTableOperation.class, names = {
+        "CREATE", "UPDATE", "DELETE"
+    })
+    void testATableTheCallerMayNotEditFillsOnlyAReadingStandalonePreview(AppDataTableOperation operation) {
+        long appId = createStandaloneApp("Portal");
+
+        stubDataTable(71L, workspaceId, ColumnType.STRING);
+        denyDataTableScope(71L, "DATA_TABLE_EDIT");
+
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), Map.of(ITEMS, writingItemsNeed(operation)), Map.of(), Map.of()));
+
+        assertDataTableNotFound(() -> appPreviewFacade.setChoices(appId, itemsChoice(71L), null), 71L);
+
+        appDraftFacade.updateNeeds(appId, itemsNeeds());
+
+        assertThat(appPreviewFacade.setChoices(appId, itemsChoice(71L), null)
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testALinkedTableTheCallerMayNotSeeIsRefusedLikeAMissingOneInTheStandalonePreview() {
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name"));
+
+        stubRequestsLinkedTo(71L, 110L);
+
+        when(dataTableService.fetchDataTableInfo(eq(110L), anyLong())).thenReturn(Optional.empty());
+
+        assertLinkedTableNotFound(() -> appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null));
+
+        stubLinkedTable(110L, "salaries", "amount");
+        denyDataTableScope(110L, "DATA_TABLE_VIEW");
+
+        assertLinkedTableNotFound(() -> appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null));
+
+        stubLinkedTable(110L, "customers", "name");
+        grantEverything();
+        denyDataTableScope(110L, "DATA_TABLE_EDIT");
+
+        assertThat(appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testTheDataTableRightsOfTheCallerDoNotMatterForAByteChefPreview() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "city");
+
+        for (long dataTableId : List.of(71L, 110L)) {
+            denyDataTableScope(dataTableId, "DATA_TABLE_VIEW");
+            denyDataTableScope(dataTableId, "DATA_TABLE_EDIT");
+        }
+
+        long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+    }
+
     private long confirmLinkedPreview(long appId, AppNeeds needs) {
         appDraftFacade.updateNeeds(appId, needs);
 
@@ -592,5 +743,28 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
             .flatMap(confirmedNeed -> confirmedNeed.movedLinkColumns()
                 .stream())
             .toList();
+    }
+
+    private static TableNeed requestsNeed(AppDataTableOperation operation, String... columnNames) {
+        Map<String, ColumnType> columns = new HashMap<>();
+
+        for (String columnName : columnNames) {
+            columns.put(columnName, ColumnType.STRING);
+        }
+
+        return new TableNeed(
+            "requests", columns, EnumSet.of(AppDataTableOperation.READ, operation), null, List.of(), Map.of());
+    }
+
+    private AppPreviewDTO updateStandaloneNeeds(long appId, ProjectWorkflow projectWorkflow, TableNeed tableNeed) {
+        AppNeeds chatNeeds = chatNeeds("sendMessage");
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                workflowNeeds.workflows(), Map.of("requests", tableNeed), chatNeeds.connections(), Map.of()));
+
+        return appPreviewFacade.getPreview(appId);
     }
 }
