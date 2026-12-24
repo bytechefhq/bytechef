@@ -576,6 +576,23 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testAWiderLinkOfAStandaloneAppAsksAgain() {
+        long appId = createStandaloneApp("Portal");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "city");
+
+        confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table requests");
+        assertThat(appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
     void testADraftSaveOfAStandaloneAppKeepsATableTheSaverMayNotSee() {
         ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
         long appId = createStandaloneApp("Portal");
