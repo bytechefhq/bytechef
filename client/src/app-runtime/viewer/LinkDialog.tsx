@@ -9,7 +9,8 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {type MouseEvent, useId} from 'react';
+import {type MouseEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 
@@ -20,31 +21,64 @@ interface LinkDialogProps {
     onOpen: () => void;
 }
 
+const FADE_IN_CLASS = 'duration-200';
+const FADE_IN_TIME = 200;
+
+const REFUSED_OPEN_MESSAGE = 'Move the pointer or wait a moment, then choose Open again.';
+
 export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDialogProps) => {
-    const {hasMouseMoved, ignoreKeys, isTooEarly} = useEarlyInputGuard();
+    const [isOpenRefused, setIsOpenRefused] = useState(false);
+
+    const cancelButtonRef = useRef<HTMLButtonElement>(null);
+
+    const {hasMouseMoved, ignoreKeys, refuseEarlyInput} = useEarlyInputGuard(FADE_IN_TIME);
     const targetId = useId();
 
     const {hostname, href, protocol} = address;
 
     const cancel = (event: MouseEvent) => {
-        if (isTooEarly(event)) {
+        if (refuseEarlyInput(event)) {
             event.preventDefault();
         }
     };
 
     const open = (event: MouseEvent) => {
-        if (isTooEarly(event) || !hasMouseMoved()) {
+        if (refuseEarlyInput(event) || !hasMouseMoved()) {
             event.preventDefault();
+
+            setIsOpenRefused(true);
         } else {
             onOpen();
         }
     };
 
+    useLayoutEffect(() => {
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+        const takeFocusBack = () => {
+            clearTimeout(timeoutId);
+
+            timeoutId = setTimeout(() => {
+                if (document.activeElement instanceof HTMLIFrameElement) {
+                    cancelButtonRef.current?.focus();
+                }
+            });
+        };
+
+        window.addEventListener('blur', takeFocusBack);
+
+        return () => {
+            clearTimeout(timeoutId);
+
+            window.removeEventListener('blur', takeFocusBack);
+        };
+    }, []);
+
     return (
         <AlertDialog onOpenChange={(isOpen) => !isOpen && onClose()} open>
             <AlertDialogContent
                 aria-describedby={targetId}
-                className="max-h-full overflow-y-auto"
+                className={twMerge('max-h-full overflow-y-auto', FADE_IN_CLASS)}
                 onCloseAutoFocus={onCloseAutoFocus}
                 onKeyDown={ignoreKeys}
                 onKeyUp={ignoreKeys}
@@ -76,8 +110,20 @@ export const LinkDialog = ({address, onClose, onCloseAutoFocus, onOpen}: LinkDia
                     <span id={hostname ? undefined : targetId}>{href}</span>
                 </div>
 
+                <div className="grid text-sm">
+                    <span aria-hidden className="invisible col-start-1 row-start-1">
+                        {REFUSED_OPEN_MESSAGE}
+                    </span>
+
+                    <p className="col-start-1 row-start-1" role="status">
+                        {isOpenRefused && REFUSED_OPEN_MESSAGE}
+                    </p>
+                </div>
+
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={cancel}>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel onClick={cancel} ref={cancelButtonRef}>
+                        Cancel
+                    </AlertDialogCancel>
 
                     <AlertDialogAction onClick={open}>Open</AlertDialogAction>
                 </AlertDialogFooter>

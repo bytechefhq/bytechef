@@ -11,16 +11,16 @@ interface SaveBarProps {
 }
 
 export const SaveBar = ({fileName, onDismiss, onSave, ref}: SaveBarProps) => {
-    const {ignoreKeys, isTooEarly} = useEarlyInputGuard();
+    const {ignoreKeys, refuseEarlyInput} = useEarlyInputGuard();
 
     const dismiss = (event: MouseEvent) => {
-        if (!isTooEarly(event)) {
+        if (!refuseEarlyInput(event)) {
             onDismiss();
         }
     };
 
     const save = (event: MouseEvent) => {
-        if (!isTooEarly(event)) {
+        if (!refuseEarlyInput(event)) {
             onSave();
         }
     };

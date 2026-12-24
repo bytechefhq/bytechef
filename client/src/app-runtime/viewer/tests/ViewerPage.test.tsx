@@ -294,7 +294,7 @@ describe('ViewerPage', () => {
             act(() => {
                 vi.advanceTimersToNextFrame();
                 vi.advanceTimersToNextFrame();
-                vi.advanceTimersByTime(600);
+                vi.advanceTimersByTime(700);
             });
         };
 
@@ -621,7 +621,9 @@ describe('ViewerPage', () => {
             prepareFile(options);
 
             expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-            expect(screen.getByRole('status')).toHaveTextContent('The app prepared a file: requests.csv');
+            expect(
+                screen.getByText('The app prepared a file: requests.csv', {selector: '[role="status"] span'})
+            ).toBeInTheDocument();
         });
 
         it.each(['Save requests.csv', 'Dismiss'])(
@@ -676,7 +678,7 @@ describe('ViewerPage', () => {
 
             expect(savedFiles).toEqual([]);
 
-            wait(200);
+            wait(500);
             clickButton('Save notes.txt');
 
             expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);

@@ -54,20 +54,32 @@ describe('SaveBar', () => {
         expect(getButton('Dismiss')).toBeInTheDocument();
     });
 
-    it.each(['Save requests.csv', 'Dismiss'])('takes a click on %s only after 500 ms', (name) => {
+    it.each(['Save requests.csv', 'Dismiss'])('takes a first click on %s after 500 ms', (name) => {
         showBar();
-        wait(490);
-
-        fireEvent.click(getButton(name));
-
-        expectNothingDone();
-
-        wait(10);
+        wait(500);
 
         fireEvent.click(getButton(name));
 
         expect(getHandler(name)).toHaveBeenCalledTimes(1);
         expect(onDismiss.mock.calls.length + onSave.mock.calls.length).toBe(1);
+    });
+
+    it.each(['Save requests.csv', 'Dismiss'])('starts the time again for an early click on %s', (name) => {
+        showBar();
+
+        for (const time of [490, 490, 200, 200, 200]) {
+            wait(time);
+
+            fireEvent.click(getButton(name));
+        }
+
+        expectNothingDone();
+
+        wait(500);
+
+        fireEvent.click(getButton(name));
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
     });
 
     it('ignores an early press that is released late', () => {
@@ -77,10 +89,25 @@ describe('SaveBar', () => {
         const button = getButton('Save requests.csv');
 
         fireEvent.pointerDown(button);
-        wait(100);
+        wait(600);
         fireEvent.click(button, {detail: 1});
 
         expectNothingDone();
+    });
+
+    it.each(['Save requests.csv', 'Dismiss'])('judges a click on %s without a press by its own time', (name) => {
+        showBar();
+        wait(490);
+
+        fireEvent.click(getButton(name), {detail: 1});
+
+        expectNothingDone();
+
+        wait(500);
+
+        fireEvent.click(getButton(name), {detail: 1});
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
     });
 
     it('needs no movement of the mouse', () => {
@@ -110,7 +137,7 @@ describe('SaveBar', () => {
 
         expectNothingDone();
 
-        wait(200);
+        wait(500);
 
         await user.keyboard(key);
 

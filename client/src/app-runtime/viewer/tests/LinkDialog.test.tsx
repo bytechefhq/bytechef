@@ -1,8 +1,11 @@
 import {act, createEvent, fireEvent, render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
+import {useLayoutEffect} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {LinkDialog} from '../LinkDialog';
+
+const REFUSED_OPEN_MESSAGE = 'Move the pointer or wait a moment, then choose Open again.';
 
 describe('LinkDialog', () => {
     let onClose: ReturnType<typeof vi.fn<() => void>>;
@@ -66,6 +69,8 @@ describe('LinkDialog', () => {
 
         return fireEvent(document.activeElement!, keyDown);
     };
+
+    const getMessage = () => screen.getByRole('status').textContent;
 
     const expectOpenDialog = () => {
         expect(screen.getByRole('alertdialog')).toBeInTheDocument();
@@ -148,17 +153,17 @@ describe('LinkDialog', () => {
             expect(getCancelButton()).toHaveFocus();
         });
 
-        it('ignores clicks in the first 500 ms and takes them afterwards', () => {
+        it('ignores clicks until 500 ms after the fade-in and takes them afterwards', () => {
             showDialog();
             moveMouse(50);
-            wait(490);
+            wait(690);
 
             clickWithPointer(getOpenButton());
             clickWithPointer(getCancelButton());
 
             expectOpenDialog();
 
-            wait(10);
+            wait(500);
 
             clickWithPointer(getCancelButton());
 
@@ -169,21 +174,93 @@ describe('LinkDialog', () => {
             expect(onOpen).toHaveBeenCalledTimes(1);
         });
 
-        it.each(['{Enter}', ' '])('ignores the key "%s" in the first 500 ms and takes it afterwards', async (key) => {
+        it.each(['Cancel', 'Open'])('takes a first click on %s 500 ms after the fade-in', (name) => {
             showDialog();
-            wait(400);
+            moveMouse(50);
+            wait(700);
 
-            await user.keyboard(key);
+            clickWithPointer(screen.getByRole('button', {name}));
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['mouse', 'Cancel'],
+            ['mouse', 'Open'],
+            ['pen', 'Open'],
+            ['touch', 'Cancel'],
+            ['touch', 'Open'],
+        ])('never takes a run of clicks by %s on %s, and takes one after a pause', (pointerType, name) => {
+            showDialog();
+            moveMouse(50);
+
+            const button = screen.getByRole('button', {name});
+
+            for (let clickIndex = 0; clickIndex < 20; clickIndex++) {
+                wait(200);
+                clickWithPointer(button, pointerType);
+            }
 
             expectOpenDialog();
 
-            wait(200);
+            wait(490);
+            clickWithPointer(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(500);
+            clickWithPointer(button, pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['{Enter}', ' '])('never takes a run of the key "%s", and takes one after a pause', async (key) => {
+            showDialog();
+
+            for (let keyIndex = 0; keyIndex < 20; keyIndex++) {
+                wait(200);
+
+                await user.keyboard(key);
+            }
+
+            expectOpenDialog();
+
+            wait(500);
 
             await user.keyboard(key);
 
             expect(onClose).toHaveBeenCalledTimes(1);
-            expect(onOpen).not.toHaveBeenCalled();
         });
+
+        it('does not start the time again for a repeated key', () => {
+            showDialog();
+            wait(600);
+
+            fireEvent.keyDown(getCancelButton(), {key: 'Enter', repeat: true});
+
+            wait(100);
+
+            expect(fireEvent.keyDown(getCancelButton(), {key: 'Enter'})).toBe(true);
+        });
+
+        it.each(['{Enter}', ' '])(
+            'ignores the key "%s" until 500 ms after the fade-in and takes it afterwards',
+            async (key) => {
+                showDialog();
+                wait(600);
+
+                await user.keyboard(key);
+
+                expectOpenDialog();
+
+                wait(500);
+
+                await user.keyboard(key);
+
+                expect(onClose).toHaveBeenCalledTimes(1);
+                expect(onOpen).not.toHaveBeenCalled();
+            }
+        );
 
         it('ignores a click that was made early and is handled late', () => {
             showDialog();
@@ -207,42 +284,82 @@ describe('LinkDialog', () => {
         ])('ignores an early press by %s on %s that is released late', (pointerType, name) => {
             showDialog();
             moveMouse(50);
-            wait(420);
+            wait(620);
 
             const button = screen.getByRole('button', {name});
 
             press(button, pointerType);
-            wait(100);
+            wait(600);
             release(button);
 
             expectOpenDialog();
 
-            press(button, pointerType);
+            wait(490);
+            clickWithPointer(button, pointerType);
+
+            expectOpenDialog();
+
+            wait(500);
+            clickWithPointer(button, pointerType);
+
+            expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['Cancel', 'Open'])('judges a click on %s without a press by its own time', (name) => {
+            showDialog();
+            wait(690);
+
+            const button = screen.getByRole('button', {name});
+
+            release(button);
+
+            expectOpenDialog();
+
+            wait(500);
             release(button);
 
             expect(name === 'Open' ? onOpen : onClose).toHaveBeenCalledTimes(1);
         });
 
-        it.each(['mouse', 'touch'])('ignores a press by %s from before the dialog appeared', (pointerType) => {
-            sendPointer('pointerdown', 100, pointerType);
+        it('forgets an early press after its click', () => {
             showDialog();
-            moveMouse(50);
+            press(screen.getByRole('alertdialog'), 'mouse');
+            release(screen.getByRole('alertdialog'));
             wait(5000);
 
             release(getOpenButton());
-            release(getCancelButton());
+
+            expect(onOpen).toHaveBeenCalledTimes(1);
+        });
+
+        it('sees a press from before the dialog is painted', () => {
+            const EarlyPress = () => {
+                useLayoutEffect(() => {
+                    sendPointer('pointerdown', 100, 'touch');
+                }, []);
+
+                return (
+                    <LinkDialog
+                        address={new URL('https://example.com')}
+                        onClose={onClose}
+                        onCloseAutoFocus={() => undefined}
+                        onOpen={onOpen}
+                    />
+                );
+            };
+
+            render(<EarlyPress />);
+            wait(5000);
+
+            release(getOpenButton());
 
             expectOpenDialog();
-
-            clickWithPointer(getCancelButton(), pointerType);
-
-            expect(onClose).toHaveBeenCalledTimes(1);
         });
 
         it('takes a click without a pointer after an early press', () => {
             showDialog();
             press(getOpenButton(), 'mouse');
-            wait(600);
+            wait(700);
 
             fireEvent.click(getOpenButton(), {detail: 0});
 
@@ -280,13 +397,13 @@ describe('LinkDialog', () => {
             expectOpenDialog();
 
             drawFrame();
-            wait(490);
+            wait(690);
 
             clickWithPointer(getCancelButton());
 
             expectOpenDialog();
 
-            wait(10);
+            wait(500);
 
             clickWithPointer(getCancelButton());
 
@@ -334,7 +451,7 @@ describe('LinkDialog', () => {
     describe('mouse movement', () => {
         it('opens by a mouse click only after the mouse has moved 10 px', () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             clickWithPointer(getOpenButton());
 
@@ -353,7 +470,7 @@ describe('LinkDialog', () => {
 
         it('takes the first event of a mouse that rests far from the corner as its place', () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             sendPointer('pointermove', 700);
             sendPointer('pointerdown', 700);
@@ -371,7 +488,7 @@ describe('LinkDialog', () => {
                 vi.advanceTimersToNextFrame();
             });
 
-            wait(600);
+            wait(700);
 
             clickWithPointer(getOpenButton());
 
@@ -380,7 +497,7 @@ describe('LinkDialog', () => {
 
         it.each(['touch', 'pen'])('opens by %s without a movement', (pointerType) => {
             showDialog();
-            wait(600);
+            wait(700);
 
             clickWithPointer(getOpenButton(), pointerType);
 
@@ -389,7 +506,7 @@ describe('LinkDialog', () => {
 
         it('asks a mouse for a movement also after a touch', () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             sendPointer('pointerdown', 100, 'touch');
             clickWithPointer(getOpenButton());
@@ -399,7 +516,7 @@ describe('LinkDialog', () => {
 
         it('opens by Enter without a movement', async () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             act(() => getOpenButton().focus());
 
@@ -410,7 +527,7 @@ describe('LinkDialog', () => {
 
         it('opens by the click of a screen reader without a movement', () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             fireEvent.click(getOpenButton(), {detail: 0});
 
@@ -419,11 +536,116 @@ describe('LinkDialog', () => {
 
         it('cancels by a mouse click without a movement', () => {
             showDialog();
-            wait(600);
+            wait(700);
 
             clickWithPointer(getCancelButton());
 
             expect(onClose).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('refused click on Open', () => {
+        it('shows nothing before a click', () => {
+            showDialog();
+
+            expect(getMessage()).toBe('');
+        });
+
+        it('says what to do after a click under a mouse that has not moved', () => {
+            showDialog();
+            wait(5000);
+
+            clickWithPointer(getOpenButton());
+
+            expectOpenDialog();
+            expect(getMessage()).toBe(REFUSED_OPEN_MESSAGE);
+        });
+
+        it.each(['mouse', 'touch'])('says what to do after an early click by %s', (pointerType) => {
+            showDialog();
+            moveMouse(50);
+
+            clickWithPointer(getOpenButton(), pointerType);
+
+            expect(getMessage()).toBe(REFUSED_OPEN_MESSAGE);
+        });
+
+        it('says nothing after an early click on Cancel', () => {
+            showDialog();
+
+            clickWithPointer(getCancelButton());
+
+            expectOpenDialog();
+            expect(getMessage()).toBe('');
+        });
+
+        it('keeps the place of the message from the start', () => {
+            showDialog();
+
+            const placeholder = screen.getByText(REFUSED_OPEN_MESSAGE);
+
+            expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+            expect(placeholder).toHaveClass('invisible');
+        });
+    });
+
+    describe('focus', () => {
+        let frame: HTMLIFrameElement;
+
+        beforeEach(() => {
+            vi.useFakeTimers({
+                toFake: ['cancelAnimationFrame', 'clearTimeout', 'performance', 'requestAnimationFrame', 'setTimeout'],
+            });
+
+            frame = document.createElement('iframe');
+
+            document.body.append(frame);
+        });
+
+        afterEach(() => frame.remove());
+
+        const mockActiveElement = (element: Element) =>
+            vi.spyOn(document, 'activeElement', 'get').mockReturnValue(element);
+
+        it('comes back to Cancel from the frame of the app, also when the browser names the frame late', () => {
+            showDialog();
+            act(() => getOpenButton().focus());
+
+            const activeElementSpy = mockActiveElement(document.body);
+
+            fireEvent.blur(window);
+
+            activeElementSpy.mockReturnValue(frame);
+
+            const focusSpy = vi.spyOn(getCancelButton(), 'focus');
+
+            wait(10);
+
+            expect(focusSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it('stays when the person goes to another window', () => {
+            showDialog();
+            act(() => getOpenButton().focus());
+
+            fireEvent.blur(window);
+            wait(10);
+
+            expect(getOpenButton()).toHaveFocus();
+        });
+
+        it('is left alone after the dialog is closed', () => {
+            const {unmount} = renderDialog();
+
+            const focusSpy = vi.spyOn(getCancelButton(), 'focus');
+
+            mockActiveElement(frame);
+
+            fireEvent.blur(window);
+            unmount();
+            wait(10);
+
+            expect(focusSpy).not.toHaveBeenCalled();
         });
     });
 });
