@@ -25,6 +25,11 @@ import {
 } from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
 import {
+    TABLE_VISITORS_LABEL,
+    getTableVisitorTexts,
+    toTableVisitorContext,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import {
     AppConfirmedNeedsFieldsFragment,
     AppConfirmedNeedsQuery,
     AppHostingTarget,
@@ -190,7 +195,7 @@ const DeployedAppPanel = ({
             ...(movedLinkColumns.length > 0 && usedByLiveVersion
                 ? [{text: describeConfirmAgain(appInstance.environmentId, canManage), warning: true}]
                 : []),
-            ...getTableLinkTexts(tableNeed, movedLinkColumns),
+            ...getTableLinkTexts(tableNeed, movedLinkColumns, !hostedByByteChef),
         ];
     };
 
@@ -203,6 +208,13 @@ const DeployedAppPanel = ({
             details,
             linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, need as AppTableNeedType) : [],
             title,
+            visitorTexts:
+                group === 'tables'
+                    ? getTableVisitorTexts({
+                          ...toTableVisitorContext(appInstance),
+                          tableNeed: need as AppTableNeedType,
+                      })
+                    : [],
         };
     };
 
@@ -354,7 +366,8 @@ const DeployedAppPanel = ({
                         {confirmedNeeds.length > 0 && (
                             <ul className="space-y-2">
                                 {confirmedNeeds.map((confirmedNeed) => {
-                                    const {details, linkTexts, title} = describeConfirmedNeed(confirmedNeed);
+                                    const {details, linkTexts, title, visitorTexts} =
+                                        describeConfirmedNeed(confirmedNeed);
                                     const fillingName = getFillingName(confirmedNeed);
 
                                     return (
@@ -373,6 +386,8 @@ const DeployedAppPanel = ({
                                                         {detail}
                                                     </bdi>
                                                 ))}
+
+                                                <AppLinkTexts ariaLabel={TABLE_VISITORS_LABEL} texts={visitorTexts} />
 
                                                 <AppLinkTexts texts={linkTexts} />
 

@@ -103,6 +103,40 @@ describe('describeLink', () => {
     });
 });
 
+describe('the links of a standalone app', () => {
+    const openNeed = {
+        links: [linkNeed],
+        operations: [AppDataTableOperation.Read, AppDataTableOperation.Create],
+        ownerColumn: null,
+        writableColumns: ['customer'],
+    };
+
+    const VISITOR_WRITE_SENTENCE =
+        "Whoever the app lets in can search and see every entry in 'customers' (name, city), to choose one.";
+
+    it.each([
+        [true, null, [READ_SENTENCE, VISITOR_WRITE_SENTENCE]],
+        [true, 'owner_id', [READ_SENTENCE, WRITE_SENTENCE]],
+        [false, null, [READ_SENTENCE, WRITE_SENTENCE]],
+    ])(
+        'changes only the beginning of the sentence about every entry (standalone: %s, owner column: %s)',
+        (isStandalone, ownerColumn, sentences) => {
+            expect(getTableLinkTexts({...openNeed, ownerColumn}, [], isStandalone).map(({text}) => text)).toEqual(
+                sentences
+            );
+        }
+    );
+
+    it('keeps the conditions of both sentences', () => {
+        const toTexts = (overrides: Partial<typeof openNeed>) =>
+            getTableLinkTexts({...openNeed, ...overrides}, [], true).map(({text}) => text);
+
+        expect(toTexts({writableColumns: []})).toEqual([READ_SENTENCE]);
+        expect(toTexts({operations: [AppDataTableOperation.Update]})).toEqual([VISITOR_WRITE_SENTENCE]);
+        expect(toTexts({operations: [AppDataTableOperation.Delete]})).toEqual([]);
+    });
+});
+
 describe('describeMovedLinks', () => {
     it('names each column whose link moved', () => {
         expect(describeMovedLinks(['customer', 'ow\u202Ener'])).toEqual([
@@ -136,6 +170,7 @@ describe('getTableLinkTexts', () => {
         const need = {
             links: [linkNeed, {...linkNeed, column: 'supplier', tableName: 'suppliers'}],
             operations: [AppDataTableOperation.Read],
+            ownerColumn: null,
             writableColumns: [],
         };
 
@@ -146,7 +181,7 @@ describe('getTableLinkTexts', () => {
     });
 
     const toTexts = (operations: AppDataTableOperation[], writableColumns: string[]) =>
-        getTableLinkTexts({links: [linkNeed], operations, writableColumns}).map(({text}) => text);
+        getTableLinkTexts({links: [linkNeed], operations, ownerColumn: null, writableColumns}).map(({text}) => text);
 
     it('takes what the app reads and writes from the need', () => {
         const {Create, Delete, Read, Update} = AppDataTableOperation;

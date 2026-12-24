@@ -190,6 +190,26 @@ describe('AppDraftPanel', () => {
         expect(acceptMutation.mutate).toHaveBeenCalledWith({appId: '5', needsSha256: 'n'.repeat(64)});
     });
 
+    it('says who reaches the rows before the needs of a standalone app are accepted', () => {
+        hoisted.draft = {...changedDraft, kind: 'STANDALONE', sourceSha256: null};
+
+        const {unmount} = render(<AppDraftPanel app={standaloneApp} />);
+
+        expect(
+            within(screen.getByRole('region', {name: 'Needs'})).getByText(
+                'Whoever the app lets in can see and delete these rows.'
+            )
+        ).toBeInTheDocument();
+
+        unmount();
+
+        hoisted.draft = changedDraft;
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+    });
+
     it('after a refused accept shows what changed since the person reviewed the draft', async () => {
         render(<AppDraftPanel app={byteChefApp} />);
 

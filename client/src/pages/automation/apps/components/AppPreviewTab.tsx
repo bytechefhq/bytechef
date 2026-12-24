@@ -8,18 +8,30 @@ import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCol
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField from '@/pages/automation/apps/components/AppNeedChoiceField';
 import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
-import {APP_NEED_LIST_ERRORS, APP_USER_AUTH_MODE_LABELS} from '@/pages/automation/apps/constants';
+import {
+    APP_NEED_LIST_ERRORS,
+    APP_USER_AUTH_MODE_LABELS,
+    DATA_TABLE_EDIT_SCOPE,
+    DATA_TABLE_VIEW_SCOPE,
+} from '@/pages/automation/apps/constants';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
 import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppNeedGroupType, AppTableNeedType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {
+    TABLE_VISITORS_LABEL,
+    describeMissingTableRight,
+    getTableVisitorTexts,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import {
     AppKind,
     AppNeedKind,
     AppUserAuthMode,
+    EnvironmentEnum,
     useAppDraftQuery,
     useAppPreviewQuery,
     useDataTablesQuery,
+    useMyWorkspaceScopesQuery,
     useRotateAppPreviewKeyMutation,
     useSetAppPreviewChoicesMutation,
     useUpdateAppPreviewUserAuthMutation,
@@ -65,9 +77,16 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const {data: previewData, error, isLoading} = useAppPreviewQuery({appId: app.id});
 
+    const {data: scopesData, isLoading: scopesLoading} = useMyWorkspaceScopesQuery(
+        {environment: EnvironmentEnum.Development, workspaceId: app.workspaceId},
+        {enabled: app.kind === AppKind.Standalone}
+    );
+
+    const developmentScopes = scopesData?.myWorkspaceScopes;
+
     const {data: dataTablesData, isError: dataTablesError} = useDataTablesQuery(
         {environmentId: String(DEVELOPMENT_ENVIRONMENT), workspaceId: app.workspaceId},
-        {enabled: app.kind !== AppKind.Standalone}
+        {enabled: !scopesLoading && (!developmentScopes || developmentScopes.includes(DATA_TABLE_VIEW_SCOPE))}
     );
 
     const {
@@ -172,18 +191,6 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const setChoice = (group: ChoiceGroupType, key: string, id: string) =>
         setEditedChoices({...choices, [group]: {...choices[group], [key]: id}});
 
-    const saveChoices = () =>
-        setAppPreviewChoicesMutation.mutate({
-            appId: app.id,
-            choices: {
-                apiCollections: toChoiceInputs(choices.apiCollections),
-                connections: toChoiceInputs(choices.connections),
-                projectDeployments: toChoiceInputs(choices.projectDeployments),
-                tables: toChoiceInputs(choices.tables),
-            },
-            ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
-        });
-
     const getMovedLinkColumns = (tableKey: string) =>
         choices.tables[tableKey] === savedChoices.tables[tableKey]
             ? (preview?.choices?.needs ?? [])
@@ -191,10 +198,37 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                   .flatMap(({movedLinkColumns}) => movedLinkColumns)
             : [];
 
+    const getSavedTableChoices = () =>
+        toChoiceInputs(choices.tables).filter(
+            ({id, key}) => !standalone || id !== savedChoices.tables[key] || getMovedLinkColumns(key).length > 0
+        );
+
+    const saveChoices = () =>
+        setAppPreviewChoicesMutation.mutate({
+            appId: app.id,
+            choices: {
+                apiCollections: toChoiceInputs(choices.apiCollections),
+                connections: toChoiceInputs(choices.connections),
+                projectDeployments: toChoiceInputs(choices.projectDeployments),
+                tables: getSavedTableChoices(),
+            },
+            ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
+        });
+
+    const getTableError = ({operations}: AppTableNeedType) =>
+        (developmentScopes &&
+            describeMissingTableRight({
+                canEdit: developmentScopes.includes(DATA_TABLE_EDIT_SCOPE),
+                canView: developmentScopes.includes(DATA_TABLE_VIEW_SCOPE),
+                environmentName: toEnvironmentName(DEVELOPMENT_ENVIRONMENT),
+                operations,
+            })) ||
+        getListError(AppNeedKind.Table, !dataTablesData && dataTablesError);
+
     const getLinkTexts = (tableNeed: AppTableNeedType) => {
         const movedLinkColumns = getMovedLinkColumns(tableNeed.key);
 
-        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns)];
+        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns, standalone)];
     };
 
     const linkMoved = acceptedNeeds.tables.some(({key}) => getMovedLinkColumns(key).length > 0);
@@ -254,11 +288,20 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         {acceptedNeeds.tables.map((tableNeed) => (
                             <div className="space-y-1" key={tableNeed.key}>
                                 <AppNeedChoiceField
-                                    error={getListError(AppNeedKind.Table, !dataTablesData && dataTablesError)}
+                                    error={getTableError(tableNeed)}
                                     items={tableItems}
                                     label={`Data table for ${tableNeed.key}`}
                                     onChange={(id) => setChoice('tables', tableNeed.key, id)}
                                     value={choices.tables[tableNeed.key]}
+                                />
+
+                                <AppLinkTexts
+                                    ariaLabel={TABLE_VISITORS_LABEL}
+                                    texts={getTableVisitorTexts({
+                                        isSignInOff: preview.appInstance.userAuthMode === AppUserAuthMode.None,
+                                        isStandalone: standalone,
+                                        tableNeed,
+                                    })}
                                 />
 
                                 <AppLinkTexts texts={getLinkTexts(tableNeed)} />

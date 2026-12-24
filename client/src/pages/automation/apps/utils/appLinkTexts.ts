@@ -20,13 +20,14 @@ export interface DescribeLinkOptionsI {
     blocksDeletes: boolean;
     column: string;
     columns: string[];
+    isOpenToVisitors?: boolean;
     labelColumn?: string | null;
     readable: boolean;
     tableName?: string;
     writable: boolean;
 }
 
-const joinNames = (names: string[]) =>
+export const joinNames = (names: string[]) =>
     names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
 export const isLinkWritable = (
@@ -40,6 +41,7 @@ export const describeLinkTexts = ({
     blocksDeletes,
     column,
     columns,
+    isOpenToVisitors = false,
     labelColumn,
     readable,
     tableName,
@@ -64,7 +66,7 @@ export const describeLinkTexts = ({
 
     if (writable) {
         texts.push({
-            text: `Everyone who can use the app can search and see every entry in ${table}${shownColumns.length > 0 ? ` (${shownColumns.join(', ')})` : ''}, to choose one.`,
+            text: `${isOpenToVisitors ? 'Whoever the app lets in' : 'Everyone who can use the app'} can search and see every entry in ${table}${shownColumns.length > 0 ? ` (${shownColumns.join(', ')})` : ''}, to choose one.`,
             warning: true,
         });
     }
@@ -109,8 +111,9 @@ export const describeMovedTableLinks = (movedLinks: MovedLinkI[]): string[] =>
     });
 
 export const getTableLinkTexts = (
-    tableNeed: Pick<TableNeedType, 'links' | 'operations' | 'writableColumns'>,
-    movedLinkColumns: string[] = []
+    tableNeed: Pick<TableNeedType, 'links' | 'operations' | 'ownerColumn' | 'writableColumns'>,
+    movedLinkColumns: string[] = [],
+    isStandalone = false
 ): AppLinkTextI[] => {
     const movedColumnNames = new Set(movedLinkColumns.map((movedLinkColumn) => movedLinkColumn.toLowerCase()));
 
@@ -121,6 +124,7 @@ export const getTableLinkTexts = (
                 blocksDeletes: false,
                 column,
                 columns: columns.map(({name}) => name),
+                isOpenToVisitors: isStandalone && !tableNeed.ownerColumn,
                 labelColumn,
                 readable: tableNeed.operations.includes(AppDataTableOperation.Read),
                 tableName,

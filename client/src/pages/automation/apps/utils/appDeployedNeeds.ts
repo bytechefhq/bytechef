@@ -2,6 +2,7 @@ import {AppMissingNeedsQuery, AppNeedKind, AppServerSetValueType, ColumnType} fr
 
 import {AppLinkTextI, describeMovedLinks, getTableLinkTexts} from './appLinkTexts';
 import {AppNeedGroupType, AppNeedsType, AppTableNeedType, AppWorkflowNeedType} from './appNeeds';
+import {TableVisitorContextI, getTableVisitorTexts} from './appTableVisitorTexts';
 
 export type MissingAppNeedType = AppMissingNeedsQuery['appMissingNeeds'][number];
 
@@ -104,14 +105,24 @@ export const fromConfirmedAppNeed = (kind: AppNeedKind, storedNeed: unknown): Co
     };
 };
 
-export const getMissingNeedLinkTexts = ({
-    kind,
-    linkColumn,
-    need,
-}: Pick<MissingAppNeedType, 'kind' | 'linkColumn' | 'need'>): AppLinkTextI[] =>
+export const getMissingNeedLinkTexts = (
+    {kind, linkColumn, need}: Pick<MissingAppNeedType, 'kind' | 'linkColumn' | 'need'>,
+    isStandalone = false
+): AppLinkTextI[] =>
     kind === AppNeedKind.Table
         ? [
               ...(linkColumn ? describeMovedLinks([linkColumn]) : []),
-              ...getTableLinkTexts(fromConfirmedAppNeed(kind, need).need as AppTableNeedType),
+              ...getTableLinkTexts(fromConfirmedAppNeed(kind, need).need as AppTableNeedType, [], isStandalone),
           ]
+        : [];
+
+export const getMissingNeedVisitorTexts = (
+    {kind, need}: Pick<MissingAppNeedType, 'kind' | 'need'>,
+    visitorContext: TableVisitorContextI
+): AppLinkTextI[] =>
+    kind === AppNeedKind.Table
+        ? getTableVisitorTexts({
+              ...visitorContext,
+              tableNeed: fromConfirmedAppNeed(kind, need).need as AppTableNeedType,
+          })
         : [];
