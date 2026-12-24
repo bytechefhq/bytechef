@@ -8,8 +8,8 @@
 package com.bytechef.ee.automation.app.web.rest.config;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiterImpl;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
-import com.bytechef.ee.automation.app.security.ByteChefAppCallRateLimiter;
 import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.ee.automation.security.web.app.AppApiKeySecurityConfigurerContributor;
 import com.bytechef.ee.automation.security.web.config.AutomationApiKeySecurityConfigurerContributor;
@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @EnableWebSecurity
 @Import({
     AppApiKeySecurityConfigurerContributor.class, AutomationApiKeySecurityConfigurerContributor.class,
-    ByteChefAppCallApiController.class, ByteChefAppCallAuthorizerImpl.class, ByteChefAppCallRateLimiter.class,
+    ByteChefAppCallApiController.class, ByteChefAppCallAuthorizerImpl.class, AppCallRateLimiterImpl.class,
     ByteChefAppCallTestConfiguration.PrincipalController.class, GlobalResponseEntityExceptionHandler.class,
     JacksonConfiguration.class, RememberMeKey.class, SecurityConfiguration.class
 })
