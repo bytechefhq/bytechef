@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.OptionalUtils;
@@ -731,7 +732,8 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
 
     private Instant getIntegrationInstanceLastExecutionDate(long integrationInstanceId) {
         return OptionalUtils.mapOrElse(
-            principalJobService.fetchLastJobId(integrationInstanceId, PlatformType.EMBEDDED), this::getJobEndDate,
+            principalJobService.fetchLastJobId(integrationInstanceId, PlatformType.EMBEDDED),
+            this::getJobLastExecutionDate,
             null);
     }
 
@@ -745,13 +747,13 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         return OptionalUtils.mapOrElse(
             principalJobService.fetchLastWorkflowJobId(integrationInstanceId, List.of(workflowId),
                 PlatformType.EMBEDDED),
-            this::getJobEndDate, null);
+            this::getJobLastExecutionDate, null);
     }
 
-    private Instant getJobEndDate(Long jobId) {
+    private Instant getJobLastExecutionDate(Long jobId) {
         Job job = jobService.getJob(jobId);
 
-        return job.getEndDate();
+        return SuspendedJobs.getLastExecutionDate(job);
     }
 
     private String getWebhookUrl(WorkflowExecutionId workflowExecutionId) {

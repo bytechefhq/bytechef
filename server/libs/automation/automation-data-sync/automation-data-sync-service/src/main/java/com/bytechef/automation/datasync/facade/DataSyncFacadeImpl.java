@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
@@ -984,7 +985,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
             .map(jobId -> {
                 Job job = jobService.getJob(jobId);
 
-                return job.getEndDate();
+                return SuspendedJobs.getLastExecutionDate(job);
             })
             .orElse(null);
     }
