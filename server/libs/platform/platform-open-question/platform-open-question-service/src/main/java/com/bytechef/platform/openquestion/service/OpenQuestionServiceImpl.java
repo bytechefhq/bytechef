@@ -24,6 +24,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -99,6 +100,13 @@ public class OpenQuestionServiceImpl implements OpenQuestionService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void closeKeepingAnswerMessage(long id) {
+        openQuestionRepository.closeKeepingAnswerMessage(id);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void closeJobOpenQuestions(long jobId) {
         openQuestionRepository.closeByJobId(jobId);
     }

@@ -38,6 +38,8 @@ public interface OpenQuestionService {
 
     void close(long id, @Nullable String answerMessageId);
 
+    void closeKeepingAnswerMessage(long id);
+
     void closeJobOpenQuestions(long jobId);
 
     void deleteExpiredBefore(Instant instant);

@@ -187,6 +187,16 @@ class RemoteOpenQuestionServiceClientTest {
     }
 
     @Test
+    void testCloseKeepingAnswerMessageSendsTheId() {
+        mockRestServiceServer.expect(requestTo(OPEN_QUESTION_SERVICE_URL + "/close-keeping-answer-message"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(content().json("{\"id\":7}", JsonCompareMode.STRICT))
+            .andRespond(withNoContent());
+
+        remoteOpenQuestionServiceClient.closeKeepingAnswerMessage(7);
+    }
+
+    @Test
     void testCloseJobOpenQuestionsSendsTheJobId() {
         mockRestServiceServer.expect(requestTo(OPEN_QUESTION_SERVICE_URL + "/close-job-open-questions"))
             .andExpect(method(HttpMethod.POST))

@@ -179,6 +179,14 @@ class RemoteOpenQuestionServiceControllerIntTest {
     }
 
     @Test
+    void testCloseKeepingAnswerMessagePassesTheId() throws Exception {
+        performPost("/close-keeping-answer-message", "{\"id\":7}")
+            .andExpect(status().isNoContent());
+
+        verify(openQuestionService).closeKeepingAnswerMessage(7);
+    }
+
+    @Test
     void testCloseJobOpenQuestionsPassesTheJobId() throws Exception {
         performPost("/close-job-open-questions", "{\"jobId\":4}")
             .andExpect(status().isNoContent());

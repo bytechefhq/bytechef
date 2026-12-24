@@ -48,6 +48,10 @@ public interface OpenQuestionRepository extends ListCrudRepository<OpenQuestion,
     int closeByJobId(@Param("jobId") long jobId);
 
     @Modifying
+    @Query("UPDATE open_question SET closed = TRUE WHERE id = :id AND closed = FALSE")
+    int closeKeepingAnswerMessage(@Param("id") long id);
+
+    @Modifying
     @Query("DELETE FROM open_question WHERE expires_at < :instant")
     int deleteByExpiresAtBefore(@Param("instant") Instant instant);
 

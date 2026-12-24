@@ -297,6 +297,22 @@ public class OpenQuestionServiceIntTest {
     }
 
     @Test
+    public void testCloseKeepingAnswerMessage() {
+        OpenQuestion claimedOpenQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
+        OpenQuestion unclaimedOpenQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
+        OpenQuestion otherOpenQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
+
+        openQuestionService.claim(claimedOpenQuestion.getId(), "answer1");
+
+        openQuestionService.closeKeepingAnswerMessage(claimedOpenQuestion.getId());
+        openQuestionService.closeKeepingAnswerMessage(unclaimedOpenQuestion.getId());
+
+        assertOpenQuestion(claimedOpenQuestion, "answer1", true);
+        assertOpenQuestion(unclaimedOpenQuestion, null, true);
+        assertOpenQuestion(otherOpenQuestion, null, false);
+    }
+
+    @Test
     public void testReleaseMakesTheQuestionClaimableAgain() {
         OpenQuestion openQuestion = createOpenQuestion(CONVERSATION_ID, JOB_ID);
 

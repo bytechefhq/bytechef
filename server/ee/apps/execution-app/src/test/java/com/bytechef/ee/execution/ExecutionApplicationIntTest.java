@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import com.bytechef.ee.platform.external.invocation.log.job.ExternalInvocationLogRetentionJob;
 import com.bytechef.ee.platform.openquestion.remote.web.rest.service.RemoteOpenQuestionServiceController;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
+import com.bytechef.platform.openquestion.listener.OpenQuestionCloseListener;
+import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
@@ -36,6 +38,12 @@ public class ExecutionApplicationIntTest {
 
     @Autowired
     private ObjectProvider<ExternalInvocationLogRetentionJob> externalInvocationLogRetentionJobProvider;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionCleanupMonitor> openQuestionCleanupMonitorProvider;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionCloseListener> openQuestionCloseListenerProvider;
 
     @Autowired
     private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
@@ -77,6 +85,16 @@ public class ExecutionApplicationIntTest {
         assertThat(openQuestions).hasSize(1);
         assertThat(openQuestions.getFirst()
             .getCreatedDate()).isNotNull();
+    }
+
+    @Test
+    void testOpenQuestionsAreClosedAndDeletedHere() {
+        OpenQuestionCleanupMonitor openQuestionCleanupMonitor = openQuestionCleanupMonitorProvider.getIfAvailable();
+
+        assertThat(openQuestionCloseListenerProvider.getIfAvailable()).isNotNull();
+        assertThat(openQuestionCleanupMonitor).isNotNull();
+
+        assertThatCode(openQuestionCleanupMonitor::deleteExpiredOpenQuestions).doesNotThrowAnyException();
     }
 
     @Test

@@ -99,6 +99,16 @@ public class RemoteOpenQuestionServiceClient implements OpenQuestionService {
     }
 
     @Override
+    public void closeKeepingAnswerMessage(long id) {
+        loadBalancedRestClient.post(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(OPEN_QUESTION_SERVICE + "/close-keeping-answer-message")
+                .build(),
+            new CloseKeepingAnswerMessageRequest(id));
+    }
+
+    @Override
     public void closeJobOpenQuestions(long jobId) {
         loadBalancedRestClient.post(
             uriBuilder -> uriBuilder
@@ -122,6 +132,9 @@ public class RemoteOpenQuestionServiceClient implements OpenQuestionService {
     }
 
     private record CloseJobOpenQuestionsRequest(long jobId) {
+    }
+
+    private record CloseKeepingAnswerMessageRequest(long id) {
     }
 
     private record CloseRequest(long id, @Nullable String answerMessageId) {

@@ -96,6 +96,18 @@ public class RemoteOpenQuestionServiceController {
 
     @RequestMapping(
         method = RequestMethod.POST,
+        value = "/close-keeping-answer-message")
+    public ResponseEntity<Void> closeKeepingAnswerMessage(
+        @RequestBody CloseKeepingAnswerMessageRequest closeKeepingAnswerMessageRequest) {
+
+        openQuestionService.closeKeepingAnswerMessage(closeKeepingAnswerMessageRequest.id());
+
+        return ResponseEntity.noContent()
+            .build();
+    }
+
+    @RequestMapping(
+        method = RequestMethod.POST,
         value = "/close-job-open-questions")
     public ResponseEntity<Void> closeJobOpenQuestions(
         @RequestBody CloseJobOpenQuestionsRequest closeJobOpenQuestionsRequest) {
@@ -122,6 +134,9 @@ public class RemoteOpenQuestionServiceController {
     }
 
     public record CloseJobOpenQuestionsRequest(long jobId) {
+    }
+
+    public record CloseKeepingAnswerMessageRequest(long id) {
     }
 
     public record CloseRequest(long id, @Nullable String answerMessageId) {
