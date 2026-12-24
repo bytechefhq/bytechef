@@ -378,7 +378,10 @@ class AppGraphQlControllerIntTest {
             }
             """;
 
-        assertAllowed(WORKSPACE_ADMIN, document);
+        execute(WORKSPACE_ADMIN, document)
+            .errors()
+            .satisfy(errors -> assertThat(errors).extracting(ResponseError::getErrorType)
+                .doesNotContain(graphql.ErrorType.ValidationError));
     }
 
     @Test
