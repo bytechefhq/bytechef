@@ -21,10 +21,13 @@ import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSettings;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -52,14 +55,17 @@ public class ManagementMcpToolServiceImpl implements ManagementMcpToolService {
     static final String DISABLED_TOOL_NAMES = "disabledToolNames";
     static final String PROPERTY_KEY = "mcp.server.tools";
 
+    private final Set<PlatformType> enabledPlatformTypes;
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
     private final PropertyService propertyService;
     private volatile @Nullable List<ManagementMcpTool> tools;
 
     @SuppressFBWarnings("EI")
     public ManagementMcpToolServiceImpl(
+        ApplicationProperties applicationProperties,
         List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors, PropertyService propertyService) {
 
+        this.enabledPlatformTypes = getEnabledPlatformTypes(applicationProperties);
         this.mcpServerToolCallbackContributors = mcpServerToolCallbackContributors;
         this.propertyService = propertyService;
     }
@@ -135,12 +141,17 @@ public class ManagementMcpToolServiceImpl implements ManagementMcpToolService {
                     continue;
                 }
 
+                Set<PlatformType> platformTypes = contributor.getPlatformTypes(name);
+
+                if (Collections.disjoint(platformTypes, enabledPlatformTypes)) {
+                    continue;
+                }
+
                 tools.put(
                     name,
                     new ManagementMcpTool(
                         name, toTitle(name), toolDefinition.description(), contributor.getToolArea(name),
-                        contributor.isAdminRequired(name),
-                        contributor.getPlatformTypes(name)));
+                        contributor.isAdminRequired(name), platformTypes));
             }
         }
 
@@ -149,6 +160,24 @@ public class ManagementMcpToolServiceImpl implements ManagementMcpToolService {
         sortedTools.sort(Comparator.comparing(ManagementMcpTool::name));
 
         return List.copyOf(sortedTools);
+    }
+
+    private static Set<PlatformType> getEnabledPlatformTypes(ApplicationProperties applicationProperties) {
+        Set<PlatformType> enabledPlatformTypes = EnumSet.noneOf(PlatformType.class);
+
+        ApplicationProperties.Automation automation = applicationProperties.getAutomation();
+
+        if (automation.isEnabled()) {
+            enabledPlatformTypes.add(PlatformType.AUTOMATION);
+        }
+
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        if (embedded.isEnabled()) {
+            enabledPlatformTypes.add(PlatformType.EMBEDDED);
+        }
+
+        return enabledPlatformTypes;
     }
 
     private static @Nullable ManagementMcpToolArea toArea(String areaName) {

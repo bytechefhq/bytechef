@@ -23,12 +23,14 @@ import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
@@ -38,6 +40,7 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @EnableAutoConfiguration
+@EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
     JacksonConfiguration.class, LiquibaseConfiguration.class, ProjectDeploymentJobPrincipalAccessor.class,
     ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class, ProjectServiceImpl.class,

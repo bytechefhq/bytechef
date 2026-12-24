@@ -49,6 +49,7 @@ class ConnectedUserProjectDeploymentResolverIntTest {
 
     @AfterEach
     void afterEach() {
+        jdbcTemplate.update("DELETE FROM connected_user_trigger_subscription");
         jdbcTemplate.update("DELETE FROM connected_user_reference_deployment");
         jdbcTemplate.update("DELETE FROM connected_user_project");
         jdbcTemplate.update("DELETE FROM project_deployment");
@@ -88,6 +89,36 @@ class ConnectedUserProjectDeploymentResolverIntTest {
     @Test
     void testGetConnectedUserIdsOfNoDeploymentsIsEmpty() {
         assertThat(connectedUserProjectDeploymentResolver.getConnectedUserIds(List.of())).isEmpty();
+    }
+
+    @Test
+    void testIsConnectedUserProjectDeploymentIncludesTriggerSubscriptions() {
+        long workspaceId = insertWorkspace();
+
+        long connectedUserId = insertConnectedUser("subscribing-user");
+
+        long copyProjectId = insertProject(workspaceId);
+        long plainProjectId = insertProject(workspaceId);
+        long subscriptionProjectId = insertProject(workspaceId);
+
+        long copyProjectDeploymentId = insertProjectDeployment(copyProjectId);
+        long plainProjectDeploymentId = insertProjectDeployment(plainProjectId);
+        long subscriptionProjectDeploymentId = insertProjectDeployment(subscriptionProjectId);
+
+        connectedUserProjectService.create(connectedUserId, copyProjectId);
+
+        insertTriggerSubscription(connectedUserId, subscriptionProjectId, subscriptionProjectDeploymentId);
+
+        assertThat(connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(copyProjectDeploymentId))
+            .isTrue();
+        assertThat(
+            connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(subscriptionProjectDeploymentId))
+                .isTrue();
+        assertThat(connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(plainProjectDeploymentId))
+            .isFalse();
+        assertThat(
+            connectedUserProjectDeploymentResolver.getConnectedUserIds(List.of(subscriptionProjectDeploymentId)))
+                .isEmpty();
     }
 
     private long insertConnectedUser(String externalId) {
@@ -130,6 +161,18 @@ class ConnectedUserProjectDeploymentResolverIntTest {
                     """,
                 Long.class, projectId),
             "project deployment id");
+    }
+
+    private void insertTriggerSubscription(long connectedUserId, long projectId, long projectDeploymentId) {
+        jdbcTemplate.update(
+            """
+                INSERT INTO connected_user_trigger_subscription
+                    (connected_user_id, environment, component_name, component_version, trigger_name, status,
+                     project_id, project_deployment_id, created_date, created_by, last_modified_date,
+                     last_modified_by, version)
+                VALUES (?, 2, 'test', 1, 'test', 0, ?, ?, now(), 'test', now(), 'test', 0)
+                """,
+            connectedUserId, projectId, projectDeploymentId);
     }
 
     private long insertWorkspace() {

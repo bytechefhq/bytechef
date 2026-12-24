@@ -20,10 +20,12 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,6 +44,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccessor {
 
+    private final boolean automationEnabled;
+    private final ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider;
+    private final boolean embeddedEnabled;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
@@ -48,10 +54,18 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
 
     @SuppressFBWarnings("EI")
     public ProjectDeploymentJobPrincipalAccessor(
+        ApplicationProperties applicationProperties,
+        ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService) {
 
+        ApplicationProperties.Automation automation = applicationProperties.getAutomation();
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        this.automationEnabled = automation.isEnabled();
+        this.connectedUserProjectDeploymentResolverProvider = connectedUserProjectDeploymentResolverProvider;
+        this.embeddedEnabled = embedded.isEnabled();
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
@@ -82,6 +96,10 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
 
     @Override
     public boolean isWorkflowEnabled(long jobPrincipalId, String workflowUuid) {
+        if (!isPlatformTypeEnabled(jobPrincipalId)) {
+            return false;
+        }
+
         boolean workflowEnabled = false;
 
         if (projectDeploymentService.isProjectDeploymentEnabled(jobPrincipalId) &&
@@ -162,5 +180,25 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
         ProjectWorkflow workflowProjectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
 
         return workflowProjectWorkflow.getUuidAsString();
+    }
+
+    /**
+     * A connected user's workflows and trigger subscriptions are deployed as automation projects but belong to
+     * Embedded, so they follow the Embedded setting.
+     */
+    private boolean isPlatformTypeEnabled(long projectDeploymentId) {
+        if (automationEnabled == embeddedEnabled) {
+            return automationEnabled;
+        }
+
+        return isConnectedUserProjectDeployment(projectDeploymentId) ? embeddedEnabled : automationEnabled;
+    }
+
+    private boolean isConnectedUserProjectDeployment(long projectDeploymentId) {
+        ConnectedUserProjectDeploymentResolver connectedUserProjectDeploymentResolver =
+            connectedUserProjectDeploymentResolverProvider.getIfAvailable();
+
+        return connectedUserProjectDeploymentResolver != null &&
+            connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(projectDeploymentId);
     }
 }

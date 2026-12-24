@@ -60,4 +60,15 @@ public class RemoteConnectedUserProjectDeploymentResolverController {
     public ResponseEntity<List<Long>> getProjectDeploymentIds(@PathVariable long connectedUserId) {
         return ResponseEntity.ok(connectedUserProjectDeploymentResolver.getProjectDeploymentIds(connectedUserId));
     }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/is-connected-user-project-deployment/{projectDeploymentId}",
+        produces = {
+            "application/json"
+        })
+    public ResponseEntity<Boolean> isConnectedUserProjectDeployment(@PathVariable long projectDeploymentId) {
+        return ResponseEntity.ok(
+            connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(projectDeploymentId));
+    }
 }

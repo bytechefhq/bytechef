@@ -277,6 +277,12 @@ The Context Store sync engine writes records to Postgres by default (the same da
 |---|---|---|
 | `BYTECHEF_ASYNC_CONCURRENCY_LIMIT` | Upper bound on concurrent tasks on the default async executor, which carries mail, notifications and other background work. There is no queue: a submitter waits for a permit. Workflow task and trigger execution are bounded separately by the worker variables below | `200` |
 
+## Automation Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_AUTOMATION_ENABLED` | Whether Automation is available. When `false`, its pages are hidden, its public API, API Platform endpoints, MCP and A2A servers answer 404, and its triggers, schedules and webhooks no longer start workflows. Nothing is deleted: set it back to `true` to resume, but events that arrive in the meantime are lost. Workflows and trigger subscriptions of Embedded's connected users keep running. Files shared with a public link stay available. On a distributed deployment, set the same value on every service. Can be `false` only in the Enterprise Edition and while Embedded is enabled | `true` |
+
 ## Cache Configuration
 
 | Environment Variable | Description | Default Value |
@@ -385,6 +391,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume, but events that arrive in the meantime are lost. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
 

@@ -132,6 +132,8 @@ A few instance-wide switches shape the whole deployment:
 | `BYTECHEF_EDITION` | Selects Community (`CE`) or Enterprise (`EE`) behavior. EE-only features (SSO, connection visibility scopes, S3 file storage) require `EE`. | `EE` |
 | `BYTECHEF_TENANT_MODE` | `SINGLE` for one tenant per instance, `MULTI` for multi-tenant. | `SINGLE` |
 | `BYTECHEF_ENVIRONMENT` | Optionally pin the instance to a single environment (`DEVELOPMENT`, `STAGING`, `PRODUCTION`). | - |
+| `BYTECHEF_AUTOMATION_ENABLED` | Set to `false` to offer only Embedded (`EE`): Automation's pages and public API are turned off and its workflows stop starting. | `true` |
+| `BYTECHEF_EMBEDDED_ENABLED` | Set to `false` to offer only Automation: Embedded's pages and API are turned off and its workflows stop starting. | `true` |
 | `BYTECHEF_SIGN_UP_ENABLED` | Whether visitors can self-register from the login screen. | `true` |
 | `BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED` | Whether new accounts must confirm via email before logging in (requires mail to be configured). | `false` |
 

@@ -50,6 +50,8 @@ public interface TriggerSubscriptionService {
         Environment environment, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber);
 
+    boolean isTriggerSubscriptionProjectDeployment(long projectDeploymentId);
+
     TriggerSubscription lockTriggerSubscription(long id);
 
     TriggerSubscription update(TriggerSubscription triggerSubscription);

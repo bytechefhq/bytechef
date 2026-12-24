@@ -66,6 +66,28 @@ describe('applicationInfoStore', () => {
             });
         });
 
+        it('maps a disabled part of the platform from the actuator info', async () => {
+            mockActuatorInfo({...ACTUATOR_INFO, platformType: {automationEnabled: true, embeddedEnabled: false}});
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().platformType).toEqual({
+                automationEnabled: true,
+                embeddedEnabled: false,
+            });
+        });
+
+        it('keeps both parts enabled when the actuator info does not report them', async () => {
+            mockActuatorInfo(ACTUATOR_INFO);
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().platformType).toEqual({
+                automationEnabled: true,
+                embeddedEnabled: true,
+            });
+        });
+
         it('shares the in-flight request between concurrent callers', async () => {
             const fetchSpy = mockActuatorInfo({...ACTUATOR_INFO, application: {edition: 'EE'}});
 

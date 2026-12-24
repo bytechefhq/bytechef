@@ -70,6 +70,18 @@ class RemoteConnectedUserProjectDeploymentResolverControllerIntTest {
             .andExpect(content().json("[3,5,11]", JsonCompareMode.STRICT));
     }
 
+    @Test
+    void testIsConnectedUserProjectDeployment() throws Exception {
+        when(connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(3L)).thenReturn(true);
+
+        mockMvc
+            .perform(
+                get("/remote/connected-user-project-deployment-resolver/is-connected-user-project-deployment/3")
+                    .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().string("true"));
+    }
+
     @Configuration
     @Import(RemoteConnectedUserProjectDeploymentResolverController.class)
     static class RemoteControllerTestConfiguration {

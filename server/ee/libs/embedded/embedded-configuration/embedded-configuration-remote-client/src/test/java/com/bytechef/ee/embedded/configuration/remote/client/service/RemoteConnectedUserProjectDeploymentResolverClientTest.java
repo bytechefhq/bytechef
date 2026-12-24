@@ -35,6 +35,9 @@ class RemoteConnectedUserProjectDeploymentResolverClientTest {
 
     private static final String CONNECTED_USER_IDS_URL =
         "http://configuration-app/remote/connected-user-project-deployment-resolver/get-connected-user-ids";
+    private static final String IS_CONNECTED_USER_PROJECT_DEPLOYMENT_URL =
+        "http://configuration-app/remote/connected-user-project-deployment-resolver" +
+            "/is-connected-user-project-deployment/3";
     private static final String PROJECT_DEPLOYMENT_IDS_URL =
         "http://configuration-app/remote/connected-user-project-deployment-resolver/get-project-deployment-ids/7";
 
@@ -97,6 +100,18 @@ class RemoteConnectedUserProjectDeploymentResolverClientTest {
             .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
 
         assertThat(remoteConnectedUserProjectDeploymentResolverClient.getProjectDeploymentIds(7L)).isEmpty();
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testIsConnectedUserProjectDeployment() {
+        mockRestServiceServer.expect(requestTo(IS_CONNECTED_USER_PROJECT_DEPLOYMENT_URL))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header(TenantConstants.CURRENT_TENANT_ID, TenantContext.getCurrentTenantId()))
+            .andRespond(withSuccess("true", MediaType.APPLICATION_JSON));
+
+        assertThat(remoteConnectedUserProjectDeploymentResolverClient.isConnectedUserProjectDeployment(3L)).isTrue();
 
         mockRestServiceServer.verify();
     }
