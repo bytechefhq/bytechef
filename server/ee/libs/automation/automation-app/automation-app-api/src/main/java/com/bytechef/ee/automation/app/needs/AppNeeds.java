@@ -8,7 +8,10 @@
 package com.bytechef.ee.automation.app.needs;
 
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +41,28 @@ public record AppNeeds(
     @SuppressFBWarnings("EI")
     public record TableNeed(
         String tableName, Map<String, ColumnType> columns, Set<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues) {
+        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, LinkNeed> links) {
+
+        public TableNeed {
+            links = withoutNullValues(links);
+        }
+
+        public TableNeed(
+            String tableName, Map<String, ColumnType> columns, Set<AppDataTableOperation> operations,
+            @Nullable String ownerColumn, List<String> writableColumns,
+            Map<String, AppServerSetValue> serverSetValues) {
+
+            this(tableName, columns, operations, ownerColumn, writableColumns, serverSetValues, Map.of());
+        }
+    }
+
+    @SuppressFBWarnings("EI")
+    public record LinkNeed(String tableName, Map<String, ColumnType> columns, String labelColumn) {
+
+        public LinkNeed {
+            columns = withoutNullValues(columns);
+        }
     }
 
     @SuppressFBWarnings("EI")
@@ -49,5 +73,21 @@ public record AppNeeds(
 
     @SuppressFBWarnings("EI")
     public record ApiCollectionNeed(String name, List<String> endpoints) {
+    }
+
+    private static <T> Map<String, T> withoutNullValues(@Nullable Map<String, T> values) {
+        if (values == null) {
+            return Map.of();
+        }
+
+        Map<String, T> presentValues = new LinkedHashMap<>();
+
+        for (Map.Entry<String, T> entry : values.entrySet()) {
+            if (entry.getValue() != null) {
+                presentValues.put(entry.getKey(), entry.getValue());
+            }
+        }
+
+        return Collections.unmodifiableMap(presentValues);
     }
 }

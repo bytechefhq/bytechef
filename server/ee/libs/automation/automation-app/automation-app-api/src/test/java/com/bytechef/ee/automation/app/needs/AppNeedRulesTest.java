@@ -13,6 +13,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
@@ -40,6 +41,8 @@ class AppNeedRulesTest {
     private static final Map<String, ColumnType> COLUMNS = Map.of(
         "item", ColumnType.STRING, "quantity", ColumnType.INTEGER, "requester", ColumnType.STRING, "status",
         ColumnType.STRING);
+    private static final LinkNeed CUSTOMER_LINK = new LinkNeed(
+        "customers", Map.of("name", ColumnType.STRING, "city", ColumnType.STRING), "name");
     private static final UUID OTHER_PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0003");
     private static final UUID PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
     private static final Map<String, AppServerSetValue> SERVER_SET_VALUES = Map.of(
@@ -446,6 +449,177 @@ class AppNeedRulesTest {
             .isEqualTo("3464c6c16b627a41cb10f8d8ad9a90d111d9180501b9d6e75e4fb5117887b249");
     }
 
+    @Test
+    void testHashOfANeedWithoutLinksIsTheSameInEveryRelease() {
+        assertThat(AppNeedRules.hash(TABLE_NEED))
+            .isEqualTo("28034e346e366eb0cd7839860f2cc844677130178cce41d0546e71c7bb80244a");
+    }
+
+    @Test
+    void testHashOfANeedWithLinks() {
+        Map<String, ColumnType> reversedColumns = new LinkedHashMap<>();
+
+        reversedColumns.put("name", ColumnType.STRING);
+        reversedColumns.put("city", ColumnType.STRING);
+
+        Map<String, ColumnType> columns = new LinkedHashMap<>();
+
+        columns.put("city", ColumnType.STRING);
+        columns.put("name", ColumnType.STRING);
+
+        String hash = AppNeedRules.hash(withCustomerLink(new LinkNeed("customers", columns, "name")));
+
+        assertThat(AppNeedRules.hash(withCustomerLink(new LinkNeed("customers", reversedColumns, "name"))))
+            .isEqualTo(hash);
+        assertThat(
+            List.of(
+                hash, AppNeedRules.hash(withLinks(Map.of())),
+                AppNeedRules.hash(withLinks(Map.of("supplier", CUSTOMER_LINK))),
+                AppNeedRules.hash(withCustomerLink(new LinkNeed("clients", columns, "name"))),
+                AppNeedRules.hash(withCustomerLink(new LinkNeed("customers", columns, "city"))),
+                AppNeedRules.hash(withCustomerLink(new LinkNeed("customers", columns, null))),
+                AppNeedRules.hash(
+                    withCustomerLink(new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name"))),
+                AppNeedRules.hash(
+                    withCustomerLink(
+                        new LinkNeed(
+                            "customers", Map.of("name", ColumnType.STRING, "city", ColumnType.NUMBER), "name")))))
+                                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void testHashDoesNotDependOnTheOrderOfTheLinks() {
+        LinkNeed supplierLink = new LinkNeed("suppliers", Map.of("name", ColumnType.STRING), "name");
+
+        Map<String, LinkNeed> links = new LinkedHashMap<>();
+
+        links.put("customer", CUSTOMER_LINK);
+        links.put("supplier", supplierLink);
+
+        Map<String, LinkNeed> reversedLinks = new LinkedHashMap<>();
+
+        reversedLinks.put("supplier", supplierLink);
+        reversedLinks.put("customer", CUSTOMER_LINK);
+
+        assertThat(AppNeedRules.hash(withLinks(reversedLinks))).isEqualTo(AppNeedRules.hash(withLinks(links)));
+    }
+
+    @Test
+    void testStoredNeedWithoutLinksHasNone() {
+        String json = """
+            {"tableName": "stock", "columns": {"item": "STRING"}, "operations": ["READ"], "ownerColumn": null,
+             "writableColumns": [], "serverSetValues": {}}
+            """;
+
+        TableNeed need = JsonUtils.read(json, TableNeed.class);
+
+        assertThat(need.links()).isEmpty();
+        assertThat(need).isEqualTo(
+            new TableNeed(
+                "stock", Map.of("item", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+                Map.of()));
+
+        TableNeed nullLinksNeed = JsonUtils.read(
+            json.replace("\"serverSetValues\": {}", "\"serverSetValues\": {}, \"links\": null"), TableNeed.class);
+
+        assertThat(nullLinksNeed).isEqualTo(need);
+        assertThat(AppNeedRules.hash(nullLinksNeed)).isEqualTo(AppNeedRules.hash(need));
+    }
+
+    @Test
+    void testANeedWithoutLinksIsWrittenWithoutThem() {
+        assertThat(JsonUtils.write(TABLE_NEED)).doesNotContain("links");
+        assertThat(JsonUtils.write(withLinks(Map.of()))).doesNotContain("links");
+        assertThat(JsonUtils.write(withCustomerLink(CUSTOMER_LINK))).contains("\"links\":{\"customer\":");
+    }
+
+    @Test
+    void testStoredLinksWithNullAndUnknownValuesCanBeRead() {
+        TableNeed need = JsonUtils.read(
+            """
+                {"tableName": "stock", "columns": {"customer": "LINK"}, "operations": ["READ"], "ownerColumn": null,
+                 "writableColumns": [], "serverSetValues": {}, "links": {
+                   "customer": {"tableName": "customers", "columns": {"name": "STRING", "city": null},
+                     "labelColumn": null, "other": 1},
+                   "supplier": null,
+                   "owner": {"tableName": null, "columns": null}}}
+                """,
+            TableNeed.class);
+
+        Map<String, LinkNeed> links = need.links();
+
+        assertThat(links).containsOnlyKeys("customer", "owner");
+        assertThat(links.get("customer")).isEqualTo(
+            new LinkNeed("customers", Map.of("name", ColumnType.STRING), null));
+        assertThat(links.get("owner")).isEqualTo(new LinkNeed(null, Map.of(), null));
+        assertThat(AppNeedRules.hash(need)).hasSize(64);
+        assertThat(AppNeedRules.isWithin(need, withLinks(Map.of()))).isFalse();
+    }
+
+    @Test
+    void testLinksSurviveStoring() {
+        AppNeeds needs = newTableNeeds(withCustomerLink(CUSTOMER_LINK));
+
+        AppNeeds storedNeeds = JsonUtils.read(JsonUtils.write(needs), AppNeeds.class);
+
+        assertThat(storedNeeds).isEqualTo(needs);
+        assertThat(AppNeedRules.hash(storedNeeds)).isEqualTo(AppNeedRules.hash(needs));
+    }
+
+    @Test
+    void testTableLinks() {
+        TableNeed confirmedNeed = withCustomerLink(CUSTOMER_LINK);
+
+        assertThat(AppNeedRules.isWithin(confirmedNeed, confirmedNeed)).isTrue();
+        assertThat(
+            AppNeedRules.isWithin(
+                withCustomerLink(new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")), confirmedNeed))
+                    .isTrue();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, confirmedNeed)).isTrue();
+
+        assertLinkNotWithin(
+            new LinkNeed(
+                "customers",
+                Map.of("name", ColumnType.STRING, "city", ColumnType.STRING, "phone", ColumnType.STRING), "name"));
+        assertLinkNotWithin(
+            new LinkNeed("customers", Map.of("name", ColumnType.STRING, "city", ColumnType.NUMBER), "name"));
+        assertLinkNotWithin(new LinkNeed("clients", CUSTOMER_LINK.columns(), "name"));
+        assertLinkNotWithin(new LinkNeed("Customers", CUSTOMER_LINK.columns(), "name"));
+        assertLinkNotWithin(new LinkNeed(null, CUSTOMER_LINK.columns(), "name"));
+        assertLinkNotWithin(new LinkNeed("customers", CUSTOMER_LINK.columns(), "city"));
+        assertLinkNotWithin(new LinkNeed("customers", CUSTOMER_LINK.columns(), "Name"));
+        assertLinkNotWithin(new LinkNeed("customers", CUSTOMER_LINK.columns(), null));
+        assertLinkNotWithin(new LinkNeed("customers", Map.of("Name", ColumnType.STRING), "name"));
+    }
+
+    @Test
+    void testALinkThatWasNotConfirmedIsNotWithin() {
+        TableNeed confirmedNeed = withCustomerLink(CUSTOMER_LINK);
+
+        assertThat(AppNeedRules.isWithin(confirmedNeed, withLinks(Map.of()))).isFalse();
+        assertThat(AppNeedRules.isWithin(withLinks(Map.of("Customer", CUSTOMER_LINK)), confirmedNeed)).isFalse();
+        assertThat(
+            AppNeedRules.isWithin(
+                withLinks(Map.of("customer", CUSTOMER_LINK, "supplier", CUSTOMER_LINK)), confirmedNeed)).isFalse();
+        assertThat(
+            AppNeedRules.isWithin(
+                withCustomerLink(CUSTOMER_LINK),
+                withCustomerLink(new LinkNeed("customers", CUSTOMER_LINK.columns(), null)))).isFalse();
+    }
+
+    @Test
+    void testMatchRefusesANeedThatShowsMoreOfALinkedTable() {
+        Confirmed<TableNeed> confirmedNeed = new Confirmed<>(
+            withCustomerLink(new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")), 1L);
+
+        assertThat(AppNeedRules.match(withCustomerLink(CUSTOMER_LINK), List.of(confirmedNeed))).isEmpty();
+        assertThat(AppNeedRules.match(confirmedNeed.need(), List.of(confirmedNeed))).contains(confirmedNeed);
+    }
+
+    private static void assertLinkNotWithin(LinkNeed linkNeed) {
+        assertThat(AppNeedRules.isWithin(withCustomerLink(linkNeed), withCustomerLink(CUSTOMER_LINK))).isFalse();
+    }
+
     private static void assertWorkflowConfirmed(WorkflowNeed need, @Nullable Long fillingId, boolean confirmed) {
         List<Confirmed<WorkflowNeed>> confirmedNeeds = List.of(new Confirmed<>(need, fillingId));
 
@@ -491,6 +665,20 @@ class AppNeedRulesTest {
         return new TableNeed(
             "stock", COLUMNS, TABLE_NEED.operations(), null, List.of("item", "quantity", "requester"),
             SERVER_SET_VALUES);
+    }
+
+    private static TableNeed withCustomerLink(LinkNeed linkNeed) {
+        return withLinks(Map.of("customer", linkNeed));
+    }
+
+    private static TableNeed withLinks(Map<String, LinkNeed> links) {
+        Map<String, ColumnType> columns = new LinkedHashMap<>(COLUMNS);
+
+        columns.put("customer", ColumnType.LINK);
+        columns.put("supplier", ColumnType.LINK);
+
+        return new TableNeed(
+            "stock", columns, TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(), SERVER_SET_VALUES, links);
     }
 
     private static TableNeed withOwnerColumn(@Nullable String ownerColumn) {

@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
@@ -40,6 +41,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * @author Ivica Cardic
  */
 class AppDataTableBindingRulesTest {
+
+    private static final LinkNeed CUSTOMER_LINK = new LinkNeed(
+        "customers", Map.of("name", ColumnType.STRING, "visits", ColumnType.NUMBER), "name");
 
     private static final DataTableInfo REQUESTS = new DataTableInfo(
         5L, "Requests", 1L, null,
@@ -229,14 +233,7 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
-    void testSavedNeedsRefuseLinkBuiltInAndBadlyNamedColumns() {
-        assertInvalid(
-            () -> AppDataTableBindingRules.normalizeNeeds(
-                Map.of(
-                    "mine",
-                    new TableNeed(
-                        "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK),
-                        Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()))));
+    void testSavedNeedsRefuseBuiltInAndBadlyNamedColumns() {
         assertInvalid(
             () -> AppDataTableBindingRules.normalizeNeeds(
                 Map.of(
@@ -251,6 +248,115 @@ class AppDataTableBindingRulesTest {
                     new TableNeed(
                         "requests", Map.of("Title", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null,
                         List.of(), Map.of()))));
+    }
+
+    @Test
+    void testSavedNeedsKeepLinksAndNormalizeTheirTableNames() {
+        Map<String, TableNeed> normalizedNeeds = AppDataTableBindingRules.normalizeNeeds(
+            Map.of(
+                "mine",
+                linkingNeed(
+                    List.of("customer"),
+                    Map.of("customer", new LinkNeed("Customers", CUSTOMER_LINK.columns(), "name")))));
+
+        TableNeed normalizedNeed = normalizedNeeds.get("mine");
+
+        assertThat(normalizedNeed.links()).containsExactly(Map.entry("customer", CUSTOMER_LINK));
+        assertThat(normalizedNeed.columns()).containsEntry("customer", ColumnType.LINK);
+        assertThat(normalizedNeed.writableColumns()).containsExactly("customer");
+    }
+
+    @Test
+    void testSavedNeedsRefuseALinkColumnWithoutALink() {
+        assertLinksInvalid(Map.of(), "'customer'");
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(
+                Map.of(
+                    "mine",
+                    new TableNeed(
+                        "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK),
+                        Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()))),
+            "'customer'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseALinkForAnotherColumn() {
+        assertLinksInvalid(Map.of("customer", CUSTOMER_LINK, "title", CUSTOMER_LINK), "'title'");
+        assertLinksInvalid(Map.of("customer", CUSTOMER_LINK, "supplier", CUSTOMER_LINK), "'supplier'");
+        assertLinksInvalid(Map.of("customer", CUSTOMER_LINK, "CUSTOMER", CUSTOMER_LINK), "'CUSTOMER'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseInvalidLinkedColumns() {
+        assertLinkInvalid(new LinkNeed("customers", Map.of(), "name"), "'customer'");
+        assertLinkInvalid(newLinkNeed("parent", ColumnType.LINK), "'parent'");
+        assertLinkInvalid(newLinkNeed("id", ColumnType.NUMBER), "'id'");
+        assertLinkInvalid(newLinkNeed("External_Id", ColumnType.STRING), "'External_Id'");
+        assertLinkInvalid(newLinkNeed("Name", ColumnType.STRING), "'Name'");
+        assertLinkInvalid(newLinkNeed("first name", ColumnType.STRING), "'first name'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseAnInvalidLabelColumn() {
+        assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "city"), "'city'");
+        assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "NAME"), "'NAME'");
+        assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), "visits"), "'visits'");
+        assertLinkInvalid(new LinkNeed("customers", CUSTOMER_LINK.columns(), null), "'customer'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseALinkColumnAsOwnerOrServerSetColumn() {
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(
+                Map.of("mine", linkingNeed("customer", List.of(), Map.of(), Map.of("customer", CUSTOMER_LINK)))),
+            "'customer'");
+
+        List<AppServerSetValue> serverSetValues = List.of(
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, 5),
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, "5"),
+            new AppServerSetValue(AppServerSetValueType.CALLER_ID, null),
+            new AppServerSetValue(AppServerSetValueType.NOW, null));
+
+        for (AppServerSetValue serverSetValue : serverSetValues) {
+            assertInvalid(
+                () -> AppDataTableBindingRules.normalizeNeeds(
+                    Map.of(
+                        "mine",
+                        linkingNeed(
+                            null, List.of(), Map.of("customer", serverSetValue),
+                            Map.of("customer", CUSTOMER_LINK)))),
+                "'customer'");
+        }
+    }
+
+    @Test
+    void testSavedNeedsRefuseALinkToTheirOwnTable() {
+        assertLinkInvalid(new LinkNeed("Requests", CUSTOMER_LINK.columns(), "name"), "'customer'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseALinkToATableWithAnOwnerColumn() {
+        TableNeed linkingNeed = linkingNeed(List.of(), Map.of("customer", CUSTOMER_LINK));
+        TableNeed ownedNeed = tableNeed("Customers", "requester", List.of());
+
+        Map<String, TableNeed> linkingFirstNeeds = new LinkedHashMap<>();
+
+        linkingFirstNeeds.put("requests", linkingNeed);
+        linkingFirstNeeds.put("customers", ownedNeed);
+
+        Map<String, TableNeed> ownedFirstNeeds = new LinkedHashMap<>();
+
+        ownedFirstNeeds.put("customers", ownedNeed);
+        ownedFirstNeeds.put("requests", linkingNeed);
+
+        assertInvalid(() -> AppDataTableBindingRules.normalizeNeeds(linkingFirstNeeds), "'customer'");
+        assertInvalid(() -> AppDataTableBindingRules.normalizeNeeds(ownedFirstNeeds), "'customer'");
+
+        Map<String, TableNeed> withoutOwnerNeeds = Map.of(
+            "requests", linkingNeed, "customers", tableNeed("customers", null, List.of("title")));
+
+        assertThat(AppDataTableBindingRules.normalizeNeeds(withoutOwnerNeeds))
+            .containsOnlyKeys("requests", "customers");
     }
 
     private static Stream<Arguments> serverSetValuesTheColumnTypeCannotHold() {
@@ -281,6 +387,21 @@ class AppDataTableBindingRulesTest {
             .isEqualTo(AppErrorType.APP_DATA_TABLE_BINDING_INVALID.getErrorKey());
     }
 
+    private static void assertInvalid(ThrowingCallable callable, String messagePart) {
+        assertInvalid(callable);
+
+        assertThatThrownBy(callable).hasMessageContaining(messagePart);
+    }
+
+    private static void assertLinkInvalid(LinkNeed linkNeed, String messagePart) {
+        assertLinksInvalid(Map.of("customer", linkNeed), messagePart);
+    }
+
+    private static void assertLinksInvalid(Map<String, LinkNeed> links, String messagePart) {
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(Map.of("mine", linkingNeed(List.of(), links))), messagePart);
+    }
+
     private static AppDataTableBindingDTO binding(
         Set<AppDataTableOperation> operations, @Nullable String ownerColumn, List<String> writableColumns,
         Map<String, AppServerSetValue> serverSetValues) {
@@ -292,6 +413,24 @@ class AppDataTableBindingRulesTest {
         return new AppDataTableBindingDTO(
             key, binding.dataTableId(), binding.operations(), binding.ownerColumn(), binding.writableColumns(),
             binding.serverSetValues());
+    }
+
+    private static TableNeed linkingNeed(List<String> writableColumns, Map<String, LinkNeed> links) {
+        return linkingNeed(null, writableColumns, Map.of(), links);
+    }
+
+    private static TableNeed linkingNeed(
+        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues,
+        Map<String, LinkNeed> links) {
+
+        return new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), ownerColumn, writableColumns,
+            serverSetValues, links);
+    }
+
+    private static LinkNeed newLinkNeed(String columnName, ColumnType columnType) {
+        return new LinkNeed("customers", Map.of("name", ColumnType.STRING, columnName, columnType), "name");
     }
 
     private static AppDataTableBindingDTO owning(String key, String ownerColumn) {
