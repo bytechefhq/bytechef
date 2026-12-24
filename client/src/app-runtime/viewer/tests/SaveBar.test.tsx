@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, createEvent, fireEvent, render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -21,6 +21,14 @@ describe('SaveBar', () => {
     };
 
     const getButton = (name: string) => screen.getByRole('button', {name});
+
+    const release = (button: HTMLElement, pointerType?: string) =>
+        fireEvent(
+            button,
+            pointerType === undefined
+                ? createEvent.click(button, {detail: 1})
+                : new PointerEvent('click', {bubbles: true, cancelable: true, detail: 1, pointerType})
+        );
 
     const getHandler = (name: string) => (name === 'Dismiss' ? onDismiss : onSave);
 
@@ -95,17 +103,88 @@ describe('SaveBar', () => {
         expectNothingDone();
     });
 
-    it.each(['Save requests.csv', 'Dismiss'])('judges a click on %s without a press by its own time', (name) => {
+    it.each([
+        ['mouse', 'Save requests.csv'],
+        ['mouse', 'Dismiss'],
+        ['', 'Save requests.csv'],
+        ['', 'Dismiss'],
+    ])('judges a click by "%s" on %s without a press by its own time', (pointerType, name) => {
         showBar();
         wait(490);
 
-        fireEvent.click(getButton(name), {detail: 1});
+        release(getButton(name), pointerType);
 
         expectNothingDone();
 
         wait(500);
 
-        fireEvent.click(getButton(name), {detail: 1});
+        release(getButton(name), pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['mouse', 'Save requests.csv'],
+        ['mouse', 'Dismiss'],
+        ['', 'Save requests.csv'],
+        ['', 'Dismiss'],
+    ])('takes a first late click by "%s" on %s without a press', (pointerType, name) => {
+        showBar();
+        wait(5000);
+
+        release(getButton(name), pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['touch', 'Save requests.csv'],
+        ['touch', 'Dismiss'],
+        ['pen', 'Save requests.csv'],
+        ['pen', 'Dismiss'],
+        [undefined, 'Save requests.csv'],
+        [undefined, 'Dismiss'],
+    ])('refuses the first click by %s on %s without a press and starts the time again', (pointerType, name) => {
+        showBar();
+        wait(5000);
+
+        release(getButton(name), pointerType);
+
+        expectNothingDone();
+
+        wait(490);
+
+        release(getButton(name), pointerType);
+
+        expectNothingDone();
+
+        wait(500);
+
+        release(getButton(name), pointerType);
+
+        expect(getHandler(name)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['touch', 'Save requests.csv'],
+        ['touch', 'Dismiss'],
+        ['pen', 'Save requests.csv'],
+        ['pen', 'Dismiss'],
+    ])('ignores a press by %s from before the bar appeared that is released on %s', (pointerType, name) => {
+        fireEvent.pointerDown(window, {pointerType});
+        showBar();
+        wait(5000);
+
+        const button = getButton(name);
+
+        release(button, pointerType);
+
+        expectNothingDone();
+
+        wait(500);
+
+        fireEvent.pointerDown(button, {pointerType});
+        release(button, pointerType);
 
         expect(getHandler(name)).toHaveBeenCalledTimes(1);
     });

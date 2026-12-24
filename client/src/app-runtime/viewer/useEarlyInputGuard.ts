@@ -13,9 +13,11 @@ interface PointI {
 
 const EARLY_TIME = 500;
 const MINIMUM_MOVEMENT = 10;
+const POINTER_TYPES_WITHOUT_TOUCH = ['', 'mouse'];
 
 export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
     const hasMovedRef = useRef(false);
+    const hasRefusedUnseenPressRef = useRef(false);
     const isMouseRef = useRef(true);
     const isSpacePressedRef = useRef(false);
     const pressTimeRef = useRef(Infinity);
@@ -36,7 +38,20 @@ export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
     }, []);
 
     const refuseEarlyInput = useCallback(
-        ({nativeEvent: {detail, timeStamp}}: SyntheticEvent<Element, UIEvent>) => {
+        ({nativeEvent}: SyntheticEvent<Element, UIEvent>) => {
+            const {detail, timeStamp} = nativeEvent;
+            const {pointerType} = nativeEvent as Partial<PointerEvent>;
+
+            const isUnseenPress = detail > 0 && pressTimeRef.current === Infinity;
+            const canBeTouch = pointerType === undefined || !POINTER_TYPES_WITHOUT_TOUCH.includes(pointerType);
+
+            if (isUnseenPress && canBeTouch && !hasRefusedUnseenPressRef.current) {
+                hasRefusedUnseenPressRef.current = true;
+                startTimeRef.current = Math.max(startTimeRef.current, timeStamp);
+
+                return true;
+            }
+
             const inputTime = detail > 0 ? Math.min(pressTimeRef.current, timeStamp) : timeStamp;
 
             return refuseEarlyTime(inputTime, timeStamp);

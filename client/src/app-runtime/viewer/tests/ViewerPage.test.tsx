@@ -697,6 +697,32 @@ describe('ViewerPage', () => {
             expect(savedFiles).toEqual([]);
         });
 
+        it('refuses the release of an unseen touch once for every file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const releaseTouch = (name: string) =>
+                fireEvent(
+                    screen.getByRole('button', {name}),
+                    new PointerEvent('click', {bubbles: true, cancelable: true, detail: 1, pointerType: 'touch'})
+                );
+
+            prepareFile(options);
+            wait(1000);
+            releaseTouch('Save requests.csv');
+            prepareFile(options, NOTES, 1000);
+            wait(1000);
+            releaseTouch('Save notes.txt');
+
+            expect(savedFiles).toEqual([]);
+
+            wait(500);
+            releaseTouch('Save notes.txt');
+
+            expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+        });
+
         it('never restarts the app', async () => {
             renderPage();
 
