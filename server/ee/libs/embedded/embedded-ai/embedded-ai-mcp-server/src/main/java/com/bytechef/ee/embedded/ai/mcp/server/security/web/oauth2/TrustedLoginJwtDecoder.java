@@ -83,9 +83,14 @@ public class TrustedLoginJwtDecoder {
         .expireAfterWrite(FAILURE_TIME_TO_LIVE)
         .maximumSize(MAX_JWT_DECODERS)
         .build();
+    /**
+     * HTTP/1.1, because over plain HTTP the client would offer an upgrade to HTTP/2, which a Node.js server with a
+     * WebSocket listener never answers.
+     */
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER)
+        .version(HttpClient.Version.HTTP_1_1)
         .build();
     private final Cache<String, IssuerJwtDecoder> jwtDecoders = Caffeine.newBuilder()
         .expireAfterWrite(METADATA_TIME_TO_LIVE)
