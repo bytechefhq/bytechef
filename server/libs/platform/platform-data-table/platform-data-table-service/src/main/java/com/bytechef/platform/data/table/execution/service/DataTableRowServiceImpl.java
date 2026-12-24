@@ -101,6 +101,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.RowMapperResultSetExtractor;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -2686,12 +2687,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + escapeIdentifier(physicalName) +
             whereClause.sql() + orderByClause + " LIMIT ? OFFSET ?";
 
-        List<DataTableRow> dataTableRows = query(sql, timeoutSeconds, preparedStatement -> {
+        List<DataTableRow> dataTableRows = queryRows(sql, timeoutSeconds, preparedStatement -> {
             int index = setFilterParameters(preparedStatement, 1, whereClause.filterParameters());
 
             preparedStatement.setInt(index++, limit);
             preparedStatement.setInt(index, offset);
-        }, new RowMapperResultSetExtractor<>((resultSet, rowNum) -> toDataTableRow(resultSet, columnNames)));
+        }, (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
 
         return expandLinks(dataTableRows, expandLinkSpecs, environmentId);
     }
@@ -2720,6 +2721,19 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             });
 
         return count == null ? 0L : count;
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<DataTableRow> queryRows(
+        String sql, int timeoutSeconds, PreparedStatementSetter preparedStatementSetter,
+        RowMapper<DataTableRow> rowMapper) {
+
+        if (timeoutSeconds == NO_TIMEOUT) {
+            return jdbcTemplate.query(sql, preparedStatementSetter, rowMapper);
+        }
+
+        return Objects.requireNonNull(
+            query(sql, timeoutSeconds, preparedStatementSetter, new RowMapperResultSetExtractor<>(rowMapper)));
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
