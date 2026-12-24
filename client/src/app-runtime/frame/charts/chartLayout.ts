@@ -28,6 +28,12 @@ export interface ChartDotI extends PointI {
     color: number;
 }
 
+export interface ChartGapI {
+    left: number;
+    right: number;
+    y: number;
+}
+
 export interface ChartLabelI {
     left: number;
     text: string;
@@ -61,6 +67,7 @@ export interface ChartLayoutI {
     categoryCount: number;
     categoryWidth: number;
     dots: ChartDotI[];
+    gaps: ChartGapI[];
     labels: ChartLabelI[];
     lines: ChartLineI[];
     pie?: ChartPieI;
@@ -78,8 +85,11 @@ const BOTTOM_SPACE = 28;
 const CHARACTER_WIDTH = 7;
 const GROUP_SHARE = 0.8;
 const LABEL_GAP = 8;
+const LABEL_SPARE_WIDTH = 4;
 const MAXIMUM_BAR_WIDTH = 24;
-const MAXIMUM_LABEL_WIDTH = 120;
+const MAXIMUM_LABEL_WIDTH = 144;
+const MINIMUM_BAR_HEIGHT = 2;
+const MINIMUM_GAP_WIDTH = 6;
 const MINIMUM_SPACED_BAR_WIDTH = 4;
 const MINIMUM_SPACED_CATEGORY_WIDTH = 4;
 const PIE_SPACE = 12;
@@ -120,8 +130,16 @@ export function measureLabel(text: string, characterWidth = CHARACTER_WIDTH) {
     return width;
 }
 
+function createGap(x: number, width: number, y: number, area: ChartAreaI): ChartGapI {
+    const extraWidth = Math.max(0, MINIMUM_GAP_WIDTH - width) / 2;
+
+    return {left: Math.max(area.left, x - extraWidth), right: Math.min(area.right, x + width + extraWidth), y};
+}
+
 function createLabels(categories: string[], centers: number[], width: number): ChartLabelI[] {
-    const labelWidths = categories.map((category) => Math.min(MAXIMUM_LABEL_WIDTH, width, measureLabel(category)));
+    const labelWidths = categories.map((category) =>
+        Math.min(MAXIMUM_LABEL_WIDTH, width, measureLabel(category) + LABEL_SPARE_WIDTH)
+    );
 
     for (let step = 1; ; step++) {
         const labels: ChartLabelI[] = [];
@@ -191,17 +209,22 @@ function createBars({series}: DrawnChartType, layout: ChartLayoutI, getY: (value
 
     series.forEach(({color, values}, seriesIndex) => {
         values.forEach((value, category) => {
-            const end = value ? getY(value) : baseline;
+            const x = getCategoryCenter(layout, category) - usedWidth / 2 + seriesIndex * (width + gap);
 
-            if (value && end !== baseline) {
+            if (value === null) {
+                layout.gaps.push(createGap(x, width, baseline, layout.area));
+            } else if (value !== 0) {
+                const height = Math.max(MINIMUM_BAR_HEIGHT, Math.abs(baseline - getY(value)));
+                const isBelowZero = value < 0;
+
                 layout.bars.push({
                     category,
                     color,
-                    height: Math.abs(baseline - end),
-                    isBelowZero: value < 0,
+                    height,
+                    isBelowZero,
                     width,
-                    x: getCategoryCenter(layout, category) - usedWidth / 2 + seriesIndex * (width + gap),
-                    y: Math.min(baseline, end),
+                    x,
+                    y: isBelowZero ? baseline : baseline - height,
                 });
             }
         });
@@ -245,6 +268,7 @@ function layoutPie(description: DrawnChartType, width: number): ChartLayoutI {
         categoryCount: description.categories.length,
         categoryWidth: width,
         dots: [],
+        gaps: [],
         labels: [],
         lines: [],
         pie: {radius: Math.max(size / 4, size / 2 - PIE_SPACE), x: width / 2, y: PLOT_HEIGHT / 2},
@@ -276,6 +300,7 @@ function layoutPlot(description: DrawnChartType, width: number): ChartLayoutI {
         categoryCount: categories.length,
         categoryWidth: (width - left) / categories.length,
         dots: [],
+        gaps: [],
         labels: [],
         lines: [],
         slices: [],

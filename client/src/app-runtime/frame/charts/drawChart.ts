@@ -34,6 +34,9 @@ export interface ChartPartsI {
 const COLORS = ['#2563eb', '#851973', '#ce7761', '#416413', '#f32eb3', '#630ec6', '#ca0e4a', '#9f7ae4', '#6b7280'];
 
 const CORNER_RADIUS = 4;
+const GAP_COLOR = '#6b7280';
+const GAP_DASHES = '3,3';
+const GAP_LINE_WIDTH = 2;
 const GRID_COLOR = '#e3e6ea';
 const LINE_WIDTH = 2;
 const MINIMUM_SPACED_ARC = 4;
@@ -105,7 +108,7 @@ export function createTextElement(dom: DomFunctionsType, tag: string, content: s
 }
 
 export function drawLayout(dom: DomFunctionsType, {drawing}: ChartPartsI, layout: ChartLayoutI) {
-    const {area, bars, dots, labels, lines, pie, slices, ticks, width} = layout;
+    const {area, bars, dots, gaps, labels, lines, pie, slices, ticks, width} = layout;
 
     const shapes = [
         ...ticks.map(({y}) =>
@@ -116,6 +119,18 @@ export function drawLayout(dom: DomFunctionsType, {drawing}: ChartPartsI, layout
                 x2: area.right,
                 y1: Math.round(y) + 0.5,
                 y2: Math.round(y) + 0.5,
+            })
+        ),
+        ...gaps.map(({left, right, y}) =>
+            createShape(dom, 'line', {
+                stroke: GAP_COLOR,
+                'stroke-dasharray': GAP_DASHES,
+                'stroke-dashoffset': left,
+                'stroke-width': GAP_LINE_WIDTH,
+                x1: left,
+                x2: right,
+                y1: y,
+                y2: y,
             })
         ),
         ...bars.map((bar) => createShape(dom, 'path', {d: toBarPath(bar), fill: COLORS[bar.color]})),

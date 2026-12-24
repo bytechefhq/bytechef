@@ -15,8 +15,8 @@ const expectApart = (labels: ChartLabelI[], width: number) => {
     labels.forEach((label, index) => {
         expect(label.left).toBeGreaterThanOrEqual(0);
         expect(label.left + label.width).toBeLessThanOrEqual(width + 1e-6);
-        expect(label.width).toBeLessThanOrEqual(120);
-        expect(label.width).toBeGreaterThanOrEqual(Math.min(120, measureLabel(label.text)) - 1e-6);
+        expect(label.width).toBeLessThanOrEqual(144);
+        expect(label.width).toBeGreaterThanOrEqual(Math.min(144, width, measureLabel(label.text)) - 1e-6);
 
         if (index > 0) {
             expect(label.left).toBeGreaterThan(labels[index - 1].left + labels[index - 1].width);
@@ -50,10 +50,58 @@ describe('layoutChart', () => {
             expect(bars[1].y + bars[1].height).toBeCloseTo(middle);
         });
 
-        it('draws no bar for 0 and for a gap', () => {
-            const {bars} = layoutChart(withValues([0, null, 3]), 600);
+        it('draws no bar for 0 and for a gap, and marks only the gap', () => {
+            const layout = layoutChart(withValues([0, null, 3]), 600);
 
-            expect(bars.map(({category}) => category)).toEqual([2]);
+            expect(layout.bars.map(({category}) => category)).toEqual([2]);
+
+            const center = getCategoryCenter(layout, 1);
+
+            expect(layout.gaps).toEqual([{left: center - 12, right: center + 12, y: layout.area.bottom}]);
+        });
+
+        it('gives every value but 0 a bar of at least 2 px, on its side of 0', () => {
+            const {area, bars} = layoutChart(withValues([1e15, 0.0006, 0, -0.004, -1e15], [5e-324, -1, 0, 1, 2]), 600);
+
+            const middle = (area.top + area.bottom) / 2;
+
+            expect(bars).toHaveLength(8);
+
+            const smallBars = bars.filter(({height}) => height < 50);
+
+            expect(smallBars.map(({height, isBelowZero, y}) => [height, isBelowZero, y])).toEqual([
+                [2, false, middle - 2],
+                [2, true, middle],
+                [2, false, middle - 2],
+                [2, true, middle],
+                [2, false, middle - 2],
+                [2, false, middle - 2],
+            ]);
+        });
+
+        it('marks a gap in the place of its own bar at the line of 0', () => {
+            const complete = layoutChart(withValues([1, -1], [2, -2], [3, -3]), 600);
+            const incomplete = layoutChart(withValues([1, -1], [null, -2], [3, -3]), 600);
+
+            const [missingBar] = complete.bars.filter(({category, color}) => category === 0 && color === 1);
+
+            expect(incomplete.gaps).toEqual([
+                {left: missingBar.x, right: missingBar.x + missingBar.width, y: missingBar.y + missingBar.height},
+            ]);
+        });
+
+        it.each([1, 40, 320, 900])('keeps the mark of a gap in narrow bars wide enough at a width of %i', (width) => {
+            const {area, bars, gaps} = layoutChart(withValues(...Array(4).fill(Array(500).fill(null))), width);
+
+            expect(bars).toEqual([]);
+            expect(gaps).toHaveLength(2000);
+
+            for (const {left, right, y} of gaps) {
+                expect(right - left).toBeGreaterThanOrEqual(Math.min(6, area.right - area.left) / 2);
+                expect(left).toBeGreaterThanOrEqual(area.left);
+                expect(right).toBeLessThanOrEqual(area.right);
+                expect(y).toBe(area.bottom);
+            }
         });
 
         it('puts the bars of a category side by side, 2 px apart', () => {
@@ -168,6 +216,7 @@ describe('layoutChart', () => {
             expect(layoutLine(7).dots).toHaveLength(1);
             expect(layoutLine(null, null, 7).dots).toHaveLength(1);
             expect(layoutLine(null, null).dots).toHaveLength(0);
+            expect(layoutLine(1, null).gaps).toEqual([]);
         });
     });
 
@@ -218,12 +267,30 @@ describe('layoutChart', () => {
             expect(shownMonths).toEqual(MONTHS.filter((_, index) => index % (12 / shownMonths.length) === 0));
         });
 
+        it('gives short labels with wide digits 4 px more than a usual text needs', () => {
+            const years = Array.from({length: 300}, (_, index) => `${1700 + index}`);
+
+            const {labels} = layoutChart(createTestChart({categories: years, categoryCount: years.length}), 900);
+
+            labels.forEach((label) => expect(label.width).toBeGreaterThanOrEqual(32));
+        });
+
         it('centers a label below its category', () => {
             const layout = layoutMonths(900);
 
             layout.labels.forEach(({left, width}, index) =>
                 expect(left + width / 2).toBeCloseTo(getCategoryCenter(layout, index))
             );
+        });
+
+        it('shows the name of a week whole', () => {
+            const weeks = Array.from({length: 12}, (_, index) => `Week of Oct ${index + 10}, 2026`);
+
+            for (const width of [320, 375, 900, 1200]) {
+                const {labels} = layoutChart(createTestChart({categories: weeks, categoryCount: weeks.length}), width);
+
+                labels.forEach((label) => expect(label.width).toBeGreaterThanOrEqual(measureLabel(label.text)));
+            }
         });
 
         it.each([
