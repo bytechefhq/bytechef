@@ -438,6 +438,7 @@ public class JobSyncExecutor {
 
     public void deleteJob(long jobId) {
         releasePausedChildJob(jobId);
+        stopCalledWorkflowsBeforeDelete(jobId);
 
         jobFacade.deleteJob(jobId);
     }
@@ -1087,6 +1088,15 @@ public class JobSyncExecutor {
             }
 
             stopUnfinishedJob(childJobId);
+        }
+    }
+
+    private void stopCalledWorkflowsBeforeDelete(long jobId) {
+        try {
+            jobService.fetchJob(jobId)
+                .ifPresent(this::stopCalledWorkflows);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Failed to stop the workflows called by job {} before its deletion", jobId, runtimeException);
         }
     }
 
