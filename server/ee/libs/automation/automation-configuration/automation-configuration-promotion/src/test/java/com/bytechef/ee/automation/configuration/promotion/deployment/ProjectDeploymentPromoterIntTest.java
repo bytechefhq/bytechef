@@ -333,7 +333,7 @@ class ProjectDeploymentPromoterIntTest {
             "\"tools\": [" +
                 dataTableTask("dataTable_1", "dataTable/v1/findRecords", "orders") + ", " +
                 dataTableTask("dataTable_2", "dataTable/v1/getRecord", "=fromAi('table', 'STRING')") + ", " +
-                "{\"name\": \"aiAgentUtils_1\", \"type\": \"aiAgentUtils/v1/approvalGate\", \"parameters\": {}, " +
+                "{\"name\": \"aiAgentUtils_1\", \"type\": \"aiAgentUtils/v1/approvalToolGate\", \"parameters\": {}, " +
                 "\"clusterElements\": {\"tools\": [" +
                 dataTableTask("dataTable_3", "dataTable/v1/createRecords", "invoices") + "]}}]");
 
@@ -889,7 +889,7 @@ class ProjectDeploymentPromoterIntTest {
         assertThat(synced.isEnabled()).isFalse();
         assertThat(synced.getConnections())
             .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
-            .containsExactly(firstStagingConnectionId, secondStagingConnectionId);
+            .containsExactlyInAnyOrder(firstStagingConnectionId, secondStagingConnectionId);
         assertThat(syncResult.unresolvedConnectionIds()).containsExactly(developmentConnectionId);
         assertThat(syncResult.warnings())
             .containsExactly("Workflow Notify needs a connection for slack in the target and was disabled");

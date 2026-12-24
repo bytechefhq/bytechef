@@ -91,7 +91,7 @@ public class ApprovalFormFacadeImpl implements ApprovalFormFacade {
     }
 
     @Override
-    public boolean isQueued(String id) {
+    public boolean isNotYetPaused(String id) {
         Optional<String> innerTokenOptional = resolveInnerToken(id);
 
         if (innerTokenOptional.isEmpty()) {
@@ -111,8 +111,28 @@ public class ApprovalFormFacadeImpl implements ApprovalFormFacade {
             () -> Boolean.TRUE.equals(
                 transactionOperations.execute(
                     transactionStatus -> jobService.fetchJob(jobResumeId.getJobId())
-                        .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
-                        .isPresent())));
+                        .map(job -> isNotYetPaused(job, jobResumeId))
+                        .orElse(false))));
+    }
+
+    private static boolean isNotYetPaused(Job job, JobResumeId jobResumeId) {
+        if (jobResumeId.matches((String) job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
+            return false;
+        }
+
+        Job.Status status = job.getStatus();
+
+        if (status == Job.Status.CREATED || status == Job.Status.STARTED) {
+            return true;
+        }
+
+        if (status != Job.Status.STOPPED) {
+            return false;
+        }
+
+        return jobResumeId.matches((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID)) ||
+            JobSuspends.fetchQueuedSuspend(job, jobResumeId)
+                .isPresent();
     }
 
     private Optional<Map<String, ?>> fetchApprovalForm(JobResumeId jobResumeId) {

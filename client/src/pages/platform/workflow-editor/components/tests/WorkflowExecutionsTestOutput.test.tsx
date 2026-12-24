@@ -2,6 +2,7 @@ import {Job, TaskExecution, TriggerExecution, WorkflowTestExecution} from '@/sha
 import {render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import useWorkflowEditorStore from '../../stores/useWorkflowEditorStore';
 import WorkflowExecutionsTestOutput from '../WorkflowExecutionsTestOutput';
 
 const {workflowExecutionsHookMock} = vi.hoisted(() => ({
@@ -39,6 +40,7 @@ const SELECTED_ROW_CLASS_NAME = 'bg-surface-neutral-secondary';
 describe('WorkflowExecutionsTestOutput', () => {
     beforeEach(() => {
         workflowExecutionsHookMock.mockReturnValue(idleWorkflowExecutions);
+        useWorkflowEditorStore.setState({workflowTestIsPaused: false});
     });
 
     it('lays out the task list and details panes while a run waits for its first progress snapshot', () => {
@@ -82,6 +84,21 @@ describe('WorkflowExecutionsTestOutput', () => {
 
         expect(screen.getByText('Test Output')).toBeInTheDocument();
         expect(screen.queryByTestId('workflow-test-output-pending-header')).not.toBeInTheDocument();
+    });
+
+    it('says that the workflow has not been executed when no run has started', () => {
+        render(<WorkflowExecutionsTestOutput workflowIsRunning={false} />);
+
+        expect(screen.getByText('The workflow has not yet been executed.')).toBeInTheDocument();
+    });
+
+    it('says that the workflow waits for a response while its run is paused', () => {
+        useWorkflowEditorStore.setState({workflowTestIsPaused: true});
+
+        render(<WorkflowExecutionsTestOutput workflowIsRunning={false} />);
+
+        expect(screen.getByText('The workflow is waiting for your response in the chat.')).toBeInTheDocument();
+        expect(screen.queryByText('The workflow has not yet been executed.')).not.toBeInTheDocument();
     });
 
     describe('a trigger execution and a task execution with the same id', () => {

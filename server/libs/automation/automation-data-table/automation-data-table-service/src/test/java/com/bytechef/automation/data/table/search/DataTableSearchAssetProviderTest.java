@@ -24,7 +24,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,19 @@ class DataTableSearchAssetProviderTest {
         assertThat(results).extracting(DataTableSearchResult::id, DataTableSearchResult::name)
             .containsExactly(
                 tuple(3L, "Orders"), tuple(7L, "orders"));
+    }
+
+    @Test
+    void testReturnsOnlyDataTablesOfTheEnvironment() {
+        when(dataTableService.getWorkspaceDataTables(10L)).thenReturn(
+            List.of(new DataTable(3L, "orders_dev"), new DataTable(4L, "orders_prod")));
+        when(dataTableService.listTables(10L, 2L)).thenReturn(
+            List.of(new DataTableInfo(4L, "orders_prod", 10L, null, List.of(), Instant.EPOCH)));
+
+        List<DataTableSearchResult> results = dataTableSearchAssetProvider.search("orders", 10, Set.of(10L), 2L);
+
+        assertThat(results).extracting(DataTableSearchResult::id)
+            .containsExactly(4L);
     }
 
     @Test

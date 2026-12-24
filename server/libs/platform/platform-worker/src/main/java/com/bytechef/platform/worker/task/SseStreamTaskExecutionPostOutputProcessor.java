@@ -63,12 +63,13 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean streamCompleted = new AtomicBoolean();
         AtomicBoolean streamFailed = new AtomicBoolean();
+        AtomicBoolean streamInterrupted = new AtomicBoolean();
 
-        addListeners(emitter, latch, streamCompleted, streamFailed, jobId, tenantId);
+        addListeners(emitter, latch, streamCompleted, streamFailed, streamInterrupted, jobId, tenantId);
 
         sseEmitterHandler.handle(emitter);
 
-        awaitCompletion(emitter, latch);
+        awaitCompletion(sseEmitterHandler, emitter, latch, streamInterrupted);
 
         Suspend suspend = null;
 
@@ -99,7 +100,7 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
 
     private void addListeners(
         ActionDefinition.SseEmitterHandler.SseEmitter emitter, CountDownLatch latch, AtomicBoolean streamCompleted,
-        AtomicBoolean streamFailed, long jobId, String tenantId) {
+        AtomicBoolean streamFailed, AtomicBoolean streamInterrupted, long jobId, String tenantId) {
 
         if (emitter instanceof SseEmitterAdapter sseEmitterAdapter) {
             sseEmitterAdapter.addCompletionListener(() -> {
@@ -111,21 +112,28 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
             sseEmitterAdapter.addErrorListener(throwable -> {
                 streamFailed.set(true);
 
-                sendEvent(jobId, SseStreamEvent.EVENT_TYPE_ERROR, throwable.getMessage(), tenantId);
+                if (!streamInterrupted.get()) {
+                    sendEvent(jobId, SseStreamEvent.EVENT_TYPE_ERROR, throwable.getMessage(), tenantId);
+                }
             });
 
             sseEmitterAdapter.addTimeoutListener(() -> {
                 streamFailed.set(true);
 
-                sendEvent(
-                    jobId, SseStreamEvent.EVENT_TYPE_ERROR, "SSE stream timed out for job " + jobId, tenantId);
+                if (!streamInterrupted.get()) {
+                    sendEvent(
+                        jobId, SseStreamEvent.EVENT_TYPE_ERROR, "SSE stream timed out for job " + jobId, tenantId);
+                }
 
                 latch.countDown();
             });
         }
     }
 
-    private void awaitCompletion(ActionDefinition.SseEmitterHandler.SseEmitter emitter, CountDownLatch latch) {
+    private void awaitCompletion(
+        ActionDefinition.SseEmitterHandler sseEmitterHandler, ActionDefinition.SseEmitterHandler.SseEmitter emitter,
+        CountDownLatch latch, AtomicBoolean streamInterrupted) {
+
         try {
             Long timeout = null;
 
@@ -143,6 +151,16 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
                 }
             }
         } catch (InterruptedException ignored) {
+            if (latch.getCount() > 0 && emitter instanceof SseEmitterAdapter sseEmitterAdapter) {
+                streamInterrupted.set(true);
+
+                if (sseEmitterHandler instanceof SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler) {
+                    suspendAwareSseEmitterHandler.markInterrupted();
+                }
+
+                sseEmitterAdapter.triggerTimeout();
+            }
+
             Thread thread = Thread.currentThread();
 
             thread.interrupt();
@@ -191,6 +209,7 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
 
         private volatile boolean completed;
         private volatile @Nullable Object output;
+        private volatile boolean timedOut;
         private @Nullable Long timeout;
 
         public SseEmitterAdapter() {
@@ -219,6 +238,10 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
 
         public void addTimeoutListener(Runnable listener) {
             timeoutListeners.add(listener);
+
+            if (timedOut) {
+                runTimeoutListeners();
+            }
         }
 
         @Override
@@ -268,8 +291,20 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
         }
 
         public void triggerTimeout() {
+            timedOut = true;
+
+            runTimeoutListeners();
+        }
+
+        private void runTimeoutListeners() {
             for (Runnable listener : timeoutListeners) {
-                listener.run();
+                if (timeoutListeners.remove(listener)) {
+                    try {
+                        listener.run();
+                    } catch (Exception exception) {
+                        log.warn("A timeout listener of the SSE stream failed", exception);
+                    }
+                }
             }
         }
     }

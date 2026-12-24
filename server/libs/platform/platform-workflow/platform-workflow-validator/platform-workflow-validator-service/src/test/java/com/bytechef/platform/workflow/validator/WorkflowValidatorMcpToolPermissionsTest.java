@@ -112,7 +112,7 @@ class WorkflowValidatorMcpToolPermissionsTest {
     }
 
     private static String gate(String tool) {
-        return element("approvalGate_1", "aiAgentUtils/v1/approvalGate", "{}", "tools", tool);
+        return element("approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate", "{}", "tools", tool);
     }
 
     private static String mcpTool(String parameters) {

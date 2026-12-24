@@ -35,17 +35,17 @@ vi.mock('./hooks/useAiAgentTools', () => ({
                         type: 'slack/v1/approvalChannel',
                     },
                 ],
-                label: 'Approval Gate',
-                name: 'approvalGate_1',
+                label: 'Approval Tool Gate',
+                name: 'approvalToolGate_1',
                 tool: {
                     clusterElementType: 'tools',
                     componentName: 'aiAgentUtils',
                     componentVersion: 1,
-                    label: 'Approval Gate',
-                    name: 'approvalGate_1',
-                    operationName: 'approvalGate',
+                    label: 'Approval Tool Gate',
+                    name: 'approvalToolGate_1',
+                    operationName: 'approvalToolGate',
                     title: 'AI Agent Utils',
-                    type: 'aiAgentUtils/v1/approvalGate',
+                    type: 'aiAgentUtils/v1/approvalToolGate',
                 },
                 tools: [],
             },
@@ -62,7 +62,7 @@ describe('AiAgentTools', () => {
             </TooltipProvider>
         );
 
-        expect(screen.getByRole('group', {name: 'Approval Gate requires approval'})).toBeInTheDocument();
+        expect(screen.getByRole('group', {name: 'Approval Tool Gate requires approval'})).toBeInTheDocument();
     });
 
     it("offers the gate's configure and remove menu in its group heading", () => {
@@ -72,9 +72,9 @@ describe('AiAgentTools', () => {
             </TooltipProvider>
         );
 
-        const toolGroup = screen.getByRole('group', {name: 'Approval Gate requires approval'});
+        const toolGroup = screen.getByRole('group', {name: 'Approval Tool Gate requires approval'});
 
-        expect(within(toolGroup).getByRole('button', {name: 'Tool menu of approvalGate_1'})).toBeInTheDocument();
+        expect(within(toolGroup).getByRole('button', {name: 'Tool menu of approvalToolGate_1'})).toBeInTheDocument();
     });
 
     it('lists each approval channel as an item with its configure and remove menu', () => {
@@ -84,7 +84,7 @@ describe('AiAgentTools', () => {
             </TooltipProvider>
         );
 
-        const toolGroup = screen.getByRole('group', {name: 'Approval Gate requires approval'});
+        const toolGroup = screen.getByRole('group', {name: 'Approval Tool Gate requires approval'});
 
         expect(within(toolGroup).getByText('Tool slack_1')).toBeInTheDocument();
     });

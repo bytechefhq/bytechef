@@ -157,11 +157,12 @@ class ToolSearchCatalogFeederGlobalToolsTest {
 
         ArgumentCaptor<String> deleteSql = ArgumentCaptor.forClass(String.class);
 
-        verify(pgVectorJdbcTemplate).update(deleteSql.capture(), eq("ai_hub_tool_catalog:global:build"));
+        verify(pgVectorJdbcTemplate, times(2)).update(deleteSql.capture(), eq("ai_hub_tool_catalog:global:build"));
 
-        assertThat(deleteSql.getValue())
-            .startsWith("DELETE FROM public.ai_hub_tool_search_vector_store")
-            .contains("metadata->>'sessionId'");
+        assertThat(deleteSql.getAllValues())
+            .containsExactly(
+                "DELETE FROM public.ai_hub_tool_search_catalog_meta WHERE session_id = ?",
+                "DELETE FROM public.ai_hub_tool_search_vector_store WHERE metadata->>'sessionId' = ?");
     }
 
     @Test
@@ -211,6 +212,8 @@ class ToolSearchCatalogFeederGlobalToolsTest {
 
         when(pgVectorJdbcTemplate.queryForObject(any(), eq(String.class), eq("ai_hub_tool_catalog:global:ask")))
             .thenReturn(hashCaptor.getValue());
+        when(pgVectorJdbcTemplate.queryForObject(any(), eq(Integer.class), eq("ai_hub_tool_catalog:global:ask")))
+            .thenReturn(1);
 
         toolSearchCatalogFeeder.populateGlobalTools(
             "ai_hub_tool_catalog:global:ask", List.of(toolCallback("listProjects", "List all projects")));

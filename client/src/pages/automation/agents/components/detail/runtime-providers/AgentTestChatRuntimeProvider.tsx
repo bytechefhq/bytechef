@@ -1,5 +1,5 @@
 import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
-import {useSSE} from '@/shared/hooks/useSSE';
+import {SSERequestType, useSSE} from '@/shared/hooks/useSSE';
 import {UseTestRunInteractionsResultI, useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
@@ -96,7 +96,7 @@ export interface UseAgentTestChatRuntimeResultI {
 export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRuntimeResultI {
     const [messages, setMessages] = useState<ThreadMessageLike[]>([]);
     const [isRunning, setIsRunning] = useState(false);
-    const [streamRequest, setStreamRequest] = useState<{url: string; init?: RequestInit} | null>(null);
+    const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
     const [conversationId] = useState(() => generateRandomId());
 
@@ -110,12 +110,17 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         answerQuestion,
         eventHandlers: interactionEventHandlers,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
         resolveApproval,
+        startRun,
     } = useTestRunInteractions({
+        closeStream: () => closeStream(),
         onPaused: () => setIsRunning(false),
         onResumed: () => setIsRunning(true),
         placeAssistantContent: (content) =>
@@ -132,6 +137,7 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
             error: (data: unknown) => {
                 const errorMessage = typeof data === 'string' && data ? data : 'An unexpected error occurred';
 
+                onRunEnded();
                 setMessages((previousMessages) => setLastAssistantMessageError(previousMessages, errorMessage));
                 setIsRunning(false);
                 setStreamRequest(null);
@@ -153,10 +159,12 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 } catch (error) {
                     console.error('Failed to parse agent test chat result:', error);
                 } finally {
+                    onRunEnded();
                     setIsRunning(false);
                     setStreamRequest(null);
                 }
             },
+            start: onRunStarted,
             stream: (data: unknown) => {
                 const chunk = extractStreamChunk(data);
 
@@ -165,14 +173,15 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 }
             },
         }),
-        [interactionEventHandlers]
+        [interactionEventHandlers, onRunEnded, onRunStarted]
     );
 
-    const {connectionState} = useSSE(streamRequest, {
+    const {close: closeStream, connectionState} = useSSE(streamRequest, {
         eventHandlers,
+        onClose: onConnectionLost,
         onRequestAbort,
-        onRequestError: (status) => {
-            if (onRequestError(status)) {
+        onRequestError: (status, _request, problemDetail) => {
+            if (onRequestError(status, problemDetail)) {
                 return;
             }
 
@@ -217,14 +226,14 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                     workflowId,
                 });
 
-                setStreamRequest(request);
+                startRun(request);
             } catch (error) {
                 console.error('Failed to build agent test chat stream request:', error);
 
                 setIsRunning(false);
             }
         },
-        [answerQuestion, conversationId, currentEnvironmentId, reset, setMessage, workflowId]
+        [answerQuestion, conversationId, currentEnvironmentId, reset, setMessage, startRun, workflowId]
     );
 
     const runtime = useExternalStoreRuntime(
@@ -252,6 +261,12 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
 
             setIsRunning(false);
         };
+    }, [reset]);
+
+    useEffect(() => {
+        window.addEventListener('pagehide', reset);
+
+        return () => window.removeEventListener('pagehide', reset);
     }, [reset]);
 
     return {conversationId, isRunning, isTestRunActive, messages, onNew, resolveApproval, runtime};

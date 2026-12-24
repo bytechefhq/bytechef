@@ -1,13 +1,12 @@
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {humanizeAgentErrorMessage} from '@/shared/components/ai-chat/messages/humanizeAgentErrorMessage';
 import {SSERequestType, useSSE} from '@/shared/hooks/useSSE';
+import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {
-    AskUserQuestionEventI,
-    formatAskUserQuestionMessage,
-    hasLastAssistantMessageText,
-} from '@/shared/util/assistant-message-utils';
+import {ToolExecutionEventI, hasLastAssistantMessageText} from '@/shared/util/assistant-message-utils';
+import {AI_AGENT_TESTS_URL, stopAiAgentTestRun} from '@/shared/util/stopAiAgentTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {
     AppendMessage,
@@ -18,7 +17,7 @@ import {
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, useEffect, useRef, useState} from 'react';
+import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -32,6 +31,19 @@ const getMessageIndex = (messageId: string | null) => {
     return indexMatch ? Number(indexMatch[1]) : -1;
 };
 
+const isAnswer = (message: ThreadMessageLike) => message.metadata?.custom?.answer === true;
+
+const getJsonPostInit = (body: Record<string, unknown>): RequestInit => ({
+    body: JSON.stringify(body),
+    headers: {'Content-Type': 'application/json'},
+    method: 'POST',
+});
+
+const getResumeRequest = (testId: string, payload: Record<string, unknown>) => ({
+    init: getJsonPostInit(payload),
+    url: `${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/resume`,
+});
+
 const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleImageAttachmentAdapter(),
     new SimpleTextAttachmentAdapter(),
@@ -42,7 +54,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
     const awaitingStreamEventRef = useRef(false);
-    const questionShownRef = useRef(false);
+    const interactionShownRef = useRef(false);
+    const turnActiveRef = useRef(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const rootClusterElementNodeData = useWorkflowEditorStore((state) => state.rootClusterElementNodeData);
@@ -52,6 +65,9 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         appendToLastAssistantMessage,
         conversationId,
         messages,
+        placeAssistantContent,
+        removeLastAssistantMessage,
+        setApprovalRequestDecision,
         setLastAssistantMessageContent,
         setLastAssistantMessageError,
         setMessage,
@@ -62,6 +78,9 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             appendToLastAssistantMessage: state.appendToLastAssistantMessage,
             conversationId: state.conversationId,
             messages: state.messages,
+            placeAssistantContent: state.placeAssistantContent,
+            removeLastAssistantMessage: state.removeLastAssistantMessage,
+            setApprovalRequestDecision: state.setApprovalRequestDecision,
             setLastAssistantMessageContent: state.setLastAssistantMessageContent,
             setLastAssistantMessageError: state.setLastAssistantMessageError,
             setMessage: state.setMessage,
@@ -70,71 +89,121 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     );
     const {setJobKey} = useTestingModeStore();
 
-    const {connectionState, error: sseError} = useSSE(streamRequest, {
+    const beginTurn = () => {
+        awaitingStreamEventRef.current = true;
+        turnActiveRef.current = true;
+
+        setIsRunning(true);
+    };
+
+    const closeTurn = () => {
+        awaitingStreamEventRef.current = false;
+        turnActiveRef.current = false;
+
+        setIsRunning(false);
+        setStreamRequest(null);
+    };
+
+    const endTurn = () => {
+        onRunEnded();
+        closeTurn();
+    };
+
+    const failTurn = (errorMessage: string) => {
+        setLastAssistantMessageError(errorMessage);
+        endTurn();
+    };
+
+    const {
+        answerQuestion,
+        eventHandlers: interactionEventHandlers,
+        isQuestionPending,
+        isTestRunActive,
+        onConnectionLost,
+        onRequestAbort,
+        onRequestError,
+        onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
+        reset,
+        resolveApproval,
+        startRun,
+    } = useTestRunInteractions({
+        closeStream: () => closeStream(),
+        getResumeRequest,
+        onPaused: closeTurn,
+        onResumed: beginTurn,
+        placeAssistantContent: (content) => {
+            interactionShownRef.current = true;
+
+            placeAssistantContent(content);
+        },
+        removeLastAssistantMessage,
+        setMessage,
+        setStreamRequest,
+        stopRun: stopAiAgentTestRun,
+    });
+
+    const showInteraction = (handler: (data: unknown) => void, data: unknown, malformedMessage: string) => {
+        interactionShownRef.current = false;
+
+        handler(data);
+
+        if (interactionShownRef.current) {
+            return;
+        }
+
+        reset();
+        failTurn(malformedMessage);
+    };
+
+    const whileTurnActive = (handler: (data: unknown) => void) => (data: unknown) => {
+        if (turnActiveRef.current) {
+            handler(data);
+        }
+    };
+
+    const {close: closeStream} = useSSE(streamRequest, {
         eventHandlers: {
-            ask_user_question: (data) => {
-                if (
-                    typeof data !== 'object' ||
-                    data === null ||
-                    !('questions' in data) ||
-                    !Array.isArray((data as {questions: unknown}).questions)
-                ) {
-                    console.error('Received malformed ask_user_question event:', data);
-
-                    awaitingStreamEventRef.current = false;
-
-                    setLastAssistantMessageError('The agent asked a question in an unexpected format.');
-                    setIsRunning(false);
-                    setStreamRequest(null);
-
-                    return;
-                }
-
-                const questionEvent = data as AskUserQuestionEventI;
-
-                awaitingStreamEventRef.current = false;
-                questionShownRef.current = true;
-
-                setLastAssistantMessageContent(`${formatAskUserQuestionMessage(questionEvent)}\n\n`);
-            },
-            error: (data) => {
-                const errorMessage =
-                    typeof data === 'string' ? humanizeAgentErrorMessage(data) : 'An unexpected error occurred';
-
-                awaitingStreamEventRef.current = false;
-
-                setLastAssistantMessageError(errorMessage);
-                setIsRunning(false);
-                setStreamRequest(null);
-            },
-            result: (data) => {
-                awaitingStreamEventRef.current = false;
-
-                if (questionShownRef.current) {
-                    questionShownRef.current = false;
-                } else if (typeof data === 'string' && data.trim().length > 0) {
+            approval_request: whileTurnActive((data) =>
+                showInteraction(
+                    interactionEventHandlers.approval_request,
+                    data,
+                    'The agent requested an approval in an unexpected format.'
+                )
+            ),
+            ask_user_question: whileTurnActive((data) =>
+                showInteraction(
+                    interactionEventHandlers.ask_user_question,
+                    data,
+                    'The agent asked a question in an unexpected format.'
+                )
+            ),
+            error: whileTurnActive((data) =>
+                failTurn(typeof data === 'string' ? humanizeAgentErrorMessage(data) : 'An unexpected error occurred')
+            ),
+            result: whileTurnActive((data) => {
+                if (typeof data === 'string' && data.trim().length > 0) {
                     setLastAssistantMessageContent(data);
                 } else if (data !== null && typeof data === 'object') {
                     setLastAssistantMessageContent('```json\n' + JSON.stringify(data, null, 2) + '\n```');
                 }
 
-                setIsRunning(false);
-                setStreamRequest(null);
-            },
-            start: (data) => {
+                endTurn();
+            }),
+            start: whileTurnActive((data) => {
                 try {
-                    const startData = typeof data === 'string' ? JSON.parse(data) : (data as {testId: string});
+                    const {testId} = typeof data === 'string' ? JSON.parse(data) : (data as {testId: string});
 
-                    setJobKey(startData.testId);
+                    onRunStarted({testId});
+                    setJobKey(testId);
                 } catch (error) {
                     console.error('Failed to parse start event data:', error);
 
-                    setLastAssistantMessageError('Failed to start the AI agent test. Please try again.');
-                    setIsRunning(false);
-                    setStreamRequest(null);
+                    failTurn('Failed to start the AI agent test. Please try again.');
                 }
-            },
-            stream: (data) => {
+            }),
+            stream: whileTurnActive((data) => {
                 const chunk = extractStreamChunk(data);
 
                 if (chunk) {
@@ -142,24 +211,17 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
                     appendToLastAssistantMessage(chunk);
                 }
-            },
-            tool_execution: (data) => {
+            }),
+            suspended: whileTurnActive(interactionEventHandlers.suspended),
+            tool_execution: whileTurnActive((data) => {
                 if (typeof data !== 'object' || data === null || !('toolName' in data)) {
                     console.error('Received malformed tool_execution event:', data);
 
                     return;
                 }
 
-                const toolEvent = data as {
-                    confidence: string;
-                    inputs: Record<string, unknown>;
-                    output: unknown;
-                    reasoning: string;
-                    toolName: string;
-                };
-
-                addToolExecution(toolEvent);
-            },
+                addToolExecution(data as ToolExecutionEventI);
+            }),
         },
         onClose: () => {
             if (
@@ -169,52 +231,47 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
                 setLastAssistantMessageError('The response ended unexpectedly.');
             }
 
-            awaitingStreamEventRef.current = false;
-
-            setIsRunning(false);
-            setStreamRequest(null);
+            onConnectionLost();
+            closeTurn();
         },
+        onRequestAbort,
+        onRequestError: (status, _request, problemDetail) => {
+            if (onRequestError(status, problemDetail) || !turnActiveRef.current) {
+                return;
+            }
+
+            const reason = status === null ? 'Connection error occurred' : `HTTP ${status}`;
+
+            setLastAssistantMessageError(`Connection to the AI agent test failed: ${reason}`);
+            closeTurn();
+        },
+        onRequestSuccess,
     });
 
-    useEffect(() => {
-        if (connectionState === 'ERROR' && sseError) {
-            setLastAssistantMessageError(`Connection to the AI agent test failed: ${sseError}`);
-            setIsRunning(false);
-            setStreamRequest(null);
-        }
-    }, [connectionState, sseError, setLastAssistantMessageError]);
-
     const startTestRun = (input: string, attachments: NonNullable<ThreadMessageLike['attachments']>) => {
-        setIsRunning(true);
+        setJobKey(null);
+        beginTurn();
 
         try {
             setMessage({content: [], role: 'assistant'} as ThreadMessageLike);
 
             const request: SSERequestType = {
-                init: {
-                    body: JSON.stringify({
-                        attachments,
-                        conversationId,
-                        environmentId: currentEnvironmentId,
-                        message: input,
-                        workflowId: workflow.id,
-                        workflowNodeName: rootClusterElementNodeData?.workflowNodeName,
-                    }),
-                    headers: {'Content-Type': 'application/json'},
-                    method: 'POST',
-                },
-                url: '/api/platform/internal/ai-agent-tests',
+                init: getJsonPostInit({
+                    attachments,
+                    conversationId,
+                    environmentId: currentEnvironmentId,
+                    message: input,
+                    workflowId: workflow.id,
+                    workflowNodeName: rootClusterElementNodeData?.workflowNodeName,
+                }),
+                url: AI_AGENT_TESTS_URL,
             };
 
-            awaitingStreamEventRef.current = true;
-            questionShownRef.current = false;
-
-            setStreamRequest(request);
+            startRun(request);
         } catch (error) {
             console.error('Failed to build AI agent test request:', error);
 
-            setLastAssistantMessageError('Failed to send your message. Please try again.');
-            setIsRunning(false);
+            failTurn('Failed to send your message. Please try again.');
         }
     };
 
@@ -226,34 +283,52 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         const input = message.content[0].text;
         const attachments = message.attachments ?? [];
 
-        setMessage({attachments: [...attachments], content: input, role: 'user'});
+        setMessage({
+            attachments: [...attachments],
+            content: input,
+            role: 'user',
+            ...(isQuestionPending() ? {metadata: {custom: {answer: true}}} : {}),
+        });
 
+        if (answerQuestion(input)) {
+            if (attachments.length > 0) {
+                toast.warning('Attachments are not sent with an answer');
+            }
+
+            return;
+        }
+
+        reset();
         startTestRun(input, attachments);
     };
 
     const onEdit = async (message: AppendMessage) => {
-        const parentIndex = message.parentId != null ? Number.parseInt(message.parentId, 10) : -1;
-        const editedIndex = Number.isNaN(parentIndex) ? messages.length : parentIndex + 1;
-
-        truncateMessagesFrom(editedIndex);
+        reset();
+        truncateMessagesFrom(getMessageIndex(message.parentId) + 1);
 
         await onNew(message);
     };
 
     const onReload = async (parentId: string | null) => {
-        const parentIndex = getMessageIndex(parentId);
-        const parentMessage = messages[parentIndex];
+        const precedingMessages = messages.slice(0, getMessageIndex(parentId) + 1);
+        const userMessageIndex = precedingMessages.findLastIndex(
+            (message) => message.role === 'user' && !isAnswer(message)
+        );
+        const userMessage = messages[userMessageIndex];
 
-        if (parentMessage?.role !== 'user' || typeof parentMessage.content !== 'string') {
+        if (typeof userMessage?.content !== 'string') {
             toast.error('Could not resolve the message to refresh');
 
             return;
         }
 
-        truncateMessagesFrom(parentIndex + 1);
+        reset();
+        truncateMessagesFrom(userMessageIndex + 1);
 
-        startTestRun(parentMessage.content, parentMessage.attachments ?? []);
+        startTestRun(userMessage.content, userMessage.attachments ?? []);
     };
+
+    const onCancel = async () => reset();
 
     const runtime = useExternalStoreRuntime({
         adapters: {
@@ -262,10 +337,35 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         convertMessage,
         isRunning,
         messages,
+        onCancel,
         onEdit,
         onNew,
         onReload,
     });
 
-    return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+    const approvalResolution = useMemo(
+        () => ({
+            isTestRunActive,
+            resolveApproval: async (resumeId: string, payload: Record<string, unknown>) => {
+                await resolveApproval(resumeId, payload);
+
+                setApprovalRequestDecision(resumeId, payload.approved === true);
+            },
+        }),
+        [isTestRunActive, resolveApproval, setApprovalRequestDecision]
+    );
+
+    useEffect(() => reset, [reset]);
+
+    useEffect(() => {
+        window.addEventListener('pagehide', reset);
+
+        return () => window.removeEventListener('pagehide', reset);
+    }, [reset]);
+
+    return (
+        <ApprovalResolutionContext.Provider value={approvalResolution}>
+            <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+        </ApprovalResolutionContext.Provider>
+    );
 }

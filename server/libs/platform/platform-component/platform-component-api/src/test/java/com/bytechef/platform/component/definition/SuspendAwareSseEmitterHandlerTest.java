@@ -145,6 +145,31 @@ class SuspendAwareSseEmitterHandlerTest {
     }
 
     @Test
+    void testGetSuspendOrThrowReportsAnInterruptAndNotTheTimeoutThatFollowsIt() {
+        SseEmitter sseEmitter = mock(SseEmitter.class);
+
+        SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler = new SuspendAwareSseEmitterHandler(
+            emitter -> emitter.send("chunk"), mock(ActionContextAware.class));
+
+        suspendAwareSseEmitterHandler.handle(sseEmitter);
+
+        ArgumentCaptor<Runnable> timeoutListenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+
+        verify(sseEmitter).addTimeoutListener(timeoutListenerCaptor.capture());
+
+        suspendAwareSseEmitterHandler.markInterrupted();
+
+        Runnable timeoutListener = timeoutListenerCaptor.getValue();
+
+        timeoutListener.run();
+
+        assertThatThrownBy(() -> suspendAwareSseEmitterHandler.getSuspendOrThrow(7L))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("The streamed action of job 7 failed: The SSE stream was interrupted")
+            .hasCauseInstanceOf(InterruptedException.class);
+    }
+
+    @Test
     void testGetSuspendOrThrowReturnsNullWhenNothingSuspended() {
         ActionContextAware actionContext = mock(ActionContextAware.class);
 

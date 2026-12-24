@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -221,6 +223,33 @@ public class JobServiceIntTest {
         Job startedJob = jobService.setStatusToStarted(jobId);
 
         assertThat(startedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CREATED", "STARTED"
+    }, mode = EnumSource.Mode.EXCLUDE)
+    public void testSetStatusToStartedLeavesAnEndedJobAlone(Job.Status status) {
+        AtomicInteger guardCallCount = new AtomicInteger();
+
+        long jobId = saveResumableJob(status);
+
+        Job originalJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        Job job = newRefusingJobService(guardCallCount).setStatusToStarted(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(status);
+        assertThat(guardCallCount).hasValue(0);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(status);
+        assertThat(persistedJob.getCurrentTask()).isEqualTo(originalJob.getCurrentTask());
+        assertThat(persistedJob.getEndDate()).isEqualTo(originalJob.getEndDate());
+        assertThat(persistedJob.getStartDate()).isEqualTo(originalJob.getStartDate());
+        assertThat(persistedJob.getVersion()).isEqualTo(originalJob.getVersion());
     }
 
     @Test

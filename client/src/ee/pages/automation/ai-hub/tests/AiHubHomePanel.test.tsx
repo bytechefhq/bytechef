@@ -2,6 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {type AiHubWorkflowChatI} from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
+import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {AUTHORITIES} from '@/shared/constants';
 import {ReasoningEffort} from '@/shared/middleware/graphql';
@@ -138,6 +139,7 @@ describe('AiHubHomePanel', () => {
         navigateMock.mockReset();
 
         localStorage.clear();
+        useAiHubSettingsStore.setState({firstPage: false, firstPageMessageDismissed: false});
 
         aiHubChatsStore.getState().reset();
         authenticationStore.getState().reset();
@@ -149,6 +151,20 @@ describe('AiHubHomePanel', () => {
             data: {aiDefaultModel: {model: 'claude', provider: 'anthropic'}},
             isPending: false,
         };
+    });
+
+    it('offers to make the AI Hub the first page only when a provider is ready', () => {
+        const {unmount} = renderHome();
+
+        expect(screen.getByRole('region', {name: 'First page'})).toBeInTheDocument();
+
+        unmount();
+
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}, isPending: false};
+
+        renderHome();
+
+        expect(screen.queryByRole('region', {name: 'First page'})).not.toBeInTheDocument();
     });
 
     it('renders the welcome copy, the composer with its model picker, and the suggestions', () => {

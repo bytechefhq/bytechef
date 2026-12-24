@@ -132,10 +132,12 @@ class CurrentUserResolverIntTest {
         @Bean
         UserService userService(
             AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
-            PersistentTokenRepository persistentTokenRepository, UserRepository userRepository) {
+            PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
+            UserRepository userRepository) {
 
             return new UserServiceImpl(
-                authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, userRepository);
+                authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
+                userRepository);
         }
 
         @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

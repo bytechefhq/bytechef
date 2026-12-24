@@ -21,6 +21,7 @@ import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -39,7 +40,16 @@ class AssetFileSearchAssetProvider implements SearchAssetProvider {
 
     @Override
     public List<AssetFileSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
-        return assetFileService.searchByName(query, limit, workspaceIds)
+        return search(query, limit, workspaceIds, null);
+    }
+
+    @Override
+    public List<AssetFileSearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
+        Integer environment = environmentId == null ? null : environmentId.intValue();
+
+        return assetFileService.searchByName(query, limit, workspaceIds, environment)
             .stream()
             .map(assetFile -> new AssetFileSearchResult(
                 assetFile.getId(), assetFile.getName(), assetFile.getDescription(), assetFile.getWorkspaceId()))

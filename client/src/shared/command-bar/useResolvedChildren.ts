@@ -19,6 +19,7 @@ interface ResolvedChildrenI {
     isBelowMinimum: boolean;
     isLoading: boolean;
     minQueryLength: number;
+    resolvedQuery?: string;
 }
 
 const INITIAL_RESOLUTION: ResolutionI = {children: undefined, failed: false, query: '', results: []};
@@ -66,5 +67,6 @@ export function useResolvedChildren(children: CommandChildrenI | undefined, quer
         isBelowMinimum,
         isLoading: !isBelowMinimum && !isCurrent,
         minQueryLength,
+        resolvedQuery: isSameChildren ? resolution.query : undefined,
     };
 }

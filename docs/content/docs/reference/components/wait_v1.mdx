@@ -60,8 +60,8 @@ Name: atSpecifiedTime
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| data | | OBJECT <details> <summary> Properties </summary> &#123;DATE_TIME\(dateTime), STRING\(timezone)&#125; </details> |  | false |
-| resumed | null | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Whether the workflow was resumed by a webhook call. | false |
+| dateTime | Date and Time | DATE_TIME | The date and time to wait until before resuming workflow execution. | true |
+| timezone | Timezone | STRING <details> <summary> Options </summary> <span>Etc/GMT+0</span>, <span>Etc/GMT-1</span>, <span>Etc/GMT-2</span>, <span>Etc/GMT-3</span>, <span>Etc/GMT-4</span>, <span>Etc/GMT-5</span>, <span>Etc/GMT-6</span>, <span>Etc/GMT-7</span>, <span>Etc/GMT-8</span>, <span>Etc/GMT-9</span>, <span>Etc/GMT-10</span>, <span>Etc/GMT-11</span>, <span>Etc/GMT-12</span>, <span>Etc/GMT-13</span>, <span>Etc/GMT-14</span>, <span>Etc/GMT+1</span>, <span>Etc/GMT+2</span>, <span>Etc/GMT+3</span>, <span>Etc/GMT+4</span>, <span>Etc/GMT+5</span>, <span>Etc/GMT+6</span>, <span>Etc/GMT+7</span>, <span>Etc/GMT+8</span>, <span>Etc/GMT+9</span>, <span>Etc/GMT+10</span>, <span>Etc/GMT+11</span>, <span>Etc/GMT+12</span> </details> | The timezone in which the specified date and time should be interpreted. | true |
 
 #### Example JSON Structure
 ```json
@@ -69,11 +69,8 @@ Name: atSpecifiedTime
   "label" : "At Specified Time",
   "name" : "atSpecifiedTime",
   "parameters" : {
-    "data" : {
-      "dateTime" : "2021-01-01T00:00:00",
-      "timezone" : ""
-    },
-    "resumed" : false
+    "dateTime" : "2021-01-01T00:00:00",
+    "timezone" : ""
   },
   "type" : "wait/v1/atSpecifiedTime"
 }

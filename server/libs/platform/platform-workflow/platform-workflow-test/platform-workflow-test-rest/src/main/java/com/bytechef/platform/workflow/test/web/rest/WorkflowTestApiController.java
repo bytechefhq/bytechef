@@ -23,8 +23,9 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
@@ -75,25 +76,25 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     private final Cache<String, List<SseEmitter.SseEventBuilder>> pendingEvents = createCache();
     private final Cache<String, String> resumedStreamKeys = createCache();
     private final Cache<String, CompletableFuture<WorkflowTestExecutionDTO>> workflowExecutions = createCache();
-    private final TempFileStorage tempFileStorage;
+    private final EditorTempFileStorage editorTempFileStorage;
     private final TestWorkflowExecutor testWorkflowExecutor;
     private final WorkflowService workflowService;
 
     @Autowired
     @SuppressFBWarnings("EI")
     public WorkflowTestApiController(
-        TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+        EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
         WorkflowService workflowService) {
 
-        this(tempFileStorage, testWorkflowExecutor, workflowService, 100);
+        this(editorTempFileStorage, testWorkflowExecutor, workflowService, 100);
     }
 
     @SuppressFBWarnings("EI")
     public WorkflowTestApiController(
-        TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+        EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
         WorkflowService workflowService, int maxPendingEvents) {
 
-        this.tempFileStorage = tempFileStorage;
+        this.editorTempFileStorage = editorTempFileStorage;
         this.testWorkflowExecutor = testWorkflowExecutor;
         this.workflowService = workflowService;
         this.maxPendingEvents = Math.max(1, maxPendingEvents);
@@ -172,10 +173,10 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     @PostMapping(
         value = "/workflow-tests/{jobId}/resume", consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<SseEmitter> resumeWorkflowTest(
+    public ResponseEntity<?> resumeWorkflowTest(
         @PathVariable String jobId, @RequestBody Map<String, Object> resumeData) {
 
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -196,6 +197,8 @@ public class WorkflowTestApiController implements WorkflowTestApi {
                     resumedStreamKeys.put(key, streamKey);
                 },
                 jobKey -> whenResumedStreamComplete(key, streamKey));
+        } catch (ApprovalInputException approvalInputException) {
+            return TestRunResumeResponses.invalidApprovalInput(approvalInputException);
         } finally {
             if (testRunResumeOutcome != TestRunResumeOutcome.RESUMED) {
                 whenResumedStreamComplete(key, streamKey);
@@ -206,15 +209,14 @@ public class WorkflowTestApiController implements WorkflowTestApi {
             case RESUMED -> ResponseEntity.ok(emitter);
             case GONE -> ResponseEntity.status(HttpStatus.GONE)
                 .build();
-            case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .build();
+            case FORBIDDEN -> TestRunResumeResponses.ownerRequired();
         };
     }
 
     @Override
     @PostMapping(value = "/workflow-tests/{jobId}/stop")
     public ResponseEntity<Void> stopWorkflowTest(@PathVariable String jobId) {
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -223,9 +225,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
 
         CompletableFuture<WorkflowTestExecutionDTO> future = workflowExecutions.getIfPresent(key);
 
-        if (future != null && !future.isDone()) {
-            future.cancel(true);
-        } else {
+        if (future == null || !future.cancel(true)) {
             testWorkflowExecutor.stop(Long.parseLong(jobId));
 
             try {
@@ -260,7 +260,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
                 if (triggerInputs.containsKey("attachments")) {
                     try {
                         triggerInputs.put(
-                            "attachments", TestAttachmentUtils.getFileEntries(tempFileStorage, triggerInputs));
+                            "attachments", TestAttachmentUtils.getFileEntries(editorTempFileStorage, triggerInputs));
                     } catch (Exception exception) {
                         throw new IllegalArgumentException("Failed to process test attachments", exception);
                     }

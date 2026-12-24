@@ -8,6 +8,7 @@
 package com.bytechef.ee.tenant.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
 import com.bytechef.ee.tenant.repository.TenantDeletionRepository;
@@ -16,6 +17,8 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.Tenancy;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.time.Instant;
 import java.util.List;
 import javax.sql.DataSource;
@@ -23,8 +26,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -46,10 +53,19 @@ class MultiTenantServiceIntTest {
     private DataSource dataSource;
 
     @Autowired
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private LiquibaseProperties liquibaseProperties;
+
+    @Autowired
     private MultiTenantService multiTenantService;
 
     @Autowired
     private TenantDeletionRepository tenantDeletionRepository;
+
+    @Autowired
+    private ResourceLoader resourceLoader;
 
     @Autowired
     private TenantRepository tenantRepository;
@@ -66,10 +82,11 @@ class MultiTenantServiceIntTest {
     void afterEach() {
         TenantContext.resetCurrentTenantId();
 
-        tenantRepository.deleteTenant("000001");
-        tenantRepository.deleteTenant("000002");
-
         jdbcTemplate.update("DELETE FROM public.tenant_deletion");
+
+        for (String tenantId : tenantRepository.findTenantIds()) {
+            tenantRepository.deleteTenant(tenantId);
+        }
     }
 
     @Test
@@ -102,6 +119,41 @@ class MultiTenantServiceIntTest {
     }
 
     @Test
+    void testCreateTenantDropsSchemaWhenEventListenerFails() {
+        IllegalStateException listenerException = new IllegalStateException("Tenant listener failed");
+
+        MultiTenantService failingMultiTenantService = createMultiTenantService(
+            event -> {
+                assertThat(tenantRepository.findTenantIds()).contains("000003");
+                assertThat(countAppliedChangeSets("bytechef_000003")).isEqualTo(2);
+
+                throw listenerException;
+            },
+            resourceLoader);
+
+        assertThatThrownBy(failingMultiTenantService::createTenant).isSameAs(listenerException);
+
+        assertThat(tenantRepository.findTenantIds()).containsExactlyInAnyOrder("000001", "000002");
+
+        assertTenantCanBeCreated();
+    }
+
+    @Test
+    void testCreateTenantDropsSchemaWhenChangelogFails() throws Exception {
+        try (URLClassLoader emptyClassLoader = new URLClassLoader(new URL[0], null)) {
+            MultiTenantService failingMultiTenantService = createMultiTenantService(
+                eventPublisher, new DefaultResourceLoader(emptyClassLoader));
+
+            assertThatThrownBy(failingMultiTenantService::createTenant)
+                .hasStackTraceContaining("config/liquibase/master.xml");
+        }
+
+        assertThat(tenantRepository.findTenantIds()).containsExactlyInAnyOrder("000001", "000002");
+
+        assertTenantCanBeCreated();
+    }
+
+    @Test
     void testLoadChangelogRunsEachTenantWithinItsTenantContext() {
         multiTenantService.loadChangelog(List.of("000001", "000002"), Tenancy.MULTITENANT);
 
@@ -126,6 +178,13 @@ class MultiTenantServiceIntTest {
         assertThat(fetchProbeTenantIds("bytechef_000001")).containsExactly("000001");
     }
 
+    private void assertTenantCanBeCreated() {
+        assertThat(multiTenantService.createTenant()).isEqualTo("000003");
+
+        assertThat(tenantRepository.findTenantIds()).containsExactlyInAnyOrder("000001", "000002", "000003");
+        assertThat(countAppliedChangeSets("bytechef_000003")).isEqualTo(2);
+    }
+
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private void createUserTable(String schema) {
         jdbcTemplate.execute("CREATE TABLE " + schema + ".user (email VARCHAR(255), login VARCHAR(255))");
@@ -137,6 +196,17 @@ class MultiTenantServiceIntTest {
             "SELECT COUNT(*) FROM " + schema + ".databasechangelog WHERE id LIKE '20261031000000%'", Integer.class);
 
         return count == null ? 0 : count;
+    }
+
+    private MultiTenantService createMultiTenantService(
+        ApplicationEventPublisher applicationEventPublisher, ResourceLoader changelogResourceLoader) {
+
+        MultiTenantService newMultiTenantService = new MultiTenantService(
+            dataSource, applicationEventPublisher, liquibaseProperties, tenantRepository);
+
+        newMultiTenantService.setResourceLoader(changelogResourceLoader);
+
+        return newMultiTenantService;
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

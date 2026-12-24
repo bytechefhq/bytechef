@@ -51,14 +51,14 @@ public class SelectClusterElementPropertyOptionToolCallback implements ToolCallb
     private static final Logger log = LoggerFactory.getLogger(SelectClusterElementPropertyOptionToolCallback.class);
 
     private static final String DESCRIPTION = """
-        Ask the user to PICK a value for a CLUSTER ELEMENT property that has a dynamic option list (its descriptor
-        shows "lookupRequired": true), e.g. knowledgeBaseId on the knowledgeBase vectorStore element. The client
-        renders a searchable dropdown of ALL options fetched for the element; the user's pick (its real value/id) is
-        captured as their next message. Pass the element's componentName and its clusterElementName (the part after
-        the version in its type "<componentName>/v<version>/<clusterElementName>"). Satisfy any "lookupDependsOn"
-        siblings via inputParameters and pass connectionId when required. Pass the canonical property name, never the
-        human label. Use this instead of hand-building askUserQuestion for option properties. On a wrong name the tool
-        returns cluster_element_not_found / property_not_found with the valid names; retry with one of those.""";
+        Ask the user to PICK a value for a CLUSTER ELEMENT property whose descriptor shows "lookupRequired":
+        true, e.g. knowledgeBaseId on the knowledgeBase vectorStore element. clusterElementName is the part
+        after the version in the element's type "<componentName>/v<version>/<clusterElementName>". The client
+        renders a searchable dropdown of ALL options, and the user's pick (its real value/id) arrives as their
+        next message. Satisfy any "lookupDependsOn" siblings via inputParameters and pass connectionId when
+        required. Pass the canonical names from the descriptor, never the human labels. Use this instead of
+        hand-building askUserQuestion for option properties. On cluster_element_not_found / property_not_found
+        retry with one of the valid names the tool returns.""";
 
     private static final String INPUT_SCHEMA = """
         {

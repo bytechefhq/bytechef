@@ -53,6 +53,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
@@ -140,6 +141,10 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
+        ChildJobPrincipalFactory syncChildJobPrincipalFactory = new SyncChildJobPrincipalFactory(
+            childJobPrincipalFactory, contextService, coordinatorEventPublisher, jobFacadeFactory, jobService,
+            principalJobFacadeProvider::getObject, taskExecutionService, taskFileStorage, workflowService);
+
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
             getAdditionalApplicationEventListeners(
@@ -152,7 +157,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             getTaskDispatcherPreSendProcessors(
                 jobService, taskDispatcherPreSendProcessors, workflowTestConfigurationService),
             getTaskDispatcherResolverFactories(
-                childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
+                syncChildJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
                 jobService, subflowAiAgentDataSource, subflowResolver, taskExecutionService, taskFileStorage),
             taskExecutionService, taskExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService);
 

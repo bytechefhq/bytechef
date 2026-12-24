@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.configuration.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,8 @@ import com.bytechef.atlas.configuration.domain.Workflow.Format;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
@@ -34,6 +37,7 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -121,6 +125,53 @@ class WorkflowTestConfigurationFacadeClusterElementConnectionTest {
             "workflow1", "sendChannelMessage_1", "slack", 8L, false, 0L);
     }
 
+    @Test
+    void testRemovesTheConnectionOfAnotherComponentWhenAClusterElementChangesItsComponent() {
+        WorkflowTestConfigurationConnection taskConnection = new WorkflowTestConfigurationConnection(
+            8L, "slack", "sendChannelMessage_1");
+
+        assertThat(
+            getRemainingConnections(
+                "openAi", new WorkflowTestConfigurationConnection(7L, "model_1", "aiAgent_1"), taskConnection))
+                    .containsExactly(taskConnection);
+    }
+
+    @Test
+    void testKeepsTheConnectionOfTheSameComponent() {
+        WorkflowTestConfigurationConnection modelConnection = new WorkflowTestConfigurationConnection(
+            7L, "model_1", "aiAgent_1");
+
+        assertThat(getRemainingConnections("anthropic", modelConnection)).containsExactly(modelConnection);
+    }
+
+    @Test
+    void testKeepsAConnectionThatCannotBeRead() {
+        WorkflowTestConfigurationConnection modelConnection = new WorkflowTestConfigurationConnection(
+            9L, "model_1", "aiAgent_1");
+
+        assertThat(getRemainingConnections("anthropic", modelConnection)).containsExactly(modelConnection);
+    }
+
+    private List<WorkflowTestConfigurationConnection> getRemainingConnections(
+        String modelConnectionComponentName, WorkflowTestConfigurationConnection... connections) {
+
+        WorkflowTestConfiguration workflowTestConfiguration = new WorkflowTestConfiguration();
+
+        workflowTestConfiguration.setConnections(List.of(connections));
+
+        when(workflowTestConfigurationService.getWorkflowTestConfigurations("workflow1"))
+            .thenReturn(List.of(workflowTestConfiguration));
+
+        stubConnection(7L, modelConnectionComponentName);
+        stubConnection(8L, "slack");
+
+        workflowTestConfigurationFacade.removeUnusedWorkflowTestConfigurationConnections(AGENT_WORKFLOW);
+
+        verify(workflowTestConfigurationService).saveWorkflowTestConfiguration(workflowTestConfiguration);
+
+        return workflowTestConfiguration.getConnections();
+    }
+
     private static ObjectProvider<WorkflowConnectionAccessResolver> createGrantingWorkflowConnectionAccessResolvers() {
         WorkflowConnectionAccessResolver workflowConnectionAccessResolver =
             (workflowId, connectionId, environmentId) -> ConnectionAccess.GRANTED;
@@ -136,6 +187,7 @@ class WorkflowTestConfigurationFacadeClusterElementConnectionTest {
 
         connection.setComponentName(componentName);
 
+        when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(connection));
         when(connectionService.getConnection(connectionId)).thenReturn(connection);
     }
 }

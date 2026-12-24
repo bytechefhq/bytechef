@@ -37,6 +37,7 @@ const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => {
     return message;
 };
 
+const ERROR_MESSAGE = 'Something went wrong. Please try again.';
 const WAITING_MESSAGE = 'The workflow is waiting for a response before it can continue.';
 
 const attachmentAdapter = new CompositeAttachmentAdapter([
@@ -86,10 +87,24 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             }))
         );
 
-    const handleError = useCallback(() => {
-        setIsRunning(false);
-        setStreamRequest(null);
-    }, []);
+    const showErrorMessage = useCallback(() => {
+        if (hasLastAssistantMessageText(useChatStore.getState().messages)) {
+            appendToLastAssistantMessage(`\n\n${ERROR_MESSAGE}`);
+        } else {
+            setLastAssistantMessageContent(ERROR_MESSAGE);
+        }
+    }, [appendToLastAssistantMessage, setLastAssistantMessageContent]);
+
+    const handleError = useCallback(
+        (data: unknown) => {
+            console.error('The workflow run failed:', data);
+
+            showErrorMessage();
+            setIsRunning(false);
+            setStreamRequest(null);
+        },
+        [showErrorMessage]
+    );
 
     const handleResult = useCallback(
         (data: unknown) => {
@@ -239,11 +254,15 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
                 setMessage({content: '', role: 'assistant'});
 
                 void drainSseResponse(response, eventHandlers)
-                    .catch((drainError) => console.error('Failed to stream the resumed run:', drainError))
+                    .catch((drainError) => {
+                        console.error('Failed to stream the resumed run:', drainError);
+
+                        showErrorMessage();
+                    })
                     .finally(() => setIsRunning(false));
             }
         },
-        [eventHandlers, setMessage]
+        [eventHandlers, setMessage, showErrorMessage]
     );
 
     const approvalResolution = useMemo(() => ({resolveApproval}), [resolveApproval]);
@@ -333,37 +352,43 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
                 });
             } else {
                 // Non-SSE mode: regular HTTP fetch
-                const result = await fetch(webhookUrl, {
-                    body: formData,
-                    method: 'POST',
-                }).then(async (res) => {
-                    if (res.status >= 400) {
-                        const result = await res.json();
+                try {
+                    const result = await fetch(webhookUrl, {
+                        body: formData,
+                        method: 'POST',
+                    }).then(async (res) => {
+                        if (res.status >= 400) {
+                            const result = await res.json();
 
-                        return {
-                            error: {
-                                detail: result.detail,
-                                message: 'An error occurred',
-                            },
-                        };
-                    } else {
-                        return res.json();
-                    }
-                });
+                            return {
+                                error: {
+                                    detail: result.detail,
+                                    message: 'An error occurred',
+                                },
+                            };
+                        } else {
+                            return res.json();
+                        }
+                    });
 
-                const content =
-                    result?.message ??
-                    (result?.error
-                        ? (result.error.message ?? 'An error occurred') +
-                          (result.error.detail ? '\n' + result.error.detail : '')
-                        : 'An unknown error occurred');
+                    const content =
+                        result?.message ??
+                        (result?.error
+                            ? (result.error.message ?? 'An error occurred') +
+                              (result.error.detail ? '\n' + result.error.detail : '')
+                            : 'An unknown error occurred');
 
-                setMessage({
-                    content,
-                    role: 'assistant',
-                });
+                    setMessage({
+                        content,
+                        role: 'assistant',
+                    });
+                } catch (error) {
+                    console.error('Failed to send the message:', error);
 
-                setIsRunning(false);
+                    setMessage({content: ERROR_MESSAGE, role: 'assistant'});
+                } finally {
+                    setIsRunning(false);
+                }
             }
         },
         [eventHandlers, setMessage, sseEnabled, webhookUrl]
@@ -386,13 +411,19 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
 
     const aui = useAui({suggestions: Suggestions(suggestions ?? [])}, {parent: null});
 
-    const {connectionState} = useSSE(sseEnabled ? streamRequest : null, {eventHandlers});
+    const {connectionState, error: connectionError} = useSSE(sseEnabled ? streamRequest : null, {eventHandlers});
 
     useEffect(() => {
+        if (sseEnabled && connectionState === 'ERROR') {
+            console.error('The request failed:', connectionError);
+
+            showErrorMessage();
+        }
+
         if (sseEnabled && (connectionState === 'CLOSED' || connectionState === 'ERROR')) {
             setIsRunning(false);
         }
-    }, [connectionState, sseEnabled]);
+    }, [connectionError, connectionState, showErrorMessage, sseEnabled]);
 
     return (
         <AutomationChatContext.Provider value={contextValue}>

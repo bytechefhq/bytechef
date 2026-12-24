@@ -1,30 +1,40 @@
 import {ResumeError, TEST_RUN_ENDED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {SSERequestType} from '@/shared/hooks/useSSE';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {
     ApprovalRequestEventI,
     AskUserQuestionEventI,
+    AskUserQuestionI,
+    ResumeFailureI,
     formatAskUserQuestionMessage,
+    getCalledWorkflowMessage,
     getResumeFailure,
 } from '@/shared/util/assistant-message-utils';
+import {
+    INVALID_APPROVAL_INPUT_ERROR_CODE,
+    type ProblemDetailI,
+    TEST_RUN_OWNER_REQUIRED_ERROR_CODE,
+} from '@/shared/util/problem-detail-utils';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
+import {getStartedRunId, withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
 import {getTestRunResumeRequest} from '@/shared/util/testWorkflow-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
-const TEST_RUN_EXPIRED_MESSAGE = 'This test run expired. Send the message again.';
-const TEST_RUN_FORBIDDEN_MESSAGE = 'Only the person who started this test run can answer it.';
-
-const workflowTestApi = new WorkflowTestApi();
+const TEST_RUN_EXPIRED_MESSAGE = 'This test run has ended or expired. Send the message again.';
+const TEST_RUN_OWNER_REQUIRED_MESSAGE = 'Only the person who started this test run can answer it.';
 
 export interface UseTestRunInteractionsPropsI {
+    closeStream: () => void;
     getResumeRequest?: (jobId: string, payload: Record<string, unknown>) => {init: RequestInit; url: string};
     onPaused: () => void;
+    onPausedChange?: (paused: boolean) => void;
     onResumed: () => void;
     placeAssistantContent: (content: ThreadMessageLike['content']) => void;
     removeLastAssistantMessage: () => void;
     setMessage: (message: ThreadMessageLike) => void;
-    setStreamRequest: (request: {init?: RequestInit; url: string} | null) => void;
-    stopPausedRun?: (jobId: string) => Promise<void>;
+    setStreamRequest: (request: SSERequestType) => void;
+    stopRun?: (jobId: string) => Promise<void>;
 }
 
 export interface UseTestRunInteractionsResultI {
@@ -34,12 +44,22 @@ export interface UseTestRunInteractionsResultI {
         ask_user_question: (data: unknown) => void;
         suspended: (data: unknown) => void;
     };
+    isQuestionPending: () => boolean;
     isTestRunActive: (resumeId: string) => boolean;
+    onConnectionLost: () => void;
     onRequestAbort: (request: SSERequestType) => void;
-    onRequestError: (status: number | null) => boolean;
+    onRequestError: (status: number | null, problemDetail?: ProblemDetailI | null) => boolean;
     onRequestSuccess: () => void;
+    onRunEnded: () => void;
+    onRunStarted: (data: unknown) => void;
     reset: () => void;
+    resetPausedRun: () => void;
     resolveApproval: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
+    startRun: (request: NonNullable<SSERequestType>) => void;
+}
+
+interface ActiveRunI {
+    runId?: string;
 }
 
 interface PendingApprovalI {
@@ -55,8 +75,6 @@ interface PendingResumeI {
     request: SSERequestType;
 }
 
-const stopWorkflowTest = (jobId: string) => workflowTestApi.stopWorkflowTest({jobId});
-
 const isApprovalRequestEvent = (data: unknown): data is ApprovalRequestEventI & {jobId: string} => {
     if (typeof data !== 'object' || data === null) {
         return false;
@@ -67,6 +85,20 @@ const isApprovalRequestEvent = (data: unknown): data is ApprovalRequestEventI & 
     return typeof jobId === 'string' && typeof resumeId === 'string';
 };
 
+const isAskUserQuestion = (data: unknown): data is AskUserQuestionI => {
+    if (typeof data !== 'object' || data === null) {
+        return false;
+    }
+
+    const {options, question} = data as Partial<AskUserQuestionI>;
+
+    return (
+        typeof question === 'string' &&
+        Array.isArray(options) &&
+        options.every((option) => typeof option === 'object' && option !== null)
+    );
+};
+
 const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & {jobId: string} => {
     if (typeof data !== 'object' || data === null) {
         return false;
@@ -74,23 +106,61 @@ const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & 
 
     const {jobId, questions} = data as Partial<AskUserQuestionEventI>;
 
-    return typeof jobId === 'string' && Array.isArray(questions);
+    return typeof jobId === 'string' && Array.isArray(questions) && questions.every(isAskUserQuestion);
 };
 
 const isSuspendedEvent = (data: unknown): data is {jobId: string} =>
     typeof data === 'object' && data !== null && typeof (data as {jobId?: unknown}).jobId === 'string';
 
-const getStatusMessage = (status: number | null): string | undefined => {
+const getStatusMessage = (status: number | null, problemDetail?: ProblemDetailI | null): string | undefined => {
     if (status === 410) {
         return TEST_RUN_EXPIRED_MESSAGE;
     }
 
-    return status === 403 ? TEST_RUN_FORBIDDEN_MESSAGE : undefined;
+    return status === 403 && problemDetail?.errorCode === TEST_RUN_OWNER_REQUIRED_ERROR_CODE
+        ? TEST_RUN_OWNER_REQUIRED_MESSAGE
+        : undefined;
+};
+
+const getApprovalError = (status: number | null, problemDetail?: ProblemDetailI | null): Error => {
+    const statusMessage = getStatusMessage(status, problemDetail);
+
+    if (statusMessage) {
+        return new Error(statusMessage);
+    }
+
+    if (problemDetail?.errorCode === INVALID_APPROVAL_INPUT_ERROR_CODE && problemDetail.detail) {
+        return new Error(problemDetail.detail);
+    }
+
+    return status === null
+        ? new ResumeError(status)
+        : new Error(`Failed to submit your decision (HTTP ${status}). Please try again.`);
+};
+
+const getAnswerFailure = (status: number | null, problemDetail?: ProblemDetailI | null): ResumeFailureI => {
+    const statusMessage = getStatusMessage(status, problemDetail);
+
+    if (statusMessage) {
+        return {message: statusMessage, retryable: false};
+    }
+
+    if (status === 400) {
+        return {message: `Failed to submit your answer (HTTP ${status}).`, retryable: false};
+    }
+
+    if (status === 403) {
+        return {message: `Failed to submit your answer (HTTP ${status}). Please send it again.`, retryable: true};
+    }
+
+    return getResumeFailure(status);
 };
 
 export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): UseTestRunInteractionsResultI {
     const [jobIds, setJobIds] = useState<ReadonlyMap<string, string>>(new Map());
 
+    const activeRunRef = useRef<ActiveRunI | null>(null);
+    const failedStopRunIdsRef = useRef(new Set<string>());
     const jobIdsRef = useRef<ReadonlyMap<string, string>>(jobIds);
     const pausedJobIdRef = useRef<string | null>(null);
     const pendingQuestionJobIdRef = useRef<string | null>(null);
@@ -112,7 +182,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                     return;
                 }
 
-                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId} = data;
+                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId, workflowLabel} = data;
 
                 pausedJobIdRef.current = jobId;
 
@@ -130,6 +200,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                             jobId,
                             kind: 'approval-request',
                             resumeId,
+                            workflowLabel,
                         },
                         type: 'data-approval-request',
                     },
@@ -145,11 +216,20 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                 pausedJobIdRef.current = data.jobId;
                 pendingQuestionJobIdRef.current = data.jobId;
 
-                propsRef.current.placeAssistantContent(formatAskUserQuestionMessage(data));
+                const questionMessage = formatAskUserQuestionMessage(data);
+
+                propsRef.current.placeAssistantContent(
+                    data.workflowLabel
+                        ? `${getCalledWorkflowMessage(data.workflowLabel)}\n\n${questionMessage}`
+                        : questionMessage
+                );
             },
             suspended: (data: unknown) => {
                 if (isSuspendedEvent(data)) {
+                    activeRunRef.current = null;
                     pausedJobIdRef.current = data.jobId;
+
+                    propsRef.current.onPausedChange?.(true);
                 }
 
                 propsRef.current.onPaused();
@@ -187,44 +267,58 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         [startResume]
     );
 
+    const isQuestionPending = useCallback(() => pendingQuestionJobIdRef.current !== null, []);
+
     const isTestRunActive = useCallback((resumeId: string) => jobIds.has(resumeId), [jobIds]);
 
-    const onRequestError = useCallback((status: number | null) => {
-        const pendingResume = pendingResumeRef.current;
-
-        if (!pendingResume) {
-            return false;
+    const onConnectionLost = useCallback(() => {
+        if (!activeRunRef.current?.runId) {
+            activeRunRef.current = null;
         }
+    }, []);
 
-        pendingResumeRef.current = null;
+    const onRequestError = useCallback(
+        (status: number | null, problemDetail?: ProblemDetailI | null) => {
+            const pendingResume = pendingResumeRef.current;
 
-        if (status === 410) {
-            pausedJobIdRef.current = null;
-        }
+            if (!pendingResume) {
+                onConnectionLost();
 
-        const {approval, jobId} = pendingResume;
-        const {onPaused, removeLastAssistantMessage, setMessage} = propsRef.current;
-        const statusMessage = getStatusMessage(status);
+                return false;
+            }
 
-        removeLastAssistantMessage();
-        onPaused();
+            pendingResumeRef.current = null;
 
-        if (approval) {
-            approval.reject(statusMessage ? new Error(statusMessage) : new ResumeError(status));
+            if (status === 410) {
+                pausedJobIdRef.current = null;
+
+                propsRef.current.onPausedChange?.(false);
+            }
+
+            const {approval, jobId} = pendingResume;
+            const {onPaused, removeLastAssistantMessage, setMessage} = propsRef.current;
+
+            removeLastAssistantMessage();
+            onPaused();
+
+            if (approval) {
+                approval.reject(getApprovalError(status, problemDetail));
+
+                return true;
+            }
+
+            const {message, retryable} = getAnswerFailure(status, problemDetail);
+
+            if (retryable) {
+                pendingQuestionJobIdRef.current = jobId;
+            }
+
+            setMessage({content: message, role: 'assistant'});
 
             return true;
-        }
-
-        const {message, retryable} = getResumeFailure(status);
-
-        if (retryable) {
-            pendingQuestionJobIdRef.current = jobId;
-        }
-
-        setMessage({content: statusMessage || message, role: 'assistant'});
-
-        return true;
-    }, []);
+        },
+        [onConnectionLost]
+    );
 
     const onRequestAbort = useCallback(
         (request: SSERequestType) => {
@@ -242,8 +336,11 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             return;
         }
 
+        activeRunRef.current = {runId: pendingResume.jobId};
         pausedJobIdRef.current = null;
         pendingResumeRef.current = null;
+
+        propsRef.current.onPausedChange?.(false);
 
         const {approval} = pendingResume;
 
@@ -258,19 +355,38 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         }
     }, [updateJobIds]);
 
-    const reset = useCallback(() => {
-        const pausedJobId = pausedJobIdRef.current;
-        const pendingResume = pendingResumeRef.current;
-        const {
-            onPaused,
-            removeLastAssistantMessage,
-            setStreamRequest,
-            stopPausedRun = stopWorkflowTest,
-        } = propsRef.current;
+    const onRunEnded = useCallback(() => {
+        activeRunRef.current = null;
+    }, []);
 
+    const onRunStarted = useCallback((data: unknown) => {
+        activeRunRef.current = {runId: getStartedRunId(data)};
+    }, []);
+
+    const stopTestRun = useCallback((runId: string) => {
+        const {stopRun = stopWorkflowTestRun} = propsRef.current;
+
+        failedStopRunIdsRef.current.delete(runId);
+
+        stopRun(runId).catch((error) => {
+            failedStopRunIdsRef.current.add(runId);
+
+            reportFailedTestRunStop(error);
+        });
+    }, []);
+
+    const reset = useCallback(() => {
+        const activeRun = activeRunRef.current;
+        const pendingResume = pendingResumeRef.current;
+        const runId = pausedJobIdRef.current ?? activeRun?.runId;
+        const {closeStream, onPaused, removeLastAssistantMessage, setStreamRequest} = propsRef.current;
+
+        activeRunRef.current = null;
         pausedJobIdRef.current = null;
         pendingQuestionJobIdRef.current = null;
         pendingResumeRef.current = null;
+
+        propsRef.current.onPausedChange?.(false);
 
         if (jobIdsRef.current.size > 0) {
             updateJobIds(new Map());
@@ -278,18 +394,28 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
         if (pendingResume) {
             removeLastAssistantMessage();
-            setStreamRequest(null);
-            onPaused();
 
             pendingResume.approval?.reject(new Error(TEST_RUN_ENDED_MESSAGE));
         }
 
-        if (pausedJobId) {
-            stopPausedRun(pausedJobId).catch((error) => {
-                console.error('Failed to stop the paused test run:', error);
-            });
+        if (pendingResume || activeRun) {
+            closeStream();
+            setStreamRequest(null);
+            onPaused();
         }
-    }, [updateJobIds]);
+
+        [...failedStopRunIdsRef.current].forEach(stopTestRun);
+
+        if (runId) {
+            stopTestRun(runId);
+        }
+    }, [stopTestRun, updateJobIds]);
+
+    const resetPausedRun = useCallback(() => {
+        if (pausedJobIdRef.current) {
+            reset();
+        }
+    }, [reset]);
 
     const resolveApproval = useCallback(
         (resumeId: string, payload: Record<string, unknown>) => {
@@ -324,6 +450,15 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         [startResume]
     );
 
+    const startRun = useCallback(
+        (request: NonNullable<SSERequestType>) => {
+            activeRunRef.current = {};
+
+            propsRef.current.setStreamRequest(withStopOnAbandonedStart(request, stopTestRun));
+        },
+        [stopTestRun]
+    );
+
     useEffect(() => {
         propsRef.current = props;
     }, [props]);
@@ -331,11 +466,17 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     return {
         answerQuestion,
         eventHandlers,
+        isQuestionPending,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
+        resetPausedRun,
         resolveApproval,
+        startRun,
     };
 }

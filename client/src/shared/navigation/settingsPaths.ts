@@ -51,7 +51,7 @@ export const AI_HUB_TOOLS_SETTINGS_PATH = `${AI_HUB_SETTINGS_PATH}/tools`;
 
 export const AI_HUB_TOOL_APPROVALS_SETTINGS_PATH = `${AI_HUB_SETTINGS_PATH}/tool-approvals`;
 
-const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
+export const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
     '/automation/settings/workspace-api-keys': '/automation/settings/workspace-api-keys2',
     '/automation/settings/workspaces': '/automation/settings/workspaces2',
     '/embedded/settings/ai/memories': '/embedded/settings/ai/memories2',

@@ -7,4 +7,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("tools.jackson.core:jackson-databind")
     implementation(project(":server:libs:core:message:message-broker:message-broker-api"))
+
+    testImplementation("org.testcontainers:junit-jupiter")
 }

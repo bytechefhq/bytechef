@@ -51,6 +51,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -588,6 +589,64 @@ class SuspendableToolCallingManagerTest {
     }
 
     @Test
+    void testAnInterruptedToolCallEndsTheTurnAndLeavesTheRestOfTheRoundUnexecuted() {
+        List<String> executedToolNames = new ArrayList<>();
+
+        ToolCallingManager delegate = mockInterruptingDelegate(executedToolNames);
+
+        SuspendableToolCallingManager manager = new SuspendableToolCallingManager(
+            delegate, mockSuspendableContext(new AtomicReference<>()));
+
+        ChatResponse response = toolCallResponse(toolCall("call_a", "lookUp"), toolCall("call_b", "deleteRecord"));
+
+        try {
+            assertThrows(CancellationException.class, () -> manager.executeToolCalls(prompt, response));
+        } finally {
+            assertTrue(Thread.interrupted());
+        }
+
+        assertEquals(List.of("lookUp"), executedToolNames);
+    }
+
+    @Test
+    void testAnInterruptedSingleToolCallEndsTheTurn() {
+        ToolCallingManager delegate = mockInterruptingDelegate(new ArrayList<>());
+
+        SuspendableToolCallingManager manager = new SuspendableToolCallingManager(
+            delegate, mockSuspendableContext(new AtomicReference<>()));
+
+        ChatResponse response = toolCallResponse(toolCall("call_a", "lookUp"));
+
+        try {
+            assertThrows(CancellationException.class, () -> manager.executeToolCalls(prompt, response));
+        } finally {
+            assertTrue(Thread.interrupted());
+        }
+    }
+
+    @Test
+    void testAnAlreadyInterruptedThreadExecutesNoToolCall() {
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+
+        SuspendableToolCallingManager manager = new SuspendableToolCallingManager(
+            delegate, mockSuspendableContext(new AtomicReference<>()));
+
+        ChatResponse response = toolCallResponse(toolCall("call_a", "lookUp"));
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            assertThrows(CancellationException.class, () -> manager.executeToolCalls(prompt, response));
+        } finally {
+            assertTrue(Thread.interrupted());
+        }
+
+        verify(delegate, never()).executeToolCalls(any(), any());
+    }
+
+    @Test
     void testApprovalGateSuspendIsRecognisedAsAGatedToolCallAtResume() {
         AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
 
@@ -1051,6 +1110,25 @@ class SuspendableToolCallingManagerTest {
         when(context.getSuspend()).thenAnswer(invocation -> suspendReference.get());
 
         return context;
+    }
+
+    private static ToolCallingManager mockInterruptingDelegate(List<String> executedToolNames) {
+        ToolCallingManager sequentialDelegate = mockSequentialDelegate(
+            executedToolNames, new AtomicReference<>(), "none");
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+
+        when(delegate.executeToolCalls(any(), any())).thenAnswer(invocation -> {
+            ToolExecutionResult result = sequentialDelegate.executeToolCalls(
+                invocation.getArgument(0), invocation.getArgument(1));
+
+            Thread thread = Thread.currentThread();
+
+            thread.interrupt();
+
+            return result;
+        });
+
+        return delegate;
     }
 
     private static ToolCallingManager mockSequentialDelegate(

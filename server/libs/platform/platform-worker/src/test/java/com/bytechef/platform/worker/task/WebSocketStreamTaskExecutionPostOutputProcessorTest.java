@@ -18,6 +18,7 @@ package com.bytechef.platform.worker.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,14 +36,24 @@ import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Flow;
+import java.util.concurrent.SubmissionPublisher;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class WebSocketStreamTaskExecutionPostOutputProcessorTest {
 
     private static final long JOB_ID = 100L;
@@ -280,6 +291,93 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
             .containsExactly(SseStreamEvent.EVENT_TYPE_DATA);
     }
 
+    @Test
+    void testInterruptDuringTheWaitCancelsTheStreamWithoutAnError() throws Exception {
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            WebSocketHandler webSocketHandler = emitter -> {
+                emitter.send("chunk");
+
+                publisher.subscribe(new StreamSubscriber(emitter));
+            };
+
+            ProcessOutcome processOutcome = interruptDuringTheWait(
+                () -> processor.process(createTaskExecution(), webSocketHandler));
+
+            assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+
+        assertThat(captureSentEvents())
+            .extracting(SseStreamEvent::getEventType)
+            .containsExactly(SseStreamEvent.EVENT_TYPE_DATA);
+    }
+
+    @Test
+    void testInterruptCancelsAStreamThatRegistersItsTimeoutListenerLater() throws Exception {
+        AtomicReference<WebSocketHandler.WebSocketEmitter> emitterReference = new AtomicReference<>();
+
+        WebSocketHandler webSocketHandler = emitterReference::set;
+
+        interruptDuringTheWait(() -> processor.process(createTaskExecution(), webSocketHandler));
+
+        try (SubmissionPublisher<Object> publisher = new SubmissionPublisher<>()) {
+            publisher.subscribe(new StreamSubscriber(emitterReference.get()));
+
+            await().until(() -> !publisher.hasSubscribers());
+        }
+    }
+
+    @Test
+    void testInterruptCancelsTheStreamAndLogsATimeoutListenerThatFails(CapturedOutput capturedOutput)
+        throws Exception {
+
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        WebSocketHandler webSocketHandler = emitter -> {
+            emitter.addTimeoutListener(() -> {
+                throw new IllegalStateException("listener failed");
+            });
+            emitter.addTimeoutListener(cancelCount::incrementAndGet);
+        };
+
+        ProcessOutcome processOutcome = interruptDuringTheWait(
+            () -> processor.process(createTaskExecution(), webSocketHandler));
+
+        assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+        assertThat(cancelCount).hasValue(1);
+        assertThat(capturedOutput.getAll())
+            .containsPattern("WARN .*A timeout listener of the WebSocket stream failed")
+            .contains("listener failed");
+    }
+
+    @Test
+    void testInterruptAfterTheStreamCompletedDoesNotCancelIt() {
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        Thread currentThread = Thread.currentThread();
+
+        WebSocketHandler webSocketHandler = emitter -> {
+            emitter.addTimeoutListener(cancelCount::incrementAndGet);
+            emitter.send("chunk");
+            emitter.complete();
+
+            currentThread.interrupt();
+        };
+
+        try {
+            processor.process(createTaskExecution(), webSocketHandler);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(cancelCount).hasValue(0);
+
+        assertThat(captureSentEvents())
+            .extracting(SseStreamEvent::getEventType)
+            .containsExactly(SseStreamEvent.EVENT_TYPE_DATA, SseStreamEvent.EVENT_TYPE_COMPLETE);
+    }
+
     private Object processInTenant(WebSocketHandler webSocketHandler) {
         TenantContext.setCurrentTenantId(TENANT_ID);
 
@@ -306,5 +404,71 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
         taskExecution.setJobId(JOB_ID);
 
         return taskExecution;
+    }
+
+    private static ProcessOutcome interruptDuringTheWait(Supplier<Object> processSupplier) throws Exception {
+        AtomicReference<ProcessOutcome> processOutcomeReference = new AtomicReference<>();
+
+        Thread thread = Thread.ofPlatform()
+            .daemon()
+            .start(() -> {
+                TenantContext.setCurrentTenantId(TENANT_ID);
+
+                Object output = null;
+                RuntimeException failure = null;
+
+                try {
+                    output = processSupplier.get();
+                } catch (RuntimeException exception) {
+                    failure = exception;
+                }
+
+                Thread currentThread = Thread.currentThread();
+
+                processOutcomeReference.set(new ProcessOutcome(output, failure, currentThread.isInterrupted()));
+            });
+
+        await().until(() -> thread.getState() == Thread.State.WAITING);
+
+        thread.interrupt();
+
+        assertThat(thread.join(Duration.ofSeconds(10))).isTrue();
+
+        return processOutcomeReference.get();
+    }
+
+    private record ProcessOutcome(
+        @Nullable Object output, @Nullable RuntimeException failure, boolean interrupted) {
+    }
+
+    private static final class StreamSubscriber implements Flow.Subscriber<Object> {
+
+        private final WebSocketHandler.WebSocketEmitter emitter;
+
+        private StreamSubscriber(WebSocketHandler.WebSocketEmitter emitter) {
+            this.emitter = emitter;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            emitter.addTimeoutListener(subscription::cancel);
+
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(Object item) {
+            emitter.send(item);
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            emitter.error(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            emitter.complete();
+        }
     }
 }

@@ -56,6 +56,8 @@ Add one or more **Form Inputs**. The channels show an **Open Approval Form** but
 
 Available field types: Checkbox, Custom HTML, Date Picker, Datetime Picker, Email, File, Hidden Field, Input, Number, Password, Radio Button, Select (single or multiple), and Textarea.
 
+A File field accepts one file of up to 10 MB. Later steps use it as a file, for example as an email attachment.
+
 The output schema is generated from the fields: one property per **Field Name**, typed to match the field. For example, a Date Picker named `dueDate` becomes a `DATE` property, and later steps reference it as `${approval_1.dueDate}`.
 
 In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chats and the `@bytechef/chat` widget), the form renders inside the approval card, and the run continues in the same conversation. The `@bytechef/chat` widget shows the **Open Approval Form** link instead when the form contains a File or Custom HTML field.
@@ -198,9 +200,9 @@ Later steps read the value as `${approval_1.discount}`.
 
 **Request Approval** is also a tool. Attach it to an AI Agent under **Tools**. When the agent calls it, the run pauses, the channels notify the approver, and the response is returned to the agent as the tool result.
 
-### Approval Gate
+### Approval Tool Gate
 
-The **Approval Gate Tool** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
+The **Approval Tool Gate** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
 
 - Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments chosen by the model, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only.
 - **Approve** runs the call with exactly those arguments.
@@ -278,8 +280,9 @@ A reconciliation job runs every 15 minutes and corrects tasks whose run state ch
 | Response | The resume link is single-use. Later responses return HTTP `410`. |
 | Stop | Stopping a run that waits on an approval cancels the approval. |
 | Restart | Restarting a run that waits on an approval returns HTTP `409`. |
-| Editor test run | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
-| Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Gate) is rejected before it starts when called synchronously. |
+| Test run in a chat | In the test chats of the workflow editor and of an agent, the run pauses and the approval card appears in the chat. Nothing is sent to channels. The run waits up to 10 minutes for an answer. This includes approvals in a workflow or agent that is called by a Subflow or Call AI Agent step, or by an AI agent through its Call Workflow or Call AI Agent tool. |
+| Other editor test runs | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
+| Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Tool Gate) is rejected before it starts when called synchronously. |
 
 There are no reminders or escalation. An expired approval fails the run, which triggers `JOB_FAILED` notifications.
 

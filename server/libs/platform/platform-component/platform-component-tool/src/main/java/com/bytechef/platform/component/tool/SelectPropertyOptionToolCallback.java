@@ -58,13 +58,12 @@ public class SelectPropertyOptionToolCallback implements ToolCallback {
     private static final Logger log = LoggerFactory.getLogger(SelectPropertyOptionToolCallback.class);
 
     private static final String DESCRIPTION = """
-        Ask the user to PICK a value for a component ACTION property that has a dynamic option list (its descriptor
-        shows "lookupRequired": true), e.g. a Slack channel. The client renders a searchable dropdown of ALL options
-        fetched from the connection; the user's pick (its real value/id) is captured as their next message. Satisfy any
-        "lookupDependsOn" siblings via inputParameters and pass connectionId when required. Pass the canonical property
-        name and actionName from the descriptor, never the human label. Use this instead of hand-building
-        askUserQuestion for option properties. On a wrong name the tool returns action_not_found / property_not_found
-        with the valid names; retry with one of those.""";
+        Ask the user to PICK a value for a component ACTION property whose descriptor shows "lookupRequired":
+        true, e.g. a Slack channel. The client renders a searchable dropdown of ALL options, and the user's
+        pick (its real value/id) arrives as their next message. Satisfy any "lookupDependsOn" siblings via
+        inputParameters and pass connectionId when required. Pass the canonical names from the descriptor,
+        never the human labels. Use this instead of hand-building askUserQuestion for option properties. On
+        action_not_found / property_not_found retry with one of the valid names the tool returns.""";
 
     private static final String INPUT_SCHEMA = """
         {

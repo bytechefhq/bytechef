@@ -15,20 +15,32 @@ import {
 import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workflow/test/models/WorkflowTestExecution';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
+import {hasWorkingWorkflowTestRun, registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
+import {type ProblemDetailI} from '@/shared/util/problem-detail-utils';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
-import {useCallback, useRef, useState} from 'react';
+import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
+import {getTestWorkflowAttachRequest} from '@/shared/util/testWorkflow-utils';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 export interface UseWorkflowTestStreamProps {
     eventHandlers?: Record<string, (data: unknown) => void>;
     workflowId: string;
     onResult?: (execution: WorkflowTestExecution) => void;
+    onRunDropped?: () => void;
+    onRunRestored?: () => void;
     onError?: (errorMessage?: string) => void;
     onRequestAbort?: (request: SSERequestType) => void;
-    onRequestError?: (status: number | null) => boolean;
+    onRequestError?: (status: number | null, problemDetail?: ProblemDetailI | null) => boolean;
     onRequestSuccess?: () => void;
     onStart?: (jobId: string) => void;
     onStreamEnd?: () => void;
+}
+
+interface TestRunI {
+    dropped?: boolean;
 }
 
 interface TaskLifecyclePayloadI {
@@ -223,11 +235,15 @@ function parseTaskLifecyclePayload(data: unknown): TaskLifecyclePayloadI | undef
 }
 
 export interface UseWorkflowTestStreamResultI {
+    attachToRun: (jobId: string) => void;
     close: () => void;
     error: string | null;
     getPersistedJobId: () => string | null;
     persistJobId: (jobId: string | null) => void;
     setStreamRequest: (request: SSERequestType) => void;
+    startRun: (request: NonNullable<SSERequestType>) => void;
+    stopLostRun: () => void;
+    stopRun: () => void;
 }
 
 export function useWorkflowTestStream({
@@ -237,6 +253,8 @@ export function useWorkflowTestStream({
     onRequestError,
     onRequestSuccess,
     onResult,
+    onRunDropped,
+    onRunRestored,
     onStart,
     onStreamEnd,
     workflowId,
@@ -244,8 +262,15 @@ export function useWorkflowTestStream({
     const [requestErrorConsumed, setRequestErrorConsumed] = useState(false);
     const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
+    const currentRunKeyRef = useRef<string>(undefined);
+    const mountedRunKeyRef = useRef<string>(undefined);
+    const onRunRestoredRef = useRef(onRunRestored);
     const progressOwnedNodeNamesRef = useRef(new Set<string>());
     const questionShownRef = useRef(false);
+    const restoredJobIdRef = useRef<string | null>(null);
+    const runJobIdRef = useRef<string | null>(null);
+    const runsRef = useRef(new Map<string, TestRunI>());
+    const streamRequestRef = useRef<SSERequestType>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const {resetWorkflowTestNodeStates, setWorkflowIsRunning, setWorkflowTestExecution, setWorkflowTestNodeState} =
@@ -264,7 +289,25 @@ export function useWorkflowTestStream({
         }))
     );
 
-    const {getPersistedJobId, persistJobId} = usePersistJobId(workflowId, currentEnvironmentId);
+    const {getPersistedJobId, persistJobId: storeJobId} = usePersistJobId(workflowId, currentEnvironmentId);
+
+    const persistJobId = useCallback(
+        (jobId: string | null) => {
+            runJobIdRef.current = jobId;
+
+            storeJobId(jobId);
+        },
+        [storeJobId]
+    );
+
+    const runKey = `${workflowId}:${currentEnvironmentId}`;
+
+    const isRestoredRun = useCallback(
+        () => restoredJobIdRef.current !== null && restoredJobIdRef.current === runJobIdRef.current,
+        []
+    );
+
+    const isWorking = useCallback(() => streamRequestRef.current !== null || isRestoredRun(), [isRestoredRun]);
 
     const releaseProgressOwnership = (name: string | undefined) => {
         if (name) {
@@ -472,8 +515,33 @@ export function useWorkflowTestStream({
             }
         },
         onRequestAbort,
-        onRequestError: (status) => setRequestErrorConsumed(onRequestError?.(status) ?? false),
+        onRequestError: (status, _request, problemDetail) => {
+            const consumed = onRequestError?.(status, problemDetail) ?? false;
+
+            setRequestErrorConsumed(consumed);
+
+            if (consumed) {
+                return;
+            }
+
+            if (status === null && isRestoredRun()) {
+                setStreamRequest(null);
+
+                return;
+            }
+
+            if (status !== null) {
+                persistJobId(null);
+            }
+
+            clearRunningNodeStates();
+            clearProgressSnapshot();
+            setWorkflowIsRunning(false);
+            setStreamRequest(null);
+        },
         onRequestSuccess: () => {
+            restoredJobIdRef.current = null;
+
             setRequestErrorConsumed(false);
 
             onRequestSuccess?.();
@@ -486,11 +554,161 @@ export function useWorkflowTestStream({
         clearProgressSnapshot();
     }, [closeSSE]);
 
+    const attachToRun = useCallback(
+        (jobId: string) => {
+            runJobIdRef.current = jobId;
+            runsRef.current.set(runKey, {});
+
+            setStreamRequest(getTestWorkflowAttachRequest({jobId}));
+        },
+        [runKey]
+    );
+
+    const restoreRun = useCallback(
+        (jobId: string, run?: TestRunI) => {
+            const persistedJobId = getPersistedJobId();
+
+            if ((persistedJobId && persistedJobId !== jobId) || runsRef.current.get(runKey) !== run) {
+                return;
+            }
+
+            if (mountedRunKeyRef.current !== runKey || run?.dropped) {
+                storeJobId(jobId);
+
+                return;
+            }
+
+            if (!onRunRestoredRef.current) {
+                return;
+            }
+
+            persistJobId(jobId);
+
+            restoredJobIdRef.current = jobId;
+
+            onRunRestoredRef.current();
+            attachToRun(jobId);
+        },
+        [attachToRun, getPersistedJobId, persistJobId, runKey, storeJobId]
+    );
+
+    const sendStop = useCallback(
+        (jobId: string, run = runsRef.current.get(runKey)) => {
+            stopWorkflowTestRun(jobId).catch((error) => {
+                reportFailedTestRunStop(error);
+
+                restoreRun(jobId, run);
+            });
+        },
+        [restoreRun, runKey]
+    );
+
+    const stopLostRun = useCallback(() => {
+        const jobId = runJobIdRef.current ?? getPersistedJobId();
+
+        if (!jobId) {
+            return;
+        }
+
+        persistJobId(null);
+
+        sendStop(jobId);
+    }, [getPersistedJobId, persistJobId, sendStop]);
+
+    const stopRun = useCallback(() => {
+        const jobId = runJobIdRef.current ?? getPersistedJobId();
+
+        close();
+        setStreamRequest(null);
+
+        if (!jobId) {
+            return;
+        }
+
+        persistJobId(null);
+
+        sendStop(jobId);
+    }, [close, getPersistedJobId, persistJobId, sendStop]);
+
+    const startRun = useCallback(
+        (request: NonNullable<SSERequestType>) => {
+            stopLostRun();
+            persistJobId(null);
+
+            const run: TestRunI = {};
+
+            runsRef.current.set(runKey, run);
+
+            setStreamRequest(withStopOnAbandonedStart(request, (jobId) => sendStop(jobId, run)));
+        },
+        [persistJobId, runKey, sendStop, stopLostRun]
+    );
+
+    const dropRun = useCallback(() => {
+        if (!streamRequest && !runJobIdRef.current) {
+            return;
+        }
+
+        close();
+        setStreamRequest(null);
+        setWorkflowIsRunning(false);
+
+        onRunDropped?.();
+
+        const run = runsRef.current.get(runKey);
+
+        if (run) {
+            run.dropped = true;
+        }
+
+        stopLostRun();
+    }, [close, onRunDropped, runKey, setWorkflowIsRunning, stopLostRun, streamRequest]);
+
+    useLayoutEffect(() => {
+        currentRunKeyRef.current = runKey;
+        onRunRestoredRef.current = onRunRestored;
+        streamRequestRef.current = streamRequest;
+    }, [onRunRestored, runKey, streamRequest]);
+
+    useLayoutEffect(() => {
+        mountedRunKeyRef.current = runKey;
+
+        return () => {
+            mountedRunKeyRef.current = undefined;
+        };
+    }, [runKey]);
+
+    useEffect(
+        () => () => {
+            if (currentRunKeyRef.current !== runKey) {
+                dropRun();
+            }
+        },
+        [dropRun, runKey]
+    );
+
+    useEffect(() => registerWorkflowTestRun({drop: dropRun, isWorking}), [dropRun, isWorking]);
+
+    useEffect(
+        () => () => {
+            if (isWorking() && !hasWorkingWorkflowTestRun()) {
+                clearRunningNodeStates();
+                clearProgressSnapshot();
+                setWorkflowIsRunning(false);
+            }
+        },
+        [isWorking, setWorkflowIsRunning]
+    );
+
     return {
+        attachToRun,
         close,
         error: requestErrorConsumed ? null : error,
         getPersistedJobId,
         persistJobId,
         setStreamRequest,
+        startRun,
+        stopLostRun,
+        stopRun,
     };
 }
