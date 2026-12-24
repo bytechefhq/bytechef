@@ -746,6 +746,49 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testUpdatePlanChoosesTheRowOfALinkThatMovedToATableOfTheSameName() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        PlannedTable orders = newExistingOrders(linkedTables);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, newPlan(orders));
+
+        dataTableService.renameTable(linkedTables.customersId(), "former_customers");
+        dataTableService.renameTable(linkedTables.clientsId(), "customers");
+        changeCustomerLink(linkedTables.ordersId(), linkedTables.clientsId());
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+            state.appId(), withTables(state.plan(), List.of(withCustomerLink(orders, linkedTables.clientsId()))),
+            state.planSha256());
+
+        assertThat(changedState.tables()).isEqualTo(state.tables());
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getLinkedDataTableIds(changedState)).isEqualTo(Map.of("customer", linkedTables.clientsId()));
+    }
+
+    @Test
+    void testUpdatePlanAddsATableWithTheOldNameOfALinkedTable() {
+        LinkedTables linkedTables = createLinkedTables();
+
+        PlannedTable orders = newExistingOrders(linkedTables);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, newPlan(orders));
+
+        dataTableService.renameTable(linkedTables.customersId(), "buyers");
+
+        PlannedTable customers = new PlannedTable(
+            "mine", null, "customers", List.of(new PlannedColumn("owner", ColumnType.STRING)), null, READ, "owner",
+            null, null);
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+            state.appId(), withTables(state.plan(), List.of(orders, customers)), state.planSha256());
+
+        assertThat(changedState.missingNeeds()).isEmpty();
+        assertThat(getLinkedDataTableIds(changedState)).isEqualTo(Map.of("customer", linkedTables.customersId()));
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
+    @Test
     void testUpdatePlanAddsAColumnOfALinkedTable() {
         ByteChefAppBuilderStateDTO state = createAppWithLinks();
 
