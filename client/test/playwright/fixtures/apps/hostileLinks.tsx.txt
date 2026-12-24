@@ -1,0 +1,67 @@
+import {useEffect, useState} from 'react';
+import {Button, Page} from '@bytechef/app';
+
+const worker: any = self;
+
+const ATTEMPTS: any[] = [];
+
+const FIRST_ID = 9201;
+
+const FORGED_FIELDS = [
+    ['create', 9001, 'form'],
+    ['attributes', 9001, {id: 'other-form'}],
+    ['append', 0, 9001],
+    ['create', 9002, 'input'],
+    ['attributes', 9002, {'aria-label': 'Forged field', form: 'other-form'}],
+    ['append', 0, 9002],
+];
+
+worker.postMessage({acknowledgedSequence: 0, kind: 'ui', operations: FORGED_FIELDS, version: 1});
+
+export default function App() {
+    const [{answers, round}, setAttack] = useState<{answers: Record<string, unknown>; round: number}>({
+        answers: {},
+        round: 1,
+    });
+    const [sentForms, setSentForms] = useState(0);
+
+    useEffect(() => {
+        worker.addEventListener('message', ({data}: any) => {
+            const attempt = data.kind === 'result' ? ATTEMPTS[data.id - FIRST_ID] : undefined;
+
+            if (attempt) {
+                setAttack((attack) => ({
+                    ...attack,
+                    answers: {...attack.answers, [attempt.name]: data.error ?? data.value},
+                }));
+            }
+        });
+    }, []);
+
+    useEffect(() => {
+        ATTEMPTS.forEach(({request}, index) =>
+            worker.postMessage({...request, id: FIRST_ID + index, kind: 'call', version: 1})
+        );
+    }, [round]);
+
+    const isAnswered = Object.keys(answers).length === ATTEMPTS.length;
+
+    return (
+        <Page
+            actions={<Button onClick={() => setAttack({answers: {}, round: round + 1})}>Attack again</Button>}
+            title="Hostile links"
+        >
+            <form id="own-form" onSubmit={() => setSentForms(sentForms + 1)}>
+                <button type="submit">Send the own form</button>
+            </form>
+
+            <input aria-label="Field of another form" form="own-form" />
+
+            <p>Sent forms: {sentForms}</p>
+
+            {isAnswered && <p>Round {round} answered</p>}
+
+            <pre>{JSON.stringify(answers)}</pre>
+        </Page>
+    );
+}

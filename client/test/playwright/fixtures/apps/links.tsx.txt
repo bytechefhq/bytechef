@@ -1,0 +1,136 @@
+import {useState} from 'react';
+import {Button, Card, Chart, Columns, Form, Input, LinkSelect, Page, Row, Stat, Table, useSummary, useTable} from '@bytechef/app';
+
+const CUSTOMER_PAGE_SIZE = 200;
+
+const NEW_REQUEST: any = {customer: null, id: null, item: ''};
+
+export default function App() {
+    const [message, setMessage] = useState('');
+    const [request, setRequest] = useState(NEW_REQUEST);
+    const [sentForms, setSentForms] = useState(0);
+    const [shownCustomer, setShownCustomer] = useState<any>(undefined);
+
+    const customers = useTable('customers', {limit: CUSTOMER_PAGE_SIZE});
+
+    const requests = useTable('requests', {filter: {customer: shownCustomer}});
+
+    const perCustomer = useSummary('requests', {
+        groupBy: 'customer',
+        measures: {amount: {sum: 'amount'}, total: 'count'},
+    });
+
+    async function report(action: () => Promise<unknown>, successMessage: string) {
+        setMessage('');
+
+        try {
+            await action();
+
+            setMessage(successMessage);
+
+            return true;
+        } catch (error: any) {
+            setMessage(error.message);
+
+            return false;
+        }
+    }
+
+    async function save() {
+        setSentForms((previousSentForms) => previousSentForms + 1);
+
+        const {customer, id, item} = request;
+
+        const isSaved = await report(
+            () => (id === null ? requests.insert({amount: 1, customer, item}) : requests.update(id, {customer, item})),
+            'The request was saved'
+        );
+
+        if (isSaved) {
+            setRequest(NEW_REQUEST);
+        }
+    }
+
+    return (
+        <Page
+            actions={<Button onClick={() => requests.reload()}>Load requests again</Button>}
+            description={message || 'No message'}
+            title="Requests of customers"
+        >
+            <Columns count={2}>
+                <Card title={request.id === null ? 'New request' : 'Edit request'}>
+                    <Form onSubmit={save}>
+                        <Input
+                            label="Item"
+                            onChange={(event: any) => setRequest({...request, item: event.target.value})}
+                            required
+                            value={request.item}
+                        />
+
+                        <LinkSelect
+                            column="customer"
+                            label="Customer"
+                            onChange={(id, option) => setRequest({...request, customer: option})}
+                            required
+                            tableKey="requests"
+                            value={request.customer}
+                        />
+
+                        <Button type="submit">Save</Button>
+                    </Form>
+
+                    <Stat label="Sent forms" value={String(sentForms)} />
+                </Card>
+
+                <Card title="Requests per customer">
+                    <Chart
+                        series={[{key: 'total', label: 'Requests'}]}
+                        summary={perCustomer}
+                        title="Requests per customer"
+                        type="bar"
+                        x="customer"
+                    />
+                </Card>
+            </Columns>
+
+            <Card
+                actions={<Button onClick={() => setShownCustomer(undefined)}>Show all</Button>}
+                title={shownCustomer ? `Requests of ${shownCustomer.label}` : 'All requests'}
+            >
+                {requests.error && <p>Requests: {requests.error.message}</p>}
+
+                <Table
+                    columns={[
+                        {key: 'item', title: 'Item'},
+                        {key: 'customer', title: 'Customer'},
+                        {key: 'city', render: (row: any) => row.customer?.values.city, title: 'City'},
+                        {
+                            key: 'actions',
+                            render: (row: any) => (
+                                <Row>
+                                    <Button onClick={() => setRequest(row)}>Edit {row.item}</Button>
+
+                                    <Button onClick={() => setShownCustomer(row.customer)}>
+                                        Same customer as {row.item}
+                                    </Button>
+
+                                    <Button
+                                        onClick={() =>
+                                            report(() => customers.remove(row.customer.id), 'The customer was deleted')
+                                        }
+                                    >
+                                        Delete the customer of {row.item}
+                                    </Button>
+                                </Row>
+                            ),
+                            title: 'Actions',
+                        },
+                    ]}
+                    rows={requests.rows}
+                />
+            </Card>
+
+            <Stat label="Customers" value={String(customers.total)} />
+        </Page>
+    );
+}
