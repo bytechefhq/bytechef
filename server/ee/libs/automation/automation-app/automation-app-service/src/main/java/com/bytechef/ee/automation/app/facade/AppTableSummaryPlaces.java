@@ -28,9 +28,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 class AppTableSummaryPlaces {
 
+    private static final String APP_BUSY_MESSAGE = "Too many calls, try again later";
     private static final int APP_PLACES = 4;
     private static final Duration MAX_WAIT = Duration.ofSeconds(5);
     private static final long RETRY_AFTER_SECONDS = 2;
+    private static final String SERVER_BUSY_MESSAGE = "The server is busy, try again later";
     private static final int SERVER_PLACES = 10;
 
     private static final Logger log = LoggerFactory.getLogger(AppTableSummaryPlaces.class);
@@ -55,10 +57,10 @@ class AppTableSummaryPlaces {
 
         long deadline = System.nanoTime() + maxWait.toNanos();
 
-        acquire(appSemaphore, deadline, appInstanceId, "app");
+        acquire(appSemaphore, deadline, appInstanceId, "app", APP_BUSY_MESSAGE);
 
         try {
-            acquire(serverSemaphore, deadline, appInstanceId, "server");
+            acquire(serverSemaphore, deadline, appInstanceId, "server", SERVER_BUSY_MESSAGE);
 
             try {
                 return supplier.get();
@@ -70,7 +72,9 @@ class AppTableSummaryPlaces {
         }
     }
 
-    private static void acquire(Semaphore semaphore, long deadline, long appInstanceId, String limitName) {
+    private static void acquire(
+        Semaphore semaphore, long deadline, long appInstanceId, String limitName, String refusalMessage) {
+
         boolean acquired = false;
 
         try {
@@ -86,7 +90,7 @@ class AppTableSummaryPlaces {
                 "A summary of app instance {} found no free place, the limit of the {} is full", appInstanceId,
                 limitName);
 
-            throw new ByteChefAppCallLimitExceededException(RETRY_AFTER_SECONDS);
+            throw new ByteChefAppCallLimitExceededException(refusalMessage, RETRY_AFTER_SECONDS);
         }
     }
 

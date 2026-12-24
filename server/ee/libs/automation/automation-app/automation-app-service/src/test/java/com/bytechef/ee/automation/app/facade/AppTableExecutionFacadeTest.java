@@ -298,10 +298,11 @@ class AppTableExecutionFacadeTest {
 
     @ParameterizedTest
     @CsvSource({
-        "2, 4, app", "3, 10, server"
+        "2, 4, app, 'Too many calls, try again later'",
+        "3, 10, server, 'The server is busy, try again later'"
     })
     void testSummaryWithoutAFreePlaceLeavesOnlyALogLine(
-        long firstAppInstanceId, int placeCount, String limitName) throws InterruptedException {
+        long firstAppInstanceId, int placeCount, String limitName, String expectedMessage) throws InterruptedException {
 
         addDataTableModule();
 
@@ -317,7 +318,9 @@ class AppTableExecutionFacadeTest {
 
         try {
             assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
-                .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)));
+                .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+                .withMessage(expectedMessage)
+                .satisfies(exception -> assertThat(exception.getRetryAfterSeconds()).isEqualTo(2));
 
             verify(externalInvocationRecorder, never()).record(any());
 
