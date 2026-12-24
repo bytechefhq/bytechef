@@ -56,7 +56,8 @@ public final class PiiDetectorUtils {
             Pattern.compile("\\b[A-Z]{2}[0-9]{2}[A-Z0-9]{4}[0-9]{7}([A-Z0-9]?){0,16}\\b")),
         new PiiPattern(
             "CRYPTO",
-            Pattern.compile("\\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\\b")),
+            // Bitcoin (legacy base58) or Nano (XNO): nano_ / xrb_ and 60 base32 characters
+            Pattern.compile("\\b(?:[13][a-km-zA-HJ-NP-Z1-9]{25,34}|(?:nano|xrb)_[13][13-9a-km-uw-z]{59})\\b")),
         new PiiPattern(
             "DATE_TIME",
             Pattern.compile(
