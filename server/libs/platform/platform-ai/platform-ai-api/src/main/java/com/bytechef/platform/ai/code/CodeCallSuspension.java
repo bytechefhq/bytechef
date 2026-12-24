@@ -24,8 +24,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A component action that is called from code cannot pause the run, because the code that called it cannot be continued
- * later. Without this check such a pause gets lost: people are asked, and nothing waits for their answer.
+ * Code that called an action cannot be continued later, so a pause in that action would be lost silently.
  *
  * @author Ivica Cardic
  */
@@ -42,10 +41,6 @@ public final class CodeCallSuspension {
     private CodeCallSuspension() {
     }
 
-    /**
-     * Fails before the call when one of the elements asks for an approval, so nobody gets a request that nothing waits
-     * for.
-     */
     public static void checkClusterElements(@Nullable Object clusterElements) {
         if (clusterElements instanceof Collection<?> collection) {
             collection.forEach(CodeCallSuspension::checkClusterElements);
@@ -65,9 +60,6 @@ public final class CodeCallSuspension {
         }
     }
 
-    /**
-     * Fails when the called action has paused the run, as the actions of the Wait component do.
-     */
     public static void checkNotSuspended(ActionContext actionContext) {
         if (actionContext instanceof ActionContextAware actionContextAware && actionContextAware.getSuspend() != null) {
             throw new IllegalStateException(MESSAGE);
