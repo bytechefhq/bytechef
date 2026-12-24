@@ -223,7 +223,7 @@ class ByteChefAppPlanChangesTest {
         ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
             newPlan(List.of(), List.of()), new AppNeeds(Map.of(), toTableNeeds(List.of(hiddenEntry)), Map.of(),
                 Map.of()),
-            toTableNeeds(List.of(hiddenEntry)), Map.of(), Set.of(), Set.of());
+            toTableNeeds(List.of(hiddenEntry)), Map.of(), Set.of(), Set.of(), Map.of());
 
         assertThat(getChanges(currentPlan, List.of(newEntry("all", 5L, READ_AND_DELETE, null, List.of(), 1))))
             .containsExactly(
@@ -371,7 +371,8 @@ class ByteChefAppPlanChangesTest {
 
     private static List<String> getChanges(ByteChefAppCurrentPlan currentPlan, List<Entry> entries) {
         return ByteChefAppPlanChanges.getChanges(
-            currentPlan, newPlan(entries, List.of()), toTableNeeds(entries), table -> "name of " + table.key(),
+            currentPlan, newPlan(entries, List.of()), toTableNeeds(entries), Map.of(),
+            table -> "name of " + table.key(),
             workflow -> "name of " + workflow.key());
     }
 
@@ -381,10 +382,11 @@ class ByteChefAppPlanChangesTest {
 
     private static List<String> getChanges(PlannedWorkflow currentWorkflow, PlannedWorkflow workflow) {
         ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
-            newPlan(List.of(), List.of(currentWorkflow)), AppNeeds.empty(), Map.of(), Map.of(), Set.of(), Set.of());
+            newPlan(List.of(), List.of(currentWorkflow)), AppNeeds.empty(), Map.of(), Map.of(), Set.of(), Set.of(),
+            Map.of());
 
         return ByteChefAppPlanChanges.getChanges(
-            currentPlan, newPlan(List.of(), List.of(workflow)), Map.of(), PlannedTable::key,
+            currentPlan, newPlan(List.of(), List.of(workflow)), Map.of(), Map.of(), PlannedTable::key,
             plannedWorkflow -> "name of " + plannedWorkflow.key());
     }
 
@@ -605,7 +607,7 @@ class ByteChefAppPlanChangesTest {
     private static ByteChefAppCurrentPlan newCurrentPlan(List<Entry> entries) {
         return new ByteChefAppCurrentPlan(
             newPlan(entries, List.of()), new AppNeeds(Map.of(), toTableNeeds(entries), Map.of(), Map.of()), Map.of(),
-            Map.of(), Set.of(), Set.of());
+            Map.of(), Set.of(), Set.of(), Map.of());
     }
 
     private static Entry newEntry(

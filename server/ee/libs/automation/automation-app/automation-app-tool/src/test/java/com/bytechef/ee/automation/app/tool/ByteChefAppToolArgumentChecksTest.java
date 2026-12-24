@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.core.type.TypeReference;
 
@@ -47,6 +48,35 @@ class ByteChefAppToolArgumentChecksTest {
                 .isEqualTo("projectId must be an id. Call the tool again.");
         assertThat(findProblem("createByteChefApp", "{\"plan\":{\"name\":\"A\",\"projectId\":7.0}}"))
             .isEqualTo("The plan is not valid at projectId. Call the tool again.");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'tableKey':'customers'}}]}|",
+        "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'dataTableId':'5'}}]}|",
+        "{'links':{'customer':{'columns':['name'],'labelColumn':'name'}}}|",
+        "{'links':{'customer':{'columns':['name']}}}|",
+        "{'newColumns':[{'name':'customer','type':'LINK','linkTo':'customers'}]}|"
+            + "The plan is not valid at tables[0].newColumns[0].linkTo: it must be a JSON object, not text",
+        "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'dataTableId':'five'}}]}|"
+            + "The plan is not valid at tables[0].newColumns[0].linkTo.dataTableId: it must be an id",
+        "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'key':'customers'}}]}|"
+            + "The plan has an unknown field at tables[0].newColumns[0].linkTo.key",
+        "{'links':{'customer':['name']}}|The plan is not valid at tables[0].links.customer: it must be a JSON object",
+        "{'links':{'customer':{'columns':'name'}}}|The plan is not valid at tables[0].links.customer.columns: it must be",
+        "{'links':{'customer':{'columns':[],'labelColumn':1}}}|The plan is not valid at tables[0].links.customer.labelColumn: it must be text"
+    })
+    void testFindProblemChecksLinks(String table, @Nullable String expectedProblem) {
+        String tableWithKey = table.replaceFirst("\\{", "{'key':'orders','operations':['READ'],");
+        String arguments = "{'plan':{'name':'A','tables':[" + tableWithKey + "]}}";
+
+        String problem = findProblem("createByteChefApp", arguments.replace('\'', '"'));
+
+        if (expectedProblem == null) {
+            assertThat(problem).isNull();
+        } else {
+            assertThat(problem).contains(expectedProblem);
+        }
     }
 
     private static @Nullable String findProblem(String tool, String arguments) {

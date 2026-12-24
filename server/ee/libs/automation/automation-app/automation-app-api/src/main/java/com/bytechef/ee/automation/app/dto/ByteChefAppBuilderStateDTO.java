@@ -8,7 +8,9 @@
 package com.bytechef.ee.automation.app.dto;
 
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +33,8 @@ public record ByteChefAppBuilderStateDTO(
     @SuppressFBWarnings("EI")
     public record NeededTable(
         String key, String tableName, Map<String, ColumnType> columns, Set<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, List<String> serverSetColumns) {
+        @Nullable String ownerColumn, List<String> writableColumns, List<String> serverSetColumns,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, LinkNeed> links) {
     }
 
     public record NeededWorkflow(

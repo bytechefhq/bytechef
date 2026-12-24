@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -32,10 +33,11 @@ import com.bytechef.platform.data.table.configuration.service.DataTableWebhookSe
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableNames;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,8 +63,10 @@ final class ByteChefAppPlanTableReviewer {
     private static final int MAX_COLUMN_NAME_LENGTH = 63;
     private static final int MAX_COLUMNS = 50;
     private static final int MAX_TABLES = 10;
+    private static final LinkSpec PLANNED_LINK_SPEC = new LinkSpec(1L, LinkDeleteRule.BLOCK, null);
 
     private final AppProjectAccess appProjectAccess;
+    private final ByteChefAppPlanLinks byteChefAppPlanLinks;
     private final ByteChefAppPlanNeeds byteChefAppPlanNeeds;
     private final ObjectProvider<DataTableService> dataTableServiceProvider;
     private final ObjectProvider<DataTableWebhookService> dataTableWebhookServiceProvider;
@@ -77,6 +81,7 @@ final class ByteChefAppPlanTableReviewer {
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.appProjectAccess = appProjectAccess;
+        this.byteChefAppPlanLinks = new ByteChefAppPlanLinks(dataTableServiceProvider);
         this.byteChefAppPlanNeeds = byteChefAppPlanNeeds;
         this.dataTableServiceProvider = dataTableServiceProvider;
         this.dataTableWebhookServiceProvider = dataTableWebhookServiceProvider;
@@ -87,7 +92,8 @@ final class ByteChefAppPlanTableReviewer {
 
     Map<String, TableNeed> review(
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables,
-        Map<String, String> tableNames, Map<String, List<String>> triggeredWorkflowNames, List<String> problems) {
+        Map<String, String> tableNames, Map<String, List<String>> triggeredWorkflowNames,
+        Map<String, Map<String, ResolvedLink>> links, List<String> problems) {
 
         ByteChefAppPlanDTO currentAppPlan = currentPlan.plan();
 
@@ -122,14 +128,18 @@ final class ByteChefAppPlanTableReviewer {
             boolean keyValid = ByteChefAppPlanProblems.checkKey(
                 DATA_TABLE, label, key, keys, hiddenTableNeeds.keySet(), problems);
 
-            DataTableInfo dataTableInfo = getDataTableInfo(label, appInstance, table, newTableNames, problems);
+            DataTableInfo dataTableInfo = getDataTableInfo(
+                label, appInstance, tables, table, newTableNames, problems);
 
             if (dataTableInfo == null) {
                 continue;
             }
 
+            Map<String, ResolvedLink> linksOfTable = new LinkedHashMap<>();
+
             TableNeed tableNeed = reviewTableNeed(
-                label, table, dataTableInfo, currentPlan, tableNeeds, problems);
+                label, appInstance.getWorkspaceId(), tables, table, dataTableInfo, currentPlan, tableNeeds,
+                linksOfTable, problems);
 
             if (!keyValid) {
                 continue;
@@ -137,6 +147,7 @@ final class ByteChefAppPlanTableReviewer {
 
             if (tableNeed != null) {
                 tableNeeds.put(key, tableNeed);
+                links.put(key, linksOfTable);
             }
 
             Long dataTableId = table.dataTableId();
@@ -155,6 +166,8 @@ final class ByteChefAppPlanTableReviewer {
                 }
             }
         }
+
+        problems.addAll(ByteChefAppPlanLinks.getCircleProblems(tables));
 
         return tableNeeds;
     }
@@ -205,7 +218,15 @@ final class ByteChefAppPlanTableReviewer {
         return true;
     }
 
-    private static @Nullable String getColumnProblem(@Nullable PlannedColumn column, Set<String> columnKeys) {
+    private static boolean deletes(PlannedTable table) {
+        Set<AppDataTableOperation> operations = table.operations();
+
+        return operations.contains(AppDataTableOperation.DELETE);
+    }
+
+    private static @Nullable String getColumnProblem(
+        List<PlannedTable> tables, PlannedTable table, @Nullable PlannedColumn column, Set<String> columnKeys) {
+
         if (column == null || StringUtils.isBlank(column.name())) {
             return "Every column needs a name";
         }
@@ -220,19 +241,17 @@ final class ByteChefAppPlanTableReviewer {
             return "Column '%s' is planned more than once".formatted(columnName);
         }
 
-        if (column.type() == null || column.type() == ColumnType.LINK) {
-            List<ColumnType> columnTypes = Arrays.stream(ColumnType.values())
-                .filter(columnType -> columnType != ColumnType.LINK)
-                .toList();
-
-            return "Column '%s' needs a type that an app can use, one of %s".formatted(columnName, columnTypes);
+        if (column.type() == null) {
+            return "Column '%s' needs a type that an app can use, one of %s".formatted(
+                columnName, List.of(ColumnType.values()));
         }
 
-        return null;
+        return ByteChefAppPlanLinks.getTargetProblem(table, column, tables);
     }
 
     private @Nullable DataTableInfo getDataTableInfo(
-        String label, AppInstance appInstance, PlannedTable table, Set<String> newTableNames, List<String> problems) {
+        String label, AppInstance appInstance, List<PlannedTable> tables, PlannedTable table,
+        Set<String> newTableNames, List<String> problems) {
 
         Long dataTableId = table.dataTableId();
         String newTableName = table.newTableName();
@@ -256,7 +275,7 @@ final class ByteChefAppPlanTableReviewer {
             boolean nameValid = checkNewTableName(
                 label, appInstance.getWorkspaceId(), newTableName, newTableNames, dataTableService, problems);
 
-            DataTableInfo newDataTableInfo = getNewDataTableInfo(label, newTableName, table, problems);
+            DataTableInfo newDataTableInfo = getNewDataTableInfo(label, newTableName, tables, table, problems);
 
             return nameValid ? newDataTableInfo : null;
         }
@@ -265,14 +284,10 @@ final class ByteChefAppPlanTableReviewer {
             DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
                 appInstance, dataTableService, dataTableId);
 
-            String listedLinkColumn = getListedLinkColumn(table, dataTableInfo);
-
-            if (listedLinkColumn != null) {
+            if (deletes(table) && hasClearedLinks(dataTableService, appInstance, dataTableId)) {
                 problems.add(
-                    "%s: Data table '%s' has the link column '%s' and cannot be bound".formatted(
-                        label, dataTableInfo.name(), listedLinkColumn));
-
-                return null;
+                    ("%s: an app cannot delete rows of the table '%s', because the links to them would be "
+                        + "cleared. Leave DELETE out of operations").formatted(label, dataTableInfo.name()));
             }
 
             return dataTableInfo;
@@ -331,28 +346,6 @@ final class ByteChefAppPlanTableReviewer {
         return null;
     }
 
-    private static @Nullable String getListedLinkColumn(PlannedTable table, DataTableInfo dataTableInfo) {
-        Set<String> listedColumnKeys = new HashSet<>();
-
-        for (String column : table.columns()) {
-            if (column != null) {
-                listedColumnKeys.add(AppDataTableBindingRules.toColumnKey(column));
-            }
-        }
-
-        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-            String columnName = columnSpec.name();
-
-            if (columnSpec.type() == ColumnType.LINK &&
-                listedColumnKeys.contains(AppDataTableBindingRules.toColumnKey(columnName))) {
-
-                return columnName;
-            }
-        }
-
-        return null;
-    }
-
     private static @Nullable String getMalformedProblem(PlannedTable table) {
         for (AppDataTableOperation operation : table.operations()) {
             if (operation == null) {
@@ -398,7 +391,7 @@ final class ByteChefAppPlanTableReviewer {
     }
 
     private static @Nullable DataTableInfo getNewDataTableInfo(
-        String label, String newTableName, PlannedTable table, List<String> problems) {
+        String label, String newTableName, List<PlannedTable> tables, PlannedTable table, List<String> problems) {
 
         List<PlannedColumn> newColumns = table.newColumns();
 
@@ -418,10 +411,12 @@ final class ByteChefAppPlanTableReviewer {
         Set<String> columnKeys = new HashSet<>();
 
         for (PlannedColumn column : newColumns) {
-            String problem = getColumnProblem(column, columnKeys);
+            String problem = getColumnProblem(tables, table, column, columnKeys);
 
             if (problem == null) {
-                columnSpecs.add(new ColumnSpec(column.name(), column.type()));
+                columnSpecs.add(
+                    new ColumnSpec(
+                        column.name(), column.type(), column.type() == ColumnType.LINK ? PLANNED_LINK_SPEC : null));
             } else {
                 problems.add(label + ": " + problem);
             }
@@ -507,6 +502,14 @@ final class ByteChefAppPlanTableReviewer {
         return usedColumns;
     }
 
+    private static boolean hasClearedLinks(
+        DataTableService dataTableService, AppInstance appInstance, long dataTableId) {
+
+        return dataTableService.getLinksTo(dataTableId, appInstance.getEnvironmentId())
+            .stream()
+            .anyMatch(linkColumn -> linkColumn.getOnDelete() != LinkDeleteRule.BLOCK);
+    }
+
     private void reviewCreatePermission(long workspaceId, List<PlannedTable> tables, List<String> problems) {
         boolean hasNewTable = tables.stream()
             .anyMatch(table -> table != null && table.newTableName() != null);
@@ -518,9 +521,10 @@ final class ByteChefAppPlanTableReviewer {
         }
     }
 
-    private static @Nullable TableNeed reviewTableNeed(
-        String label, PlannedTable table, DataTableInfo dataTableInfo, ByteChefAppCurrentPlan currentPlan,
-        Map<String, TableNeed> otherTableNeeds, List<String> problems) {
+    private @Nullable TableNeed reviewTableNeed(
+        String label, long workspaceId, List<PlannedTable> tables, PlannedTable table, DataTableInfo dataTableInfo,
+        ByteChefAppCurrentPlan currentPlan, Map<String, TableNeed> otherTableNeeds, Map<String, ResolvedLink> links,
+        List<String> problems) {
 
         String problem = getMalformedProblem(table);
 
@@ -534,7 +538,20 @@ final class ByteChefAppPlanTableReviewer {
             return null;
         }
 
-        TableNeed tableNeed = ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, currentPlan);
+        List<String> linkProblems = new ArrayList<>();
+
+        links.putAll(
+            byteChefAppPlanLinks.resolve(workspaceId, currentPlan, tables, table, dataTableInfo, linkProblems));
+
+        if (!linkProblems.isEmpty()) {
+            for (String linkProblem : linkProblems) {
+                problems.add(label + ": " + linkProblem);
+            }
+
+            return null;
+        }
+
+        TableNeed tableNeed = ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, links, currentPlan);
 
         Map<String, TableNeed> tableNeeds = new LinkedHashMap<>(otherTableNeeds);
 

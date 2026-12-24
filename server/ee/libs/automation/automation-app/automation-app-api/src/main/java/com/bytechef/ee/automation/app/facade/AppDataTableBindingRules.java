@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -254,7 +255,7 @@ public final class AppDataTableBindingRules {
     }
 
     private static LinkNeed normalizeLink(String tableName, String columnName, LinkNeed link) {
-        String linkedTableName = DataTableNames.normalize(link.tableName());
+        String linkedTableName = normalizeLinkedTableName(tableName, columnName, link.tableName());
 
         if (linkedTableName.equals(tableName)) {
             throw newInvalidException(
@@ -298,6 +299,18 @@ public final class AppDataTableBindingRules {
         }
 
         return new LinkNeed(linkedTableName, linkedColumns, labelColumn);
+    }
+
+    private static String normalizeLinkedTableName(
+        String tableName, String columnName, @Nullable String linkedTableName) {
+
+        try {
+            return DataTableNames.normalize(linkedTableName);
+        } catch (DataTableException dataTableException) {
+            throw newInvalidException(
+                "The link column '%s' of data table '%s' does not name a valid data table: %s".formatted(
+                    columnName, tableName, dataTableException.getMessage()));
+        }
     }
 
     private static void checkColumnName(String tableName, String columnName) {

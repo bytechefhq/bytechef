@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -349,6 +350,17 @@ class AppDataTableBindingRulesTest {
                             Map.of("customer", CUSTOMER_LINK)))),
                 "'customer'");
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+        "my customers", "dt_customers", "1customers"
+    })
+    void testSavedNeedsRefuseALinkWithAMalformedTableName(String tableName) {
+        assertLinkInvalid(
+            new LinkNeed(tableName, CUSTOMER_LINK.columns(), "name"),
+            "The link column 'customer' of data table 'requests' does not name a valid data table: ");
     }
 
     @Test
