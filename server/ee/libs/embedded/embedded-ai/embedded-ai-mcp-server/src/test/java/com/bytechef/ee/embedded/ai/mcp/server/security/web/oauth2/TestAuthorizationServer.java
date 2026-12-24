@@ -38,6 +38,7 @@ public final class TestAuthorizationServer implements AutoCloseable {
     private final HttpServer httpServer;
     private final Map<String, Response> responses = new ConcurrentHashMap<>();
     private final List<String> requestedPaths = new CopyOnWriteArrayList<>();
+    private final List<String> requestedUpgrades = new CopyOnWriteArrayList<>();
 
     public TestAuthorizationServer() {
         try {
@@ -51,6 +52,9 @@ public final class TestAuthorizationServer implements AutoCloseable {
                 .getPath();
 
             requestedPaths.add(path);
+            requestedUpgrades.addAll(
+                exchange.getRequestHeaders()
+                    .getOrDefault("Upgrade", List.of()));
 
             Response response = responses.getOrDefault(path, new Response(404, "", null));
 
@@ -86,6 +90,10 @@ public final class TestAuthorizationServer implements AutoCloseable {
 
     public List<String> getRequestedPaths() {
         return List.copyOf(requestedPaths);
+    }
+
+    public List<String> getRequestedUpgrades() {
+        return List.copyOf(requestedUpgrades);
     }
 
     public void publishKeys(JWK... jwks) {
