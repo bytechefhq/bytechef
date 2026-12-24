@@ -23,6 +23,7 @@ import com.bytechef.platform.component.log.JdbcLogFileStorage.Scope;
 import com.bytechef.platform.component.log.domain.LogEntry;
 import com.bytechef.platform.component.log.repository.ComponentLogEntryRepository;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -95,7 +96,8 @@ class JdbcLogFileStorageIntTest {
         execute("CREATE SCHEMA " + getSchema("unmigrated"));
 
         singleTenantApplicationContext = createApplicationContext(hikariDataSource);
-        multiTenantApplicationContext = createApplicationContext(new MultiTenantDataSource(hikariDataSource));
+        multiTenantApplicationContext =
+            createApplicationContext(new MultiTenantDataSource(hikariDataSource, new TenantAccessGuard(() -> null)));
     }
 
     @AfterAll

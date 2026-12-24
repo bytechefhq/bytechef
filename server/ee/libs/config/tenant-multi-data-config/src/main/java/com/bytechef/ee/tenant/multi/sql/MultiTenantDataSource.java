@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.tenant.multi.sql;
 
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.sql.BaseDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import javax.sql.DataSource;
@@ -22,8 +23,7 @@ import javax.sql.DataSource;
 public class MultiTenantDataSource extends BaseDataSource {
 
     @SuppressFBWarnings("EI")
-    public MultiTenantDataSource(DataSource dataSource) {
-        super(dataSource);
+    public MultiTenantDataSource(DataSource dataSource, TenantAccessGuard tenantAccessGuard) {
+        super(dataSource, tenantAccessGuard);
     }
-
 }

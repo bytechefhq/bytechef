@@ -17,6 +17,7 @@
 package com.bytechef.platform.security.web.mcp.oauth2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +39,7 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantKey;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -587,6 +589,25 @@ class TenantAwareJwtAuthenticationFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(chainInvoked).isFalse();
+    }
+
+    @Test
+    void testPassesOnRefusalOfInactiveTenant() {
+        TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
+            authorityService, MCP_ENDPOINTS,
+            List.of(request -> {
+                throw new InactiveTenantException("acme");
+            }), null, null);
+
+        String path = automationPath("acme");
+
+        authenticate(jwtWithTenant("acme", "mcp:automation", endpointUrl(path)), "SCOPE_mcp:automation");
+
+        assertThatThrownBy(
+            () -> filter.doFilter(request(path), new MockHttpServletResponse(),
+                (servletRequest, servletResponse) -> {}))
+                    .matches(InactiveTenantException::isCauseOf);
     }
 
     @Test

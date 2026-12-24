@@ -78,7 +78,7 @@ public class TaskWorkerMessageBrokerConfigurerConfiguration {
         MessageEventTracing messageEventTracing, TaskWorker taskWorker) {
 
         public void onTaskExecutionEvent(TaskExecutionEvent taskExecutionEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) taskExecutionEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     taskExecutionEvent, "task.execute",
@@ -86,7 +86,7 @@ public class TaskWorkerMessageBrokerConfigurerConfiguration {
         }
 
         public void onCancelControlTaskEvent(MessageEvent<?> messageEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) messageEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     messageEvent, "task.cancel",

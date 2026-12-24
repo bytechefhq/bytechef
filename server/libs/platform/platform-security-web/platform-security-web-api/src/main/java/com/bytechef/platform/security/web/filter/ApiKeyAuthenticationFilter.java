@@ -21,6 +21,7 @@ import com.bytechef.platform.security.web.authentication.TenantWebAuthentication
 import com.bytechef.platform.security.web.authentication.UnresolvedCredentialAuthenticationToken;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -178,6 +179,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     private void rejectServiceUnavailable(
         HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, Authentication authentication,
         @Nullable String tenantId, RuntimeException runtimeException) throws IOException, ServletException {
+
+        if (InactiveTenantException.isCauseOf(runtimeException)) {
+            // Answered with 401 for every kind of authentication by the filter that handles inactive tenants.
+
+            throw runtimeException;
+        }
 
         log.error(
             "Rejecting API key for a {} request: authentication failed in tenant {}", httpServletRequest.getMethod(),

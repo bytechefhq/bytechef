@@ -83,14 +83,14 @@ class KnowledgeBaseMessageBrokerConfigurerConfiguration {
         KnowledgeBaseDocumentProcessWorker knowledgeBaseDocumentProcessWorker) {
 
         public void onKnowledgeBaseDocumentEvent(KnowledgeBaseDocumentEvent knowledgeBaseDocumentEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) knowledgeBaseDocumentEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> knowledgeBaseDocumentProcessWorker.onKnowledgeBaseDocumentEvent(
                     (KnowledgeBaseDocumentEvent) process(knowledgeBaseDocumentEvent)));
         }
 
         public void onKnowledgeBaseDocumentChunkEvent(KnowledgeBaseDocumentChunkEvent knowledgeBaseDocumentChunkEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) knowledgeBaseDocumentChunkEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> knowledgeBaseDocumentProcessWorker.onKnowledgeBaseDocumentChunkEvent(
                     (KnowledgeBaseDocumentChunkEvent) process(knowledgeBaseDocumentChunkEvent)));

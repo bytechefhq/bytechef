@@ -27,6 +27,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -340,6 +341,12 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
         HttpServletRequest request, HttpServletResponse response, JwtAuthenticationToken jwtAuthenticationToken,
         String tenantId, String message, RuntimeException runtimeException) {
 
+        if (InactiveTenantException.isCauseOf(runtimeException)) {
+            // Answered with 401 for every kind of authentication by the filter that handles inactive tenants.
+
+            throw runtimeException;
+        }
+
         log.error(
             "Rejecting MCP JWT for a {} request: {} in tenant {}", request.getMethod(), message, tenantId,
             runtimeException);
@@ -470,6 +477,10 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             revoked = selfIssuedTokenRevocationChecker.isRevoked(jwt.getTokenValue(), tenantId);
         } catch (RuntimeException runtimeException) {
+            if (InactiveTenantException.isCauseOf(runtimeException)) {
+                throw runtimeException;
+            }
+
             log.error(
                 "Rejecting self-issued MCP token: revocation check failed for tenant {}", tenantId, runtimeException);
 

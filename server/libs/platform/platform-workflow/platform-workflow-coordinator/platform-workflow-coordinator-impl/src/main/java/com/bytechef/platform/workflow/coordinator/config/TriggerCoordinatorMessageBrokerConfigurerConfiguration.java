@@ -100,7 +100,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         MessageEventTracing messageEventTracing, TriggerCoordinator triggerCoordinator) {
 
         public void onApplicationEvent(ApplicationEvent applicationEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) applicationEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     applicationEvent, "trigger.application",
@@ -108,7 +108,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onErrorEvent(ErrorEvent errorEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) errorEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     errorEvent, "trigger.error",
@@ -116,7 +116,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onTriggerExecutionCompleteEvent(TriggerExecutionCompleteEvent triggerExecutionCompleteEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) triggerExecutionCompleteEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     triggerExecutionCompleteEvent, "trigger.complete",
@@ -125,7 +125,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onTriggerListenerEvent(TriggerListenerEvent triggerListenerEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) triggerListenerEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     triggerListenerEvent, "trigger.listener",
@@ -134,7 +134,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onTriggerPollEvent(TriggerPollEvent triggerPollEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) triggerPollEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     triggerPollEvent, "trigger.poll",
@@ -142,7 +142,7 @@ public class TriggerCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onTriggerWebhookEvent(TriggerWebhookEvent triggerWebhookEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) triggerWebhookEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     triggerWebhookEvent, "trigger.webhook",

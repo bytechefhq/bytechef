@@ -8,11 +8,18 @@
 package com.bytechef.ee.tenant.multi.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.tenant.multi.sql.MultiTenantDataSource;
+import com.bytechef.message.event.MessageEventPostReceiveProcessor;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
+import com.bytechef.tenant.service.TenantDeletionService;
 import com.bytechef.tenant.service.TenantService;
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -111,6 +118,31 @@ class MultiTenantDataSourceConfigurationIntTest {
 
             assertThat(dataSource).isNotInstanceOf(MultiTenantDataSource.class);
         });
+    }
+
+    @Test
+    void testInactiveTenantIsRefused() {
+        TenantDeletionService tenantDeletionService = mock(TenantDeletionService.class);
+
+        when(tenantDeletionService.isInactive("000001")).thenReturn(true);
+
+        contextRunner.withBean(TenantDeletionService.class, () -> tenantDeletionService)
+            .run(context -> {
+                DataSource dataSource = context.getBean(DataSource.class);
+                MessageEventPostReceiveProcessor messageEventPostReceiveProcessor = context.getBean(
+                    MessageEventPostReceiveProcessor.class);
+
+                assertThatThrownBy(() -> TenantContext.callWithTenantId("000001", dataSource::getConnection))
+                    .matches(InactiveTenantException::isCauseOf);
+                assertThatThrownBy(
+                    () -> TenantContext.runWithTenantId(
+                        "000001", () -> messageEventPostReceiveProcessor.process(null)))
+                            .matches(InactiveTenantException::isCauseOf);
+
+                try (Connection connection = TenantContext.callWithTenantId("000002", dataSource::getConnection)) {
+                    assertThat(connection.isValid(5)).isTrue();
+                }
+            });
     }
 
     @Configuration

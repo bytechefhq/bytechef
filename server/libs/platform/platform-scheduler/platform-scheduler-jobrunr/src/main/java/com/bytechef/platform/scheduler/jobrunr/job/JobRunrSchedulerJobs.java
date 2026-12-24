@@ -121,11 +121,10 @@ public class JobRunrSchedulerJobs {
     public void executeConnectionRefresh(long connectionId, String tenantId) throws InterruptedException {
         ScheduledFireTimeFilter.awaitScheduledTime();
 
-        runAsSystem(() -> {
+        runAsSystem(() -> TenantContext.runUnlessInactive(tenantId, () -> {
             ConnectionFacade connectionFacade = connectionFacadeProvider.getObject();
 
-            Integer expiresIn = TenantContext.callWithTenantId(
-                tenantId, () -> connectionFacade.executeConnectionRefresh(connectionId));
+            Integer expiresIn = connectionFacade.executeConnectionRefresh(connectionId);
 
             if (expiresIn == null) {
                 log.warn("Connection {} returned no token lifetime; no next refresh is scheduled", connectionId);
@@ -136,7 +135,7 @@ public class JobRunrSchedulerJobs {
             Instant now = Instant.now();
 
             connectionRefreshScheduler.scheduleConnectionRefresh(connectionId, now.plusSeconds(expiresIn), tenantId);
-        });
+        }));
     }
 
     /**
@@ -149,7 +148,7 @@ public class JobRunrSchedulerJobs {
 
         WorkflowExecutionId parsedWorkflowExecutionId = WorkflowExecutionId.parse(workflowExecutionId);
 
-        runAsSystem(() -> TenantContext.runWithTenantId(parsedWorkflowExecutionId.getTenantId(), () -> {
+        runAsSystem(() -> TenantContext.runUnlessInactive(parsedWorkflowExecutionId.getTenantId(), () -> {
             WorkflowNodeType workflowNodeType = getWorkflowNodeType(parsedWorkflowExecutionId);
             TriggerStateFacade triggerStateFacade = triggerStateFacadeProvider.getObject();
             TriggerDefinitionFacade triggerDefinitionFacade = triggerDefinitionFacadeProvider.getObject();
@@ -190,7 +189,7 @@ public class JobRunrSchedulerJobs {
     public void executeOneTimeTask(String tenantId, long jobId, String continueParameters) throws InterruptedException {
         ScheduledFireTimeFilter.awaitScheduledTime();
 
-        runAsSystem(() -> TenantContext.runWithTenantId(tenantId, () -> {
+        runAsSystem(() -> TenantContext.runUnlessInactive(tenantId, () -> {
             String jobResumeId = getJobResumeId(continueParameters, jobId);
             JobResumeFacade jobResumeFacade = jobResumeFacadeProvider.getIfAvailable();
 

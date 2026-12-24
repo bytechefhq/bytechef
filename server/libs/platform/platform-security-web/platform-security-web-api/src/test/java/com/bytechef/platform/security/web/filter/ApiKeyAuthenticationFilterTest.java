@@ -36,6 +36,7 @@ import com.bytechef.platform.security.web.authentication.TenantWebAuthentication
 import com.bytechef.platform.security.web.authentication.UnresolvedCredentialAuthenticationToken;
 import com.bytechef.platform.security.web.configurer.ApiKeyAuthenticationManagerFactory;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,6 +139,15 @@ class ApiKeyAuthenticationFilterTest {
             .isInstanceOf(AuthenticationServiceException.class)
             .hasCause(illegalStateException);
         assertThat(response.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        assertThat(filterChain.getRequest()).isNull();
+    }
+
+    @Test
+    void testRefusalOfAnInactiveTenantIsPassedOn() {
+        when(authenticationManager.authenticate(any())).thenThrow(new InactiveTenantException("000001"));
+
+        assertThatThrownBy(() -> filter.doFilter(request, response, filterChain))
+            .matches(InactiveTenantException::isCauseOf);
         assertThat(filterChain.getRequest()).isNull();
     }
 

@@ -17,6 +17,7 @@
 package com.bytechef.tenant;
 
 import com.bytechef.tenant.constant.TenantConstants;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
@@ -92,6 +93,22 @@ public class TenantContext {
             }
         } finally {
             setCurrentTenantId(curTenantId);
+        }
+    }
+
+    /**
+     * Runs a message handler for the tenant and drops the message if the tenant is inactive. The handler returns
+     * normally then, so the broker does not deliver the message again.
+     */
+    public static void runUnlessInactive(String tenantId, Runnable runnable) {
+        try {
+            runWithTenantId(tenantId, runnable);
+        } catch (RuntimeException exception) {
+            if (!InactiveTenantException.isCauseOf(exception)) {
+                throw exception;
+            }
+
+            log.debug("Dropped a message of inactive tenant {}", tenantId);
         }
     }
 

@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.tenant.multi.sql;
 
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.sql.BaseDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import javax.sql.DataSource;
@@ -25,8 +26,8 @@ public class MultiTenantPgVectorDataSource extends BaseDataSource {
     private static final String VECTOR_STORE_SCHEMA_SUFFIX = "vectorstore";
 
     @SuppressFBWarnings("EI")
-    public MultiTenantPgVectorDataSource(DataSource dataSource) {
-        super(dataSource);
+    public MultiTenantPgVectorDataSource(DataSource dataSource, TenantAccessGuard tenantAccessGuard) {
+        super(dataSource, tenantAccessGuard);
     }
 
     @Override

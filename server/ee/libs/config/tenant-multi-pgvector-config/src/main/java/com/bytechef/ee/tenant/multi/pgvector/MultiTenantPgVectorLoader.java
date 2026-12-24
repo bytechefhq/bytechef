@@ -9,6 +9,7 @@ package com.bytechef.ee.tenant.multi.pgvector;
 
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.event.TenantSchemaCreatedEvent;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -69,7 +70,8 @@ public class MultiTenantPgVectorLoader implements InitializingBean {
 
     private void initializeSchema(String tenantId) {
         PgVectorSchemaUtils.initializeSchema(
-            () -> TenantContext.runWithTenantId(tenantId, () -> doInitializeSchema(tenantId)));
+            () -> TenantContext.runWithTenantId(
+                tenantId, () -> TenantAccessGuard.runAsMaintenance(() -> doInitializeSchema(tenantId))));
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
