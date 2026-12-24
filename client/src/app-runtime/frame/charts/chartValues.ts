@@ -1,4 +1,11 @@
-import {type ChartLayoutI, type ChartPieI, type DrawnChartType, getCategoryCenter, getShares} from './chartLayout';
+import {
+    type ChartLayoutI,
+    type ChartPieI,
+    type DrawnChartType,
+    type PointI,
+    getCategoryCenter,
+    getShares,
+} from './chartLayout';
 import {type ChartFormatsI, createFormats} from './chartScale';
 import {createElement, createSwatch, createTextElement, formatValue, replaceContent, writeStyle} from './drawChart';
 
@@ -33,6 +40,8 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
     let box: HTMLElement | undefined;
     let category: number | undefined;
     let chart: ShownChartI | undefined;
+    let isShownByKey = false;
+    let pointerPlace: PointI | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     dom.setAttribute(region.element, 'aria-live', 'polite');
@@ -43,17 +52,17 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
     listen(plot, 'click', (event) => showAt(event as MouseEvent));
     listen(plot, 'focus', () => {
         if (dom.matches(plot, ':focus-visible')) {
-            show(category ?? 0, true);
+            show(category ?? 0);
         }
     });
     listen(plot, 'keydown', (event) => moveByKey(event as KeyboardEvent));
     listen(plot, 'pointerleave', (event) => {
-        if (!isTouch(event)) {
+        if (!isTouch(event) && !isShownByKey) {
             hide();
         }
     });
     listen(plot, 'pointermove', (event) => {
-        if (!isTouch(event)) {
+        if (!isTouch(event) && !(isShownByKey && isWithoutMovement(event as PointerEvent))) {
             showAt(event as MouseEvent);
         }
     });
@@ -77,6 +86,10 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
             clear();
         },
         update: (description, layout) => {
+            if (chart?.layout.width !== layout.width) {
+                pointerPlace = undefined;
+            }
+
             if (chart?.description !== description) {
                 dom.textData.write(region.text, '');
             }
@@ -86,6 +99,16 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
                 formats: chart?.description === description ? chart.formats : createFormats(description.format),
                 layout,
             };
+
+            if (pointerPlace) {
+                const nextCategory = findCategory(layout, pointerPlace.x, pointerPlace.y);
+
+                if (nextCategory === undefined) {
+                    hide();
+                } else {
+                    category = nextCategory;
+                }
+            }
 
             if (category !== undefined) {
                 category = Math.min(category, getLastCategory(layout));
@@ -125,6 +148,9 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
     function hide() {
         silence();
 
+        isShownByKey = false;
+        pointerPlace = undefined;
+
         if (box) {
             dom.removeChild(plot, box);
 
@@ -148,21 +174,31 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
         event.preventDefault();
         event.stopPropagation();
 
-        show(nextCategory, true);
+        show(nextCategory);
     }
 
-    function show(nextCategory: number, isSpoken: boolean) {
-        if (!chart || (box && category === nextCategory)) {
+    function show(nextCategory: number, nextPlace?: PointI) {
+        if (!chart) {
+            return;
+        }
+
+        if (box && category === nextCategory && (nextPlace || isShownByKey)) {
+            if (!isShownByKey) {
+                pointerPlace = nextPlace;
+            }
+
             return;
         }
 
         silence();
 
         category = nextCategory;
+        isShownByKey = !nextPlace;
+        pointerPlace = nextPlace;
 
         drawBox();
 
-        if (isSpoken) {
+        if (isShownByKey) {
             timer = setTimeout(speak, SPEECH_DELAY);
         }
     }
@@ -174,12 +210,14 @@ export function createChartValues(dom: DomFunctionsType, plot: HTMLElement): Cha
 
         const {left, top} = dom.getBoundingClientRect(plot);
 
-        const nextCategory = findCategory(chart.layout, clientX - left, clientY - top);
+        const place = {x: clientX - left, y: clientY - top};
 
-        if (nextCategory === undefined) {
+        const nextCategory = findCategory(chart.layout, place.x, place.y);
+
+        if (nextCategory !== undefined) {
+            show(nextCategory, place);
+        } else if (!isShownByKey) {
             hide();
-        } else {
-            show(nextCategory, false);
         }
     }
 
@@ -285,6 +323,10 @@ function getLastCategory({categoryCount, pie, slices}: ChartLayoutI) {
 
 function isTouch(event: Event) {
     return (event as PointerEvent).pointerType === 'touch';
+}
+
+function isWithoutMovement({movementX, movementY}: PointerEvent) {
+    return movementX === 0 && movementY === 0;
 }
 
 function placeBox(layout: ChartLayoutI, category: number) {
