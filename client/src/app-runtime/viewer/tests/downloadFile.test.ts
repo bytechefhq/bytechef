@@ -56,6 +56,47 @@ describe('toCsv', () => {
         expect(toCsv([text], [[text]])).toBe(`${field}\r\n${field}\r\n`);
     });
 
+    it.each([
+        ['a;=SUM(A1)', "a;'=SUM(A1)"],
+        ['a; =b', "a; '=b"],
+        ['a;   @b', "a;   '@b"],
+        ['a;-b;+c', "a;'-b;'+c"],
+        [';=x', ";'=x"],
+        [';;=x', ";;'=x"],
+        ['a\t=b', "a\t'=b"],
+        ['x\n=y', '"x\n\'=y"'],
+        ['x\r=y', '"x\r\'=y"'],
+        ['x\r\n=y', '"x\r\n\'=y"'],
+        ['=a;=b', "'=a;'=b"],
+        ['\t=x', "'\t'=x"],
+        ['a;\uff1d1', "a;'\uff1d1"],
+        ['a;\uff0b1', "a;'\uff0b1"],
+        ['a;\uff0d1', "a;'\uff0d1"],
+        ['a;\uff201', "a;'\uff201"],
+        ['1;-5-1', "1;'-5-1"],
+        ['- a\n- b', '"\'- a\n\'- b"'],
+    ])('keeps a spreadsheet from running a part of %j, in cells and headers', (text, field) => {
+        expect(toCsv([text], [[text]])).toBe(`${field}\r\n${field}\r\n`);
+    });
+
+    it.each(['1;-5', '1; -5;+2.5', 'a;b=c', 'a; b', 'a;', 'a b -c'])('leaves the parts of %j as they are', (text) =>
+        expect(toCsv([text], [[text]])).toBe(`${text}\r\n${text}\r\n`)
+    );
+
+    it.each([
+        ['separators', ';'.repeat(1_000_000), ';'.repeat(1_000_000)],
+        ['separators before formulas', ';='.repeat(1_000_000), ";'=".repeat(1_000_000)],
+        ['spaces before a formula', `;${' '.repeat(1_000_000)}=x`, `;${' '.repeat(1_000_000)}'=x`],
+        ['spaces before other text', `;${' '.repeat(1_000_000)}x`, `;${' '.repeat(1_000_000)}x`],
+    ])('reads 1,000,000 %s in a short time', (_, text, field) => {
+        const startTime = performance.now();
+
+        const csv = toCsv([text], []);
+
+        expect(performance.now() - startTime).toBeLessThan(1000);
+        expect(csv === `${field}\r\n`).toBe(true);
+    });
+
     it.each(['-12.50', '+5', '-.5', '12345678901234567890', '-1e5', 'a=b', ''])('leaves the text %j as it is', (text) =>
         expect(toCsv([text], [[text]])).toBe(`${text}\r\n${text}\r\n`)
     );
