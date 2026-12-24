@@ -12,7 +12,10 @@ import {APP_DATA_TABLE_OPERATIONS, APP_DATA_TABLE_OPERATION_LABELS} from '@/page
 import useAppWorkflowNames, {AppWorkflowItemI} from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import {
     AppLinkNeedType,
+    addLink,
+    chooseDataTable,
     getLinkableColumns,
+    removeLink,
     toLinkNeeds,
     toggleLinkedColumn,
     withChosenColumns,
@@ -144,10 +147,21 @@ interface LinkNeedEditorProps {
     idPrefix: string;
     link: AppLinkNeedType;
     onChange: (link: AppLinkNeedType) => void;
+    onUsedChange: (used: boolean) => void;
     tableNeed: AppTableNeedType;
+    used: boolean;
 }
 
-const LinkNeedEditor = ({dataTable, dataTables, idPrefix, link, onChange, tableNeed}: LinkNeedEditorProps) => {
+const LinkNeedEditor = ({
+    dataTable,
+    dataTables,
+    idPrefix,
+    link,
+    onChange,
+    onUsedChange,
+    tableNeed,
+    used,
+}: LinkNeedEditorProps) => {
     const columnLink = dataTable?.columns.find((column) => column.name === link.column)?.link;
 
     const moved = columnLink != null && columnLink.targetDataTableName.toLowerCase() !== link.tableName.toLowerCase();
@@ -160,44 +174,54 @@ const LinkNeedEditor = ({dataTable, dataTables, idPrefix, link, onChange, tableN
 
     return (
         <div className="space-y-1">
-            <p className="text-sm break-words">{`${visibleColumn}: ${toVisibleName(link.tableName)}`}</p>
+            <CheckboxField
+                ariaLabel={`Use link ${visibleColumn}`}
+                checked={used}
+                id={`${idPrefix}-use-link-${link.column}`}
+                label={`${visibleColumn}: ${toVisibleName(link.tableName)}`}
+                onCheckedChange={onUsedChange}
+            />
 
-            <div className="flex flex-wrap gap-4">
-                {withChosenColumns(link, linkableColumns).map(({name}) => (
-                    <CheckboxField
-                        ariaLabel={`Linked ${visibleColumn} ${toVisibleName(name)}`}
-                        checked={link.columns.some((column) => column.name === name)}
-                        id={`${idPrefix}-link-${link.column}-${name}`}
-                        key={name}
-                        label={toVisibleName(name)}
-                        onCheckedChange={(checked) =>
-                            onChange(
-                                toggleLinkedColumn({
-                                    checked,
-                                    columnName: name,
-                                    displayColumnName: columnLink?.displayColumnName,
-                                    link,
-                                    linkableColumns,
-                                })
-                            )
-                        }
-                    />
-                ))}
-            </div>
+            {used && (
+                <div className="space-y-1 pl-6">
+                    <div className="flex flex-wrap gap-4">
+                        {withChosenColumns(link, linkableColumns).map(({name}) => (
+                            <CheckboxField
+                                ariaLabel={`Linked ${visibleColumn} ${toVisibleName(name)}`}
+                                checked={link.columns.some((column) => column.name === name)}
+                                id={`${idPrefix}-link-${link.column}-${name}`}
+                                key={name}
+                                label={toVisibleName(name)}
+                                onCheckedChange={(checked) =>
+                                    onChange(
+                                        toggleLinkedColumn({
+                                            checked,
+                                            columnName: name,
+                                            displayColumnName: columnLink?.displayColumnName,
+                                            link,
+                                            linkableColumns,
+                                        })
+                                    )
+                                }
+                            />
+                        ))}
+                    </div>
 
-            {link.labelColumn && (
-                <p className="text-sm break-words text-content-neutral-secondary">
-                    {`Label: ${toVisibleName(link.labelColumn)}`}
-                </p>
+                    {link.labelColumn && (
+                        <p className="text-sm break-words text-content-neutral-secondary">
+                            {`Label: ${toVisibleName(link.labelColumn)}`}
+                        </p>
+                    )}
+
+                    {moved && (
+                        <p className="text-sm break-words text-content-warning-primary">
+                            {`The column '${visibleColumn}' now links to '${toVisibleName(columnLink.targetDataTableName)}'. Choose the data table again to use it.`}
+                        </p>
+                    )}
+
+                    <AppLinkTexts texts={getTableLinkTexts({...tableNeed, links: [link]})} />
+                </div>
             )}
-
-            {moved && (
-                <p className="text-sm break-words text-content-warning-primary">
-                    {`The column '${visibleColumn}' now links to '${toVisibleName(columnLink.targetDataTableName)}'. Choose the data table again to use it.`}
-                </p>
-            )}
-
-            <AppLinkTexts texts={getTableLinkTexts({...tableNeed, links: [link]})} />
         </div>
     );
 };
@@ -216,8 +240,15 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
         (dataTable) => dataTable.baseName.toLowerCase() === need.tableName.toLowerCase()
     );
 
-    const unusedLinkColumns = (needDataTable?.columns ?? []).filter(
-        ({name, type}) => type === ColumnType.Link && !need.columns.some((column) => column.name === name)
+    const links = [
+        ...need.links,
+        ...(needDataTable ? toLinkNeeds(needDataTable, dataTables) : []).filter(
+            (linkNeed) => !need.links.some(({column}) => column === linkNeed.column)
+        ),
+    ];
+
+    const unusableLinkColumns = (needDataTable?.columns ?? []).filter(
+        ({name, type}) => type === ColumnType.Link && !links.some(({column}) => column === name)
     );
 
     return (
@@ -232,25 +263,7 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
                         const dataTable = dataTables.find((table) => table.baseName === item?.value);
 
                         if (dataTable) {
-                            const links = toLinkNeeds(dataTable, dataTables);
-
-                            const columns = dataTable.columns.filter(
-                                ({name, type}) => type !== ColumnType.Link || links.some((link) => link.column === name)
-                            );
-
-                            const columnNames = columns.map((column) => column.name);
-
-                            onChange({
-                                ...need,
-                                columns: columns.map((column) => ({name: column.name, type: column.type})),
-                                links,
-                                ownerColumn: null,
-                                serverSetValues: need.serverSetValues.filter((serverSetValue) =>
-                                    columnNames.includes(serverSetValue.column)
-                                ),
-                                tableName: dataTable.baseName,
-                                writableColumns: [],
-                            });
+                            onChange(chooseDataTable(need, dataTable, dataTables));
                         }
                     }}
                     value={need.tableName || undefined}
@@ -306,11 +319,11 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
                 </fieldset>
             )}
 
-            {need.links.length > 0 && (
+            {links.length > 0 && (
                 <fieldset className="space-y-2 border-0 p-0">
                     <legend className="text-sm font-medium">Linked columns</legend>
 
-                    {need.links.map((link, linkIndex) => (
+                    {links.map((link) => (
                         <LinkNeedEditor
                             dataTable={needDataTable}
                             dataTables={dataTables}
@@ -320,20 +333,24 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
                             onChange={(changedLink) =>
                                 onChange({
                                     ...need,
-                                    links: need.links.map((currentLink, index) =>
-                                        index === linkIndex ? changedLink : currentLink
+                                    links: need.links.map((currentLink) =>
+                                        currentLink === link ? changedLink : currentLink
                                     ),
                                 })
                             }
+                            onUsedChange={(used) =>
+                                onChange(used ? addLink(need, link) : removeLink(need, link.column))
+                            }
                             tableNeed={need}
+                            used={need.links.includes(link)}
                         />
                     ))}
                 </fieldset>
             )}
 
-            {unusedLinkColumns.length > 0 && (
+            {unusableLinkColumns.length > 0 && (
                 <p className="text-sm break-words text-content-neutral-secondary">
-                    {`Link columns of the data table that the app does not use: ${unusedLinkColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
+                    {`Link columns of the data table that an app cannot use: ${unusableLinkColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
                 </p>
             )}
 

@@ -270,7 +270,7 @@ describe('ProjectDeploymentAppsReview', () => {
                 .getAllByRole('listitem')
                 .map((item) => item.textContent)
         ).toEqual([
-            "The column 'customer' now links to another table than before. If that table has another name, change the app first.",
+            "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
             "With each row, the app also shows name of its entry in 'customers' (column 'customer').",
             "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.",
         ]);

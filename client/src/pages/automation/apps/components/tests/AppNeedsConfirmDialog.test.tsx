@@ -191,7 +191,7 @@ describe('AppNeedsConfirmDialog', () => {
             "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.";
 
         const movedSentence =
-            "The column 'customer' now links to another table than before. If that table has another name, change the app first.";
+            "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.";
 
         const toLinkedNeed = (
             operations: string[],

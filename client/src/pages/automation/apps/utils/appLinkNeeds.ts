@@ -66,27 +66,68 @@ export const toggleLinkedColumn = ({
         name === columnName ? checked : link.columns.some((column) => column.name === name)
     );
 
-    const labelSetElsewhere =
-        link.labelColumn !== getLabelColumn(link.columns, displayColumnName) &&
-        columns.some(({name}) => name === link.labelColumn);
+    const labelKept =
+        columns.some(({name}) => name === link.labelColumn) && !(checked && columnName === displayColumnName);
 
     return {
         ...link,
         columns,
-        labelColumn: labelSetElsewhere ? link.labelColumn : getLabelColumn(columns, displayColumnName),
+        labelColumn: labelKept ? link.labelColumn : getLabelColumn(columns, displayColumnName),
     };
 };
 
-export const getMovedLinkColumns = (links: AppLinkNeedType[], dataTable: DataTableType | undefined): string[] => {
-    if (links.length === 1) {
-        return [links[0].column];
-    }
+export const getMovedLinkColumns = (links: AppLinkNeedType[]): string[] =>
+    links.length === 1 ? [links[0].column] : [];
 
-    return links
-        .filter(({column, tableName}) => {
-            const linkedTableName = dataTable?.columns.find(({name}) => name === column)?.link?.targetDataTableName;
+export const removeLink = (need: AppTableNeedType, linkColumn: string): AppTableNeedType => ({
+    ...need,
+    columns: need.columns.filter(({name}) => name !== linkColumn),
+    links: need.links.filter(({column}) => column !== linkColumn),
+    serverSetValues: need.serverSetValues.filter(({column}) => column !== linkColumn),
+    writableColumns: need.writableColumns.filter((writableColumn) => writableColumn !== linkColumn),
+});
 
-            return linkedTableName != null && linkedTableName.toLowerCase() !== tableName.toLowerCase();
-        })
-        .map(({column}) => column);
+export const addLink = (need: AppTableNeedType, link: AppLinkNeedType): AppTableNeedType => ({
+    ...need,
+    columns: [...need.columns.filter(({name}) => name !== link.column), {name: link.column, type: ColumnType.Link}],
+    links: [...need.links.filter(({column}) => column !== link.column), link],
+});
+
+const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNeeds: AppLinkNeedType[]) =>
+    links.flatMap((link) => {
+        const columnLink = dataTable.columns.find(({name}) => name === link.column)?.link;
+
+        if (columnLink?.targetDataTableName.toLowerCase() === link.tableName.toLowerCase()) {
+            return [link];
+        }
+
+        return linkNeeds.filter(({column}) => column === link.column);
+    });
+
+export const chooseDataTable = (
+    need: AppTableNeedType,
+    dataTable: DataTableType,
+    dataTables: DataTableType[]
+): AppTableNeedType => {
+    const sameTable = need.tableName.toLowerCase() === dataTable.baseName.toLowerCase();
+    const linkNeeds = toLinkNeeds(dataTable, dataTables);
+    const links = sameTable ? refreshLinks(need.links, dataTable, linkNeeds) : linkNeeds;
+
+    const columns = dataTable.columns
+        .filter(({name, type}) => type !== ColumnType.Link || links.some(({column}) => column === name))
+        .map(({name, type}) => ({name, type}));
+
+    const columnNames = columns.map(({name}) => name);
+
+    return {
+        ...need,
+        columns,
+        links,
+        ownerColumn: sameTable ? need.ownerColumn : null,
+        serverSetValues: need.serverSetValues.filter(({column}) => columnNames.includes(column)),
+        tableName: dataTable.baseName,
+        writableColumns: sameTable
+            ? need.writableColumns.filter((writableColumn) => columnNames.includes(writableColumn))
+            : [],
+    };
 };
