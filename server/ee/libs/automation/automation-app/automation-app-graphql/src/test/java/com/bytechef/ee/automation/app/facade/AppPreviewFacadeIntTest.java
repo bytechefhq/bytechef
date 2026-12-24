@@ -375,7 +375,7 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
         assertThat(appPreviewFacade.getPreview(appId)
             .missingNeeds()).containsExactly("table requests");
 
-        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name"));
 
         assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
         assertThat(appPreviewFacade.getPreview(appId)
@@ -415,6 +415,96 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
         appDraftFacade.updateNeeds(appId, linkedNeeds("suppliers", "name"));
 
         assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+    }
+
+    @Test
+    void testALinkNamedAfterAnotherTableIsNotKeptByTheStoredTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "salary");
+
+        long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("suppliers", "name", "salary"));
+
+        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table requests");
+
+        long appInstanceId = deployAcceptedDraft(appId);
+
+        assertThat(appDataTableService.getConfirmedRows(appInstanceId)).isEmpty();
+    }
+
+    @Test
+    void testOneMoreColumnOfARenamedLinkedTableNeedsItsNewName() {
+        for (String linkedTableName : List.of("customers", "clients")) {
+            long appId = createByteChefApp("Linked " + linkedTableName);
+
+            stubRequestsLinkedTo(71L, 110L);
+            stubLinkedTable(110L, "customers", "name", "city");
+
+            long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+            stubLinkedTable(110L, "clients", "name", "city");
+
+            appDraftFacade.updateNeeds(appId, linkedNeeds(linkedTableName, "name", "city"));
+
+            long appInstanceId = deployAcceptedDraft(appId);
+
+            for (long confirmedAppInstanceId : List.of(previewId, appInstanceId)) {
+                if ("clients".equals(linkedTableName)) {
+                    assertThat(getLinkedDataTableIds(confirmedAppInstanceId)).isEqualTo(Map.of("customer", 110L));
+                } else {
+                    assertThat(appDataTableService.getConfirmedRows(confirmedAppInstanceId)).isEmpty();
+                }
+            }
+        }
+    }
+
+    @Test
+    void testOneMoreColumnOfAMovedLinkIsCheckedByTheNameOfTheNewTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "city");
+
+        long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        stubRequestsLinkedTo(71L, 120L);
+        stubLinkedTable(120L, "customers", "name", "city");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 120L));
+
+        stubRequestsLinkedTo(71L, 130L);
+        stubLinkedTable(130L, "suppliers", "name", "city", "phone");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city", "phone"));
+
+        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+    }
+
+    private long confirmLinkedPreview(long appId, AppNeeds needs) {
+        appDraftFacade.updateNeeds(appId, needs);
+
+        long previewId = appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .appInstance()
+            .id();
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+
+        return previewId;
+    }
+
+    private long deployAcceptedDraft(long appId) {
+        acceptDraft(appId);
+
+        AppInstance appInstance = getAppInstance(appId, deploy(publishProject(), Environment.DEVELOPMENT));
+
+        return appInstance.getId();
     }
 
     private static AppNeeds linkedNeeds(String linkedTableName, String... linkedColumnNames) {

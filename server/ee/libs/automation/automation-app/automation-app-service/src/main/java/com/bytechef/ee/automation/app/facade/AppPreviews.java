@@ -21,6 +21,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -144,7 +145,8 @@ class AppPreviews {
 
             if (need != null && Objects.equals(need.tableName(), rowNeed.tableName())) {
                 linkedDataTableIds = appNeedFillings.fetchFittingLinkedTables(
-                    preview, need, row.getDataTableId(), row.getLinkedDataTableIds());
+                    preview, need,
+                    new Confirmed<>(rowNeed, row.getDataTableId(), row.getLinkedDataTableIds()));
             }
 
             appDataTableService.withdraw(previewId, row.getKey(), row.getNeedHash());

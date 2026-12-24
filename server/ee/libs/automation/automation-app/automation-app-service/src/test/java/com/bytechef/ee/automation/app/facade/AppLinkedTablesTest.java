@@ -211,6 +211,16 @@ class AppLinkedTablesTest {
     }
 
     @Test
+    void testAnUnexpectedErrorOfALookupIsPassedOn() {
+        IllegalStateException illegalStateException = new IllegalStateException("No connection");
+
+        when(dataTableService.fetchDataTableInfo(anyLong(), anyLong())).thenThrow(illegalStateException);
+
+        assertThatThrownBy(() -> findMovedLinkColumn(newNeed(CUSTOMER_LINK), Map.of("customer", CUSTOMERS_ID)))
+            .isSameAs(illegalStateException);
+    }
+
+    @Test
     void testALookupThatFailsFindsNoMovedLink() {
         TableNeed need = newNeed(CUSTOMER_LINK);
         Map<String, Long> linkedDataTableIds = Map.of("customer", CUSTOMERS_ID);

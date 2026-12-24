@@ -32,7 +32,6 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
-import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
@@ -158,7 +157,7 @@ public class AppNeedFillings {
             needs.tables(), confirmedNeeds.tables(), AppNeedRules::match, AppNeedRules::hash,
             (key, need, confirmed) -> appDataTableService.confirm(
                 appInstanceId, key, need, Objects.requireNonNull(confirmed.fillingId()),
-                getLinkedDataTableIds(need, confirmed)));
+                AppNeedRules.getLinkedDataTableIds(need, confirmed)));
         confirmFitting(
             needs.workflows(), confirmedNeeds.workflows(),
             (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid), AppNeedRules::hash,
@@ -212,7 +211,8 @@ public class AppNeedFillings {
                 need, getRows(confirmedNeeds.tables(), key));
 
             if (dataTableId != null) {
-                Map<String, Long> storedDataTableIds = confirmedNeed.map(Confirmed::linkedDataTableIds)
+                Map<String, Long> storedDataTableIds = confirmedNeed
+                    .map(confirmed -> AppNeedRules.getLinkedDataTableIds(need, confirmed))
                     .orElse(Map.of());
 
                 Map<String, Long> linkedDataTableIds = checkTable(
@@ -403,7 +403,10 @@ public class AppNeedFillings {
     }
 
     Optional<Map<String, Long>> fetchFittingLinkedTables(
-        AppInstance appInstance, TableNeed need, long dataTableId, Map<String, Long> storedDataTableIds) {
+        AppInstance appInstance, TableNeed need, Confirmed<TableNeed> confirmed) {
+
+        long dataTableId = Objects.requireNonNull(confirmed.fillingId());
+        Map<String, Long> storedDataTableIds = AppNeedRules.getLinkedDataTableIds(need, confirmed);
 
         try {
             return Optional.of(checkTable(appInstance, need, dataTableId, storedDataTableIds, false));
@@ -628,7 +631,7 @@ public class AppNeedFillings {
         for (Map.Entry<String, Confirmed<TableNeed>> entry : confirmedNeedsByKey.entrySet()) {
             TableNeed need = tableNeeds.get(entry.getKey());
 
-            Map<String, Long> linkedDataTableIds = getLinkedDataTableIds(need, entry.getValue());
+            Map<String, Long> linkedDataTableIds = AppNeedRules.getLinkedDataTableIds(need, entry.getValue());
 
             for (Map.Entry<String, Long> linkedDataTableId : linkedDataTableIds.entrySet()) {
                 String ownedKey = ownedKeysByTable.get(linkedDataTableId.getValue());
@@ -735,17 +738,6 @@ public class AppNeedFillings {
         }
 
         return missingNeeds;
-    }
-
-    private static Map<String, Long> getLinkedDataTableIds(TableNeed need, Confirmed<TableNeed> confirmed) {
-        Map<String, Long> linkedDataTableIds = new HashMap<>(confirmed.linkedDataTableIds());
-        Map<String, LinkNeed> links = need.links();
-
-        Set<String> linkedColumnNames = linkedDataTableIds.keySet();
-
-        linkedColumnNames.retainAll(links.keySet());
-
-        return linkedDataTableIds;
     }
 
     private boolean hasMovedLink(AppInstance appInstance, TableNeed need, Confirmed<TableNeed> confirmed) {
