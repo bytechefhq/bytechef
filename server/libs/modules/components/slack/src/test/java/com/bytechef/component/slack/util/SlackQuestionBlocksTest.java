@@ -124,6 +124,38 @@ class SlackQuestionBlocksTest {
     }
 
     @Test
+    void testTypedAnswerHintStandsBetweenTheButtonAndThePageLink() {
+        List<Map<String, ?>> inputs = List.of(choice("question_0", "Which one?", 11, false, "Red"));
+
+        List<Map<String, Object>> blocks = SlackQuestionBlocks.of(
+            inputs, "summary", "resume-1", FORM_URL, SlackQuestionBlocks.SUBMIT_ACTION_ID, "Type here.");
+        List<Map<String, Object>> blocksWithoutHint = SlackQuestionBlocks.of(
+            inputs, "summary", "resume-1", FORM_URL, SlackQuestionBlocks.SUBMIT_ACTION_ID, null);
+
+        assertThat(blocks).hasSize(5);
+        assertThat(blocks.get(2)).containsEntry("type", "actions");
+        assertThat(blocks.get(3)).isEqualTo(
+            Map.of("type", "context", "elements", List.of(Map.of("type", "plain_text", "text", "Type here."))));
+        assertThat(blocks.get(4)).isEqualTo(SlackQuestionBlocks.pageLink(FORM_URL));
+        assertThat(blocksWithoutHint).isEqualTo(SlackQuestionBlocks.of(inputs, "summary", "resume-1", FORM_URL));
+    }
+
+    @Test
+    void testTypedAnswerHintKeepsTheMessageWithinTheBlockLimit() {
+        List<Map<String, ?>> inputs = new ArrayList<>();
+
+        for (int index = 0; index < 60; index++) {
+            inputs.add(choice("question_" + index, "Which one?", 11, false, "Red"));
+        }
+
+        List<Map<String, Object>> blocks = SlackQuestionBlocks.of(
+            inputs, "summary", "resume-1", FORM_URL, SlackQuestionBlocks.SUBMIT_ACTION_ID, "Type here.");
+
+        assertThat(blocks).hasSize(50);
+        assertThat(blocks.getLast()).isEqualTo(SlackQuestionBlocks.pageLink(FORM_URL));
+    }
+
+    @Test
     void testPageLinkCannotBreakOutOfTheLink() {
         List<Map<String, Object>> blocks = SlackQuestionBlocks.of(
             List.of(choice("question_0", "Which one?", 11, false, "Red")), "summary", "resume-1",

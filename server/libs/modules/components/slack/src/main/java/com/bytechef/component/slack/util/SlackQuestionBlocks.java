@@ -77,16 +77,24 @@ public final class SlackQuestionBlocks {
     public static List<Map<String, Object>> of(
         List<Map<String, ?>> inputs, String summaryText, String resumeId, String formUrl, String submitActionId) {
 
+        return of(inputs, summaryText, resumeId, formUrl, submitActionId, null);
+    }
+
+    public static List<Map<String, Object>> of(
+        List<Map<String, ?>> inputs, String summaryText, String resumeId, String formUrl, String submitActionId,
+        @Nullable String typedAnswerHint) {
+
         boolean form = FORM_SUBMIT_ACTION_ID.equals(submitActionId);
 
         List<Map<String, Object>> blocks = new ArrayList<>();
 
         blocks.add(Map.of(TYPE, "section", TEXT, Map.of(TYPE, MRKDWN, TEXT, summaryText)));
 
+        int staticBlockCount = typedAnswerHint == null ? STATIC_BLOCK_COUNT : STATIC_BLOCK_COUNT + 1;
         Set<String> blockIds = new HashSet<>();
 
         for (Map<String, ?> input : inputs) {
-            if (blocks.size() >= MAX_BLOCK_COUNT - STATIC_BLOCK_COUNT + 1) {
+            if (blocks.size() >= MAX_BLOCK_COUNT - staticBlockCount + 1) {
                 break;
             }
 
@@ -108,6 +116,12 @@ public final class SlackQuestionBlocks {
                     Map.of(
                         TYPE, "button", TEXT, Map.of(TYPE, PLAIN_TEXT, TEXT, "Send answer"), "style", "primary",
                         "action_id", submitActionId, VALUE, resumeId))));
+
+        if (typedAnswerHint != null) {
+            blocks.add(
+                Map.of(TYPE, "context", "elements", List.of(Map.of(TYPE, PLAIN_TEXT, TEXT, typedAnswerHint))));
+        }
+
         blocks.add(pageLink(formUrl));
 
         return blocks;

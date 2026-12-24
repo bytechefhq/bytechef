@@ -22,8 +22,11 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_THREAD_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_FORM;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 import static com.bytechef.component.slack.constant.SlackConstants.CHANNEL;
 import static com.bytechef.component.slack.constant.SlackConstants.SIGNING_SECRET;
 import static com.bytechef.component.slack.constant.SlackConstants.TEXT;
@@ -37,6 +40,7 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.slack.util.SlackQuestionBlocks;
 import com.bytechef.component.slack.util.SlackUtils;
 import com.bytechef.messaging.commons.ApprovalMessageUtils;
@@ -44,6 +48,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -68,12 +74,25 @@ public class SlackApprovalChannel {
                     .description("Searches Slack users for Who Can Answer in the editor. Leave it empty.")
                     .options((OptionsFunction<String>) SlackUtils::getPersonIdOptions)
                     .hidden(true)
+                    .required(false),
+                string(QUESTION_THREAD_ID)
+                    .label("Question Thread")
+                    .description("Slack thread that a question is asked in. Set for agents that Slack messages start.")
+                    .hidden(true)
+                    .required(false),
+                string(QUESTION_PERSON_ID)
+                    .label("Question Person")
+                    .description(
+                        "Slack user who can type the answer to a question. Set for agents that Slack messages start.")
+                    .hidden(true)
                     .required(false))
             .object(() -> SlackApprovalChannel::perform);
 
     private static final Pattern BROKEN_ENTITY = Pattern.compile("&(?!(amp|lt|gt);)");
+    private static final String DIRECT_MESSAGE_PREFIX = "D";
     private static final int MAX_DESCRIPTION_LENGTH = 2_500;
     private static final int MAX_ENTITY_LENGTH = 5;
+    private static final String MESSAGE_ID = "ts";
     private static final String PLACE = "SLACK";
     private static final String SHORTENED_MARKER = "...\n\nThis request is shortened.";
 
@@ -104,6 +123,10 @@ public class SlackApprovalChannel {
         String formLinkLabel = ApprovalMessageUtils.formLinkLabel(requestKind);
 
         boolean form = REQUEST_KIND_FORM.equals(requestKind);
+        boolean question = REQUEST_KIND_QUESTION.equals(requestKind);
+
+        String threadId = question ? StringUtils.trimToNull(inputParameters.getString(QUESTION_THREAD_ID)) : null;
+        boolean typedAnswer = question && StringUtils.isNotBlank(inputParameters.getString(QUESTION_PERSON_ID));
 
         boolean answerInPlace = ApprovalChannelFunction.isAnswerRequest(requestKind) &&
             (!form || SlackQuestionBlocks.supportsAll(inputs));
@@ -111,10 +134,13 @@ public class SlackApprovalChannel {
         if (answerInPlace && inPlace) {
             List<Map<String, Object>> questionBlocks = SlackQuestionBlocks.of(
                 inputs, text, resumeId, formUrl,
-                form ? SlackQuestionBlocks.FORM_SUBMIT_ACTION_ID : SlackQuestionBlocks.SUBMIT_ACTION_ID);
+                form ? SlackQuestionBlocks.FORM_SUBMIT_ACTION_ID : SlackQuestionBlocks.SUBMIT_ACTION_ID,
+                typedAnswer ? getTypedAnswerHint(channel) : null);
 
             if (!questionBlocks.isEmpty()) {
-                return sendMessage(channel, text, null, questionBlocks, context);
+                Object response = sendMessage(channel, text, null, questionBlocks, threadId, context);
+
+                return typedAnswer ? toReceiptOrResponse(response, threadId) : response;
             }
         }
 
@@ -169,7 +195,7 @@ public class SlackApprovalChannel {
             blocks.add(SlackQuestionBlocks.pageLink(formUrl));
         }
 
-        return sendMessage(channel, text, null, blocks, context);
+        return sendMessage(channel, text, null, blocks, threadId, context);
     }
 
     private static String buildSummaryText(Parameters inputParameters, String formUrl) {
@@ -224,6 +250,21 @@ public class SlackApprovalChannel {
         }
 
         return shortened;
+    }
+
+    private static String getTypedAnswerHint(String conversationId) {
+        return conversationId.startsWith(DIRECT_MESSAGE_PREFIX)
+            ? "You can also type your answer here." : "You can also type your answer: reply in this thread.";
+    }
+
+    private static Object toReceiptOrResponse(Object response, @Nullable String threadId) {
+        if (response instanceof Map<?, ?> message && message.get(CHANNEL) instanceof String conversationId &&
+            message.get(MESSAGE_ID) instanceof String messageId) {
+
+            return new DeliveryReceipt(conversationId, threadId, messageId);
+        }
+
+        return response;
     }
 
     static String escapeMrkdwn(String text) {
