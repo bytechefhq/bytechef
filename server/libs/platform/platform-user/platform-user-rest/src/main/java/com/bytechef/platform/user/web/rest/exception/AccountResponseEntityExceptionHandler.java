@@ -16,9 +16,13 @@
 
 package com.bytechef.platform.user.web.rest.exception;
 
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.web.rest.error.AbstractResponseEntityExceptionHandler;
+import java.util.Set;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -31,12 +35,24 @@ import org.springframework.web.context.request.WebRequest;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class AccountResponseEntityExceptionHandler extends AbstractResponseEntityExceptionHandler {
 
+    private static final Set<Integer> BAD_REQUEST_ERROR_KEYS = Set.of(
+        AccountErrorType.INVALID_PASSWORD.getErrorKey(), AccountErrorType.INVALID_TOTP_CODE.getErrorKey(),
+        AccountErrorType.ORGANIZATION_ALREADY_EXISTS.getErrorKey(),
+        AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED.getErrorKey(), AccountErrorType.SIGN_UP_DISABLED.getErrorKey());
+
     @ExceptionHandler(AccountResourceException.class)
     public ResponseEntity<Object> handleAccountResourceException(
         final AccountResourceException exception, final WebRequest request) {
 
+        HttpStatus status = getStatus(exception);
+
         return ResponseEntity
-            .status(exception.getStatus())
-            .body(createProblemDetail(exception, exception.getStatus(), null, request));
+            .status(status)
+            .body(createProblemDetail(exception, status, null, request));
+    }
+
+    private static HttpStatus getStatus(AccountResourceException exception) {
+        return BAD_REQUEST_ERROR_KEYS.contains(exception.getErrorKey())
+            ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
     }
 }

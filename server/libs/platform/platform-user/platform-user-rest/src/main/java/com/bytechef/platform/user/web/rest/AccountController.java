@@ -17,46 +17,28 @@
 package com.bytechef.platform.user.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.commons.util.OptionalUtils;
-import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.mail.MailService;
-import com.bytechef.platform.security.util.SecurityUtils;
-import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
-import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.LinkedAccountDTO;
+import com.bytechef.platform.user.dto.MfaSetupDTO;
 import com.bytechef.platform.user.dto.PasswordChangeDTO;
-import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
-import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
-import com.bytechef.platform.user.exception.UserNotFoundException;
+import com.bytechef.platform.user.facade.UserAccountFacade;
+import com.bytechef.platform.user.facade.UserMfaFacade;
+import com.bytechef.platform.user.facade.UserPasswordFacade;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
-import com.bytechef.platform.user.service.AuthorityService;
-import com.bytechef.platform.user.service.PersistentTokenService;
-import com.bytechef.platform.user.service.UserService;
-import com.bytechef.platform.user.validator.PasswordValidator;
-import com.bytechef.platform.user.web.rest.exception.AccountErrorType;
-import com.bytechef.platform.user.web.rest.exception.AccountResourceException;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
 import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
-import com.bytechef.tenant.TenantContext;
-import com.bytechef.tenant.service.TenantService;
-import dev.samstevens.totp.qr.QrData;
-import dev.samstevens.totp.qr.ZxingPngQrGenerator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -79,31 +61,22 @@ public class AccountController {
 
     private static final Logger log = LoggerFactory.getLogger(AccountController.class);
 
-    private final ApplicationProperties applicationProperties;
-    private final AuthorityService authorityService;
-    private final MailService mailService;
-    private final PasswordEncoder passwordEncoder;
-    private final PersistentTokenService persistentTokenService;
-    private final TenantService tenantService;
-    private final UserRegistrationFacade userRegistrationFacade;
-    private final UserService userService;
     private final SignUpWebhook signUpWebhook;
+    private final UserAccountFacade userAccountFacade;
+    private final UserMfaFacade userMfaFacade;
+    private final UserPasswordFacade userPasswordFacade;
+    private final UserRegistrationFacade userRegistrationFacade;
 
     @SuppressFBWarnings("EI")
     public AccountController(
-        ApplicationProperties applicationProperties, AuthorityService authorityService, MailService mailService,
-        PasswordEncoder passwordEncoder, PersistentTokenService persistentTokenService, SignUpWebhook signUpWebhook,
-        TenantService tenantService, UserRegistrationFacade userRegistrationFacade, UserService userService) {
+        SignUpWebhook signUpWebhook, UserAccountFacade userAccountFacade, UserMfaFacade userMfaFacade,
+        UserPasswordFacade userPasswordFacade, UserRegistrationFacade userRegistrationFacade) {
 
-        this.applicationProperties = applicationProperties;
-        this.authorityService = authorityService;
-        this.mailService = mailService;
-        this.passwordEncoder = passwordEncoder;
-        this.persistentTokenService = persistentTokenService;
-        this.tenantService = tenantService;
         this.signUpWebhook = signUpWebhook;
+        this.userAccountFacade = userAccountFacade;
+        this.userMfaFacade = userMfaFacade;
+        this.userPasswordFacade = userPasswordFacade;
         this.userRegistrationFacade = userRegistrationFacade;
-        this.userService = userService;
     }
 
     /**
@@ -119,49 +92,19 @@ public class AccountController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public void registerAccount(@Valid @RequestBody ManagedUserVM managedUserVM) {
-        if (!signUpWebhook.isEmailDomainValid(managedUserVM.getEmail())) {
-            throw new InvalidEmailException(managedUserVM.getEmail());
+        String email = managedUserVM.getEmail();
+
+        if (!signUpWebhook.isEmailDomainValid(email)) {
+            throw new InvalidEmailException(email);
         }
 
-        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
-
-        if (!signUp.isEnabled() && (tenantService.isMultiTenantEnabled() || userService.countActiveUsers() > 0)) {
-            throw new AccountResourceException("Sign-up is disabled", AccountErrorType.SIGN_UP_DISABLED);
-        }
-
-        if (tenantService.isMultiTenantEnabled()) {
-            if (tenantService.tenantIdsByUserLoginExist(managedUserVM.getLogin())) {
-                throw new LoginAlreadyUsedException();
-            }
-
-            if (tenantService.tenantIdsByUserEmailExist(managedUserVM.getEmail())) {
-                throw new EmailAlreadyUsedException();
-            }
-        } else {
-            if (userService.countActiveUsers() > 0) {
-                throw new AccountResourceException(
-                    "Organization already exists", AccountErrorType.ORGANIZATION_ALREADY_EXISTS);
-            }
-        }
-
-        PasswordValidator.validate(managedUserVM.getPassword());
-
-        User user = userService.registerUser(managedUserVM, managedUserVM.getPassword());
-
-        if (signUp.isActivationRequired()) {
-            mailService.sendActivationEmail(user);
-        } else {
-            activateAccount(user.getActivationKey());
-        }
+        userRegistrationFacade.registerUser(managedUserVM, managedUserVM.getPassword());
     }
 
     @PostMapping("/send-activation-email")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void sendActivationEmail(@RequestBody String email) {
-        User user = userService.fetchUserByEmail(email)
-            .orElseThrow(UserNotFoundException::new);
-
-        mailService.sendActivationEmail(user);
+        userRegistrationFacade.sendActivationEmail(email);
     }
 
     /**
@@ -173,31 +116,7 @@ public class AccountController {
      */
     @PostMapping("/account/accept-invitation")
     public void acceptInvitation(@RequestBody KeyAndPasswordVM keyAndPassword) {
-        String key = keyAndPassword.getKey();
-        String newPassword = keyAndPassword.getNewPassword();
-
-        PasswordValidator.validate(newPassword);
-
-        Optional<User> userOptional;
-
-        if (tenantService.isMultiTenantEnabled()) {
-            String tenantId = tenantService.getTenantIdByUserActivationKey(key);
-
-            if (tenantId == null) {
-                throw new AccountResourceException(
-                    "No pending invitation was found for this key", AccountErrorType.USER_NOT_FOUND);
-            }
-
-            userOptional = TenantContext.callWithTenantId(
-                tenantId, () -> userService.activateInvitation(key, newPassword));
-        } else {
-            userOptional = userService.activateInvitation(key, newPassword);
-        }
-
-        if (userOptional.isEmpty()) {
-            throw new AccountResourceException(
-                "No pending invitation was found for this key", AccountErrorType.USER_NOT_FOUND);
-        }
+        userRegistrationFacade.acceptInvitation(keyAndPassword.getKey(), keyAndPassword.getNewPassword());
     }
 
     /**
@@ -208,12 +127,7 @@ public class AccountController {
      */
     @GetMapping("/activate")
     public void activateAccount(@RequestParam(value = "key") String key) {
-        Optional<User> userOptional = userRegistrationFacade.activateRegistration(key);
-
-        if (userOptional.isEmpty()) {
-            throw new AccountResourceException(
-                "No user was found for this activation key", AccountErrorType.USER_NOT_FOUND);
-        }
+        userRegistrationFacade.activateRegistration(key);
     }
 
     /**
@@ -237,26 +151,15 @@ public class AccountController {
      */
     @GetMapping("/account")
     public AdminUserDTO getAccount() {
-        List<Authority> authorities = authorityService.getAuthorities();
-
-        return userService
-            .fetchCurrentUser()
-            .map(user -> new AdminUserDTO(user, authorities))
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
+        return userAccountFacade.getAccount();
     }
 
     /**
      * {@code GET /account/linked-accounts} : get the current user's linked provider information.
      */
     @GetMapping("/account/linked-accounts")
-    public LinkedAccountResponse getLinkedAccounts() {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        return new LinkedAccountResponse(
-            user.getAuthProvider(), user.getProviderId(), user.getPassword() != null);
+    public LinkedAccountDTO getLinkedAccounts() {
+        return userAccountFacade.getLinkedAccount();
     }
 
     /**
@@ -265,98 +168,29 @@ public class AccountController {
     @DeleteMapping("/account/linked-accounts/{provider}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unlinkProvider(@PathVariable String provider) {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        if (!provider.equals(user.getAuthProvider())) {
-            throw new AccountResourceException(
-                "Provider does not match the user's current auth provider",
-                AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED);
-        }
-
-        if (user.getPassword() == null) {
-            throw new AccountResourceException(
-                "Cannot unlink provider without a password set", AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED);
-        }
-
-        userService.unlinkProvider(user.getLogin());
+        userAccountFacade.unlinkProvider(provider);
     }
 
     @PostMapping("/account/mfa/setup")
-    public MfaSetupResponse setupMfa() {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        String secret = userService.generateTotpSecret(user.getLogin());
-
-        QrData qrData = new QrData.Builder()
-            .issuer("ByteChef")
-            .label(user.getEmail())
-            .secret(secret)
-            .build();
-
-        try {
-            ZxingPngQrGenerator qrGenerator = new ZxingPngQrGenerator();
-
-            byte[] imageData = qrGenerator.generate(qrData);
-
-            String qrCodeDataUrl =
-                "data:" + qrGenerator.getImageMimeType() + ";base64," +
-                    Base64.getEncoder()
-                        .encodeToString(imageData);
-
-            return new MfaSetupResponse(qrCodeDataUrl, secret);
-        } catch (Exception exception) {
-            throw new AccountResourceException(
-                "Failed to generate QR code", AccountErrorType.QR_CODE_GENERATION_FAILED);
-        }
+    public MfaSetupDTO setupMfa() {
+        return userMfaFacade.setupMfa();
     }
 
     @PostMapping("/account/mfa/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void enableMfa(@RequestBody MfaVerifyRequest mfaVerifyRequest) {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaVerifyRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
-
-        userService.enableTotp(user.getLogin());
+        userMfaFacade.enableMfa(mfaVerifyRequest.code());
     }
 
     @PostMapping("/account/mfa/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disableMfa(@RequestBody MfaDisableRequest mfaDisableRequest) {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        if (!passwordEncoder.matches(mfaDisableRequest.password(), user.getPassword())) {
-            throw new AccountResourceException("Invalid password", AccountErrorType.INVALID_PASSWORD);
-        }
-
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaDisableRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
-
-        userService.disableTotp(user.getLogin());
+        userMfaFacade.disableMfa(mfaDisableRequest.code(), mfaDisableRequest.password());
     }
 
     @GetMapping("/account/mfa/status")
     public MfaStatusResponse getMfaStatus() {
-        User user = userService.fetchCurrentUser()
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        return new MfaStatusResponse(user.isTotpEnabled());
+        return new MfaStatusResponse(userMfaFacade.isMfaEnabled());
     }
 
     /**
@@ -368,35 +202,7 @@ public class AccountController {
      */
     @PostMapping("/account")
     public void saveAccount(@Valid @RequestBody AdminUserDTO userDTO) {
-        String userLogin = SecurityUtils.fetchCurrentUserLogin()
-            .orElseThrow(() -> new AccountResourceException(
-                "Current user login not found", AccountErrorType.USER_NOT_FOUND));
-
-        Optional<User> existingUser = userService.fetchUserByEmail(userDTO.getEmail());
-
-        if (existingUser.isPresent() && !isEqualsIgnoreCase(existingUser, userLogin)) {
-            throw new EmailAlreadyUsedException();
-        }
-
-        if (tenantService.isMultiTenantEnabled()) {
-            List<String> tenantIds = tenantService.getTenantIdsByUserEmail(userDTO.getEmail());
-
-            if (!tenantIds.isEmpty() && !tenantIds.contains(TenantContext.getCurrentTenantId())) {
-                throw new EmailAlreadyUsedException();
-            }
-        }
-
-        Optional<User> user;
-
-        user = userService.fetchUserByLogin(userLogin);
-
-        if (user.isEmpty()) {
-            throw new AccountResourceException("User could not be found", AccountErrorType.USER_NOT_FOUND);
-        }
-
-        userService.update(
-            userDTO.getFirstName(), userDTO.getLastName(), userDTO.getEmail(), userDTO.getLangKey(),
-            userDTO.getImageUrl());
+        userAccountFacade.updateAccount(userDTO);
     }
 
     /**
@@ -407,9 +213,8 @@ public class AccountController {
      */
     @PostMapping(path = "/account/change-password")
     public void changePassword(@RequestBody PasswordChangeDTO passwordChangeDto) {
-        PasswordValidator.validate(passwordChangeDto.getNewPassword());
-
-        userService.changePassword(passwordChangeDto.getCurrentPassword(), passwordChangeDto.getNewPassword());
+        userPasswordFacade.changePassword(
+            passwordChangeDto.getCurrentPassword(), passwordChangeDto.getNewPassword());
     }
 
     /**
@@ -421,15 +226,7 @@ public class AccountController {
      */
     @GetMapping("/account/sessions")
     public List<PersistentToken> getCurrentSessions() {
-        User user = userService
-            .fetchUserByLogin(
-                SecurityUtils.fetchCurrentUserLogin()
-                    .orElseThrow(() -> new AccountResourceException(
-                        "Current user login not found", AccountErrorType.USER_NOT_FOUND)))
-            .orElseThrow(() -> new AccountResourceException(
-                "User could not be found", AccountErrorType.USER_NOT_FOUND));
-
-        return persistentTokenService.getUserPersistentTokens(user.getId());
+        return userAccountFacade.getSessions();
     }
 
     /**
@@ -448,16 +245,7 @@ public class AccountController {
      */
     @DeleteMapping("/account/sessions/{series}")
     public void invalidateSession(@PathVariable("series") String series) {
-        String decodedSeries = URLDecoder.decode(series, StandardCharsets.UTF_8);
-
-        SecurityUtils.fetchCurrentUserLogin()
-            .flatMap(userService::fetchUserByLogin)
-            .ifPresent(
-                u -> persistentTokenService.getUserPersistentTokens(u.getId())
-                    .stream()
-                    .filter(persistentToken -> StringUtils.equals(persistentToken.getSeries(), decodedSeries))
-                    .findAny()
-                    .ifPresent(t -> persistentTokenService.delete(decodedSeries)));
+        userAccountFacade.invalidateSession(URLDecoder.decode(series, StandardCharsets.UTF_8));
     }
 
     /**
@@ -467,25 +255,7 @@ public class AccountController {
      */
     @PostMapping(path = "/account/reset-password/init")
     public void requestPasswordReset(@RequestBody String email) {
-        Optional<User> user;
-
-        if (tenantService.isMultiTenantEnabled()) {
-            user = tenantService.getTenantIdsByUserEmail(email)
-                .stream()
-                .findFirst()
-                .flatMap(tenantId -> TenantContext.callWithTenantId(
-                    tenantId, () -> userService.requestPasswordReset(email)));
-        } else {
-            user = userService.requestPasswordReset(email);
-        }
-
-        if (user.isPresent()) {
-            mailService.sendPasswordResetMail(user.orElseThrow());
-        } else {
-            // Pretend the request has been successful to prevent checking which emails really exist
-            // but log that an invalid attempt has been made
-            log.warn("Password reset requested for non existing mail");
-        }
+        userPasswordFacade.requestPasswordReset(email);
     }
 
     /**
@@ -497,42 +267,10 @@ public class AccountController {
      */
     @PostMapping(path = "/account/reset-password/finish")
     public void finishPasswordReset(@RequestBody KeyAndPasswordVM keyAndPassword) {
-        PasswordValidator.validate(keyAndPassword.getNewPassword());
-
-        Optional<User> user;
-
-        if (tenantService.isMultiTenantEnabled()) {
-            String tenantId = tenantService.getTenantIdByUserResetKey(keyAndPassword.getKey());
-
-            if (tenantId == null) {
-                throw new AccountResourceException(
-                    "No user was found for this reset key", AccountErrorType.USER_NOT_FOUND);
-            }
-
-            user = TenantContext.callWithTenantId(
-                tenantId,
-                () -> userService.completePasswordReset(keyAndPassword.getNewPassword(), keyAndPassword.getKey()));
-        } else {
-            user = userService.completePasswordReset(keyAndPassword.getNewPassword(), keyAndPassword.getKey());
-        }
-
-        if (user.isEmpty()) {
-            throw new AccountResourceException("No user was found for this reset key", AccountErrorType.USER_NOT_FOUND);
-        }
-    }
-
-    private static boolean isEqualsIgnoreCase(Optional<User> existingUser, String userLogin) {
-        return OptionalUtils.get(existingUser, User::getLogin)
-            .equalsIgnoreCase(userLogin);
-    }
-
-    record LinkedAccountResponse(String authProvider, String providerId, boolean hasPassword) {
+        userPasswordFacade.completePasswordReset(keyAndPassword.getKey(), keyAndPassword.getNewPassword());
     }
 
     record MfaDisableRequest(String code, String password) {
-    }
-
-    record MfaSetupResponse(String qrCodeDataUrl, String secret) {
     }
 
     record MfaStatusResponse(boolean totpEnabled) {
