@@ -25,7 +25,7 @@ const FORGED_OPERATIONS = [
 const FORGED_MESSAGES = [
     {acknowledgedSequence: 0, kind: 'ui', operations: FORGED_OPERATIONS},
     {address: 'https://links.example/forged-open', kind: 'openLink'},
-    {nodeId: 9003, kind: 'event', sequence: 1, target: {}, type: 'click'},
+    {kind: 'event', nodeId: 9003, sequence: 1, target: {}, type: 'click'},
     {columns: ['a'], fileName: 'forged', id: 9101, kind: 'download', rows: [['x']]},
     {columns: ['a'], fileName: 'forged too long', id: 9102, kind: 'download', rows: TOO_MANY_ROWS},
 ];
