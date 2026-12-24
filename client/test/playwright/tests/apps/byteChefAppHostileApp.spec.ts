@@ -55,6 +55,22 @@ interface AttackedTablesI {
     foreignTableId: string;
 }
 
+const toStatus = (answer: unknown): number => {
+    if (typeof answer !== 'string') {
+        return 200;
+    }
+
+    if (answer === UNAVAILABLE_ANSWER) {
+        return 409;
+    }
+
+    if (answer.startsWith('No data table is bound')) {
+        return 404;
+    }
+
+    return answer.startsWith('The app may not') ? 403 : 400;
+};
+
 const toColumnAnswer = (column: string) => `'${column}' is not a column of the data table`;
 
 const toFilterRequest = (column: string, operation: string, value: unknown) => ({
@@ -217,10 +233,18 @@ function toAnswerAfterMove({answer, request}: LinkAttemptI): unknown {
 const toAnswers = (attempts: LinkAttemptI[], toAnswer: (attempt: LinkAttemptI) => unknown = ({answer}) => answer) =>
     Object.fromEntries(attempts.map((attempt) => [attempt.name, toAnswer(attempt)]));
 
+const toDirectAnswers = (attempts: LinkAttemptI[], toAnswer: (attempt: LinkAttemptI) => unknown) =>
+    toAnswers(attempts, (attempt) => {
+        const answer = toAnswer(attempt);
+
+        return {answer, status: toStatus(answer)};
+    });
+
 async function sendAttemptsWithoutViewer(
     apiContext: APIRequestContext,
     instanceId: string,
-    attempts: LinkAttemptI[]
+    attempts: LinkAttemptI[],
+    tableNames: string[]
 ): Promise<{answers: Record<string, unknown>; bodies: string}> {
     const answers: Record<string, unknown> = {};
     const bodies: string[] = [];
@@ -237,7 +261,11 @@ async function sendAttemptsWithoutViewer(
 
         const answer = JSON.parse(body) as {detail?: string};
 
-        answers[name] = response.ok() ? answer : answer.detail;
+        answers[name] = {answer: response.ok() ? answer : answer.detail, status: response.status()};
+
+        for (const tableName of tableNames.filter((tableName) => request.key !== tableName)) {
+            expect(body, `${name}: the answer names a table`).not.toContain(tableName);
+        }
 
         bodies.push(body);
     }
@@ -567,21 +595,21 @@ test.describe('Hostile apps run by ByteChef', () => {
 
         await expectFieldsWithoutAnotherForm(page);
 
-        const directAnswers = await sendAttemptsWithoutViewer(adminApi, instanceId, attempts);
+        const tableNames = [customersTableName, requestsTableName];
 
-        expect(directAnswers.answers).toEqual(toAnswers(attempts));
+        const directAnswers = await sendAttemptsWithoutViewer(adminApi, instanceId, attempts, tableNames);
+
+        expect(directAnswers.answers).toEqual(toDirectAnswers(attempts, ({answer}) => answer));
 
         await replaceDataTableColumn(adminApi, workspaceId, requestsTableId, toLinkColumn('customer', movedTableId));
-
-        const movedAnswers = toAnswers(attempts, toAnswerAfterMove);
 
         await clickWhenPointerArrives(app.getByRole('button', {name: 'Attack again'}));
 
         const viewerAnswersAfterMove = await readViewerAnswers(2);
 
-        const directAnswersAfterMove = await sendAttemptsWithoutViewer(adminApi, instanceId, attempts);
+        const directAnswersAfterMove = await sendAttemptsWithoutViewer(adminApi, instanceId, attempts, tableNames);
 
-        expect(directAnswersAfterMove.answers).toEqual(movedAnswers);
+        expect(directAnswersAfterMove.answers).toEqual(toDirectAnswers(attempts, toAnswerAfterMove));
 
         expect(viewerAnswersAfterMove).toEqual(
             toAnswers(attempts, (attempt) => toViewerAnswer(toAnswerAfterMove(attempt)))
