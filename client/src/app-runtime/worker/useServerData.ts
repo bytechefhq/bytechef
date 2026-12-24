@@ -11,6 +11,12 @@ interface ServerStateI {
     isLoading: boolean;
 }
 
+interface KeyedStateI<StateType> {
+    key: string;
+    selection?: string;
+    state: StateType;
+}
+
 interface ServerDataPropsI<OptionsType extends object, StateType extends ServerStateI> {
     hookName: string;
     initialState: StateType;
@@ -41,10 +47,10 @@ export function useServerData<OptionsType extends object, StateType extends Serv
     options,
     replacer,
 }: ServerDataPropsI<OptionsType, StateType>) {
-    const [keyedState, setKeyedState] = useState({key, state: initialState});
+    const [keyedState, setKeyedState] = useState<KeyedStateI<StateType>>({key, state: initialState});
     const [loader] = useState(() => createLoader(hookName, isOneAtATime));
 
-    const selection = serialize([key, {...options, limit: undefined, offset: undefined}]);
+    const selection = serialize([key, {...options, limit: undefined, offset: undefined}], replacer);
     const serializedOptions = serialize(options, replacer);
 
     const send = useCallback(
@@ -53,6 +59,7 @@ export function useServerData<OptionsType extends object, StateType extends Serv
                 if (isWanted()) {
                     setKeyedState((previous) => ({
                         key,
+                        selection,
                         state: getNextState(previous.key === key ? previous.state : initialState),
                     }));
                 }
@@ -68,7 +75,7 @@ export function useServerData<OptionsType extends object, StateType extends Serv
                 updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
             }
         },
-        [hookName, initialState, key, load, serializedOptions]
+        [hookName, initialState, key, load, selection, serializedOptions]
     );
 
     useEffect(() => {
@@ -83,7 +90,11 @@ export function useServerData<OptionsType extends object, StateType extends Serv
 
     useEffect(() => loader.select({key, selection, send}), [key, loader, selection, send]);
 
-    return {reload: loader.reload, state: keyedState.key === key ? keyedState.state : initialState};
+    const state = keyedState.key === key ? keyedState.state : initialState;
+
+    const isOfOtherSelection = isOneAtATime && keyedState.selection !== selection;
+
+    return {reload: loader.reload, state: isOfOtherSelection ? {...state, error: null, isLoading: true} : state};
 }
 
 export function checkTableName(hookName: string, key: string) {

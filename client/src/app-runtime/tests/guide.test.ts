@@ -44,6 +44,8 @@ describe('guide', () => {
         expect(words).toContain('`measures`: at most five.');
         expect(words).toContain('Without `groupBy` there is one group: `groups[0]?.total`.');
         expect(words).toContain('A `sum` can be text');
+        expect(words).toContain('It needs READ on the table (operation `rows`).');
+        expect(words).toContain('While a new filter loads, `groups` are the old ones and `isLoading` is true');
         expect(words).toContain('Totals follow a moment after a write.');
     });
 });
