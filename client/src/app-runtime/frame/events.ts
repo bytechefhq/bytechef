@@ -2,6 +2,7 @@ import {type EventMessageI, type EventTypeType, PROTOCOL_VERSION} from '../worke
 import {CHOICE_TYPES} from './allowlist';
 import {captureDomFunctions} from './domFunctions';
 import {type ElementNodeI, findPart} from './nodes';
+import {isPersonEvent} from './personEvents';
 
 import type {RendererType} from './renderer';
 
@@ -9,7 +10,12 @@ type KeyFieldsType = Pick<EventMessageI, 'ctrlKey' | 'key' | 'metaKey' | 'shiftK
 
 const MAXIMUM_KEY_LENGTH = 32;
 
-export function listenToEvents(root: HTMLElement, renderer: RendererType, send: (message: EventMessageI) => void) {
+export function listenToEvents(
+    root: HTMLElement,
+    renderer: RendererType,
+    send: (message: EventMessageI) => void,
+    openLink: (address: string) => void
+) {
     const dom = captureDomFunctions();
 
     let sequence = 0;
@@ -22,6 +28,8 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
 
     listen('click', (elementNode, event) => {
         sendEvent('click', elementNode);
+
+        followLink(elementNode, event);
 
         const button = findPart(elementNode, 'button');
 
@@ -39,7 +47,7 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
     });
 
     listen('keydown', (elementNode, event) => {
-        const {ctrlKey, isComposing, key, metaKey, shiftKey} = event as KeyboardEvent;
+        const {ctrlKey, isComposing, key, metaKey, repeat, shiftKey} = event as KeyboardEvent;
 
         sendEvent('keydown', elementNode, {ctrlKey, key: key.slice(0, MAXIMUM_KEY_LENGTH), metaKey, shiftKey});
 
@@ -47,6 +55,8 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
             event.preventDefault();
 
             submit(elementNode);
+        } else if (key === 'Enter' && !isComposing && !repeat && elementNode.tag === 'a') {
+            followLink(elementNode, event);
         }
     });
 
@@ -63,6 +73,19 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
     });
 
     dom.addEventListener(root, 'submit', (event) => event.preventDefault(), {capture: true});
+
+    function followLink(elementNode: ElementNodeI, event: Event) {
+        const link = findPart(elementNode, 'a');
+
+        if (
+            link?.linkAddress &&
+            isPersonEvent(event) &&
+            !renderer.wasFocusedByApp(elementNode) &&
+            !renderer.wasFocusedByApp(link)
+        ) {
+            openLink(link.linkAddress);
+        }
+    }
 
     function isChoice({attributes, tag}: ElementNodeI) {
         return tag === 'select' || (tag === 'input' && CHOICE_TYPES.includes(attributes.get('type') || ''));

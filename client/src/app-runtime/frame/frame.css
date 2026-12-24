@@ -147,6 +147,11 @@ th {
 .app-clickable:hover {
     background: #f3f5f8;
 }
+.app-link {
+    color: #2563eb;
+    cursor: pointer;
+    text-decoration: underline;
+}
 .app-muted {
     color: #59636e;
 }

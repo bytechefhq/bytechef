@@ -40,7 +40,7 @@ let worker: Worker | undefined;
 
 document.body.appendChild(root);
 
-listenToEvents(root, renderer, (message) => worker?.postMessage(message));
+listenToEvents(root, renderer, (message) => worker?.postMessage(message), openLink);
 
 window.addEventListener('message', ({data, source}) => {
     if (source !== viewer || isEnded) {
@@ -57,6 +57,12 @@ window.addEventListener('message', ({data, source}) => {
 });
 
 post({kind: 'ready', version: PROTOCOL_VERSION});
+
+function openLink(address: string) {
+    if (!isEnded) {
+        post({address, kind: 'openLink', version: PROTOCOL_VERSION});
+    }
+}
 
 function post(message: FrameMessageType) {
     viewer.postMessage(message, '*');

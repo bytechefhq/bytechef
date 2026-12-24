@@ -16,6 +16,12 @@ export interface CallErrorMessageI {
     where: 'call';
 }
 
+export interface OpenLinkMessageI {
+    address: string;
+    kind: 'openLink';
+    version: number;
+}
+
 export interface PingMessageI {
     kind: 'ping';
     sequence: number;
@@ -57,6 +63,7 @@ export type FrameMessageType =
     | CallErrorMessageI
     | CallMessageI
     | ErrorMessageI
+    | OpenLinkMessageI
     | PongMessageI
     | ReadyMessageI
     | RenderedMessageI

@@ -105,7 +105,7 @@ export function translateAttributes(
 
         if (rule && typeof text === 'string') {
             attributes.set(rule.name, text);
-        } else if (text === undefined && !(FIELD_TAGS.includes(tag) && [...FIELD_NAMES, 'value'].includes(name))) {
+        } else if (text === undefined && !isLeftToRenderer(tag, name)) {
             refuse(`The attribute ${quoteName(name)} or its value is not available in an app.`);
         }
     }
@@ -140,7 +140,7 @@ export function translateAttributes(
     return {attributes, declarations: translateStyle(values.style, refuse, takeLimited)};
 }
 
-function isWithoutEffect(name: string, value: unknown) {
+export function isWithoutEffect(name: string, value: unknown) {
     return (
         value === null ||
         value === undefined ||
@@ -149,6 +149,10 @@ function isWithoutEffect(name: string, value: unknown) {
         name === 'style' ||
         name.startsWith('data-')
     );
+}
+
+function isLeftToRenderer(tag: string, name: string) {
+    return tag === 'a' ? name === 'linkAddress' : FIELD_TAGS.includes(tag) && [...FIELD_NAMES, 'value'].includes(name);
 }
 
 function measureRecord(values: Record<string, unknown>, names: string[]) {

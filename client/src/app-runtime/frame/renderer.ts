@@ -1,6 +1,14 @@
+import {parseLinkAddress} from '../shared/linkAddress';
 import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
 import {DATE_TYPES, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
-import {createAttributeCheck, getDefaultAttributes, isRecord, quoteName, translateAttributes} from './attributes';
+import {
+    createAttributeCheck,
+    getDefaultAttributes,
+    isRecord,
+    isWithoutEffect,
+    quoteName,
+    translateAttributes,
+} from './attributes';
 import {type TallyType, createBudgets} from './budgets';
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
@@ -30,6 +38,10 @@ const CHARACTERS_PER_WORK = 10;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
 const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
+const FOCUS_GUARD_TIME = 500;
+const WRONG_ADDRESS_MESSAGE =
+    'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters and no user ' +
+    'name or password.';
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
     const dom = captureDomFunctions();
@@ -367,6 +379,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (focusedNode && nodes.get(focusedNode.nodeId) === focusedNode) {
             dom.focus(focusedNode.node, {preventScroll: true});
 
+            focusedNode.focusedAt = performance.now();
+
             scrollInsideFrame(dom, focusedNode.node, 'nearest');
         }
 
@@ -455,6 +469,20 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         };
     }
 
+    function readLinkAddress({tag}: ElementNodeI, {linkAddress}: Record<string, unknown>) {
+        if (tag !== 'a' || isWithoutEffect('linkAddress', linkAddress)) {
+            return undefined;
+        }
+
+        const url = parseLinkAddress(linkAddress);
+
+        if (!url) {
+            report('attributes', WRONG_ADDRESS_MESSAGE);
+        }
+
+        return url?.href;
+    }
+
     function releaseTallies(elementNode: ElementNodeI) {
         for (const [tally, amount] of elementNode.tallies) {
             budgets.release(tally, amount);
@@ -507,12 +535,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             },
         });
 
+        const linkAddress = readLinkAddress(elementNode, values);
         const wantedValues = fields.toWantedValues(elementNode, values);
 
         const texts = [
             ...attributes.values(),
             ...declarations.flat(),
-            ...[wantedValues.defaultValue ?? [], wantedValues.value ?? []].flat(),
+            ...[linkAddress ?? [], wantedValues.defaultValue ?? [], wantedValues.value ?? []].flat(),
         ];
 
         const textLength = texts.reduce((sum, text) => sum + text.length, 0);
@@ -540,6 +569,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             DISPLAY_ATTRIBUTES.some((name) => elementNode.attributes.get(name) !== attributes.get(name));
 
         elementNode.isReadOnly = attributes.has('readonly');
+        elementNode.linkAddress = linkAddress;
         elementNode.styleDisplay = styleDisplay;
         elementNode.valueLength = fields.measureValue(values);
 
@@ -619,6 +649,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         checkedAt = now;
     }
 
+    function wasFocusedByApp({focusedAt}: ElementNodeI) {
+        return focusedAt !== undefined && performance.now() - focusedAt < FOCUS_GUARD_TIME;
+    }
+
     function withLock(elementNode: ElementNodeI, attributes: ReadonlyMap<string, string>) {
         const lockedAttributes = new Map(attributes);
 
@@ -667,7 +701,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
-    return {apply, findElement, markEvent, readTarget, takesInsertion};
+    return {apply, findElement, markEvent, readTarget, takesInsertion, wasFocusedByApp};
 }
 
 export type RendererType = ReturnType<typeof createRenderer>;

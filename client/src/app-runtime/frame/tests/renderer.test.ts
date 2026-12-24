@@ -314,6 +314,126 @@ describe('renderer', () => {
         });
     });
 
+    describe('links', () => {
+        const ADDRESS_ERROR = {
+            kind: 'renderError',
+            message:
+                'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters ' +
+                'and no user name or password.',
+            op: 'attributes',
+            version: 1,
+        };
+
+        const getLinkAddress = (frame: ReturnType<typeof createTestRenderer>, link: Element) =>
+            frame.renderer.findElement(link)!.linkAddress;
+
+        it('keeps the address of a link out of the page', () => {
+            const frame = createTestRenderer();
+
+            const link = frame.drawElement('a', {linkAddress: 'https://example.com/a', title: 'Open'});
+
+            expect(getAttributes(link)).toEqual({role: 'button', title: 'Open'});
+            expect(getLinkAddress(frame, link)).toBe('https://example.com/a');
+            expect(frame.messages).toEqual([]);
+
+            frame.draw([['attributes', 1, {title: 'Open'}]]);
+
+            expect(getLinkAddress(frame, link)).toBeUndefined();
+        });
+
+        it('keeps the address as it was read', () => {
+            const frame = createTestRenderer();
+
+            const link = frame.drawElement('a', {linkAddress: ' HTTPS://B\u00fccher.example'});
+
+            expect(getLinkAddress(frame, link)).toBe('https://xn--bcher-kva.example/');
+        });
+
+        it('reports wrong addresses once and draws the links', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'a'],
+                ['attributes', 1, {linkAddress: '/requests'}],
+                ['createText', 2, 'Requests'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const secondLink = frame.drawElement('a', {linkAddress: 'javascript:alert(1)'}, 3);
+
+            expect(frame.root).toHaveTextContent('Requests');
+            expect(getLinkAddress(frame, frame.root.firstElementChild!)).toBeUndefined();
+            expect(getLinkAddress(frame, secondLink)).toBeUndefined();
+            expect(frame.messages).toEqual([ADDRESS_ERROR]);
+        });
+
+        it('forgets the address when the next one is wrong', () => {
+            const frame = createTestRenderer();
+
+            const link = frame.drawElement('a', {linkAddress: 'https://example.com/a'});
+
+            expect(getLinkAddress(frame, link)).toBe('https://example.com/a');
+
+            frame.draw([['attributes', 1, {linkAddress: 'https://ana:x@example.com/'}]]);
+
+            expect(getLinkAddress(frame, link)).toBeUndefined();
+        });
+
+        it.each([null, false])('says nothing about the address %j', (linkAddress) => {
+            const frame = createTestRenderer();
+
+            const link = frame.drawElement('a', {linkAddress});
+
+            expect(getLinkAddress(frame, link)).toBeUndefined();
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('draws the role and the class of a link', () => {
+            const frame = createTestRenderer();
+
+            const link = frame.drawElement('a', {className: 'app-link', role: 'link'});
+
+            expect(getAttributes(link)).toEqual({class: 'app-link', role: 'link'});
+            expect(frame.messages).toEqual([]);
+        });
+
+        it.each([
+            ['div', 'linkAddress'],
+            ['button', 'linkAddress'],
+            ['a', 'href'],
+        ])('refuses on <%s> the attribute %s', (tag, name) => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement(tag, {[name]: 'https://example.com/a'});
+
+            expect(element).not.toHaveAttribute(name);
+            expect(getLinkAddress(frame, element)).toBeUndefined();
+            expect(frame.getErrors()).toEqual([
+                expect.objectContaining({
+                    message: `The attribute '${name}' or its value is not available in an app.`,
+                }),
+            ]);
+        });
+
+        it('counts the addresses as text of the app', () => {
+            const frame = createTestRenderer();
+
+            const linkAddress = 'https://example.com/'.padEnd(2000, 'a');
+
+            frame.draw(
+                Array.from({length: 300}, (_, index) => [
+                    ['create', index + 1, 'a'],
+                    ['attributes', index + 1, {linkAddress}],
+                    ['append', 0, index + 1],
+                ]).flat()
+            );
+
+            expect(frame.getBudgets()).toEqual(['text']);
+            expect(frame.getErrors()).toEqual([]);
+        });
+    });
+
     describe('fields', () => {
         const type = (input: HTMLInputElement, value: string) => {
             input.value = value;
@@ -991,6 +1111,47 @@ describe('renderer', () => {
             ]);
 
             expect(focusMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('knows for half a second that the app moved the focus to an element', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+
+            const {frame, hasFocusMock} = prepare(false);
+
+            const button = frame.renderer.findElement(frame.root.querySelector('button'))!;
+            const input = frame.renderer.findElement(frame.root.querySelector('input'))!;
+
+            frame.draw([['focus', 1]]);
+
+            expect(frame.renderer.wasFocusedByApp(input)).toBe(false);
+
+            hasFocusMock.mockReturnValue(true);
+
+            frame.draw([['focus', 1]]);
+
+            expect(frame.renderer.wasFocusedByApp(input)).toBe(true);
+            expect(frame.renderer.wasFocusedByApp(button)).toBe(false);
+
+            vi.advanceTimersByTime(499);
+
+            expect(frame.renderer.wasFocusedByApp(input)).toBe(true);
+
+            vi.advanceTimersByTime(1);
+
+            expect(frame.renderer.wasFocusedByApp(input)).toBe(false);
+        });
+
+        it('still knows it after the app tried to focus another element', () => {
+            const {frame} = prepare(true);
+
+            const input = frame.root.querySelector('input')!;
+
+            frame.draw([['focus', 1]]);
+            frame.draw([['attributes', 2, {disabled: true}]]);
+            frame.draw([['focus', 2]]);
+
+            expect(input).toHaveFocus();
+            expect(frame.renderer.wasFocusedByApp(frame.renderer.findElement(input)!)).toBe(true);
         });
 
         it('scrolls only while the document has the focus, and only inside the frame', () => {
