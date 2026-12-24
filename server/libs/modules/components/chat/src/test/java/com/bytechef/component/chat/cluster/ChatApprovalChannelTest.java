@@ -159,4 +159,28 @@ class ChatApprovalChannelTest {
 
         verifyNoInteractions(messageBroker);
     }
+
+    @Test
+    void testQuestionInAScheduledRunIsNotDelivered() {
+        ClusterElementContextAware context = mock(ClusterElementContextAware.class);
+
+        when(context.getJobId()).thenReturn(17L);
+
+        givenJob(17L, Map.of());
+
+        Parameters inputParameters = ParametersFactory.create(
+            Map.of(
+                "formTitle", "The AI agent has a question",
+                "inputs", List.of(Map.of("fieldName", "question1", "fieldType", 1)),
+                "requestKind", "QUESTION",
+                "resumeId", "abc123",
+                "resumeUrl", RESUME_URL));
+
+        assertThatThrownBy(
+            () -> ChatApprovalChannel.perform(inputParameters, FORM_URL, context, messageBroker, jobService))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("chat origin");
+
+        verifyNoInteractions(messageBroker);
+    }
 }

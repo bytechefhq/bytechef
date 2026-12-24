@@ -334,6 +334,28 @@ class RuleEnforcingToolCallbackTest {
     }
 
     @Test
+    void testARuleApprovalIsNotLimitedToTheListOfAnApprovalGate() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        createToolCallback().call("{}", null);
+
+        ArgumentCaptor<ActionContext.Suspend> suspendCaptor = ArgumentCaptor.forClass(ActionContext.Suspend.class);
+
+        verify(actionContext, atLeastOnce()).suspend(suspendCaptor.capture());
+
+        ActionContext.Suspend suspend = suspendCaptor.getValue();
+
+        assertThat(
+            suspend.continueParameters()
+                .containsKey(MetadataConstants.RESPONDENTS)).isFalse();
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(),
+            argThat(parameters -> !parameters.containsKey("respondentsRestricted")), anyString(), any(), any());
+    }
+
+    @Test
     void testRequireApprovalFailsWhenItCannotBeListedUnderApprovalTasks() {
         when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));

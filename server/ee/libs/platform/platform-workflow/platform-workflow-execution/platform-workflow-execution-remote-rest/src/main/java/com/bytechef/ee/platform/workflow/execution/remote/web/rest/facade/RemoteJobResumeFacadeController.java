@@ -9,9 +9,12 @@ package com.bytechef.ee.platform.workflow.execution.remote.web.rest.facade;
 
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,6 +41,27 @@ public class RemoteJobResumeFacadeController {
 
     @RequestMapping(
         method = RequestMethod.POST,
+        value = "/check-responder")
+    public ResponseEntity<JobResumeOutcome> checkResponder(
+        @Valid @RequestBody CheckResponderRequest checkResponderRequest) {
+
+        return ResponseEntity.ok(
+            jobResumeFacade.checkResponder(checkResponderRequest.id(), checkResponderRequest.responder()));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = "/fetch-question-text-fields")
+    public ResponseEntity<QuestionTextFields> fetchQuestionTextFields(
+        @Valid @RequestBody FetchQuestionTextFieldsRequest fetchQuestionTextFieldsRequest) {
+
+        return ResponseEntity.ok(
+            jobResumeFacade.fetchQuestionTextFields(
+                fetchQuestionTextFieldsRequest.id(), fetchQuestionTextFieldsRequest.responder()));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.POST,
         value = "/resume-expired-job")
     public ResponseEntity<JobResumeOutcome> resumeExpiredJob(
         @Valid @RequestBody ResumeExpiredJobRequest resumeExpiredJobRequest) {
@@ -51,13 +75,53 @@ public class RemoteJobResumeFacadeController {
     public ResponseEntity<JobResumeOutcome> resumeJob(@Valid @RequestBody ResumeJobRequest resumeJobRequest) {
         return ResponseEntity.ok(
             jobResumeFacade.resumeJob(
-                resumeJobRequest.id(), resumeJobRequest.data(), resumeJobRequest.approvedBy()));
+                resumeJobRequest.id(), resumeJobRequest.data(), resumeJobRequest.responder()));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = "/resume-job-with-choices")
+    public ResponseEntity<JobResumeOutcome> resumeJobWithChoices(
+        @Valid @RequestBody ResumeJobWithChoicesRequest resumeJobWithChoicesRequest) {
+
+        return ResponseEntity.ok(
+            jobResumeFacade.resumeJobWithChoices(
+                resumeJobWithChoicesRequest.id(), resumeJobWithChoicesRequest.choices(),
+                resumeJobWithChoicesRequest.responder()));
+    }
+
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = "/resume-job-with-answers")
+    public ResponseEntity<JobResumeOutcome> resumeJobWithAnswers(
+        @Valid @RequestBody ResumeJobWithAnswersRequest resumeJobWithAnswersRequest) {
+
+        return ResponseEntity.ok(
+            jobResumeFacade.resumeJobWithAnswers(
+                resumeJobWithAnswersRequest.id(), resumeJobWithAnswersRequest.choices(),
+                resumeJobWithAnswersRequest.texts(), resumeJobWithAnswersRequest.responder()));
+    }
+
+    public record CheckResponderRequest(String id, Responder responder) {
+    }
+
+    public record FetchQuestionTextFieldsRequest(String id, Responder responder) {
     }
 
     public record ResumeExpiredJobRequest(String id) {
     }
 
     @SuppressFBWarnings("EI")
-    public record ResumeJobRequest(String id, Map<String, Object> data, String approvedBy) {
+    public record ResumeJobRequest(String id, Map<String, Object> data, Responder responder) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record ResumeJobWithAnswersRequest(
+        String id, Map<Integer, List<Integer>> choices, Map<Integer, String> texts, Responder responder) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record ResumeJobWithChoicesRequest(
+        String id, Map<Integer, List<Integer>> choices, Responder responder) {
     }
 }

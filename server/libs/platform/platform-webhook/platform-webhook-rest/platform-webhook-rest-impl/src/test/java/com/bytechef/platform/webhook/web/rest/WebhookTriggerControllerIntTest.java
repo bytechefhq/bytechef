@@ -22,7 +22,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
@@ -40,9 +42,11 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -80,17 +84,24 @@ class WebhookTriggerControllerIntTest {
         new WebhookTriggerFlags(false, false, true, false, false);
     private static final WebhookTriggerFlags ON_ENABLE_VALIDATION_FLAGS =
         new WebhookTriggerFlags(false, false, true, true, false);
+    private static final String BEARER = "Bearer a.b.c";
     private static final String SIGNED_BODY = "{\"entry\":[]}";
     private static final WebhookTriggerFlags SYNC_EXECUTION_FLAGS =
         new WebhookTriggerFlags(false, true, false, false, false);
     private static final WebhookTriggerFlags SYNC_EXECUTION_WITH_VALIDATION_FLAGS =
         new WebhookTriggerFlags(false, true, true, false, false);
 
+    private static final WorkflowNodeType TEAMS_TRIGGER =
+        new WorkflowNodeType("microsoftTeamsBot", 1, "newMessage");
+
     private final WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
         PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger_1");
 
     @MockitoBean
     private ApplicationProperties applicationProperties;
+
+    @MockitoBean
+    private MicrosoftTeamsBotInteractivityHandler microsoftTeamsBotInteractivityHandler;
 
     @Autowired
     private MockMvc mockMvc;
@@ -488,6 +499,161 @@ class WebhookTriggerControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("text/plain"))
             .andExpect(header().doesNotExist("Content-Security-Policy"));
+    }
+
+    @Test
+    void testCardAnswerOnTheAgentAddressDoesNotStartTheAgent() throws Exception {
+        givenTeamsTrigger(
+            new MicrosoftTeamsBotInteractivityHandler.Result(200, Map.of("statusCode", 200, "value", "v"), true));
+
+        mockMvc.perform(teamsPost("/webhooks/{id}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.value").value("v"));
+
+        verify(microsoftTeamsBotInteractivityHandler).handle(SIGNED_BODY, BEARER);
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testCardAnswerOnTheStreamingAddressDoesNotStartTheAgent() throws Exception {
+        givenTeamsTrigger(
+            new MicrosoftTeamsBotInteractivityHandler.Result(200, Map.of("statusCode", 200, "value", "v"), true));
+
+        mockMvc.perform(teamsPost("/webhooks/{id}/sse"))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.value").value("v"));
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testRefusedRequestOnTheStreamingAddressKeepsItsStatus() throws Exception {
+        givenTeamsTrigger(new MicrosoftTeamsBotInteractivityHandler.Result(403, null, true));
+
+        mockMvc.perform(teamsPost("/webhooks/{id}/sse"))
+            .andExpect(status().isForbidden())
+            .andExpect(content().string(""));
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testMessageOnTheStreamingAddressStartsTheAgent() throws Exception {
+        givenTeamsTrigger(new MicrosoftTeamsBotInteractivityHandler.Result(200, null, false));
+
+        mockMvc.perform(teamsPost("/webhooks/{id}/sse"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).stream(any(), webhookRequestCaptor.capture(), any());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        assertThat(webhookRequest.body()
+            .getRawContent()).isEqualTo(SIGNED_BODY);
+    }
+
+    @Test
+    void testMessageOnTheAgentAddressStartsTheAgent() throws Exception {
+        givenTeamsTrigger(new MicrosoftTeamsBotInteractivityHandler.Result(200, null, false));
+
+        when(webhookWorkflowExecutor.validate(any(), any())).thenReturn(WebhookValidateResponse.ok());
+
+        mockMvc.perform(teamsPost("/webhooks/{id}"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).validate(any(), any());
+        verify(webhookWorkflowExecutor).executeAsync(any(), webhookRequestCaptor.capture());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        assertThat(webhookRequest.body()
+            .getRawContent()).isEqualTo(SIGNED_BODY);
+    }
+
+    @Test
+    void testUnsignedMessageOnTheAgentAddressIs401() throws Exception {
+        givenTeamsTrigger(new MicrosoftTeamsBotInteractivityHandler.Result(401, null, true));
+
+        mockMvc.perform(teamsPost("/webhooks/{id}"))
+            .andExpect(status().isUnauthorized());
+
+        verify(webhookWorkflowExecutor, never()).validate(any(), any());
+
+        when(webhookWorkflowExecutor.validate(any(), any()))
+            .thenReturn(new WebhookValidateResponse(null, null, 401));
+
+        mockMvc.perform(
+            post("/webhooks/{id}", workflowExecutionId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(SIGNED_BODY))
+            .andExpect(status().isUnauthorized());
+
+        verify(microsoftTeamsBotInteractivityHandler, times(1)).handle(any(), any());
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testBearerRequestOnAnotherTriggerIsUnaffected() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        for (WorkflowNodeType triggerType : List.of(
+            new WorkflowNodeType("webhook", 1, "autoRespondWithHTTP200"),
+            new WorkflowNodeType("microsoftTeams", 1, "newMessage"),
+            new WorkflowNodeType("microsoftTeamsBot", 2, "newMessage"))) {
+
+            when(webhookWorkflowExecutor.getTriggerType(any())).thenReturn(triggerType);
+
+            mockMvc.perform(teamsPost("/webhooks/{id}"))
+                .andExpect(status().isOk());
+            mockMvc.perform(teamsPost("/webhooks/{id}/sse"))
+                .andExpect(status().isOk());
+        }
+
+        verify(webhookWorkflowExecutor, times(3)).executeAsync(any(), any());
+        verify(webhookWorkflowExecutor, times(3)).stream(any(), any(), any());
+        verifyNoInteractions(microsoftTeamsBotInteractivityHandler);
+    }
+
+    @Test
+    void testOnlyAPostWithOneBearerTokenIsLookedAt() throws Exception {
+        givenTeamsTrigger(new MicrosoftTeamsBotInteractivityHandler.Result(401, null, true));
+
+        when(webhookWorkflowExecutor.validate(any(), any())).thenReturn(WebhookValidateResponse.badRequest());
+
+        String id = workflowExecutionId.toString();
+
+        mockMvc.perform(get("/webhooks/{id}", id).header("Authorization", BEARER));
+        mockMvc.perform(post("/webhooks/{id}", id).header("Authorization", "Basic YTpi"));
+        mockMvc.perform(post("/webhooks/{id}", id).header("Authorization", BEARER, BEARER));
+
+        verifyNoInteractions(microsoftTeamsBotInteractivityHandler);
+        verify(webhookWorkflowExecutor, never()).getTriggerType(any());
+    }
+
+    private void assertNothingRan() {
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).stream(any(), any(), any());
+    }
+
+    private void givenTeamsTrigger(MicrosoftTeamsBotInteractivityHandler.Result result) {
+        when(webhookWorkflowExecutor.getTriggerType(any())).thenReturn(TEAMS_TRIGGER);
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(microsoftTeamsBotInteractivityHandler.handle(SIGNED_BODY, BEARER)).thenReturn(result);
+    }
+
+    private MockHttpServletRequestBuilder teamsPost(String path) {
+        return post(path, workflowExecutionId.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(SIGNED_BODY)
+            .header("Authorization", BEARER);
     }
 
     private MockHttpServletRequestBuilder signedPost() {

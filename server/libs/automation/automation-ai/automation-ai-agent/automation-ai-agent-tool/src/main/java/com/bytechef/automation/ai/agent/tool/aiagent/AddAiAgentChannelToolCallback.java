@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.agent.tool.aiagent;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
+import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
@@ -53,11 +54,15 @@ public class AddAiAgentChannelToolCallback implements ToolCallback {
             Add an inbound channel (trigger) to an AI Agent. Every agent already has the permanent
             channels chat and workflowCall, and adding either again is rejected. channelType is for
             example schedule, slack or telegram; an unknown one is rejected with the list of supported
-            types and which of them need a connectionId. A schedule channel needs no connection. It
-            requires parameters.prompt (the message the agent receives on every run) and
-            parameters.expression (a cron expression of exactly five fields: minute hour day-of-month
-            month day-of-week, with ? in the day field that does not matter, e.g. "0 9 ? * MON-FRI" for
-            weekdays at 9:00), plus an optional timezone (default UTC) and name. For the other channels
+            types and which of them need a connectionId. A schedule channel requires parameters.prompt
+            (the message the agent receives on every run) and parameters.expression (a cron expression
+            of exactly five fields: minute hour day-of-month month day-of-week, with ? in the day field
+            that does not matter, e.g. "0 9 ? * MON-FRI" for weekdays at 9:00), plus an optional
+            timezone (default UTC) and name. To let the agent ask questions during a scheduled run, set
+            parameters.questionChannel to an approval channel (never chat) with its own parameters,
+            e.g. {"componentName": "slack", "componentVersion": 1, "clusterElementName": "slack",
+            "parameters": {"channel": "C0123456789"}}. The connectionId of a schedule is the connection
+            of its question channel; leave it out when that component needs none. For the other channels
             leave parameters empty and ask the user, or use sensible defaults, when unsure. Returns the
             new channel's id and channelType.""";
 
@@ -132,6 +137,13 @@ public class AddAiAgentChannelToolCallback implements ToolCallback {
                 if (scheduleError != null) {
                     return toolError(scheduleError);
                 }
+
+                String questionChannelError = validateQuestionChannelConnection(
+                    input.parameters(), input.connectionId());
+
+                if (questionChannelError != null) {
+                    return toolError(questionChannelError);
+                }
             }
 
             AiAgentChannel channel = aiAgentFacade.addAgentChannel(
@@ -163,6 +175,29 @@ public class AddAiAgentChannelToolCallback implements ToolCallback {
         if (isBlank(parameters, SCHEDULE_EXPRESSION)) {
             return "A schedule channel requires parameters.expression, a five-field cron expression such as " +
                 "\"0 9 ? * MON-FRI\"";
+        }
+
+        return null;
+    }
+
+    private @Nullable String validateQuestionChannelConnection(
+        @Nullable Map<String, Object> parameters, @Nullable Long connectionId) {
+
+        if (connectionId != null || parameters == null ||
+            !(parameters.get(AiAgentConstants.SCHEDULE_QUESTION_CHANNEL_PARAM) instanceof Map<?, ?> questionChannel)) {
+
+            return null;
+        }
+
+        if (questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_COMPONENT_NAME) instanceof String componentName
+            && questionChannel.get(
+                AiAgentConstants.QUESTION_CHANNEL_CLUSTER_ELEMENT_NAME) instanceof String clusterElementName
+            && questionChannel.get(AiAgentConstants.QUESTION_CHANNEL_COMPONENT_VERSION) instanceof Number number
+            && aiAgentFacade.isAgentChannelConnectionRequired(
+                componentName, number.intValue(), clusterElementName)) {
+
+            return ("Asking questions in '%s' needs a connection to '%s'; pass its connectionId (find one with " +
+                "listConnections, or create it first).").formatted(componentName, componentName);
         }
 
         return null;

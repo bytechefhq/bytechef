@@ -273,7 +273,7 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
                         />
                     }
                     controlId="agent-settings-ask-user-question"
-                    description="Lets the agent pause a run to ask the user a clarifying question."
+                    description="Lets the agent ask a person a clarifying question. It asks in the chat, or in the place chosen on a schedule."
                     label="Ask user question"
                 />
 

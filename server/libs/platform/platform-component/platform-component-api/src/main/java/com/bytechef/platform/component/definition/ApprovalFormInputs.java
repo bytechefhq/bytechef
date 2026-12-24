@@ -66,6 +66,7 @@ public final class ApprovalFormInputs {
     private static final int NUMBER_INPUT = 9;
     private static final int RADIO = 11;
     private static final int SELECT = 7;
+    private static final int TEXTAREA = 5;
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
     private static final Set<String> RESERVED_FIELD_NAMES = Set.of("approved", "approvedBy");
@@ -190,11 +191,29 @@ public final class ApprovalFormInputs {
         }
     }
 
+    static boolean isChoice(Map<?, ?> inputMap) {
+        int fieldType = toFieldType(inputMap.get("fieldType"));
+
+        return fieldType == RADIO || fieldType == SELECT;
+    }
+
+    static boolean isMultipleChoice(Map<?, ?> inputMap) {
+        int fieldType = toFieldType(inputMap.get("fieldType"));
+
+        return fieldType == SELECT && Boolean.TRUE.equals(toBoolean(inputMap.get("multipleChoice")));
+    }
+
+    static boolean isText(Map<?, ?> inputMap) {
+        int fieldType = toFieldType(inputMap.get("fieldType"));
+
+        return fieldType == INPUT || fieldType == TEXTAREA;
+    }
+
     private static void resolveInput(
         Map<?, ?> inputMap, String fieldName, int fieldType, Map<String, Object> resolvedData,
         @Nullable List<String> errors) {
 
-        boolean multipleChoice = fieldType == SELECT && Boolean.TRUE.equals(toBoolean(inputMap.get("multipleChoice")));
+        boolean multipleChoice = isMultipleChoice(inputMap);
         Object value = resolvedData.get(fieldName);
 
         if (fieldType == HIDDEN_FIELD && isBlank(value)) {

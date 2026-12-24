@@ -38,3 +38,14 @@
 ## Verify event requests
 
 Copy the **Signing Secret** from **Basic Information** > **App Credentials** of your Slack app into the connection's **Signing Secret**. The **New Message** and **Any Event** triggers then reject requests that Slack did not sign or that are older than five minutes. Without a Signing Secret the triggers reject every request, so set it before you enable them.
+
+## Answer in Slack
+
+People can approve requests, answer questions and fill in short forms inside a Slack message. Without this setup, the message has links to a page instead.
+
+1. Copy the **Signing Secret** from **Basic Information** > **App Credentials** of your Slack app into the connection's **Signing Secret**.
+2. In the Slack app, open **Interactivity & Shortcuts** and turn on **Interactivity**.
+3. Set the **Request URL** to `<public-url>/slack/interactivity`, where `<public-url>` is the public address of your ByteChef server. Slack must be able to reach it from the internet.
+4. Click on **Save Changes**.
+
+For what a message can show, see [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place).

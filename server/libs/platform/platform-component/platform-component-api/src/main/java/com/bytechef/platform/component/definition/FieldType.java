@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.component.approval.util;
+package com.bytechef.platform.component.definition;
 
 /**
  * @author Ivica Cardic

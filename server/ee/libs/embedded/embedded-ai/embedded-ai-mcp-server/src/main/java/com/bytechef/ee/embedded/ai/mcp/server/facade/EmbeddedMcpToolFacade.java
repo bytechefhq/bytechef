@@ -82,6 +82,7 @@ import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -798,7 +799,12 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             status = WorkflowToolRunResult.Status.APPROVAL_REQUIRED;
         } else if (job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null) {
             result.put("status", "suspended");
-            result.put("message", "The workflow run is paused and resumes later on its own.");
+            result.put(
+                "message",
+                JobSuspends.isSuspendedForQuestion(job)
+                    ? "The workflow run is paused until a person answers a question. It continues on its own after " +
+                        "the answer, or when the question expires."
+                    : "The workflow run is paused and resumes later on its own.");
 
             status = WorkflowToolRunResult.Status.PAUSED;
         } else {

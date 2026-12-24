@@ -684,6 +684,19 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testRestrictedRequestCannotBeAnsweredHere() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true))).thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        Object result = facade.resolveApprovalAndAwait("token", Map.of("approved", true), 4L);
+
+        assertThat((Map<String, Object>) result)
+            .containsEntry("status", "approval_not_allowed")
+            .containsEntry(
+                "message", "Only the people on this request's Who Can Answer list can answer it.");
+        verify(jobService, never()).getJob(anyLong());
+    }
+
+    @Test
     void testResolveApprovalAndAwaitReturnsUnavailableWhenResumeIdIsInvalid() {
         when(jobResumeFacade.resumeJob("token", Map.of())).thenReturn(JobResumeOutcome.INVALID_ID);
 
@@ -1256,6 +1269,26 @@ class AutomationMcpToolFacadeIntTest {
             .doesNotContain("approval_required")
             .doesNotContain("resumeToken")
             .doesNotContain("formUrl");
+        assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.SUSPENDED);
+    }
+
+    @Test
+    void testRunWaitingOnAQuestionSaysSo() {
+        Job job = mock(Job.class);
+
+        when(job.getId()).thenReturn(5L);
+        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
+        when(job.getMetadata(MetadataConstants.QUESTION_RESUME)).thenReturn(true);
+
+        ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
+
+        assertThat(toolCallback.call("{}"))
+            .contains("waiting")
+            .contains("The workflow run is paused until a person answers a question. It continues on its own " +
+                "after the answer, or when the question expires.")
+            .doesNotContain("wait step")
+            .doesNotContain("approval_required");
         assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.SUSPENDED);
     }
 

@@ -5,6 +5,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalRequestMessage from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {EventType} from '@ag-ui/core';
@@ -154,6 +155,40 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
 
         expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.');
         expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(false);
+    });
+
+    it('sends the answer of a form without a decision and follows the run', async () => {
+        let resolveApproval: ReturnType<typeof useApprovalResolution> = null;
+
+        const ResolutionProbe = () => {
+            resolveApproval = useApprovalResolution();
+
+            return null;
+        };
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <AiHubRuntimeProvider>
+                    {}
+
+                    <ResolutionProbe />
+                </AiHubRuntimeProvider>
+            </QueryClientProvider>
+        );
+
+        await act(async () => {
+            await resolveApproval!.resolveApproval!('token', {reason: 'Snow'});
+        });
+
+        expect(hoisted.decideMutateAsync).toHaveBeenCalledExactlyOnceWith({
+            data: {reason: 'Snow'},
+            id: '5',
+            resumeId: 'token',
+            workspaceId: '1',
+        });
+        expect(approvalParts()[0].data.answered).toBe(true);
+        expect(approvalParts()[0].data.approved).toBeUndefined();
+        expect(FakeEventSource.instances).toHaveLength(1);
     });
 
     it('marks a discarded approval and still follows the run', async () => {

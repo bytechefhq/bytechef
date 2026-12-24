@@ -219,6 +219,7 @@ export const ChatRuntimeProvider = memo(function ChatRuntimeProvider({
                             formUrl: approvalEvent.formUrl,
                             hasInputs: Array.isArray(approvalEvent.inputs) && approvalEvent.inputs.length > 0,
                             kind: 'approval-request',
+                            requestKind: approvalEvent.requestKind,
                             resumeId: approvalEvent.resumeId,
                         },
                         type: 'data-approval-request',
@@ -445,8 +446,8 @@ export const ChatRuntimeProvider = memo(function ChatRuntimeProvider({
         onRequestAbort: (request) => {
             takePendingResume(request)?.reject(new ResumeError(null));
         },
-        onRequestError: (status, request) => {
-            takePendingResume(request)?.reject(new ResumeError(status));
+        onRequestError: (status, request, problemDetail) => {
+            takePendingResume(request)?.reject(new ResumeError(status, problemDetail?.title));
         },
         onRequestSuccess: (request) => {
             const pending = takePendingResume(request);

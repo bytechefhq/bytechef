@@ -59,6 +59,15 @@ public final class JobSuspends {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
     }
 
+    public static boolean isAwaitingQuestion(Job job) {
+        return SuspendedJobs.isSuspended(job) && isSuspendedForQuestion(job);
+    }
+
+    public static boolean isSuspendedForQuestion(Job job) {
+        return !isSuspendedForApproval(job) &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.QUESTION_RESUME));
+    }
+
     /**
      * True when the job is stopped on any suspend whose resume id is unspent.
      */

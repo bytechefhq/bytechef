@@ -678,6 +678,36 @@ class EmbeddedMcpToolFacadeIntTest {
     }
 
     @Test
+    void testRunWaitingOnAQuestionSaysSo() {
+        ToolCallback toolCallback = getConnectedWorkflowToolCallback(
+            List.of(Map.of("name", "agent_1", "type", "aiAgent/v1/agent")));
+
+        Job job = job(Job.Status.STOPPED);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUESTION_RESUME, true,
+                MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
+
+        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
+        when(taskExecutionService.getTaskExecution(11L))
+            .thenReturn(taskExecution("agent_1", "aiAgent/v1/agent", TaskExecution.Status.STARTED));
+
+        Map<String, Object> result = readResult(toolCallback.call("{}"));
+
+        assertThat(result)
+            .containsEntry("status", "suspended")
+            .containsEntry(
+                "message",
+                "The workflow run is paused until a person answers a question. It continues on its own after the " +
+                    "answer, or when the question expires.");
+        assertThat(getExternalInvocationEvents()).singleElement()
+            .satisfies(externalInvocationEvent -> assertThat(externalInvocationEvent.status())
+                .isEqualTo(ExternalInvocationStatus.SUSPENDED));
+    }
+
+    @Test
     void testWorkflowToolHiddenWithoutMcpRow() {
         List<ToolCallback> toolCallbacks = getWorkflowToolCallbacks(
             Map.of(), List.of(), CONNECTED_EXTERNAL_USER_ID, true, false, null, true);

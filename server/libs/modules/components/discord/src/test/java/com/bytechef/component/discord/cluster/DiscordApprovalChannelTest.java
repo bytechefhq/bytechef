@@ -17,8 +17,10 @@
 package com.bytechef.component.discord.cluster;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ClusterElementContext;
@@ -27,6 +29,7 @@ import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,9 +64,19 @@ class DiscordApprovalChannelTest {
     class Perform {
 
         private static final String FORM_URL = "https://example.com/approval/abc";
+        private static final List<Map<String, Object>> ONE_INPUT = List.of(
+            Map.of("fieldName", "question_0", "fieldLabel", "Which one?", "fieldType", 6, "required", false));
+
+        private static final List<Map<String, Object>> CHOICE_INPUT = List.of(
+            Map.of(
+                "fieldName", "question_0", "fieldLabel", "Which customer?", "fieldType", 11, "fieldOptions",
+                List.of(Map.of("label", "Acme", "value", "Acme"), Map.of("label", "Beta", "value", "Beta"))));
 
         private final ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
         private final ClusterElementContext context = mock(ClusterElementContext.class);
+
+        private String formUrl = FORM_URL;
+        private List<String> respondentPlaces;
 
         @BeforeEach
         void setUp() {
@@ -101,17 +114,240 @@ class DiscordApprovalChannelTest {
                 .contains("This request is shortened. Read all of it before you decide: " + FORM_URL);
         }
 
+        @Test
+        void testFormLinkSaysAnswer() throws Exception {
+            perform("short-1", "Send the report", "FORM", ONE_INPUT);
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Answer");
+        }
+
+        @Test
+        void testQuestionLinkSaysAnswer() throws Exception {
+            perform("short-1", "Send the report", "QUESTION", ONE_INPUT);
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Answer");
+        }
+
+        @Test
+        void testQuestionWithoutAPublicUrlSaysTheLinkToAnswerIsUnavailable() throws Exception {
+            formUrl = null;
+
+            perform("short-1", "Send the report", "QUESTION", ONE_INPUT);
+
+            assertThat((String) body().get("content"))
+                .endsWith("\nThe link to answer is unavailable because no public URL is configured.")
+                .doesNotContain("approval form link");
+        }
+
+        @Test
+        void testApprovalWithoutAPublicUrlKeepsItsText() throws Exception {
+            formUrl = null;
+
+            perform("short-1", "Send the report", null, ONE_INPUT);
+
+            assertThat((String) body().get("content"))
+                .endsWith("\nThe approval form link is unavailable because no public URL is configured.");
+        }
+
+        @Test
+        void testApprovalWithInputsStillSaysOpenApprovalForm() throws Exception {
+            perform("short-1", "Send the report", null, ONE_INPUT);
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Open Approval Form");
+        }
+
+        @Test
+        void testFormWithoutInputsHasTheAnswerLinkAndNoApprovalButtons() throws Exception {
+            perform("short-1", "Send the report", "FORM", List.of());
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Answer");
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .containsOnlyNulls();
+            assertThat(content()).doesNotContain("Approve")
+                .doesNotContain("Discard");
+        }
+
+        @Test
+        void testApprovalWithoutInputsStillHasBothButtons() throws Exception {
+            perform("short-1", "Send the report", null, List.of());
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Approve", "Discard");
+        }
+
+        @Test
+        void testQuestionIsShownInsideTheMessage() throws Exception {
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, "abcdef");
+
+            assertThat(content()).contains("Which customer?")
+                .contains("  1) Acme");
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .containsExactly("p0.0:short-1", "p0.1:short-1");
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .doesNotContain("short-1:a", "short-1:d");
+        }
+
+        @Test
+        void testMentionsAreNotParsed() throws Exception {
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, "abcdef");
+
+            assertThat(body()).containsEntry("allowed_mentions", Map.of("parse", List.of()));
+
+            perform("short-1", "Pick one", "FORM", ONE_INPUT, "abcdef");
+
+            assertThat(body()).containsEntry("allowed_mentions", Map.of("parse", List.of()));
+        }
+
+        @Test
+        void testApprovalDoesNotSendAllowedMentions() throws Exception {
+            perform("short-1", "Send the report", null, List.of(), "abcdef");
+
+            assertThat(body()).doesNotContainKey("allowed_mentions");
+        }
+
+        @Test
+        void testWithoutAPublicKeySaysAnswer() throws Exception {
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Answer");
+            assertThat(buttons()).extracting(button -> button.get("url"))
+                .containsExactly(FORM_URL);
+        }
+
+        @Test
+        void testQuestionWithADefaultValueIsALink() throws Exception {
+            List<Map<String, Object>> inputs = List.of(
+                Map.of(
+                    "fieldName", "question_0", "fieldLabel", "Which customer?", "fieldType", 11, "defaultValue", "Acme",
+                    "fieldOptions", List.of(Map.of("label", "Acme", "value", "Acme"))));
+
+            perform("short-1", "Pick one", "QUESTION", inputs, "abcdef");
+
+            assertThat(buttons()).extracting(button -> button.get("label"))
+                .containsExactly("Answer");
+        }
+
+        @Test
+        void testRestrictedWithoutTheSecretRefusesToDeliver() {
+            respondentPlaces = List.of("DISCORD");
+
+            for (String publicKey : List.of("", " ")) {
+                for (String requestKind : List.of("APPROVAL", "QUESTION")) {
+                    assertThatThrownBy(() -> perform("short-1", "Pick one", requestKind, CHOICE_INPUT, publicKey))
+                        .hasMessage(
+                            "Who Can Answer needs the Application Public Key on this connection, so the people on " +
+                                "the list can be recognized.");
+                }
+            }
+
+            assertThatThrownBy(() -> perform("short-1", "Send the report", null, List.of(), null))
+                .hasMessageStartingWith("Who Can Answer needs the Application Public Key");
+
+            verifyNoInteractions(context);
+        }
+
+        @Test
+        void testRestrictedMessageThatCanOnlyCarryALinkNeedsAByteChefAccount() throws Exception {
+            List<LinkOnlyRequest> linkOnlyRequests = List.of(
+                new LinkOnlyRequest("short-1", null, ONE_INPUT, "Open Approval Form"),
+                new LinkOnlyRequest(null, null, List.of(), "Open Approval Form"),
+                new LinkOnlyRequest("short-1", "QUESTION", ONE_INPUT, "Answer"),
+                new LinkOnlyRequest(null, "QUESTION", CHOICE_INPUT, "Answer"),
+                new LinkOnlyRequest("short-1", "FORM", ONE_INPUT, "Answer"));
+
+            for (LinkOnlyRequest request : linkOnlyRequests) {
+                respondentPlaces = List.of("SLACK", "DISCORD");
+
+                assertThatThrownBy(
+                    () -> perform(request.shortResumeId, "Send the report", request.requestKind, request.inputs))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage(
+                            "The people on the Who Can Answer list cannot answer this request in a Discord message. " +
+                                "Add a ByteChef account, which can answer on the page.");
+            }
+
+            verifyNoInteractions(context);
+
+            for (LinkOnlyRequest request : linkOnlyRequests) {
+                respondentPlaces = List.of("DISCORD", "BYTECHEF");
+
+                perform(request.shortResumeId, "Send the report", request.requestKind, request.inputs);
+
+                assertOnlyTheFormLink(request.label);
+            }
+        }
+
+        @Test
+        void testRestrictedMessageForOtherPlacesHasOnlyThePageLinkAndNeedsNoSecret() throws Exception {
+            for (List<String> places : List.of(List.of("SLACK"), List.of("BYTECHEF"),
+                List.of("WHATSAPP", "BYTECHEF"))) {
+                respondentPlaces = places;
+
+                for (String secret : Arrays.asList(null, "abcdef")) {
+                    perform("short-1", "Send the report", null, List.of(), secret);
+
+                    assertOnlyTheFormLink("Open Approval Form");
+
+                    perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, secret);
+
+                    assertOnlyTheFormLink("Answer");
+                }
+            }
+        }
+
+        private void assertOnlyTheFormLink(String label) {
+            assertThat(buttons()).containsExactly(Map.of("type", 2, "style", 5, "label", label, "url", FORM_URL));
+            assertThat(String.valueOf(body())).doesNotContain("approved=")
+                .doesNotContain("custom_id")
+                .doesNotContain("below");
+        }
+
+        @Test
+        void testRestrictedMessageCarriesThePageLink() throws Exception {
+            respondentPlaces = List.of("DISCORD");
+
+            perform("short-1", "Send the report", null, List.of());
+
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .containsExactly("short-1:a", "short-1:d");
+            assertThat(content()).endsWith("or open the form: " + FORM_URL);
+
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT);
+
+            assertThat(String.valueOf(body().get("components"))).contains("url=" + FORM_URL);
+        }
+
         private void perform(String shortResumeId) throws Exception {
             perform(shortResumeId, "Send the report");
         }
 
         private void perform(String shortResumeId, String formDescription) throws Exception {
+            perform(shortResumeId, formDescription, null, List.of());
+        }
+
+        private void perform(
+            String shortResumeId, String formDescription, String requestKind, List<Map<String, Object>> inputs)
+            throws Exception {
+
+            perform(shortResumeId, formDescription, requestKind, inputs, "abcdef");
+        }
+
+        private void perform(
+            String shortResumeId, String formDescription, String requestKind, List<Map<String, Object>> inputs,
+            String publicKey)
+            throws Exception {
+
             ApprovalChannelFunction approvalChannelFunction = DiscordApprovalChannel.CLUSTER_ELEMENT_DEFINITION
                 .getElement();
 
             Map<String, Object> inputParameters = new HashMap<>(
                 Map.of(
-                    ApprovalChannelFunction.FORM_DESCRIPTION, formDescription, "channelId", "c-1", "inputs", List.of(),
+                    ApprovalChannelFunction.FORM_DESCRIPTION, formDescription, "channelId", "c-1", "inputs", inputs,
                     ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
                     ApprovalChannelFunction.RESUME_ID, "resume-token"));
 
@@ -119,9 +355,26 @@ class DiscordApprovalChannelTest {
                 inputParameters.put(ApprovalChannelFunction.SHORT_RESUME_ID, shortResumeId);
             }
 
+            if (requestKind != null) {
+                inputParameters.put(ApprovalChannelFunction.REQUEST_KIND, requestKind);
+            }
+
+            if (respondentPlaces != null) {
+                inputParameters.put(ApprovalChannelFunction.RESPONDENTS_RESTRICTED, true);
+                inputParameters.put(ApprovalChannelFunction.RESPONDENT_PLACES, respondentPlaces);
+            }
+
             approvalChannelFunction.apply(
                 MockParametersFactory.create(inputParameters),
-                MockParametersFactory.create(Map.of("publicKey", "abcdef")), FORM_URL, context);
+                MockParametersFactory.create(publicKey == null ? Map.of() : Map.of("publicKey", publicKey)), formUrl,
+                context);
+        }
+
+        @SuppressWarnings("unchecked")
+        private Map<String, Object> body() {
+            Body body = bodyArgumentCaptor.getValue();
+
+            return (Map<String, Object>) body.getContent();
         }
 
         @SuppressWarnings("unchecked")
@@ -142,6 +395,10 @@ class DiscordApprovalChannelTest {
 
             return (List<Map<String, Object>>) rows.getFirst()
                 .get("components");
+        }
+
+        private record LinkOnlyRequest(
+            String shortResumeId, String requestKind, List<Map<String, Object>> inputs, String label) {
         }
     }
 }

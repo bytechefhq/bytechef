@@ -23,29 +23,48 @@ import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.wait.action.WaitAfterTimeIntervalAction;
+import com.bytechef.component.wait.action.WaitAskAndWaitAction;
 import com.bytechef.component.wait.action.WaitAtSpecifiedTimeAction;
 import com.bytechef.component.wait.action.WaitOnWebHookCallAction;
-import com.google.auto.service.AutoService;
+import com.bytechef.platform.component.definition.AbstractComponentDefinitionWrapper;
+import com.bytechef.platform.component.definition.WaitComponentDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
-@AutoService(ComponentHandler.class)
+@Component(WAIT + "_v1_ComponentHandler")
 public class WaitComponentHandler implements ComponentHandler {
 
-    private static final ComponentDefinition COMPONENT_DEFINITION = component(WAIT)
-        .title("Wait")
-        .description(
-            "Pauses the workflow execution for a specified amount of time or until a webhook call is received.")
-        .categories(ComponentCategory.HELPERS)
-        .icon("path:assets/wait.svg")
-        .actions(
-            WaitAfterTimeIntervalAction.ACTION_DEFINITION,
-            WaitAtSpecifiedTimeAction.ACTION_DEFINITION,
-            WaitOnWebHookCallAction.ACTION_DEFINITION);
+    private final WaitComponentDefinition componentDefinition;
+
+    public WaitComponentHandler(ClusterElementDefinitionService clusterElementDefinitionService) {
+        this.componentDefinition = new WaitComponentDefinitionImpl(
+            component(WAIT)
+                .title("Wait")
+                .description(
+                    "Pauses the workflow execution for a specified amount of time or until a webhook call is " +
+                        "received.")
+                .categories(ComponentCategory.HELPERS)
+                .icon("path:assets/wait.svg")
+                .actions(
+                    WaitAfterTimeIntervalAction.ACTION_DEFINITION,
+                    WaitAskAndWaitAction.of(clusterElementDefinitionService),
+                    WaitAtSpecifiedTimeAction.ACTION_DEFINITION,
+                    WaitOnWebHookCallAction.ACTION_DEFINITION));
+    }
 
     @Override
     public ComponentDefinition getDefinition() {
-        return COMPONENT_DEFINITION;
+        return componentDefinition;
+    }
+
+    private static class WaitComponentDefinitionImpl extends AbstractComponentDefinitionWrapper
+        implements WaitComponentDefinition {
+
+        WaitComponentDefinitionImpl(ComponentDefinition componentDefinition) {
+            super(componentDefinition);
+        }
     }
 }

@@ -282,10 +282,19 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public WebhookTriggerFlags getWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId) {
-        WorkflowNodeType workflowNodeType = getComponentOperation(workflowExecutionId);
+        WorkflowNodeType workflowNodeType = getTriggerType(workflowExecutionId);
 
         return triggerDefinitionService.getWebhookTriggerFlags(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation());
+    }
+
+    @Override
+    public WorkflowNodeType getTriggerType(WorkflowExecutionId workflowExecutionId) {
+        Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
+
+        WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
+
+        return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
     @Override
@@ -459,14 +468,6 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         }
 
         return Duration.ofMillis(timeout);
-    }
-
-    private WorkflowNodeType getComponentOperation(WorkflowExecutionId workflowExecutionId) {
-        Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
-
-        WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
-
-        return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
     private Optional<WorkflowTask> findSuspendingTask(String workflowId) {

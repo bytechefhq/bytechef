@@ -19,6 +19,7 @@
 package com.bytechef.platform.workflow.execution.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.OptionalUtils;
@@ -83,11 +84,18 @@ public class JobApiController implements JobApi {
 
     @Override
     public ResponseEntity<Void> restartJob(Long id) {
-        if (JobSuspends.isAwaitingApproval(jobService.getJob(id))) {
+        Job job = jobService.getJob(id);
+
+        if (JobSuspends.isAwaitingApproval(job)) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Job %s is waiting on an approval; resolve the approval or stop the job instead of restarting it"
                     .formatted(id));
+        }
+
+        if (JobSuspends.isAwaitingQuestion(job)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "This run waits on a question. Answer it or stop the run.");
         }
 
         Optional<String> currentUserLoginOptional = SecurityUtils.fetchCurrentUserLogin();

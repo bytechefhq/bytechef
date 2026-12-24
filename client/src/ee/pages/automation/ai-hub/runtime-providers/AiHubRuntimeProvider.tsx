@@ -1612,7 +1612,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const resolveWorkflowApproval = useCallback(
-        async (resumeId: string, {approved, ...data}: Record<string, unknown>): Promise<void> => {
+        async (resumeId: string, payload: Record<string, unknown>): Promise<void> => {
             const currentThreadId = useAiHubStore.getState().chatId;
             const currentChatId = aiHubChatsStore.getState().currentChatId;
 
@@ -1620,13 +1620,16 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 throw new Error('No active chat');
             }
 
-            const decision = {approved: approved === true, resumeId};
+            const {approved, ...decisionData} = payload;
+
+            const deciding = typeof approved === 'boolean';
 
             const {decideAiHubWorkflowChatApproval: runId} = await retryWhileTurnInFlight(() =>
                 decideWorkflowApprovalMutateAsync({
-                    ...decision,
-                    data,
+                    ...(deciding ? {approved} : {}),
+                    data: deciding ? decisionData : payload,
                     id: String(currentChatId),
+                    resumeId,
                     workspaceId: String(currentWorkspaceId),
                 })
             );
@@ -1637,7 +1640,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 return;
             }
 
-            useAiHubStore.getState().markWorkflowApprovalDecided(decision);
+            useAiHubStore
+                .getState()
+                .markWorkflowApprovalDecided(deciding ? {approved, resumeId} : {answered: true, resumeId});
 
             followContinuation(currentThreadId, runId);
         },

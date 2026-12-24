@@ -41,7 +41,9 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
+import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.facade.JobFacadeImpl;
@@ -57,6 +59,7 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.Respondents.Place;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
@@ -67,6 +70,9 @@ import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecution
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokensImpl;
 import com.bytechef.tenant.TenantContext;
@@ -83,6 +89,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -91,6 +98,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -125,6 +136,10 @@ import org.springframework.transaction.support.TransactionTemplate;
     classes = PlatformWorkflowExecutionIntTestConfiguration.class)
 class JobResumeFacadeIntTest {
 
+    private static final Responder ANA = Responder.slack("U1", "@ana", Set.of(10L));
+    private static final Responder BOB = Responder.slack("U2", "@bob", Set.of(10L));
+    private static final Responder TEAMS_ANA = Responder.microsoftTeamsBot("aad-1", "Ana", Set.of(10L));
+    private static final Responder JANE = Responder.slack("U3", "@jane", Set.of(10L));
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     static final String SIGNING_SECRET = createSigningSecret();
@@ -951,18 +966,18 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
-    void testIsApprovalResumeIdTellsAnApprovalFromAWait() {
+    void testIsHumanResponseResumeIdTellsAnApprovalFromAWait() {
         long approvalJobId = saveApprovalJob(Map.of(), Map.of());
         long waitJobId = saveJob(Job.Status.STOPPED, true, null);
 
         String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(approvalJobId), Duration.ofHours(1));
 
-        assertThat(jobResumeFacade.isApprovalResumeId(signedToken)).isTrue();
-        assertThat(jobResumeFacade.isApprovalResumeId(getStoredJobResumeId(waitJobId))).isFalse();
-        assertThat(jobResumeFacade.isApprovalResumeId(
+        assertThat(jobResumeFacade.isHumanResponseResumeId(signedToken)).isTrue();
+        assertThat(jobResumeFacade.isHumanResponseResumeId(getStoredJobResumeId(waitJobId))).isFalse();
+        assertThat(jobResumeFacade.isHumanResponseResumeId(
             JobResumeId.of(MISSING_JOB_ID)
                 .toString())).isFalse();
-        assertThat(jobResumeFacade.isApprovalResumeId("not-a-token")).isFalse();
+        assertThat(jobResumeFacade.isHumanResponseResumeId("not-a-token")).isFalse();
     }
 
     @Test
@@ -1408,7 +1423,7 @@ class JobResumeFacadeIntTest {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
         JobResumeOutcome outcome = jobResumeFacade.resumeJob(
-            getStoredJobResumeId(jobId), Map.of("approved", true), "@jane");
+            getStoredJobResumeId(jobId), Map.of("approved", true), JANE);
 
         assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
 
@@ -1652,12 +1667,13 @@ class JobResumeFacadeIntTest {
                 .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
             assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true, "approvedBy", "@attacker")))
                 .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
-            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), " "))
-                .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true),
+                Responder.slack("U3", " ", Set.of(10L))))
+                    .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
 
             assertStillOpen(jobId);
 
-            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), "@jane");
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), JANE);
 
             assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
 
@@ -1992,6 +2008,2446 @@ class JobResumeFacadeIntTest {
         }
     }
 
+    @Nested
+    class Question {
+
+        private static final List<Map<String, Object>> INPUTS = List.of(
+            Map.of(
+                "fieldName", "question_0", "fieldLabel", "Which plan?", "fieldType", 11, "required", false,
+                "fieldOptions",
+                List.of(
+                    Map.of("label", "Basic", "value", "option_0"), Map.of("label", "Pro", "value", "option_1"))),
+            Map.of(
+                "fieldName", "question_0_other", "fieldLabel", "Other", "fieldType", 6, "required", false));
+
+        @Test
+        void testAnswerResumesTheRun() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                signedToken, Map.of("question_0", "option_1", "approved", true, "comment", "undeclared"));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("question_0", "option_1", "question_0_other", ""));
+            assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(signedToken));
+        }
+
+        @Test
+        void testAnsweredByComesOnlyFromTheCaller() {
+            Map<String, Object> data = Map.of(
+                "question_0", "option_0", "answeredBy", "@attacker", "approvedBy", "@attacker");
+
+            long anonymousJobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(anonymousJobId), data)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                anonymousJobId, Map.of("question_0", "option_0", "question_0_other", ""));
+
+            applicationEvents.clear();
+
+            long jobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "option_0", "question_0_other", "", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testUnsignedTokenIsRefused() {
+            long jobId = saveQuestionJob();
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                getStoredJobResumeId(jobId), Map.of("question_0", "option_0"));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testApprovedAloneIsRefused() {
+            long jobId = saveQuestionJob();
+
+            assertAnswerRequired(jobId, Map.of("approved", true));
+            assertAnswerRequired(jobId, Map.of("approved", false));
+            assertAnswerRequired(jobId, null);
+        }
+
+        @Test
+        void testBlankAnswerIsRefused() {
+            long jobId = saveQuestionJob();
+
+            assertAnswerRequired(jobId, Map.of("question_0", "", "question_0_other", "  "));
+        }
+
+        @Test
+        void testRefusedAnswerDoesNotLogTheQuestion() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+            try {
+                assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, Map.of("question_0", "option_9")))
+                    .isInstanceOfSatisfying(
+                        ApprovalInputException.class,
+                        approvalInputException -> assertThat(approvalInputException.getErrors())
+                            .singleElement()
+                            .asString()
+                            .contains("Which plan?"));
+            } finally {
+                detachJobResumeFacadeLogAppender(listAppender);
+            }
+
+            ILoggingEvent loggingEvent = findLoggingEvent(listAppender, "Rejected an answer to the question of job");
+
+            assertThat(loggingEvent.getFormattedMessage())
+                .isEqualTo("Rejected an answer to the question of job " + jobId + ": 1 invalid inputs");
+            assertThat(listAppender.list)
+                .noneMatch(event -> event.getFormattedMessage()
+                    .contains("Which plan?"));
+        }
+
+        @Test
+        void testApprovalBesideAnOutdatedQuestionMarkerCanBeApproved() {
+            long jobId = saveApprovalJob(Map.of(), Map.of());
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.QUESTION_RESUME, true));
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                signedToken(jobId), Map.of("approved", true), ANA);
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true, "approvedBy", "@ana"));
+        }
+
+        @Test
+        void testExpiredApprovalBesideAnOutdatedQuestionMarkerFailsTheRun() {
+            Instant expiresAt = Instant.now()
+                .minusSeconds(60);
+
+            long jobId = saveApprovalJob(
+                Map.of(), Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())));
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.QUESTION_RESUME, true));
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+        }
+
+        @Test
+        void testQueuedQuestionIsAnswerableOnceItIsPromoted() {
+            long jobId = saveApprovalJob(Map.of(), Map.of());
+
+            JobResumeId questionJobResumeId = JobResumeId.of(jobId);
+
+            String questionToken = approvalTokens.toSignedToken(questionJobResumeId.toString(), Duration.ofHours(1));
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.QUEUED_SUSPENDS, List.of(
+                        Map.of(
+                            MetadataConstants.JOB_RESUME_ID, questionJobResumeId.toString(),
+                            MetadataConstants.TASK_EXECUTION_RESUME_ID, getStoredTaskExecutionId(jobId)))));
+
+            assertThat(jobResumeFacade.resumeJob(questionToken, Map.of("question_0", "option_1")))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.APPROVAL_RESUME, false, MetadataConstants.QUESTION_RESUME, true,
+                    MetadataConstants.JOB_RESUME_ID, questionJobResumeId.toString(),
+                    MetadataConstants.QUEUED_SUSPENDS, List.of()));
+            setJobStopped(jobId);
+            saveQuestionSuspend(jobId, null);
+
+            applicationEvents.clear();
+
+            assertThat(jobResumeFacade.resumeJob(questionToken, Map.of("question_0", "option_1")))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("question_0", "option_1", "question_0_other", ""));
+        }
+
+        @Test
+        void testApprovalLinkDoesNotAnswerAQuestion() {
+            long jobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, false)))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testApprovalLinkResolvesAWaitForApprovalStepAfterAnAnsweredQuestion() {
+            long jobId = saveJob(Job.Status.STOPPED, false, null);
+
+            putJobMetadata(
+                jobId, Map.of(MetadataConstants.QUESTION_RESUME, true, SuspendedJobs.WAIT_FOR_APPROVAL, true));
+
+            TaskExecution taskExecution = taskExecutionService.create(
+                TaskExecution.builder()
+                    .jobId(jobId)
+                    .status(TaskExecution.Status.STARTED)
+                    .workflowTask(new WorkflowTask(Map.of("name", "approval_1", "type", "waitForApproval/v1")))
+                    .build());
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+            assertThat(applicationEvents.stream(TaskExecutionCompleteEvent.class))
+                .singleElement()
+                .satisfies(taskExecutionCompleteEvent -> {
+                    TaskExecution completedTaskExecution = taskExecutionCompleteEvent.getTaskExecution();
+
+                    assertThat(completedTaskExecution.getId()).isEqualTo(taskExecution.getId());
+                });
+        }
+
+        @Test
+        void testStreamingResumeIsRefused() {
+            long jobId = saveQuestionJob();
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJobStreaming(
+                signedToken(jobId), Map.of("question_0", "option_0"), streamedJobIds::add);
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.STREAMING_NOT_ALLOWED);
+            assertThat(streamedJobIds).isEmpty();
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testSecondAnswerIsGone() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("question_0", "option_0")))
+                .isEqualTo(JobResumeOutcome.OK);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("question_0", "option_1")))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+            assertResumedWithTaskExecution(jobId, Map.of("question_0", "option_0", "question_0_other", ""));
+        }
+
+        @Test
+        void testFirstLinkDoesNotAnswerASecondQuestion() {
+            long jobId = saveQuestionJob();
+
+            String firstSignedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(firstSignedToken, Map.of("question_0", "option_0")))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            String secondJobResumeId = JobResumeId.of(jobId)
+                .toString();
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.JOB_RESUME_ID, secondJobResumeId));
+            setJobStopped(jobId);
+            saveQuestionSuspend(jobId, null);
+
+            applicationEvents.clear();
+
+            assertThat(jobResumeFacade.resumeJob(firstSignedToken, Map.of("question_0", "option_1")))
+                .isEqualTo(JobResumeOutcome.GONE);
+            assertThat(getConsumedJobResumeId(jobId)).isNotEqualTo(secondJobResumeId);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertNothingResumed();
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("question_0", "option_1")))
+                .isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @Test
+        void testLateAnswerIsGoneAndDoesNotFailTheRun() {
+            long jobId = saveQuestionJob(Instant.now()
+                .minusSeconds(60));
+
+            JobResumeOutcome outcome = meteredJobResumeFacade.resumeJob(
+                signedToken(jobId), Map.of("question_0", "option_0"));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.GONE);
+
+            assertStillOpen(jobId);
+
+            assertThat(getJobApprovalClosedEvents()).isEmpty();
+            assertThat(meterRegistry.find("bytechef_approval_expired")
+                .counter()).isNull();
+        }
+
+        @Test
+        void testExpiryContinuesTheRun() {
+            long jobId = saveQuestionJob(Instant.now()
+                .minusSeconds(60));
+
+            String jobResumeId = getStoredJobResumeId(jobId);
+
+            JobResumeOutcome outcome = meteredJobResumeFacade.resumeExpiredJob(jobResumeId);
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, null);
+            assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(jobResumeId));
+            assertThat(meterRegistry.find("bytechef_approval_expired")
+                .counter()).isNull();
+        }
+
+        @Test
+        void testAnswerDoesNotCountAsAnApproval() {
+            long jobId = saveQuestionJob();
+
+            JobResumeOutcome outcome = meteredJobResumeFacade.resumeJob(
+                signedToken(jobId), Map.of("question_0", "option_0", "approved", true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+            assertThat(meterRegistry.find("bytechef_approval_resolution")
+                .counter()).isNull();
+        }
+
+        @Test
+        void testStoppingTheRunClosesTheQuestion() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.cancelSuspendedJob(jobId)).isTrue();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+            assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("question_0", "option_0")))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+            assertNothingResumed();
+        }
+
+        @Test
+        void testIsHumanResponseResumeIdCoversAQuestion() {
+            long jobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.isHumanResponseResumeId(signedToken(jobId))).isTrue();
+        }
+
+        @Test
+        void testAnAnswerDoesNotResolveAnApproval() {
+            long jobId = saveApprovalJob(Map.of("inputs", INPUTS), Map.of());
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                signedToken(jobId), Map.of("question_0", "option_0"), ANA);
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testChoicesAreReadFromTheStoredForm() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "option_1", "question_0_other", "", "answeredBy", "@ana"));
+            assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(signedToken));
+        }
+
+        @Test
+        void testTeamsAnswerOnAnotherWaitIsRefused() {
+            for (long jobId : List.of(saveApprovalJob(Map.of(), Map.of()), saveJob(Job.Status.STOPPED, true, null))) {
+                assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("question_0", "option_0"), TEAMS_ANA))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+                assertStillOpen(jobId);
+            }
+        }
+
+        @Test
+        void testOtherTextOfATeamsAnswerReplacesTheChoice() {
+            long jobId = saveQuestionJob();
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken(jobId), Map.of("question_0", "option_1", "question_0_other", "Both", "extra", "x"),
+                    TEAMS_ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "", "question_0_other", "Both", "answeredBy", "Ana"));
+        }
+
+        @Test
+        void testUnknownChoiceIndexIsDropped() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            for (Map<Integer, List<Integer>> choices : List.<Map<Integer, List<Integer>>>of(
+                Map.of(7, List.of(0)), Map.of(0, List.of(9)), Map.of(0, List.of(-1)), Map.of())) {
+
+                assertThatThrownBy(() -> jobResumeFacade.resumeJobWithChoices(signedToken, choices, ANA))
+                    .isInstanceOfSatisfying(
+                        ApprovalInputException.class,
+                        approvalInputException -> assertThat(approvalInputException.getErrors())
+                            .containsExactly("Answer at least one question"));
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testChoicesOnAnApprovalAreRefused() {
+            long jobId = saveApprovalJob(Map.of("inputs", INPUTS), Map.of());
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken(jobId), Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken(jobId), Map.of(), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testChoicesOnAnApprovalWithAnApprovedFieldAreRefused() {
+            long jobId = saveApprovalJob(
+                Map.of(
+                    "inputs", List.of(
+                        Map.of(
+                            "fieldName", "approved", "fieldType", 11, "fieldOptions",
+                            List.of(Map.of("label", "Yes", "value", true)))),
+                    "requestKind", "FORM"),
+                Map.of());
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken(jobId), Map.of(0, List.of(0)), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testChoicesDoNotResumeAPlainWait() {
+            long jobId = saveJob(Job.Status.STOPPED, true, false);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken(jobId), Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testChoicesWithAnUnsignedTokenAreRefused() {
+            long jobId = saveQuestionJob();
+
+            assertThat(
+                jobResumeFacade.resumeJobWithChoices(getStoredJobResumeId(jobId), Map.of(0, List.of(1)), ANA))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testSecondChoiceIsGone() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(0)), BOB))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "option_1", "question_0_other", "", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testTypedTextWinsOverAChoice() {
+            long jobId = saveQuestionJob();
+
+            assertThat(
+                jobResumeFacade.resumeJobWithAnswers(
+                    signedToken(jobId), Map.of(0, List.of(0)), Map.of(0, "Both"), ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "", "question_0_other", "Both", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testTypedTextAloneAnswersAQuestion() {
+            long jobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.resumeJobWithAnswers(signedToken(jobId), Map.of(), Map.of(0, "Both"), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "", "question_0_other", "Both", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testBlankTextKeepsTheChoice() {
+            long jobId = saveQuestionJob();
+
+            assertThat(
+                jobResumeFacade.resumeJobWithAnswers(
+                    signedToken(jobId), Map.of(0, List.of(1)), Map.of(0, "  "), ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId, Map.of("question_0", "option_1", "question_0_other", "", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testTextForAnUnknownQuestionIsDropped() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThatThrownBy(
+                () -> jobResumeFacade.resumeJobWithAnswers(signedToken, Map.of(), Map.of(7, "Both"), ANA))
+                    .isInstanceOfSatisfying(
+                        ApprovalInputException.class,
+                        approvalInputException -> assertThat(approvalInputException.getErrors())
+                            .containsExactly("Answer at least one question"));
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testAnswersOnAnApprovalAreRefused() {
+            long jobId = saveApprovalJob(Map.of("inputs", INPUTS), Map.of());
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithAnswers(signedToken, Map.of(), Map.of(0, "Both"), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertNoTextFields(JobResumeOutcome.INVALID_ID, signedToken);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testTextFieldsOfAQuestionAreRead() {
+            long jobId = saveQuestionJob();
+
+            assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken(jobId), ANA))
+                .isEqualTo(
+                    new QuestionTextFields(JobResumeOutcome.OK, List.of(new QuestionTextField(0, "Which plan?"))));
+        }
+
+        @Test
+        void testTextFieldsAreNotReadWithAnUnsignedToken() {
+            long jobId = saveQuestionJob();
+
+            assertNoTextFields(JobResumeOutcome.INVALID_ID, getStoredJobResumeId(jobId));
+        }
+
+        @Test
+        void testTextFieldsAreNotReadAfterTheAnswer() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertNoTextFields(JobResumeOutcome.GONE, signedToken);
+
+            removeStoredJobResumeId(jobId);
+
+            assertNoTextFields(JobResumeOutcome.GONE, signedToken);
+        }
+
+        @Test
+        void testTextFieldsOfAnEarlierSuspendAreNotRead() {
+            long jobId = saveQuestionJob();
+
+            String answeredToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(answeredToken, Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.JOB_RESUME_ID, JobResumeId.of(jobId)
+                        .toString(),
+                    MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.QUESTION_RESUME, false));
+            setJobStopped(jobId);
+
+            String approvalToken = signedToken(jobId);
+
+            assertNoTextFields(JobResumeOutcome.INVALID_ID, answeredToken);
+            assertNoTextFields(JobResumeOutcome.INVALID_ID, approvalToken);
+
+            assertThat(jobResumeFacade.resumeJob(approvalToken, Map.of("approved", true), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.JOB_RESUME_ID, JobResumeId.of(jobId)
+                        .toString(),
+                    MetadataConstants.APPROVAL_RESUME, false, MetadataConstants.QUESTION_RESUME, true));
+            setJobStopped(jobId);
+            saveQuestionSuspend(jobId, null);
+
+            assertNoTextFields(JobResumeOutcome.INVALID_ID, approvalToken);
+            assertNoTextFields(
+                JobResumeOutcome.INVALID_ID,
+                approvalTokens.toSignedToken(
+                    JobResumeId.of(jobId)
+                        .toString(),
+                    Duration.ofHours(1)));
+
+            assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken(jobId), ANA))
+                .isEqualTo(
+                    new QuestionTextFields(JobResumeOutcome.OK, List.of(new QuestionTextField(0, "Which plan?"))));
+        }
+
+        @Test
+        void testTextFieldsOfAFailedRunAreNotRead() {
+            long jobId = saveQuestionJob();
+
+            Job job = jobService.getJob(jobId);
+
+            job.setStatus(Job.Status.FAILED);
+
+            jobService.update(job);
+
+            assertNoTextFields(JobResumeOutcome.JOB_FAILED, signedToken(jobId));
+        }
+
+        @Test
+        void testTypedTextIsAddedToMultipleChoices() {
+            long jobId = saveQuestionJob();
+
+            List<Map<String, Object>> inputs = List.of(
+                Map.of(
+                    "fieldName", "question_0", "fieldLabel", "Which plans?", "fieldType", 7, "multipleChoice", true,
+                    "required", false, "fieldOptions",
+                    List.of(
+                        Map.of("label", "Basic", "value", "option_0"), Map.of("label", "Pro", "value", "option_1"))),
+                INPUTS.get(1));
+
+            saveQuestionSuspend(
+                jobId, Instant.now()
+                    .plus(Duration.ofHours(1)),
+                inputs);
+
+            assertThat(
+                jobResumeFacade.resumeJobWithAnswers(
+                    signedToken(jobId), Map.of(0, List.of(0, 1)), Map.of(0, "Team"), ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(
+                jobId,
+                Map.of(
+                    "question_0", List.of("option_0", "option_1"), "question_0_other", "Team", "answeredBy",
+                    "@ana"));
+        }
+
+        @Test
+        void testTextFieldsAreNotReadAfterTheExpiry() {
+            long jobId = saveQuestionJob(Instant.now()
+                .minusSeconds(60));
+
+            assertNoTextFields(JobResumeOutcome.GONE, signedToken(jobId));
+
+            assertStillOpen(jobId);
+        }
+
+        private void assertNoTextFields(JobResumeOutcome outcome, String token) {
+            assertThat(jobResumeFacade.fetchQuestionTextFields(token, ANA))
+                .isEqualTo(new QuestionTextFields(outcome, List.of()));
+        }
+
+        private void removeStoredJobResumeId(long jobId) {
+            Map<String, Object> jobMetadata = new HashMap<>(getJobMetadata(jobId));
+
+            jobMetadata.remove(MetadataConstants.JOB_RESUME_ID);
+
+            updateJobMetadata(jobId, jobMetadata);
+        }
+
+        private void assertAnswerRequired(long jobId, Map<String, Object> data) {
+            String signedToken = signedToken(jobId);
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, data))
+                .isInstanceOfSatisfying(
+                    ApprovalInputException.class,
+                    approvalInputException -> assertThat(approvalInputException.getErrors())
+                        .containsExactly("Answer at least one question"));
+
+            assertStillOpen(jobId);
+        }
+
+        private void assertStillOpen(long jobId) {
+            assertThat(getConsumedJobResumeId(jobId)).isNull();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertNothingResumed();
+        }
+
+        private long saveQuestionJob() {
+            return saveQuestionJob(Instant.now()
+                .plus(Duration.ofHours(1)));
+        }
+
+        private long saveQuestionJob(Instant expiresAt) {
+            long jobId = saveJob(
+                Job.Status.STOPPED, true, false, Map.of(),
+                Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())));
+
+            putJobMetadata(
+                jobId, Map.of(MetadataConstants.APPROVAL_RESUME, false, MetadataConstants.QUESTION_RESUME, true));
+            saveQuestionSuspend(jobId, expiresAt);
+
+            return jobId;
+        }
+
+        private void saveQuestionSuspend(long jobId, Instant expiresAt) {
+            saveQuestionSuspend(jobId, expiresAt, INPUTS);
+        }
+
+        private void saveQuestionSuspend(long jobId, Instant expiresAt, List<Map<String, Object>> inputs) {
+            Map<String, Object> continueParameters = Map.of(
+                MetadataConstants.QUESTION_RESUME, true, MetadataConstants.APPROVAL_FORM_PARAMETERS,
+                Map.of("inputs", inputs, "requestKind", "QUESTION"));
+
+            taskStateFacade.save(
+                JobResumeId.parse(getStoredJobResumeId(jobId)), new Suspend(continueParameters, expiresAt));
+        }
+
+        private void setJobStopped(long jobId) {
+            Job job = jobService.getJob(jobId);
+
+            job.setStatus(Job.Status.STOPPED);
+
+            jobService.update(job);
+        }
+
+        private String signedApprovalToken(long jobId, boolean approved) {
+            ApprovalId approvalId = ApprovalId.of(jobId, approved);
+
+            return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+
+        private String signedToken(long jobId) {
+            return approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+        }
+    }
+
+    @Nested
+    class Form {
+
+        private static final List<Map<String, Object>> FILE_INPUTS = List.of(
+            Map.of("fieldName", "contract", "fieldLabel", "Contract", "fieldType", 4, "required", true));
+
+        private static final List<Map<String, Object>> INPUTS = List.of(
+            Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6, "required", true),
+            Map.of("fieldName", "note", "fieldLabel", "Note", "fieldType", 5, "required", false));
+
+        private static final List<Map<String, Object>> CHOICE_INPUTS = List.of(
+            Map.of("fieldName", "note", "fieldLabel", "Note", "fieldType", 5, "required", false),
+            Map.of(
+                "fieldName", "size", "fieldLabel", "Size", "fieldType", 11, "required", true, "fieldOptions",
+                List.of(Map.of("label", "Small", "value", "small"), Map.of("label", "Large", "value", "large"))),
+            Map.of(
+                "fieldName", "extras", "fieldLabel", "Extras", "fieldType", 7, "multipleChoice", true, "required",
+                false, "fieldOptions",
+                List.of(Map.of("label", "Bag", "value", "bag"), Map.of("label", "Box", "value", "box"))));
+
+        private static final List<Map<String, Object>> OPTIONAL_INPUTS = List.of(
+            Map.of("fieldName", "note", "fieldLabel", "Note", "fieldType", 5, "required", false),
+            Map.of("fieldName", "comment", "fieldLabel", "Comment", "fieldType", 5, "required", false));
+
+        @Test
+        void testAnswerResumesTheRun() {
+            long jobId = saveFormJob(INPUTS);
+
+            String signedToken = signedToken(jobId);
+
+            JobResumeOutcome outcome = meteredJobResumeFacade.resumeJob(
+                signedToken, Map.of("reason", "ok", "approved", true, "undeclared", "x"));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("reason", "ok", "note", ""));
+            assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(signedToken));
+            assertThat(meterRegistry.find("bytechef_approval_resolution")
+                .counter()).isNull();
+        }
+
+        @Test
+        void testMissingRequiredFieldIsRefused() {
+            long jobId = saveFormJob(INPUTS);
+
+            assertReasonRequired(jobId, Map.of("note", "no reason given"));
+            assertReasonRequired(jobId, Map.of("reason", "  "));
+            assertReasonRequired(jobId, null);
+        }
+
+        @Test
+        void testAnsweredByComesOnlyFromTheCaller() {
+            Map<String, Object> data = Map.of(
+                "reason", "ok", "answeredBy", "@attacker", "approvedBy", "@attacker");
+
+            long anonymousJobId = saveFormJob(INPUTS);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(anonymousJobId), data)).isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(anonymousJobId, Map.of("reason", "ok", "note", ""));
+
+            applicationEvents.clear();
+
+            long jobId = saveFormJob(INPUTS);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("reason", "ok", "note", "", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testUnsignedTokenIsRefused() {
+            long jobId = saveFormJob(INPUTS);
+
+            assertThat(jobResumeFacade.resumeJob(getStoredJobResumeId(jobId), Map.of("reason", "ok")))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testApprovalLinkDoesNotAnswerAForm() {
+            long jobId = saveFormJob(OPTIONAL_INPUTS);
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, false)))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testApprovedAloneIsRefused() {
+            long jobId = saveFormJob(INPUTS);
+
+            assertReasonRequired(jobId, Map.of("approved", true));
+            assertReasonRequired(jobId, Map.of("approved", false));
+        }
+
+        @Test
+        void testDecisionDoesNotAnswerAFormWithoutRequiredFields() {
+            long jobId = saveFormJob(OPTIONAL_INPUTS);
+
+            String signedToken = signedToken(jobId);
+
+            Map<String, Object> nullNoteDecision = new HashMap<>();
+
+            nullNoteDecision.put("approved", true);
+            nullNoteDecision.put("note", null);
+
+            for (Map<String, Object> decision : List.<Map<String, Object>>of(
+                Map.of("approved", true), Map.of("approved", false), Map.of("approved", false, "note", ""),
+                nullNoteDecision, Map.of("approved", false, "comment", "Not now"))) {
+
+                assertThat(jobResumeFacade.resumeJob(signedToken, decision, ANA))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testFormStoresAnUploadedFile() {
+            FileEntry fileEntry = new FileEntry("contract.txt", "file://contract");
+
+            when(tempFileStorage.storeFileContent(eq("contract.txt"), any(InputStream.class))).thenReturn(fileEntry);
+
+            long jobId = saveFormJob(FILE_INPUTS);
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(
+                signedToken(jobId), Map.of("contract", Map.of("name", "contract.txt", "content", "aGVsbG8=")));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("answered", true, "contract", fileEntry));
+        }
+
+        @Test
+        void testFormRejectsAReferenceToAStoredFile() {
+            long jobId = saveFormJob(FILE_INPUTS);
+
+            String signedToken = signedToken(jobId);
+
+            Map<String, Object> data = Map.of("contract", Map.of("name", "contract.txt", "url", "file://contract"));
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, data))
+                .isInstanceOf(ApprovalInputException.class);
+
+            assertNothingResumed();
+
+            verifyNoInteractions(tempFileStorage);
+        }
+
+        @Test
+        void testFormWithoutRequiredFieldsMayBeSentEmpty() {
+            long jobId = saveFormJob(OPTIONAL_INPUTS);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of())).isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("note", "", "comment", ""));
+        }
+
+        @Test
+        void testEmptyAnswerToAFormOfOptionalFieldsIsMarkedAnswered() {
+            long jobId = saveFormJob(
+                List.of(Map.of("fieldName", "amount", "fieldLabel", "Amount", "fieldType", 9, "required", false)));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of())).isEqualTo(JobResumeOutcome.OK);
+
+            Map<String, Object> resumeData = new HashMap<>();
+
+            resumeData.put("amount", null);
+
+            assertFormAnswered(jobId, resumeData);
+        }
+
+        @Test
+        void testSubmittedAnsweredValueIsNotKept() {
+            long jobId = saveFormJob(OPTIONAL_INPUTS);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("answered", false)))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("note", "", "comment", ""));
+        }
+
+        @Test
+        void testAnAnswerDoesNotResolveAnApproval() {
+            long jobId = saveApprovalJob(Map.of("inputs", INPUTS, "requestKind", "FORM"), Map.of());
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("reason", "ok"), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testMissingStoredFormIsRefused() {
+            long jobId = saveFormJob(INPUTS);
+
+            jdbcTemplate.update("DELETE FROM task_state");
+
+            String signedToken = signedToken(jobId);
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, Map.of("reason", "ok")))
+                .isInstanceOfSatisfying(
+                    ApprovalInputException.class,
+                    approvalInputException -> assertThat(approvalInputException.getErrors())
+                        .containsExactly("Answer at least one question"));
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testFormWithACustomHtmlFieldCanBeAnswered() {
+            long jobId = saveFormJob(
+                List.of(
+                    Map.of("fieldType", 12, "fieldLabel", "Info"),
+                    Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6, "required", true)));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("reason", "ok"), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("reason", "ok", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testSecondAnswerToAFormIsGone() {
+            long jobId = saveFormJob(INPUTS);
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("reason", "first")))
+                .isEqualTo(JobResumeOutcome.OK);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("reason", "second")))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+            assertFormAnswered(jobId, Map.of("reason", "first", "note", ""));
+        }
+
+        @Test
+        void testLateAnswerToAFormIsGoneAndDoesNotFailTheRun() {
+            long jobId = saveFormJob(
+                INPUTS, Instant.now()
+                    .minusSeconds(60));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("reason", "ok")))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+            assertStillOpen(jobId);
+            assertThat(getJobApprovalClosedEvents()).isEmpty();
+        }
+
+        @Test
+        void testExpiryContinuesTheRun() {
+            long jobId = saveFormJob(
+                INPUTS, Instant.now()
+                    .minusSeconds(60));
+
+            JobResumeOutcome outcome = meteredJobResumeFacade.resumeExpiredJob(getStoredJobResumeId(jobId));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+            assertThat(getJobStatus(jobId)).isNotEqualTo(Job.Status.FAILED);
+
+            assertResumedWithTaskExecution(jobId, null);
+            assertThat(meterRegistry.find("bytechef_approval_expired")
+                .counter()).isNull();
+        }
+
+        @Test
+        void testChoiceIndexOfAFormIsThePositionOfTheField() {
+            long jobId = saveFormJob(CHOICE_INPUTS);
+
+            assertThat(
+                jobResumeFacade.resumeJobWithChoices(
+                    signedToken(jobId), Map.of(0, List.of(0), 1, List.of(0), 2, List.of(0, 1)), ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(
+                jobId,
+                Map.of("note", "", "size", "small", "extras", List.of("bag", "box"), "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testMultipleChoiceIsSplitOnlyForATeamsAnswer() {
+            long jobId = saveFormJob(CHOICE_INPUTS);
+
+            String signedToken = signedToken(jobId);
+            Map<String, Object> data = Map.of("note", "a,b", "size", "small", "extras", "bag,box");
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, data, ANA))
+                .isInstanceOf(ApprovalInputException.class);
+            assertThat(jobResumeFacade.resumeJob(signedToken, data, TEAMS_ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(
+                jobId,
+                Map.of("note", "a,b", "size", "small", "extras", List.of("bag", "box"), "answeredBy", "Ana"));
+        }
+
+        @Test
+        void testMissingRequiredChoiceOfAFormIsRefused() {
+            long jobId = saveFormJob(CHOICE_INPUTS);
+
+            String signedToken = signedToken(jobId);
+
+            assertThatThrownBy(
+                () -> jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(2, List.of(0)), ANA))
+                    .isInstanceOfSatisfying(
+                        ApprovalInputException.class,
+                        approvalInputException -> assertThat(approvalInputException.getErrors())
+                            .containsExactly("'Size' is required"));
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testFormWithoutRequiredFieldsMayBeSentWithoutChoices() {
+            long jobId = saveFormJob(OPTIONAL_INPUTS);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken(jobId), Map.of(), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(jobId, Map.of("note", "", "comment", "", "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testTextOfAFormGoesOnlyToTheTextFieldAtThatPosition() {
+            long jobId = saveFormJob(CHOICE_INPUTS);
+
+            assertThat(
+                jobResumeFacade.resumeJobWithAnswers(
+                    signedToken(jobId), Map.of(1, List.of(1)), Map.of(0, "Fragile", 1, "huge", 2, "crate"), ANA))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertFormAnswered(
+                jobId, Map.of("note", "Fragile", "size", "large", "extras", List.of(), "answeredBy", "@ana"));
+        }
+
+        @Test
+        void testTextFieldsOfAFormAreRead() {
+            long jobId = saveFormJob(CHOICE_INPUTS);
+
+            assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken(jobId), ANA))
+                .isEqualTo(new QuestionTextFields(JobResumeOutcome.OK, List.of(new QuestionTextField(0, "Note"))));
+        }
+
+        private void assertFormAnswered(long jobId, Map<String, ?> data) {
+            Map<String, Object> resumeData = new HashMap<>(data);
+
+            resumeData.put("answered", true);
+
+            assertResumedWithTaskExecution(jobId, resumeData);
+        }
+
+        private void assertReasonRequired(long jobId, Map<String, Object> data) {
+            String signedToken = signedToken(jobId);
+
+            assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, data))
+                .isInstanceOfSatisfying(
+                    ApprovalInputException.class,
+                    approvalInputException -> assertThat(approvalInputException.getErrors())
+                        .containsExactly("'Reason' is required"));
+
+            assertStillOpen(jobId);
+        }
+
+        private void assertStillOpen(long jobId) {
+            assertThat(getConsumedJobResumeId(jobId)).isNull();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertNothingResumed();
+        }
+
+        private long saveFormJob(List<Map<String, Object>> inputs) {
+            return saveFormJob(
+                inputs, Instant.now()
+                    .plus(Duration.ofHours(1)));
+        }
+
+        private long saveFormJob(List<Map<String, Object>> inputs, Instant expiresAt) {
+            long jobId = saveJob(
+                Job.Status.STOPPED, true, false, Map.of(),
+                Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())));
+
+            putJobMetadata(
+                jobId, Map.of(MetadataConstants.APPROVAL_RESUME, false, MetadataConstants.QUESTION_RESUME, true));
+
+            Map<String, Object> continueParameters = Map.of(
+                MetadataConstants.QUESTION_RESUME, true, MetadataConstants.APPROVAL_FORM_PARAMETERS,
+                Map.of("inputs", inputs, "requestKind", "FORM"));
+
+            taskStateFacade.save(
+                JobResumeId.parse(getStoredJobResumeId(jobId)), new Suspend(continueParameters, expiresAt));
+
+            return jobId;
+        }
+
+        private String signedApprovalToken(long jobId, boolean approved) {
+            ApprovalId approvalId = ApprovalId.of(jobId, approved);
+
+            return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+
+        private String signedToken(long jobId) {
+            return approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+        }
+    }
+
+    @Nested
+    class Respondents {
+
+        private static final Map<String, Object> ANA_ENTRY = Map.of("place", "SLACK", "id", "U1", "name", "Ana");
+        private static final Map<String, Object> BOB_ENTRY = Map.of("place", "SLACK", "id", "U2", "name", "Bob");
+        private static final Map<String, Object> ADMIN_ENTRY = Map.of("place", "BYTECHEF", "id", "admin@localhost.com");
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testListedPersonIsAccepted(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("@ana"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testOtherPersonIsRefusedAndTheRequestStaysOpen(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            Map<String, ?> jobMetadata = getJobMetadata(jobId);
+            int jobVersion = getJobVersion(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, BOB))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+
+            assertThat(getJobMetadata(jobId)).isEqualTo(jobMetadata);
+            assertThat(getJobVersion(jobId)).isEqualTo(jobVersion);
+            assertThat(taskStateFacade.fetchValue(JobResumeId.parse(getStoredJobResumeId(jobId)))).isPresent();
+
+            verify(jobService, never()).tryClaimResume(any());
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("@ana"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSamePersonOtherPlaceIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            for (Responder responder : List.of(
+                Responder.telegram("U1", "@ana", Set.of(10L)), Responder.discord("U1", "@ana"),
+                Responder.whatsApp("U1", "@ana", Set.of(10L)),
+                Responder.microsoftTeamsBot("U1", "@ana", Set.of(10L)), Responder.byteChef("U1", "@ana"),
+                new Responder("", "U1", "@ana", Set.of(10L)),
+                new Responder("UNKNOWN", "U1", "@ana", Set.of(10L)))) {
+
+                assertRefused(jobId, kind.data, responder);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(names = {
+            "MICROSOFT_TEAMS_BOT", "SLACK", "TELEGRAM", "WHATSAPP"
+        })
+        void testListedPersonThroughAConnectionTheRequestWasNotSentWithIsRefused(Place place) {
+            for (Kind kind : Kind.values()) {
+                long jobId = saveRestrictedJob(kind, List.of(Map.of("place", place.name(), "id", "385911234567")));
+
+                Map<String, ?> jobMetadata = getJobMetadata(jobId);
+                int jobVersion = getJobVersion(jobId);
+
+                assertRefused(jobId, kind.data, new Responder(place.name(), "385911234567", "@ana", Set.of(66L)));
+                assertRefused(jobId, kind.data, new Responder(place.name(), "385911234567", "@ana", Set.of()));
+                assertRefused(jobId, kind.data, new Responder(place.name(), "385911234567", "@ana", null));
+
+                assertThat(getJobMetadata(jobId)).isEqualTo(jobMetadata);
+                assertThat(getJobVersion(jobId)).isEqualTo(jobVersion);
+
+                assertThat(
+                    jobResumeFacade.resumeJob(
+                        signedToken(jobId), kind.data,
+                        new Responder(place.name(), "385911234567", "@ana", Set.of(10L))))
+                            .isEqualTo(JobResumeOutcome.OK);
+
+                assertResumedWithTaskExecution(jobId, kind.resumeData("@ana"));
+
+                applicationEvents.clear();
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testOneSharedConnectionIsEnough(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken(jobId), kind.data, Responder.slack("U1", "@ana", Set.of(10L, 11L, 12L))))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("@ana"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testMissingOrUnreadableConnectionIdsAllowNobody(Kind kind) {
+            for (Object connectionIds : List.of(List.of(), "10", 10L, List.of("10"), Map.of("id", 10L))) {
+                Map<String, Object> continueParameters = withRespondents(Map.of(), List.of(ANA_ENTRY));
+
+                continueParameters.put(MetadataConstants.RESPONDENT_CONNECTION_IDS, connectionIds);
+
+                assertRefused(saveKindJob(kind, continueParameters, expiresInAnHour()), kind.data, ANA);
+            }
+
+            Map<String, Object> continueParameters = withRespondents(Map.of(), List.of(ANA_ENTRY));
+
+            continueParameters.remove(MetadataConstants.RESPONDENT_CONNECTION_IDS);
+
+            assertRefused(saveKindJob(kind, continueParameters, expiresInAnHour()), kind.data, ANA);
+        }
+
+        @ParameterizedTest
+        @EnumSource(names = {
+            "BYTECHEF", "DISCORD"
+        })
+        void testPlacesWithoutASecretOnTheConnectionNeedNoConnection(Place place) {
+            for (Kind kind : Kind.values()) {
+                Map<String, Object> continueParameters = withRespondents(
+                    Map.of(), List.of(Map.of("place", place.name(), "id", "42")));
+
+                continueParameters.remove(MetadataConstants.RESPONDENT_CONNECTION_IDS);
+
+                long jobId = saveKindJob(kind, continueParameters, expiresInAnHour());
+
+                assertThat(
+                    jobResumeFacade.resumeJob(
+                        signedToken(jobId), kind.data, new Responder(place.name(), "42", "@ana", Set.of())))
+                            .isEqualTo(JobResumeOutcome.OK);
+
+                assertResumedWithTaskExecution(jobId, kind.resumeData("@ana"));
+
+                applicationEvents.clear();
+            }
+        }
+
+        @Test
+        void testRefusedIndexedAnswersDoNotReadTheLockedSuspend() {
+            TaskStateFacade observedTaskStateFacade = mock(
+                TaskStateFacade.class, AdditionalAnswers.delegatesTo(taskStateFacade));
+
+            JobResumeFacade observedJobResumeFacade = createJobResumeFacade(
+                approvalTokensProvider(approvalTokens), new TransactionTemplate(platformTransactionManager),
+                observedTaskStateFacade);
+
+            for (Kind kind : List.of(Kind.QUESTION, Kind.FORM)) {
+                String signedToken = signedToken(saveRestrictedJob(kind, List.of(ANA_ENTRY)));
+
+                assertThat(observedJobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), BOB))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+                assertThat(
+                    observedJobResumeFacade.resumeJobWithAnswers(signedToken, Map.of(), Map.of(0, "Both"), BOB))
+                        .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            }
+
+            verify(observedTaskStateFacade, never()).fetchValue(any());
+        }
+
+        @Test
+        void testResponseWithoutAnyReadableSuspendIsLogged() {
+            long jobId = saveJobWithoutAList(Kind.APPROVAL);
+
+            putTaskMetadata(jobId, Map.of());
+
+            taskStateFacade.delete(JobResumeId.parse(getStoredJobResumeId(jobId)));
+
+            ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+            try {
+                assertThat(
+                    jobResumeFacade.resumeJob(
+                        signedToken(jobId), Map.of("approved", true, "comment", "the secret reason"), ANA))
+                            .isEqualTo(JobResumeOutcome.OK);
+
+                ILoggingEvent loggingEvent = findLoggingEvent(listAppender, "could not be checked");
+
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(loggingEvent.getArgumentArray()).containsExactly(jobId);
+            } finally {
+                detachJobResumeFacadeLogAppender(listAppender);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testListThatOnlyTheTaskParametersHoldAllowsNobody(Kind kind) {
+            long restrictedJobId = saveJobWithoutASuspend(
+                kind, Map.of("respondents", List.of(Map.of("place", "BYTECHEF", "id", "admin@localhost.com"))));
+            long openJobId = saveJobWithoutASuspend(kind, Map.of("formTitle", "Approve"));
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken(restrictedJobId), kind.data,
+                    Responder.byteChef("admin@localhost.com", "admin@localhost.com")))
+                        .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(getJobStatus(restrictedJobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertThat(
+                jobResumeFacade.checkResponder(
+                    signedToken(openJobId), Responder.byteChef("admin@localhost.com", "admin@localhost.com")))
+                        .isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testListThatOnlyAClusterElementHoldsAllowsNobody(Kind kind) {
+            long jobId = saveJob(
+                Job.Status.STOPPED, true, false, Map.of(), Map.of(),
+                Map.of(
+                    "clusterElements",
+                    Map.of(
+                        "tools",
+                        List.of(
+                            Map.of(
+                                "name", "askUserQuestion_1", "type", "aiAgentUtils/v1/askUserQuestion", "parameters",
+                                Map.of(
+                                    "respondents",
+                                    List.of(Map.of("place", "BYTECHEF", "id", "admin@localhost.com"))))))));
+
+            putJobMetadata(jobId, kind.jobMetadata());
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken(jobId), kind.data, Responder.byteChef("admin@localhost.com", "admin@localhost.com")))
+                        .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testDisplayNameDoesNotIdentifyAPerson(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            assertRefused(jobId, kind.data, Responder.slack("U2", "U1", Set.of(10L)));
+            assertRefused(jobId, kind.data, Responder.slack("U2", "Ana", Set.of(10L)));
+            assertRefused(jobId, kind.data, Responder.slack("", "@ana", Set.of(10L)));
+            assertRefused(jobId, kind.data, Responder.slack(" ", "@ana", Set.of(10L)));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testUnnamedCallerIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(
+                jobResumeFacade.resumeJob(signedToken(jobId), kind.data, Responder.slack("", "@ana", Set.of(10L))))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, Responder.slack("", "U1", Set.of(10L))))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testOneClickApprovalLinkIsRefused() {
+            long jobId = saveRestrictedJob(Kind.APPROVAL, List.of(ANA_ENTRY));
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, false)))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(getJobMetadata(jobId)).doesNotContainKey(MetadataConstants.CONSUMED_APPROVAL_IDS);
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testButtonTokenUsedAsALinkIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            String resolvedToken = approvalTokens.toShortToken(signedToken(jobId))
+                .flatMap(approvalTokens::parseShortToken)
+                .orElseThrow();
+
+            assertThat(jobResumeFacade.resumeJob(resolvedToken, kind.data)).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testStreamingResumeIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            assertThat(jobResumeFacade.resumeJobStreaming(signedToken(jobId), kind.data, streamedJobIds::add))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(streamedJobIds).isEmpty();
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testNoListBehavesAsBefore(Kind kind) {
+            long unnamedJobId = saveJobWithoutAList(kind);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(unnamedJobId), kind.data)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(unnamedJobId, kind.resumeData(null));
+
+            applicationEvents.clear();
+
+            long namedJobId = saveJobWithoutAList(kind);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(namedJobId), kind.data, ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(namedJobId, kind.resumeData("@ana"));
+
+            applicationEvents.clear();
+
+            long identifiedJobId = saveJobWithoutAList(kind);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(identifiedJobId), kind.data, BOB))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(identifiedJobId, kind.resumeData("@bob"));
+
+            applicationEvents.clear();
+
+            long jobIdWithoutConnections = saveJobWithoutAList(kind);
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken(jobIdWithoutConnections), kind.data, Responder.slack("U2", "@bob", Set.of())))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobIdWithoutConnections, kind.resumeData("@bob"));
+
+            applicationEvents.clear();
+
+            long streamedJobId = saveJobWithoutAList(kind);
+
+            putJobMetadata(streamedJobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+            assertThat(jobResumeFacade.resumeJobStreaming(signedToken(streamedJobId), kind.data, jobId -> {}))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(streamedJobId, kind.resumeData(null));
+        }
+
+        @Test
+        void testNoListAllowsTheOneClickApprovalLink() {
+            long jobId = saveJobWithoutAList(Kind.APPROVAL);
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true))).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testNoListWithAMissingTaskIsGoneAsBefore(Kind kind) {
+            long jobId = saveJobWithoutAList(kind);
+
+            jdbcTemplate.update("DELETE FROM task_execution");
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, ANA)).isEqualTo(JobResumeOutcome.GONE);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testNoListWithATaskWithoutAStoredSuspendBehavesAsBefore() {
+            long jobId = saveJobWithoutAList(Kind.APPROVAL);
+
+            putTaskMetadata(jobId, Map.of());
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true));
+        }
+
+        @Test
+        void testNoListWithoutASuspendedTaskIdBehavesAsBefore() {
+            long jobId = saveJobWithoutAList(Kind.APPROVAL);
+
+            removeStoredTaskExecutionId(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @Test
+        void testExpiryIsNotBlockedByTheList() {
+            for (Kind kind : List.of(Kind.QUESTION, Kind.FORM)) {
+                long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+                assertThat(jobResumeFacade.resumeExpiredJob(signedToken(jobId))).isEqualTo(JobResumeOutcome.OK);
+
+                assertResumedWithTaskExecution(jobId, null);
+
+                applicationEvents.clear();
+            }
+
+            long approvalJobId = saveRestrictedJob(Kind.APPROVAL, List.of(ANA_ENTRY));
+
+            assertThat(jobResumeFacade.resumeExpiredJob(signedToken(approvalJobId)))
+                .isEqualTo(JobResumeOutcome.JOB_FAILED);
+            assertThat(getJobStatus(approvalJobId)).isEqualTo(Job.Status.FAILED);
+
+            assertNothingResumed();
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testStopIsNotBlockedByTheList(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            assertThat(jobResumeFacade.cancelSuspendedJob(jobId)).isTrue();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+
+            assertNothingResumed();
+        }
+
+        @Test
+        void testListAndRuleReviewerBothApply() {
+            Map<String, Object> rule = Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true);
+
+            long jobId = saveKindJob(
+                Kind.APPROVAL, withRespondents(rule, List.of(ADMIN_ENTRY)), expiresInAnHour());
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true),
+                Responder.byteChef("", "admin@localhost.com")))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken, Map.of("approved", true), Responder.byteChef("user@localhost.com", "user")))
+                        .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken, Map.of("approved", true), Responder.byteChef("admin@localhost.com", null)))
+                        .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+
+            assertStillOpen(jobId);
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken, Map.of("approved", true),
+                    Responder.byteChef("Admin@localhost.com", "admin@localhost.com")))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true, "approvedBy", "admin@localhost.com"));
+        }
+
+        @Test
+        void testListDoesNotTurnAnApprovalIntoAQuestion() {
+            long jobId = saveRestrictedJob(Kind.APPROVAL, List.of(ANA_ENTRY));
+
+            String signedToken = signedToken(jobId);
+
+            for (Responder responder : List.of(ANA, BOB)) {
+                assertThat(jobResumeFacade.resumeJob(signedToken, Kind.QUESTION.data, responder))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+                assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), responder))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+                assertThat(
+                    jobResumeFacade.resumeJobWithAnswers(signedToken, Map.of(), Map.of(0, "Both"), responder))
+                        .isEqualTo(JobResumeOutcome.INVALID_ID);
+                assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken, responder))
+                    .isEqualTo(new QuestionTextFields(JobResumeOutcome.INVALID_ID, List.of()));
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testListDoesNotTurnAQuestionIntoAnApproval() {
+            for (Kind kind : List.of(Kind.QUESTION, Kind.FORM)) {
+                long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+                String signedToken = signedToken(jobId);
+
+                assertThatThrownBy(() -> jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), ANA))
+                    .isInstanceOf(ApprovalInputException.class);
+                assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+                assertRefused(jobId, Map.of("approved", true), BOB);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testMissingTaskIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            jdbcTemplate.update("DELETE FROM task_execution");
+
+            assertRefused(jobId, kind.data, ANA);
+            assertRefused(jobId, kind.data, BOB);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            if (kind == Kind.APPROVAL) {
+                assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            } else {
+                assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken(jobId), ANA))
+                    .isEqualTo(new QuestionTextFields(JobResumeOutcome.NOT_ALLOWED, List.of()));
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testTaskWithoutAReadableSuspendIsRefused(Kind kind) {
+            for (Map<String, Object> taskMetadata : List.<Map<String, Object>>of(
+                Map.of(), Map.of(MetadataConstants.SUSPEND, "corrupt"), Map.of(MetadataConstants.SUSPEND, Map.of()))) {
+
+                long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+                putTaskMetadata(jobId, taskMetadata);
+
+                assertRefused(jobId, kind.data, ANA);
+            }
+
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            removeStoredTaskExecutionId(jobId);
+
+            assertRefused(jobId, kind.data, ANA);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testEmptyOrUnreadableListAllowsNobody(Kind kind) {
+            List<Object> lists = new ArrayList<>(
+                List.of(
+                    List.of(), "U1", Map.of("place", "SLACK", "id", "U1"), List.of(Map.of()), List.of("U1"),
+                    List.of(Map.of("place", "PAGER", "id", "U1")),
+                    List.of(ANA_ENTRY, Map.of("place", "SLACK", "id", ""))));
+
+            lists.add(null);
+
+            for (Object list : lists) {
+                long jobId = saveRestrictedJob(kind, list);
+
+                assertRefused(jobId, kind.data, ANA);
+
+                assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSecondSuspendOfTheStepUsesItsOwnList(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            String firstSignedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(firstSignedToken, kind.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            applicationEvents.clear();
+
+            suspendAgain(jobId, kind, kind.continueParameters(withRespondents(Map.of(), List.of(BOB_ENTRY))));
+
+            assertThat(jobResumeFacade.resumeJob(firstSignedToken, kind.data, BOB)).isEqualTo(JobResumeOutcome.GONE);
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, ANA))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertNothingResumed();
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, BOB)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("@bob"));
+
+            applicationEvents.clear();
+
+            suspendAgain(jobId, kind, kind.continueParameters(Map.of()));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data)).isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @Test
+        void testParallelBranchUsesTheListOfItsOwnSuspend() {
+            long jobId = saveRestrictedJob(Kind.QUESTION, List.of(ANA_ENTRY));
+
+            String activeToken = signedToken(jobId);
+
+            JobResumeId queuedJobResumeId = JobResumeId.of(jobId);
+
+            String queuedToken = approvalTokens.toSignedToken(queuedJobResumeId.toString(), Duration.ofHours(1));
+
+            Suspend queuedSuspend = new Suspend(
+                Kind.QUESTION.continueParameters(withRespondents(Map.of(), List.of(BOB_ENTRY))), expiresInAnHour());
+
+            long queuedTaskExecutionId = saveTaskExecution(
+                jobId, Map.of(), Map.of(MetadataConstants.SUSPEND, queuedSuspend), Map.of());
+
+            taskStateFacade.save(queuedJobResumeId, queuedSuspend);
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.QUEUED_SUSPENDS,
+                    List.of(
+                        Map.of(
+                            MetadataConstants.JOB_RESUME_ID, queuedJobResumeId.toString(),
+                            MetadataConstants.TASK_EXECUTION_RESUME_ID, queuedTaskExecutionId))));
+
+            assertThat(jobResumeFacade.resumeJob(activeToken, Kind.QUESTION.data, BOB))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.resumeJob(queuedToken, Kind.QUESTION.data, ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.resumeJob(queuedToken, Kind.QUESTION.data, BOB))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(activeToken, Kind.QUESTION.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            applicationEvents.clear();
+
+            putJobMetadata(
+                jobId,
+                Map.of(
+                    MetadataConstants.JOB_RESUME_ID, queuedJobResumeId.toString(),
+                    MetadataConstants.TASK_EXECUTION_RESUME_ID, queuedTaskExecutionId,
+                    MetadataConstants.QUEUED_SUSPENDS, List.of()));
+            setJobStopped(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(queuedToken, Kind.QUESTION.data, ANA))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertNothingResumed();
+
+            assertThat(jobResumeFacade.resumeJob(queuedToken, Kind.QUESTION.data, BOB)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Kind.QUESTION.resumeData("@bob"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSuspendInsideASubflowUsesTheListOfTheSubflowRun(Kind kind) {
+            long subflowJobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+            long parentJobId = saveSubflowWaitJob(subflowJobId);
+
+            assertRefused(subflowJobId, kind.data, BOB);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(subflowJobId), kind.data, ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(subflowJobId, kind.resumeData("@ana"));
+            assertThat(getJobStatus(parentJobId)).isEqualTo(Job.Status.STOPPED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testExpiredRequestIsGoneForEveryone(Kind kind) {
+            for (Responder responder : List.of(ANA, BOB)) {
+                long jobId = saveKindJob(
+                    kind, withRespondents(Map.of(), List.of(ANA_ENTRY)), Instant.now()
+                        .minusSeconds(60));
+
+                assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data, responder))
+                    .isEqualTo(JobResumeOutcome.GONE);
+            }
+
+            assertNothingResumed();
+        }
+
+        @Test
+        void testIndexedAnswersOfAnotherPersonAreRefused() {
+            long jobId = saveRestrictedJob(Kind.QUESTION, List.of(ANA_ENTRY));
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), BOB))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.resumeJobWithAnswers(signedToken, Map.of(), Map.of(0, "Both"), BOB))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithChoices(signedToken, Map.of(0, List.of(1)), ANA))
+                .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Kind.QUESTION.resumeData("@ana"));
+        }
+
+        @Test
+        void testTextFieldsAreReadOnlyByAListedPerson() {
+            for (Kind kind : List.of(Kind.QUESTION, Kind.FORM)) {
+                long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+                String signedToken = signedToken(jobId);
+
+                assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken, BOB))
+                    .isEqualTo(new QuestionTextFields(JobResumeOutcome.NOT_ALLOWED, List.of()));
+                assertThat(jobResumeFacade.fetchQuestionTextFields(signedToken, Responder.discord("U1", "@ana")))
+                    .isEqualTo(new QuestionTextFields(JobResumeOutcome.NOT_ALLOWED, List.of()));
+                assertThat(
+                    jobResumeFacade.fetchQuestionTextFields(
+                        signedToken, Responder.slack("U1", "@ana", Set.of(66L))))
+                            .isEqualTo(new QuestionTextFields(JobResumeOutcome.NOT_ALLOWED, List.of()));
+
+                QuestionTextFields questionTextFields = jobResumeFacade.fetchQuestionTextFields(signedToken, ANA);
+
+                assertThat(questionTextFields.outcome()).isEqualTo(JobResumeOutcome.OK);
+                assertThat(questionTextFields.textFields()).hasSize(1);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testCheckTellsWhoMayAnswerAndChangesNothing(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            String signedToken = signedToken(jobId);
+            Map<String, ?> jobMetadata = getJobMetadata(jobId);
+            int jobVersion = getJobVersion(jobId);
+
+            assertThat(jobResumeFacade.checkResponder(signedToken, ANA)).isEqualTo(JobResumeOutcome.OK);
+
+            for (Responder responder : List.of(
+                BOB, Responder.discord("U1", "@ana"), Responder.slack("", "@ana", Set.of(10L)),
+                Responder.slack("U1", "@ana", Set.of(66L)))) {
+
+                assertThat(jobResumeFacade.checkResponder(signedToken, responder))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            }
+
+            assertStillOpen(jobId);
+
+            assertThat(getJobMetadata(jobId)).isEqualTo(jobMetadata);
+            assertThat(getJobVersion(jobId)).isEqualTo(jobVersion);
+
+            verify(jobService, never()).tryClaimResume(any());
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, kind.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testCheckWithoutAListAllowsEverybody(Kind kind) {
+            long jobId = saveJobWithoutAList(kind);
+
+            for (Responder responder : List.of(ANA, BOB, Responder.discord("", null))) {
+                assertThat(jobResumeFacade.checkResponder(signedToken(jobId), responder))
+                    .isEqualTo(JobResumeOutcome.OK);
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testCheckRefusesWhenTheTaskIsMissing(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            jdbcTemplate.update("DELETE FROM task_execution");
+
+            assertThat(jobResumeFacade.checkResponder(signedToken(jobId), ANA))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testCheckNeedsTheSignedTokenOfTheCurrentSuspend(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ANA_ENTRY));
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.checkResponder(getStoredJobResumeId(jobId), ANA))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.checkResponder("not-a-token", ANA)).isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, kind.data, ANA)).isEqualTo(JobResumeOutcome.OK);
+            assertThat(jobResumeFacade.checkResponder(signedToken, ANA)).isEqualTo(JobResumeOutcome.GONE);
+
+            suspendAgain(jobId, kind, kind.continueParameters(withRespondents(Map.of(), List.of(BOB_ENTRY))));
+
+            assertThat(jobResumeFacade.checkResponder(signedToken, ANA)).isEqualTo(JobResumeOutcome.INVALID_ID);
+            assertThat(jobResumeFacade.checkResponder(signedToken(jobId), ANA))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(jobResumeFacade.checkResponder(signedToken(jobId), BOB)).isEqualTo(JobResumeOutcome.OK);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testCheckOfAnExpiredRequestSaysItIsGone(Kind kind) {
+            Instant now = Instant.now();
+
+            long jobId = saveKindJob(
+                kind, withRespondents(Map.of(), List.of(ANA_ENTRY)), now.minusSeconds(60));
+
+            assertThat(jobResumeFacade.checkResponder(signedToken(jobId), ANA)).isEqualTo(JobResumeOutcome.GONE);
+            assertThat(jobResumeFacade.checkResponder(signedToken(jobId), BOB)).isEqualTo(JobResumeOutcome.GONE);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testRefusedAnswerIsNotLogged() {
+            long jobId = saveRestrictedJob(Kind.FORM, List.of(ANA_ENTRY));
+
+            ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+            try {
+                assertRefused(jobId, Map.of("reason", "the secret reason"), BOB);
+
+                assertThat(listAppender.list)
+                    .isNotEmpty()
+                    .noneMatch(loggingEvent -> loggingEvent.getFormattedMessage()
+                        .contains("secret"));
+            } finally {
+                detachJobResumeFacadeLogAppender(listAppender);
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSignedInListedPersonIsAccepted(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY));
+
+            assertThat(
+                jobResumeFacade.resumeRestrictedJob(
+                    signedToken(jobId), kind.data, Responder.byteChef("Admin@localhost.com", "admin")))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("admin"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSignedInPersonNotOnTheListIsRefusedAndTheRequestStaysOpen(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY, ANA_ENTRY));
+
+            for (Responder responder : List.of(
+                Responder.byteChef("user@localhost.com", "admin@localhost.com"), Responder.byteChef("", "admin"),
+                Responder.byteChef("U1", "@ana"))) {
+
+                assertThat(jobResumeFacade.resumeRestrictedJob(signedToken(jobId), kind.data, responder))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            }
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSignedInAnswerToARequestWithoutAListIsUnknown(Kind kind) {
+            Responder admin = Responder.byteChef("admin@localhost.com", "admin@localhost.com");
+
+            long expiredJobId = saveKindJob(
+                kind, Map.of(), Instant.now()
+                    .minusSeconds(60));
+
+            assertThat(jobResumeFacade.resumeRestrictedJob(signedToken(expiredJobId), kind.data, admin))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(expiredJobId);
+
+            long jobId = saveJobWithoutAList(kind);
+
+            assertThat(jobResumeFacade.resumeRestrictedJob(signedToken(jobId), kind.data, admin))
+                .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), kind.data)).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData(null));
+        }
+
+        @Test
+        void testSignedInAnswerToAPlainSuspendIsUnknown() {
+            long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+            assertThat(
+                jobResumeFacade.resumeRestrictedJob(
+                    signedToken(jobId), Map.of(), Responder.byteChef("admin@localhost.com", "admin")))
+                        .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSignedInAnswerNeedsTheSignedToken(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY));
+
+            assertThat(
+                jobResumeFacade.resumeRestrictedJob(
+                    getStoredJobResumeId(jobId), kind.data, Responder.byteChef("admin@localhost.com", "admin")))
+                        .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testSignedInPersonOfAnotherTenantIsRefused(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY));
+
+            String signedToken = signedToken(jobId);
+
+            JobResumeOutcome outcome = TenantContext.callWithTenantId(
+                TENANT_ID, () -> jobResumeFacade.resumeRestrictedJob(
+                    signedToken, kind.data, Responder.byteChef("admin@localhost.com", "admin@localhost.com")));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testSignedInApprovalNeverCountsAsTheReviewerOfARule() {
+            List<Map<String, Object>> respondents = List.of(
+                ADMIN_ENTRY, Map.of("place", "BYTECHEF", "id", "starter@localhost.com"),
+                Map.of("place", "BYTECHEF", "id", "user@localhost.com"));
+
+            long jobId = saveKindJob(
+                Kind.APPROVAL,
+                withRespondents(Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true), respondents),
+                expiresInAnHour());
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "starter@localhost.com"));
+
+            String signedToken = signedToken(jobId);
+
+            for (String login : List.of("admin@localhost.com", "starter@localhost.com", "user@localhost.com")) {
+                assertThat(
+                    jobResumeFacade.resumeRestrictedJob(
+                        signedToken, Map.of("approved", true, "approvedBy", login), Responder.byteChef(login, login)))
+                            .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            }
+
+            assertStillOpen(jobId);
+
+            assertThat(
+                jobResumeFacade.resumeJob(
+                    signedToken, Map.of("approved", true),
+                    Responder.byteChef("admin@localhost.com", "admin@localhost.com")))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true, "approvedBy", "admin@localhost.com"));
+        }
+
+        @Test
+        void testSignedInListedPersonDiscardsARuleApproval() {
+            long jobId = saveKindJob(
+                Kind.APPROVAL,
+                withRespondents(Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true), List.of(ADMIN_ENTRY)),
+                expiresInAnHour());
+
+            assertThat(
+                jobResumeFacade.resumeRestrictedJob(
+                    signedToken(jobId), Map.of("approved", false), Responder.byteChef("admin@localhost.com", "admin")))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", false, "approvedBy", "admin"));
+        }
+
+        @Test
+        void testSignedInAnswerKeepsQuestionsAndApprovalsApart() {
+            Responder admin = Responder.byteChef("admin@localhost.com", "admin");
+
+            for (Kind kind : List.of(Kind.QUESTION, Kind.FORM)) {
+                long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY));
+
+                String signedToken = signedToken(jobId);
+
+                assertThatThrownBy(
+                    () -> jobResumeFacade.resumeRestrictedJob(signedToken, Map.of("approved", true), admin))
+                        .isInstanceOf(ApprovalInputException.class);
+
+                assertStillOpen(jobId);
+            }
+
+            long approvalJobId = saveRestrictedJob(Kind.APPROVAL, List.of(ADMIN_ENTRY));
+
+            assertThat(
+                jobResumeFacade.resumeRestrictedJob(signedToken(approvalJobId), Kind.QUESTION.data, admin))
+                    .isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(approvalJobId);
+        }
+
+        private void assertRefused(long jobId, Map<String, Object> data, Responder responder) {
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), data, responder))
+                .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+
+            assertStillOpen(jobId);
+        }
+
+        private void assertStillOpen(long jobId) {
+            assertThat(getConsumedJobResumeId(jobId)).isNull();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertNothingResumed();
+        }
+
+        private static Instant expiresInAnHour() {
+            return Instant.now()
+                .plus(Duration.ofHours(1));
+        }
+
+        private void putTaskMetadata(long jobId, Map<String, ?> metadata) {
+            TaskExecution taskExecution = taskExecutionService.getTaskExecution(getStoredTaskExecutionId(jobId));
+
+            taskExecution.setMetadata(metadata);
+
+            taskExecutionService.update(taskExecution);
+        }
+
+        private void removeStoredTaskExecutionId(long jobId) {
+            Map<String, Object> jobMetadata = new HashMap<>(getJobMetadata(jobId));
+
+            jobMetadata.remove(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            updateJobMetadata(jobId, jobMetadata);
+        }
+
+        private long saveJobWithoutASuspend(Kind kind, Map<String, ?> taskParameters) {
+            long jobId = saveJob(Job.Status.STOPPED, true, false, taskParameters, Map.of());
+
+            putJobMetadata(jobId, kind.jobMetadata());
+
+            return jobId;
+        }
+
+        private long saveJobWithoutAList(Kind kind) {
+            return saveKindJob(kind, Map.of(), expiresInAnHour());
+        }
+
+        private long saveKindJob(Kind kind, Map<String, Object> additionalContinueParameters, Instant expiresAt) {
+            Suspend suspend = new Suspend(kind.continueParameters(additionalContinueParameters), expiresAt);
+
+            long jobId = saveJob(
+                Job.Status.STOPPED, true, false, Map.of(), Map.of(MetadataConstants.SUSPEND, suspend));
+
+            putJobMetadata(jobId, kind.jobMetadata());
+
+            taskStateFacade.save(JobResumeId.parse(getStoredJobResumeId(jobId)), suspend);
+
+            return jobId;
+        }
+
+        private long saveRestrictedJob(Kind kind, Object respondents) {
+            return saveKindJob(kind, withRespondents(Map.of(), respondents), expiresInAnHour());
+        }
+
+        private void setJobStopped(long jobId) {
+            Job job = jobService.getJob(jobId);
+
+            job.setStatus(Job.Status.STOPPED);
+
+            jobService.update(job);
+        }
+
+        private String signedApprovalToken(long jobId, boolean approved) {
+            ApprovalId approvalId = ApprovalId.of(jobId, approved);
+
+            return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+
+        private String signedToken(long jobId) {
+            return approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+        }
+
+        private void suspendAgain(long jobId, Kind kind, Map<String, Object> continueParameters) {
+            JobResumeId jobResumeId = JobResumeId.of(jobId);
+
+            Suspend suspend = new Suspend(continueParameters, expiresInAnHour());
+
+            putTaskMetadata(jobId, Map.of(MetadataConstants.SUSPEND, suspend));
+
+            taskStateFacade.save(jobResumeId, suspend);
+
+            putJobMetadata(jobId, kind.jobMetadata());
+            putJobMetadata(jobId, Map.of(MetadataConstants.JOB_RESUME_ID, jobResumeId.toString()));
+            setJobStopped(jobId);
+        }
+
+        private static Map<String, Object> withRespondents(
+            Map<String, Object> additionalContinueParameters, Object respondents) {
+
+            Map<String, Object> continueParameters = new HashMap<>(additionalContinueParameters);
+
+            continueParameters.put(MetadataConstants.RESPONDENT_CONNECTION_IDS, List.of(10L));
+            continueParameters.put(MetadataConstants.RESPONDENTS, respondents);
+
+            return continueParameters;
+        }
+
+        private enum Kind {
+
+            APPROVAL(Map.of("approved", true), Map.of("approved", true), "approvedBy", Map.of("formTitle", "Approve")),
+            FORM(
+                Map.of("reason", "ok"), Map.of("reason", "ok"), "answeredBy",
+                Map.of(
+                    "inputs",
+                    List.of(Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6, "required", true)),
+                    "requestKind", "FORM")),
+            QUESTION(
+                Map.of("question_0", "option_1"), Map.of("question_0", "option_1", "question_0_other", ""),
+                "answeredBy", Map.of("inputs", Question.INPUTS, "requestKind", "QUESTION"));
+
+            private final String byKey;
+            private final Map<String, Object> data;
+            private final Map<String, Object> formParameters;
+            private final Map<String, Object> resolvedData;
+
+            Kind(
+                Map<String, Object> data, Map<String, Object> resolvedData, String byKey,
+                Map<String, Object> formParameters) {
+
+                this.byKey = byKey;
+                this.data = data;
+                this.formParameters = formParameters;
+                this.resolvedData = resolvedData;
+            }
+
+            private Map<String, Object> continueParameters(Map<String, Object> additionalContinueParameters) {
+                Map<String, Object> continueParameters = new HashMap<>(additionalContinueParameters);
+
+                continueParameters.put(
+                    this == APPROVAL ? MetadataConstants.APPROVAL_RESUME : MetadataConstants.QUESTION_RESUME, true);
+                continueParameters.put(MetadataConstants.APPROVAL_FORM_PARAMETERS, formParameters);
+
+                return continueParameters;
+            }
+
+            private Map<String, Object> jobMetadata() {
+                return Map.of(
+                    MetadataConstants.APPROVAL_RESUME, this == APPROVAL, MetadataConstants.QUESTION_RESUME,
+                    this != APPROVAL);
+            }
+
+            private Map<String, Object> resumeData(String displayName) {
+                Map<String, Object> resumeData = new HashMap<>(resolvedData);
+
+                if (displayName != null) {
+                    resumeData.put(byKey, displayName);
+                }
+
+                if (this == FORM) {
+                    resumeData.put("answered", true);
+                }
+
+                return resumeData;
+            }
+        }
+    }
+
+    @Nested
+    class CardDecision {
+
+        @ParameterizedTest
+        @ValueSource(booleans = {
+            true, false
+        })
+        void testDecisionNeverAnswersAQuestion(boolean approved) {
+            JobResumeId jobResumeId = saveWaitingJob("QUESTION", "question_0", false);
+
+            assertThatThrownBy(() -> decide(jobResumeId, approved)).isInstanceOf(ApprovalInputException.class);
+
+            assertStillOpen(jobResumeId);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {
+            true, false
+        })
+        void testDecisionNeverAnswersAForm(boolean approved) {
+            JobResumeId requiredJobResumeId = saveWaitingJob("FORM", "reason", true);
+
+            assertThatThrownBy(() -> decide(requiredJobResumeId, approved)).isInstanceOf(ApprovalInputException.class);
+
+            assertStillOpen(requiredJobResumeId);
+
+            JobResumeId optionalJobResumeId = saveWaitingJob("FORM", "reason", false);
+
+            assertThat(decide(optionalJobResumeId, approved)).isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(optionalJobResumeId);
+        }
+
+        @Test
+        void testDecisionNeverAnswersAFormWithAFieldNamedApproved() {
+            JobResumeId jobResumeId = saveWaitingJob("FORM", "approved", false);
+
+            assertThat(decide(jobResumeId, true)).isEqualTo(JobResumeOutcome.INVALID_ID);
+
+            assertStillOpen(jobResumeId);
+        }
+
+        private void assertStillOpen(JobResumeId jobResumeId) {
+            Job job = jobService.getJob(jobResumeId.getJobId());
+
+            assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+            assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(jobResumeId.toString());
+            assertThat(applicationEvents.stream(JobResumedEvent.class)).isEmpty();
+            assertThat(applicationEvents.stream(ResumeJobEvent.class)).isEmpty();
+        }
+
+        private JobResumeOutcome decide(JobResumeId jobResumeId, boolean approved) {
+            String signedToken = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
+
+            return jobResumeFacade.resumeJob(signedToken, Map.of("approved", approved), TEAMS_ANA);
+        }
+
+        private JobResumeId saveWaitingJob(String requestKind, String fieldName, boolean required) {
+            Job job = new Job();
+
+            job.setStatus(Job.Status.STOPPED);
+            job.setWorkflowId("workflow-1");
+
+            job = jobRepository.save(job);
+
+            long jobId = Validate.notNull(job.getId(), "id");
+            Instant expiresAt = Instant.now()
+                .plus(Duration.ofHours(1));
+
+            JobResumeId jobResumeId = JobResumeId.of(jobId);
+
+            job.setMetadata(
+                Map.of(
+                    MetadataConstants.APPROVAL_RESUME, false, MetadataConstants.JOB_RESUME_ID, jobResumeId.toString(),
+                    MetadataConstants.QUESTION_RESUME, true, MetadataConstants.TASK_EXECUTION_RESUME_ID,
+                    saveSuspendedTaskExecution(jobId, expiresAt)));
+
+            jobService.update(job);
+
+            Map<String, Object> input = Map.of(
+                "fieldName", fieldName, "fieldLabel", "Field", "fieldType", 6, "required", required);
+
+            taskStateFacade.save(
+                jobResumeId,
+                new Suspend(
+                    Map.of(
+                        MetadataConstants.QUESTION_RESUME, true, MetadataConstants.APPROVAL_FORM_PARAMETERS,
+                        Map.of("inputs", List.of(input), "requestKind", requestKind)),
+                    expiresAt));
+
+            return jobResumeId;
+        }
+
+        private long saveSuspendedTaskExecution(long jobId, Instant expiresAt) {
+            TaskExecution taskExecution = TaskExecution.builder()
+                .jobId(jobId)
+                .metadata(Map.of(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli())))
+                .status(TaskExecution.Status.STARTED)
+                .workflowTask(
+                    new WorkflowTask(
+                        Map.of("name", "form_1", "type", "form/v1/requestForm", "parameters", Map.of())))
+                .build();
+
+            taskExecution = taskExecutionService.create(taskExecution);
+
+            return Validate.notNull(taskExecution.getId(), "id");
+        }
+    }
+
     private void assertNothingResumed() {
         assertThat(getResumeJobEvents()).isEmpty();
         assertThat(getJobResumedEvents()).isEmpty();
@@ -2029,6 +4485,13 @@ class JobResumeFacadeIntTest {
     private JobResumeFacade createJobResumeFacade(
         ObjectProvider<ApprovalTokens> approvalTokensProvider, TransactionOperations transactionOperations) {
 
+        return createJobResumeFacade(approvalTokensProvider, transactionOperations, taskStateFacade);
+    }
+
+    private JobResumeFacade createJobResumeFacade(
+        ObjectProvider<ApprovalTokens> approvalTokensProvider, TransactionOperations transactionOperations,
+        TaskStateFacade usedTaskStateFacade) {
+
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
         beanFactory.addBean("meterRegistry", meterRegistry);
@@ -2037,7 +4500,7 @@ class JobResumeFacadeIntTest {
 
         return new JobResumeFacadeImpl(
             applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryProvider,
-            transactionOperations, taskExecutionService, taskStateFacade, tempFileStorage);
+            transactionOperations, taskExecutionService, usedTaskStateFacade, tempFileStorage);
     }
 
     private static String encodeToken(String tenantId, long jobId, UUID uuid) {
@@ -2053,7 +4516,9 @@ class JobResumeFacadeIntTest {
 
         listAppender.start();
 
-        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+        for (Class<?> loggerClass : List.of(
+            JobResumeFacadeImpl.class, ResponderAccessResolver.class, VersionedWriteRetries.class)) {
+
             Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
 
             logger.addAppender(listAppender);
@@ -2063,7 +4528,9 @@ class JobResumeFacadeIntTest {
     }
 
     private static void detachJobResumeFacadeLogAppender(ListAppender<ILoggingEvent> listAppender) {
-        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+        for (Class<?> loggerClass : List.of(
+            JobResumeFacadeImpl.class, ResponderAccessResolver.class, VersionedWriteRetries.class)) {
+
             Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
 
             logger.detachAppender(listAppender);
@@ -2215,6 +4682,13 @@ class JobResumeFacadeIntTest {
         Job.Status status, boolean storeJobResumeId, Boolean streamingResume, Map<String, ?> taskParameters,
         Map<String, ?> taskMetadata) {
 
+        return saveJob(status, storeJobResumeId, streamingResume, taskParameters, taskMetadata, Map.of());
+    }
+
+    private long saveJob(
+        Job.Status status, boolean storeJobResumeId, Boolean streamingResume, Map<String, ?> taskParameters,
+        Map<String, ?> taskMetadata, Map<String, ?> taskExtensions) {
+
         Job job = new Job();
 
         job.setStatus(status);
@@ -2231,7 +4705,8 @@ class JobResumeFacadeIntTest {
                 MetadataConstants.JOB_RESUME_ID, JobResumeId.of(jobId)
                     .toString());
             metadata.put(
-                MetadataConstants.TASK_EXECUTION_RESUME_ID, saveTaskExecution(jobId, taskParameters, taskMetadata));
+                MetadataConstants.TASK_EXECUTION_RESUME_ID,
+                saveTaskExecution(jobId, taskParameters, taskMetadata, taskExtensions));
         }
 
         if (streamingResume != null) {
@@ -2243,14 +4718,20 @@ class JobResumeFacadeIntTest {
         return jobId;
     }
 
-    private long saveTaskExecution(long jobId, Map<String, ?> parameters, Map<String, ?> metadata) {
+    private long saveTaskExecution(
+        long jobId, Map<String, ?> parameters, Map<String, ?> metadata, Map<String, ?> extensions) {
+
+        Map<String, Object> workflowTaskMap = new HashMap<>(extensions);
+
+        workflowTaskMap.put("name", "approval_1");
+        workflowTaskMap.put("type", "approval/v1/requestApproval");
+        workflowTaskMap.put("parameters", parameters);
+
         TaskExecution taskExecution = TaskExecution.builder()
             .jobId(jobId)
             .metadata(metadata)
             .status(TaskExecution.Status.STARTED)
-            .workflowTask(
-                new WorkflowTask(
-                    Map.of("name", "approval_1", "type", "approval/v1/requestApproval", "parameters", parameters)))
+            .workflowTask(new WorkflowTask(workflowTaskMap))
             .build();
 
         taskExecution = taskExecutionService.create(taskExecution);

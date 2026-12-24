@@ -1,5 +1,6 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
+import {APPROVER_REQUIRED_TITLE, NOT_ALLOWED_TITLE} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {BILLING_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {getCookie} from '@/shared/util/cookie-utils';
@@ -70,6 +71,18 @@ async function isAiHubAuthorizationRefusal(url: string, response: Response): Pro
     } catch {
         return false;
     }
+}
+
+const APPROVAL_REFUSAL_TITLES = new Set([APPROVER_REQUIRED_TITLE, NOT_ALLOWED_TITLE]);
+
+async function isApprovalRefusal(url: string, response: Response): Promise<boolean> {
+    if (!url.includes('/approval-form/')) {
+        return false;
+    }
+
+    const problemDetail = await readProblemDetail(response);
+
+    return !!problemDetail?.title && APPROVAL_REFUSAL_TITLES.has(problemDetail.title);
 }
 
 const ACCESS_DENIED_ERROR_CODE = 'ACCESS_DENIED';
@@ -190,6 +203,10 @@ export default function useFetchInterceptor() {
             /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
             response: function (response: any) {
                 const {clearAuthentication, clearCurrentWorkspaceId, navigate} = callbacksRef.current;
+
+                if (response.status === 401 && String(response.url).includes('/approval-form/')) {
+                    return response;
+                }
 
                 if (response.status === 401) {
                     clearAuthentication();
@@ -319,7 +336,11 @@ export default function useFetchInterceptor() {
 
             const url = resolveUrl(input);
 
-            if (!isCsrfProtectedUrl(url) || (await isAiHubAuthorizationRefusal(url, response))) {
+            if (
+                !isCsrfProtectedUrl(url) ||
+                (await isAiHubAuthorizationRefusal(url, response)) ||
+                (await isApprovalRefusal(url, response))
+            ) {
                 return response;
             }
 
@@ -339,7 +360,8 @@ export default function useFetchInterceptor() {
                 retriedResponse.status === 403 &&
                 !isTestRunResumeUrl(url) &&
                 !isAccessDeniedProblemDetail(await readProblemDetail(retriedResponse)) &&
-                !(await isAiHubAuthorizationRefusal(url, retriedResponse))
+                !(await isAiHubAuthorizationRefusal(url, retriedResponse)) &&
+                !(await isApprovalRefusal(url, retriedResponse))
             ) {
                 clearAuthentication();
                 clearCurrentWorkspaceId();

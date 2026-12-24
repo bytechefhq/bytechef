@@ -40,6 +40,7 @@ import com.bytechef.platform.notification.handler.NotificationHandlerRegistry;
 import com.bytechef.platform.notification.handler.NotificationSenderRegistry;
 import com.bytechef.platform.notification.service.NotificationService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.tenant.service.TenantService;
@@ -124,11 +125,12 @@ public class PlatformCoordinatorConfiguration {
     ApprovalExpiryMonitor approvalExpiryMonitor(
         ApplicationEventPublisher eventPublisher, ObjectProvider<MeterRegistry> meterRegistryObjectProvider,
         TaskExecutionService taskExecutionService,
-        ObjectProvider<TaskStateFacade> taskStateServiceObjectProvider, TenantService tenantService) {
+        ObjectProvider<TaskStateFacade> taskStateServiceObjectProvider, TenantService tenantService,
+        JobResumeFacade jobResumeFacade) {
 
         return new ApprovalExpiryMonitor(
             eventPublisher, jobService, meterRegistryObjectProvider, taskExecutionService,
-            taskStateServiceObjectProvider.getIfAvailable(), tenantService);
+            taskStateServiceObjectProvider.getIfAvailable(), tenantService, jobResumeFacade);
     }
 
     @Bean

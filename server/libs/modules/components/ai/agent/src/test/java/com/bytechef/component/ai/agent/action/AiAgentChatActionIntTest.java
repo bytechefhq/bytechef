@@ -62,6 +62,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.workflow.WorkflowComponentHandler;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.definition.BaseProperty;
@@ -84,6 +85,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -165,6 +167,7 @@ import tools.jackson.databind.ObjectMapper;
 class AiAgentChatActionIntTest {
 
     private static final String APPROVAL_TOOL_NAME = "requestApproval";
+    private static final List<String> DELIVERED_FORM_URLS = new CopyOnWriteArrayList<>();
     private static final long ENVIRONMENT_ID = 0L;
     private static final String FINAL_ANSWER = "The refund was approved and issued.";
     private static final String LONG_SUBFLOW_TOOL_CALL_ID = "call_long";
@@ -225,6 +228,8 @@ class AiAgentChatActionIntTest {
     @BeforeEach
     void beforeEach() {
         MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(MAX_PARALLEL_AGENT_SUBFLOWS);
+
+        DELIVERED_FORM_URLS.clear();
 
         scriptedChatModel.reset();
 
@@ -317,6 +322,7 @@ class AiAgentChatActionIntTest {
         Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
 
         assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(DELIVERED_FORM_URLS).hasSize(1);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
 
         TaskExecution suspendedTaskExecution = getAgentTaskExecution(suspendedJob);
@@ -375,9 +381,10 @@ class AiAgentChatActionIntTest {
 
         ApprovalFormFacadeImpl approvalFormFacade = new ApprovalFormFacadeImpl(
             new StaticListableBeanFactory().getBeanProvider(ApprovalTokens.class), jobService, taskExecutionService,
-            taskStateFacade, TransactionOperations.withoutTransaction());
+            taskStateFacade, TransactionOperations.withoutTransaction(),
+            new StaticListableBeanFactory().getBeanProvider(UserService.class));
 
-        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob))
+        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob), null)
             .orElseThrow();
 
         assertThat(approvalForm)
@@ -408,6 +415,38 @@ class AiAgentChatActionIntTest {
 
         assertThat(prompts).hasSize(2);
         assertThat(getApprovalToolResponse(prompts.get(1))).contains("NO_RESPONSE");
+    }
+
+    @Test
+    void testExpiredQuestionDoesNotGetTheAnswerOfAnEarlierQuestion() {
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall("call_1", "function", APPROVAL_TOOL_NAME, "{}"),
+                new AssistantMessage.ToolCall("call_2", "function", APPROVAL_TOOL_NAME, "{}")));
+
+        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(QUESTION_WORKFLOW_ID, Map.of()), false);
+
+        long jobId = Objects.requireNonNull(suspendedJob.getId());
+
+        JobResumeOutcome answeredOutcome = jobResumeFacade.resumeJob(
+            getJobResumeId(suspendedJob), Map.of("message", "Blue"));
+
+        assertThat(answeredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        Job suspendedAgainJob = awaitJobStatus(jobId, Job.Status.STOPPED);
+
+        JobResumeOutcome expiredOutcome = jobResumeFacade.resumeExpiredJob(getJobResumeId(suspendedAgainJob));
+
+        assertThat(expiredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        awaitJobStatus(jobId, Job.Status.COMPLETED);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+        assertThat(getApprovalToolResponse(prompts.get(1)))
+            .contains("NO_RESPONSE")
+            .doesNotContain("Blue");
     }
 
     @Test
@@ -1053,6 +1092,21 @@ class AiAgentChatActionIntTest {
         @Bean
         ScriptedChatModel scriptedChatModel() {
             return new ScriptedChatModel();
+        }
+
+        @Bean
+        ComponentHandler testChannelComponentHandler() {
+            ComponentDefinition componentDefinition = component("testChannel")
+                .title("Test Channel")
+                .clusterElements(
+                    ComponentDsl.<ApprovalChannelFunction>clusterElement("approvalChannel")
+                        .title("Test Channel")
+                        .type(ApprovalChannelFunction.APPROVAL_CHANNELS)
+                        .object(
+                            () -> (inputParameters, connectionParameters, formUrl, context) -> DELIVERED_FORM_URLS.add(
+                                formUrl)));
+
+            return () -> componentDefinition;
         }
 
         @Bean

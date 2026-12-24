@@ -17,6 +17,7 @@
 package com.bytechef.component.approval.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
@@ -38,6 +40,7 @@ import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -52,6 +55,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -65,6 +69,13 @@ class RequestApprovalApprovalActionTest {
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
         "https://example.com/api", "abc", "https://example.com/api/job/resume/abc",
         "https://example.com/api/resume/abc");
+
+    private static final String LINK_ONLY_MESSAGE =
+        "The people on the Who Can Answer list cannot answer this request in a Slack message. Add a ByteChef account, "
+            +
+            "which can answer on the page.";
+    private static final List<Map<String, String>> RESPONDENTS = List.of(
+        Map.of("place", "SLACK", "id", "U1ABC", "name", "Ana"), Map.of("place", "BYTECHEF", "id", "ana@example.com"));
 
     @Test
     void testPerformRoutesApprovalChannelThroughTokenRefreshAwareService() throws Exception {
@@ -180,31 +191,27 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformMarksTheSuspendAsAnApproval() throws Exception {
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(
-            mock(ClusterElementDefinitionService.class));
+        ActionContextAware context = createContext();
 
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
+        performWithSlack(Map.of(), Map.of(), mock(ClusterElementDefinitionService.class), context);
 
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        performFunction.apply(
-            ParametersFactory.create(Map.of()), Map.of(), ParametersFactory.create(Map.of()), context);
-
-        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
-
-        verify(context).suspend(suspendArgumentCaptor.capture());
-
-        Suspend suspend = suspendArgumentCaptor.getValue();
-
-        Map<String, ?> continueParameters = suspend.continueParameters();
+        Map<String, ?> continueParameters = captureContinueParameters(context);
 
         assertThat((Boolean) continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isTrue();
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT)).isNotNull();
+    }
+
+    @Test
+    void testPerformFailsWithoutChannels() {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        assertThatThrownBy(() -> perform(Map.of(), List.of(), clusterElementDefinitionService, context))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Add at least one channel to ask for approval through.");
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(context, never()).suspend(any(Suspend.class));
     }
 
     @Test
@@ -416,6 +423,310 @@ class RequestApprovalApprovalActionTest {
         assertThat(channelInputParameters.containsKey("shortResumeId")).isFalse();
     }
 
+    @Test
+    void testPerformKeepsAChannelSuppliedRequestKindOutOfTheApprovalRequest() throws Exception {
+        Map<String, ?> channelInputParameters = deliverWithRequestKind(
+            Map.of(), Map.of("chat_id", "7", "requestKind", "QUESTION"));
+
+        assertThat(channelInputParameters.get("chat_id")).isEqualTo("7");
+        assertThat(channelInputParameters.containsKey("requestKind")).isFalse();
+    }
+
+    @Test
+    void testPerformKeepsAnInputSuppliedRequestKindOutOfTheApprovalRequest() throws Exception {
+        Map<String, ?> channelInputParameters = deliverWithRequestKind(
+            Map.of("requestKind", "QUESTION"), Map.of("chat_id", "7"));
+
+        assertThat(channelInputParameters.containsKey("requestKind")).isFalse();
+    }
+
+    @Test
+    void testListIsStoredWithThePausedRun() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        performWithSlack(Map.of("respondents", RESPONDENTS), Map.of(), clusterElementDefinitionService, context);
+
+        Map<String, ?> continueParameters = captureContinueParameters(context);
+
+        assertThat(continueParameters.get(MetadataConstants.RESPONDENTS)).isEqualTo(RESPONDENTS);
+        assertThat(continueParameters.get(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isEqualTo(List.of(10L));
+        assertThat(continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
+    }
+
+    @Test
+    void testConnectionsAreStoredInAnEditorRun() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        when(context.isEditorEnvironment()).thenReturn(true);
+
+        performWithSlack(Map.of("respondents", RESPONDENTS), Map.of(), clusterElementDefinitionService, context);
+
+        assertThat(captureContinueParameters(context).get(MetadataConstants.RESPONDENT_CONNECTION_IDS))
+            .isEqualTo(List.of(10L));
+        verifyNoInteractions(clusterElementDefinitionService);
+    }
+
+    @Test
+    void testRestrictedFlagReachesTheChannel() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        performWithSlack(
+            Map.of("respondents", RESPONDENTS),
+            Map.of(
+                "respondentConnectionIds", List.of(66L), "respondentPlaces", List.of("TELEGRAM"),
+                "respondentsRestricted", false),
+            clusterElementDefinitionService, createContext());
+
+        Map<String, ?> channelInputParameters = captureSlackInputParameters(clusterElementDefinitionService);
+
+        assertThat(channelInputParameters.get("respondentsRestricted")).isEqualTo(true);
+        assertThat(channelInputParameters.get("respondentPlaces")).isEqualTo(List.of("SLACK", "BYTECHEF"));
+        assertThat(channelInputParameters.containsKey("respondents")).isFalse();
+        assertThat(channelInputParameters.containsKey("respondentConnectionIds")).isFalse();
+    }
+
+    @Test
+    void testNoListBehavesAsBefore() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        performWithSlack(
+            Map.of("respondentPlaces", List.of("SLACK"), "respondentsRestricted", true),
+            Map.of(
+                "respondentPlaces", List.of("SLACK"), "respondents", RESPONDENTS, "respondentsRestricted", true),
+            clusterElementDefinitionService, context);
+
+        Map<String, ?> channelInputParameters = captureSlackInputParameters(clusterElementDefinitionService);
+
+        assertThat(channelInputParameters.containsKey("respondents")).isFalse();
+        assertThat(channelInputParameters.containsKey("respondentPlaces")).isFalse();
+        assertThat(channelInputParameters.containsKey("respondentsRestricted")).isFalse();
+
+        Map<String, ?> continueParameters = captureContinueParameters(context);
+
+        assertThat(continueParameters.containsKey(MetadataConstants.RESPONDENTS)).isFalse();
+        assertThat(continueParameters.containsKey(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isFalse();
+    }
+
+    @Test
+    void testEmptyListFailsBeforeAsking() {
+        assertFailsBeforeAsking(List.of(), "Who Can Answer lists nobody, so nobody could answer.");
+    }
+
+    @Test
+    void testNullListFailsBeforeAsking() {
+        assertFailsBeforeAsking(null, "Who Can Answer lists nobody, so nobody could answer.");
+    }
+
+    @Test
+    void testUnreachableListFailsBeforeAsking() {
+        assertFailsBeforeAsking(
+            List.of(Map.of("place", "TELEGRAM", "id", "42")),
+            "Nobody on the Who Can Answer list can answer through the chosen channels. Add a channel for one " +
+                "of them, or a ByteChef account, which can answer on the page.");
+    }
+
+    @Test
+    void testMalformedListFailsBeforeAsking() {
+        assertFailsBeforeAsking(
+            List.of(Map.of("place", "SIGNAL", "id", "42")),
+            "Who Can Answer has an entry without a known place or without an ID. Choose a place and enter the " +
+                "person's ID.");
+    }
+
+    @Test
+    void testALinkThatNobodyOnTheListCanAnswerFailsTheStep() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        refuseALinkWithoutAByteChefAccount(clusterElementDefinitionService);
+
+        Map<String, Object> slackRespondents = Map.of(
+            "respondents", List.of(Map.of("place", "SLACK", "id", "U1")));
+
+        assertThatThrownBy(
+            () -> performWithSlack(slackRespondents, Map.of(), clusterElementDefinitionService, context))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(LINK_ONLY_MESSAGE);
+
+        verify(context, never()).suspend(any(Suspend.class));
+
+        performWithSlack(
+            Map.of("respondents", RESPONDENTS), Map.of(), clusterElementDefinitionService, context);
+
+        verify(context).suspend(any(Suspend.class));
+    }
+
+    @Test
+    void testOnlyAChannelNobodyOnTheListAnswersThroughDeliveringFailsTheStep() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+        RuntimeException slackException = new RuntimeException("channel_not_found");
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(slackException);
+
+        List<Map<String, Object>> approvalChannels = List.of(
+            Map.of("name", "slack_1", "parameters", Map.of(), "type", "slack/v1/slack"),
+            Map.of("name", "email_1", "parameters", Map.of(), "type", "email/v1/email"));
+
+        assertThatThrownBy(
+            () -> perform(
+                Map.of("respondents", List.of(Map.of("place", "SLACK", "id", "U1"))), approvalChannels,
+                clusterElementDefinitionService, context))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasNoCause()
+                    .hasSuppressedException(slackException)
+                    .hasMessage(
+                        "The request was sent, but nobody on the Who Can Answer list can answer through the " +
+                            "channels that delivered it. slack/slack: channel_not_found");
+
+        verify(context, never()).suspend(any(Suspend.class));
+
+        perform(
+            Map.of(
+                "respondents",
+                List.of(
+                    Map.of("place", "SLACK", "id", "U1"), Map.of("place", "BYTECHEF", "id", "ana@example.com"))),
+            approvalChannels, clusterElementDefinitionService, context);
+
+        verify(context).suspend(any(Suspend.class));
+    }
+
+    private static void assertFailsBeforeAsking(@Nullable List<Map<String, String>> respondents, String message) {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+        Map<String, Object> inputParameters = new HashMap<>();
+
+        inputParameters.put("respondents", respondents);
+
+        assertThatThrownBy(
+            () -> performWithSlack(inputParameters, Map.of(), clusterElementDefinitionService, context))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(context, never()).getApprovalLinks(any());
+        verify(context, never()).suspend(any(Suspend.class));
+    }
+
+    private static Map<String, ?> captureContinueParameters(ActionContextAware context) {
+        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
+
+        verify(context).suspend(suspendArgumentCaptor.capture());
+
+        Suspend suspend = suspendArgumentCaptor.getValue();
+
+        return suspend.continueParameters();
+    }
+
+    private static Map<String, ?> captureSlackInputParameters(
+        ClusterElementDefinitionService clusterElementDefinitionService) {
+
+        ArgumentCaptor<Map<String, ?>> channelInputParametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), channelInputParametersArgumentCaptor.capture(), anyString(), any(),
+            any());
+
+        return channelInputParametersArgumentCaptor.getValue();
+    }
+
+    private static void
+        refuseALinkWithoutAByteChefAccount(ClusterElementDefinitionService clusterElementDefinitionService) {
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    Map<String, ?> channelInputParameters = invocation.getArgument(3);
+
+                    List<?> places = (List<?>) channelInputParameters.get(ApprovalChannelFunction.RESPONDENT_PLACES);
+
+                    if (places != null && !places.contains("BYTECHEF")) {
+                        throw new IllegalStateException(LINK_ONLY_MESSAGE);
+                    }
+
+                    return null;
+                });
+    }
+
+    private static ActionContextAware createContext() {
+        ActionContextAware context = mock(ActionContextAware.class);
+
+        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        return context;
+    }
+
+    private static void performWithSlack(
+        Map<String, Object> inputParameterMap, Map<String, Object> channelParameterMap,
+        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware context)
+        throws Exception {
+
+        perform(
+            inputParameterMap,
+            List.of(Map.of("name", "slack_1", "parameters", channelParameterMap, "type", "slack/v1/slack")),
+            clusterElementDefinitionService, context);
+    }
+
+    private static void perform(
+        Map<String, Object> inputParameterMap, List<Map<String, Object>> approvalChannels,
+        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware context)
+        throws Exception {
+
+        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        Parameters extensions = ParametersFactory.create(
+            Map.of("clusterElements", Map.of("approvalChannels", approvalChannels)));
+
+        performFunction.apply(
+            ParametersFactory.create(inputParameterMap),
+            Map.of("slack_1", new ComponentConnection("slack", 1, 10L, Map.of(), null)), extensions, context);
+    }
+
+    private static Map<String, ?> deliverWithRequestKind(
+        Map<String, Object> inputParameterMap, Map<String, Object> channelParameterMap) throws Exception {
+
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        ActionContextAware context = mock(ActionContextAware.class);
+
+        when(context.isEditorEnvironment()).thenReturn(false);
+        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        Parameters extensions = ParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "approvalChannels",
+                    List.of(
+                        Map.of(
+                            "name", "telegram_1", "parameters", channelParameterMap, "type",
+                            "telegram/v1/approvalChannel")))));
+
+        performFunction.apply(ParametersFactory.create(inputParameterMap), Map.of(), extensions, context);
+
+        ArgumentCaptor<Map<String, ?>> channelInputParametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("telegram"), anyInt(), anyString(), channelInputParametersArgumentCaptor.capture(), anyString(), any(),
+            any());
+
+        return channelInputParametersArgumentCaptor.getValue();
+    }
+
     private static Map<String, ?> deliverToTelegram(ApprovalLinks approvalLinks) throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
 
@@ -453,23 +764,10 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformUsesConfiguredExpiry() throws Exception {
-        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
 
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
-
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
-
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        Parameters inputParameters = ParametersFactory.create(Map.of("expiresIn", 4, "expiresInUnit", "HOURS"));
-        Parameters extensions = ParametersFactory.create(Map.of());
-
-        performFunction.apply(inputParameters, Map.of(), extensions, context);
+        performWithSlack(Map.of("expiresIn", 4, "expiresInUnit", "HOURS"), Map.of(),
+            mock(ClusterElementDefinitionService.class), context);
 
         ArgumentCaptor<ActionContext.Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(
             ActionContext.Suspend.class);
@@ -488,23 +786,9 @@ class RequestApprovalApprovalActionTest {
 
     @Test
     void testPerformDefaultsExpiryToSixtyDays() throws Exception {
-        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
 
-        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
-
-        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
-            .getPerform()
-            .orElseThrow();
-
-        ActionContextAware context = mock(ActionContextAware.class);
-
-        when(context.isEditorEnvironment()).thenReturn(false);
-        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
-
-        Parameters inputParameters = ParametersFactory.create(Map.of());
-        Parameters extensions = ParametersFactory.create(Map.of());
-
-        performFunction.apply(inputParameters, Map.of(), extensions, context);
+        performWithSlack(Map.of(), Map.of(), mock(ClusterElementDefinitionService.class), context);
 
         ArgumentCaptor<ActionContext.Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(
             ActionContext.Suspend.class);

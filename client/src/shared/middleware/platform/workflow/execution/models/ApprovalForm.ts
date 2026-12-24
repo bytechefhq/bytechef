@@ -43,6 +43,14 @@ export interface ApprovalForm {
      * 
      */
     inputs?: Array<ApprovalFormInput>;
+    /**
+     * 
+     */
+    requestKind?: string;
+    /**
+     * 
+     */
+    respondentsRestricted?: boolean;
 }
 
 /**
@@ -66,6 +74,8 @@ export function ApprovalFormFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'formDescription': json['formDescription'] == null ? undefined : json['formDescription'],
         'formTitle': json['formTitle'] == null ? undefined : json['formTitle'],
         'inputs': json['inputs'] == null ? undefined : ((json['inputs'] as Array<any>).map(ApprovalFormInputFromJSON)),
+        'requestKind': json['requestKind'] == null ? undefined : json['requestKind'],
+        'respondentsRestricted': json['respondentsRestricted'] == null ? undefined : json['respondentsRestricted'],
     };
 }
 
@@ -84,6 +94,8 @@ export function ApprovalFormToJSONTyped(value?: ApprovalForm | null, ignoreDiscr
         'formDescription': value['formDescription'],
         'formTitle': value['formTitle'],
         'inputs': value['inputs'] == null ? undefined : ((value['inputs'] as Array<any>).map(ApprovalFormInputToJSON)),
+        'requestKind': value['requestKind'],
+        'respondentsRestricted': value['respondentsRestricted'],
     };
 }
 

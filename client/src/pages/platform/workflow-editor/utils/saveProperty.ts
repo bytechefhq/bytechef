@@ -15,6 +15,7 @@ import {resolveMainClusterRootName} from './resolveClusterRootId';
 import {enqueueWorkflowMutation} from './workflowMutationQueue';
 
 interface SavePropertyProps {
+    errorCallback?: () => void;
     fromAi?: boolean;
     includeInMetadata?: boolean;
     path: string;
@@ -38,6 +39,7 @@ interface SavePropertyProps {
 }
 
 export default function saveProperty({
+    errorCallback,
     fromAi = false,
     includeInMetadata = false,
     path,
@@ -130,6 +132,8 @@ export default function saveProperty({
                 {
                     onError: (error) => {
                         console.error('Failed to save cluster element parameter:', error);
+
+                        errorCallback?.();
                     },
                     onSuccess: (response) => handleSuccess(response, clusterElementWorkflowNodeName),
                 }
@@ -157,6 +161,8 @@ export default function saveProperty({
             {
                 onError: (error) => {
                     console.error('Failed to save workflow node parameter:', error);
+
+                    errorCallback?.();
                 },
                 onSuccess: (response) => handleSuccess(response, nodeWorkflowNodeName),
             }

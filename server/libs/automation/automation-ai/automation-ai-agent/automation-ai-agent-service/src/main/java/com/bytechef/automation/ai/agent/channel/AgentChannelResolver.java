@@ -113,8 +113,6 @@ public class AgentChannelResolver {
                 getActionDefinition(componentDefinition, replyActionName));
         }
 
-        String approvalChannelName = agentChannelDefinition.getApprovalChannelName();
-
         return new ResolvedAgentChannel(
             agentChannelDefinition.getName(), title(agentChannelDefinition.getTitle(), componentDefinition),
             agentChannelDefinition.getDescription(), componentDefinition.getIcon(),
@@ -122,11 +120,35 @@ public class AgentChannelResolver {
             componentDefinition.isConnectionRequired(), agentChannelDefinition.getTriggerParameters(),
             triggerPropertyDefaults(triggerDefinition), propertyNames(triggerDefinition.getProperties()),
             requiredReplyPropertyNames, toBinding(agentChannelDefinition),
-            approvalChannelName == null
-                ? null
-                : new ResolvedAgentChannel.ApprovalDelivery(
-                    componentName, approvalChannelName, componentDefinition.getConnection() != null),
+            toApprovalDelivery(agentChannelDefinition, componentDefinition),
             toTypingDelivery(agentChannelDefinition, componentDefinition));
+    }
+
+    private static Optional<ClusterElementDefinition> fetchClusterElementDefinition(
+        ComponentDefinition componentDefinition, String clusterElementName) {
+
+        return componentDefinition.getClusterElements()
+            .stream()
+            .filter(clusterElementDefinition -> Objects.equals(clusterElementDefinition.getName(), clusterElementName))
+            .findFirst();
+    }
+
+    private static ResolvedAgentChannel.@Nullable ApprovalDelivery toApprovalDelivery(
+        AgentChannelDefinition agentChannelDefinition, ComponentDefinition componentDefinition) {
+
+        String approvalChannelName = agentChannelDefinition.getApprovalChannelName();
+
+        if (approvalChannelName == null) {
+            return null;
+        }
+
+        Set<String> propertyNames = fetchClusterElementDefinition(componentDefinition, approvalChannelName)
+            .map(clusterElementDefinition -> propertyNames(clusterElementDefinition.getProperties()))
+            .orElse(Set.of());
+
+        return new ResolvedAgentChannel.ApprovalDelivery(
+            agentChannelDefinition.getComponentName(), approvalChannelName,
+            componentDefinition.getConnection() != null, propertyNames);
     }
 
     private static ResolvedAgentChannel.@Nullable TypingDelivery toTypingDelivery(
@@ -138,11 +160,8 @@ public class AgentChannelResolver {
             return null;
         }
 
-        ClusterElementDefinition clusterElementDefinition = componentDefinition.getClusterElements()
-            .stream()
-            .filter(candidate -> Objects.equals(candidate.getName(), typingIndicatorName))
-            .findFirst()
-            .orElseThrow(
+        ClusterElementDefinition clusterElementDefinition =
+            fetchClusterElementDefinition(componentDefinition, typingIndicatorName).orElseThrow(
                 () -> new IllegalStateException(
                     "Component " + componentDefinition.getName() + " declares no cluster element " +
                         typingIndicatorName));

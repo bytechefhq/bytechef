@@ -51,6 +51,94 @@ The output for this action is dynamic and may vary depending on the input parame
 
 
 
+### Ask and Wait
+Name: askAndWait
+
+`Asks a person for values over the channels and pauses the workflow until they answer or the wait ends.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| title | Title | STRING | The heading of the question. Defaults to "A question for you". | false |
+| question | Question | STRING | The question shown on every channel. | true |
+| inputs | Form Inputs | ARRAY <details> <summary> Items </summary> [&#123;INTEGER\(fieldType), STRING\(fieldLabel), STRING\(fieldName), STRING\(fieldDescription), STRING\(placeholder), STRING\(defaultValue), STRING\(defaultValue), [&#123;STRING\(label), STRING\(value)&#125;]\(fieldOptions), BOOLEAN\(multipleChoice), INTEGER\(minSelection), INTEGER\(maxSelection), BOOLEAN\(required)&#125;] </details> | The fields the person fills in. Without fields, the form has one required text box. | false |
+| waitFor | Wait For | INTEGER | How long to wait for an answer. When it passes, the workflow continues with answered set to false. | false |
+| waitForUnit | Wait For Unit | STRING <details> <summary> Options </summary> <span>MINUTES</span>, <span>HOURS</span>, <span>DAYS</span> </details> | The time unit for the Wait For value. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Ask and Wait",
+  "name" : "askAndWait",
+  "parameters" : {
+    "title" : "",
+    "question" : "",
+    "inputs" : [ {
+      "fieldType" : 1,
+      "fieldLabel" : "",
+      "fieldName" : "",
+      "fieldDescription" : "",
+      "placeholder" : "",
+      "defaultValue" : "",
+      "fieldOptions" : [ {
+        "label" : "",
+        "value" : ""
+      } ],
+      "multipleChoice" : false,
+      "minSelection" : 1,
+      "maxSelection" : 1,
+      "required" : false
+    } ],
+    "waitFor" : 1,
+    "waitForUnit" : ""
+  },
+  "type" : "wait/v1/askAndWait"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+### Ask and Wait Action
+
+The **Ask and Wait** action asks a person for values over the channels added under the step, then pauses the workflow until they answer or the wait ends. The next steps use the answer.
+
+#### How It Works
+
+1. The step sends the **Title**, the **Question** and a link to a form to every channel added under it. Without **Form Inputs**, the form has one required text box.
+2. The workflow pauses until the person sends the form or the **Wait For** time passes (default: 1 day).
+3. The workflow continues with the outputs below.
+
+In the editor's test run, nothing is sent: the step shows the link to the form instead.
+
+#### Outputs
+
+- **answered**: `true` when the person sent the form, `false` when nobody answered in time.
+- **answeredBy**: who answered, when the channel knows it; otherwise empty.
+- One value per form field, named after the field. Without form fields, the text is in **answer**.
+
+#### When Nobody Answers
+
+When the **Wait For** time passes without an answer, the workflow continues with `answered` set to `false` and `answeredBy` empty. A checkbox is `false`, a hidden field keeps its default value, and every other field is empty. Use a Condition step to decide what happens next.
+
+#### When the Question Cannot Be Sent
+
+Add at least one channel: a step without channels fails. When every channel fails to send the question, the step fails.
+
+#### Field Names
+
+A form field may not be named `answered`, `answeredBy`, `approved` or `approvedBy`; the step fails before it asks. A form cannot ask for a file.
+
+#### Synchronous Runs
+
+A workflow that must finish within one request, such as a synchronous API call, cannot pause, so it is refused before it starts when it has any Wait step.
+
+
+
 ### At Specified Time
 Name: atSpecifiedTime
 

@@ -39,6 +39,8 @@ import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
@@ -46,6 +48,7 @@ import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorReg
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -91,6 +94,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     private final ProjectDeploymentService projectDeploymentService;
     private final @Nullable String publicUrl;
     private final TaskExecutionService taskExecutionService;
+    private final UserService userService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
@@ -100,7 +104,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         JobResumeFacade jobResumeFacade, JobService jobService, PrincipalJobService principalJobService,
         ProjectDeploymentService projectDeploymentService,
         @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl,
-        TaskExecutionService taskExecutionService, WorkflowService workflowService) {
+        TaskExecutionService taskExecutionService, UserService userService, WorkflowService workflowService) {
 
         this.approvalTaskRuleApprovalResolver = approvalTaskRuleApprovalResolver;
         this.approvalTaskService = approvalTaskService;
@@ -112,6 +116,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         this.projectDeploymentService = projectDeploymentService;
         this.publicUrl = publicUrl;
         this.taskExecutionService = taskExecutionService;
+        this.userService = userService;
         this.workflowService = workflowService;
     }
 
@@ -186,7 +191,8 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         JobResumeOutcome jobResumeOutcome;
 
         try {
-            jobResumeOutcome = jobResumeFacade.resumeJob(jobResumeId, data, currentUserLogin);
+            jobResumeOutcome = jobResumeFacade.resumeJob(
+                jobResumeId, data, Responder.byteChef(getAccountEmail(currentUserLogin), currentUserLogin));
         } catch (ApprovalInputException approvalInputException) {
             throw new ApprovalTaskStatusException(approvalInputException.getMessage());
         }
@@ -198,6 +204,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
                 switch (jobResumeOutcome) {
                     case NOT_YET_SUSPENDED -> NOT_PAUSED_MESSAGE;
                     case JOB_FAILED -> "The run failed, so this approval can no longer be decided.";
+                    case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT;
                     case INVALID_ID -> "The run no longer waits on this approval.";
                     default -> "This approval can no longer be decided: it was already decided, expired or cancelled.";
                 });
@@ -298,6 +305,19 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @PreAuthorize("isTenantAdmin()")
     public ApprovalTask updateApprovalTask(ApprovalTask approvalTask) {
         return approvalTaskService.update(approvalTask);
+    }
+
+    private String getAccountEmail(String login) {
+        try {
+            return userService.fetchUserByLogin(login)
+                .filter(User::isActivated)
+                .map(User::getEmail)
+                .orElse("");
+        } catch (UnsupportedOperationException exception) {
+            log.warn("Cannot resolve the email of the signed-in account, fetchUserByLogin is not supported", exception);
+
+            return "";
+        }
     }
 
     private String resolveWorkflowLabel(Job job) {

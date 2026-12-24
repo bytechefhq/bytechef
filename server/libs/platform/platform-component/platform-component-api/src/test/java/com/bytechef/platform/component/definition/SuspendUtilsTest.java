@@ -17,9 +17,13 @@
 package com.bytechef.platform.component.definition;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +70,56 @@ class SuspendUtilsTest {
 
         assertThat(SuspendUtils.extractApprovalRaisedAt(metadata)).isEqualTo(INSTANT);
         assertThat(SuspendUtils.extractApprovalRaisedAt(Map.of("suspend", Map.of()))).isNull();
+    }
+
+    @Test
+    void testExtractRespondentsReadsTheContinueParameters() {
+        Object storedRespondents = List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"));
+
+        Map<String, ?> metadata = Map.of(
+            "suspend", Map.of("continueParameters", Map.of("respondents", storedRespondents)));
+
+        Respondent respondent = new Respondent(Place.SLACK, "U1", "Ana");
+
+        assertThat(SuspendUtils.extractRespondents(metadata)).contains(List.of(respondent));
+        assertThat(
+            SuspendUtils.extractRespondents(
+                Map.of("suspend", new Suspend(Map.of("respondents", storedRespondents), INSTANT))))
+                    .contains(List.of(respondent));
+    }
+
+    @Test
+    void testExtractRespondentsTellsAnEmptyListFromNoList() {
+        assertThat(
+            SuspendUtils.extractRespondents(
+                Map.of("suspend", Map.of("continueParameters", Map.of("respondents", List.of())))))
+                    .contains(List.of());
+        assertThat(SuspendUtils.extractRespondents(Map.of("suspend", Map.of("continueParameters", Map.of()))))
+            .isEmpty();
+        assertThat(SuspendUtils.extractRespondents(Map.of("suspend", Map.of()))).isEmpty();
+        assertThat(SuspendUtils.extractRespondents(Map.of())).isEmpty();
+    }
+
+    @Test
+    void testExtractRespondentConnectionIdsReadsTheContinueParameters() {
+        assertThat(
+            SuspendUtils.extractRespondentConnectionIds(
+                Map.of("suspend", Map.of("continueParameters", Map.of("respondentConnectionIds", List.of(10, 11))))))
+                    .containsExactlyInAnyOrder(10L, 11L);
+        assertThat(
+            SuspendUtils.extractRespondentConnectionIds(
+                Map.of("suspend", new Suspend(Map.of("respondentConnectionIds", List.of(10L)), INSTANT))))
+                    .containsExactly(10L);
+        assertThat(SuspendUtils.extractRespondentConnectionIds(Map.of("suspend", Map.of()))).isEmpty();
+        assertThat(SuspendUtils.extractRespondentConnectionIds(Map.of())).isEmpty();
+    }
+
+    @Test
+    void testExtractRespondentsFailsForAnUnreadableList() {
+        Map<String, ?> metadata = Map.of(
+            "suspend", Map.of("continueParameters", Map.of("respondents", List.of("U1"))));
+
+        assertThatThrownBy(() -> SuspendUtils.extractRespondents(metadata))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 }

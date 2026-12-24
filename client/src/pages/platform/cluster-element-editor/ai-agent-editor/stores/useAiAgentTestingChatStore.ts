@@ -25,7 +25,7 @@ interface AiAgentTestingChatStateI {
     appendToLastAssistantMessage: (delta: string) => void;
     placeAssistantContent: (content: ThreadMessageLike['content']) => void;
     removeLastAssistantMessage: () => void;
-    setApprovalRequestDecision: (resumeId: string, approved: boolean) => void;
+    setApprovalRequestDecision: (resumeId: string, approved: boolean | undefined) => void;
     setLastAssistantMessageContent: (content: ThreadMessageLike['content']) => void;
     setLastAssistantMessageError: (errorMessage: string) => void;
     resetMessages: () => void;

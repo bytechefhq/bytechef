@@ -34,9 +34,12 @@ import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup.Resolution;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -46,6 +49,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +70,9 @@ class WhatsAppInteractivityHandlerTest {
     private static final String GRAPH_MESSAGES_URL = "https://graph.facebook.com/v25.0/1234/messages";
     private static final String FOREIGN_TENANT_RESUME_ID = EncodingUtils.base64EncodeToString(
         "foreign:42:123e4567-e89b-12d3-a456-426614174000".getBytes(StandardCharsets.UTF_8));
+    private static final Responder JANE = Responder.whatsApp("15550001", "Jane", Set.of(10L));
+    private static final String NOT_ALLOWED_TEXT =
+        "You can't answer this. Ask the person who set it up for access.";
     private static final String RESUME_ID = EncodingUtils.base64EncodeToString(
         "public:42:123e4567-e89b-12d3-a456-426614174000".getBytes(StandardCharsets.UTF_8));
 
@@ -80,10 +87,7 @@ class WhatsAppInteractivityHandlerTest {
     void setUp() {
         whatsAppInteractivityHandler = handler(null);
 
-        Connection connection = new Connection();
-
-        connection.setParameters(
-            Map.of("appSecret", APP_SECRET, "systemUserAccessToken", ACCESS_TOKEN, "phoneNumberId", "1234"));
+        Connection connection = connection(10, APP_SECRET, "1234");
 
         when(connectionService.getConnections(eq("whatsApp"), anyInt(), any())).thenReturn(List.of(connection));
     }
@@ -92,7 +96,7 @@ class WhatsAppInteractivityHandlerTest {
     void testValidSignatureResolvesTheApproval() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.OK);
 
         WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
@@ -100,7 +104,49 @@ class WhatsAppInteractivityHandlerTest {
 
         assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
 
-        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), "Jane");
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), JANE);
+    }
+
+    @Test
+    void testPressSignedWithAnotherConnectionCarriesOnlyThatConnection() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+        Responder forgedResponder = Responder.whatsApp("15550001", "Jane", Set.of(66L));
+
+        when(connectionService.getConnections(eq("whatsApp"), anyInt(), any()))
+            .thenReturn(List.of(connection(66, "chosen-secret", ""), connection(10, APP_SECRET, "1234")));
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", true), forgedResponder))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", true), JANE)).thenReturn(JobResumeOutcome.OK);
+
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, "chosen-secret"));
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), forgedResponder);
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), JANE);
+    }
+
+    @Test
+    void testEveryConnectionThatSharesTheSecretIsCarriedAndTheFirstOneReplies() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+
+        when(connectionService.getConnections(eq("whatsApp"), anyInt(), eq(PlatformType.AUTOMATION)))
+            .thenReturn(
+                List.of(
+                    connection(10, APP_SECRET, "1234"), connection(66, "other-secret", "5678"),
+                    connection(11, APP_SECRET, "5678")));
+        when(connectionService.getConnections(eq("whatsApp"), anyInt(), eq(PlatformType.EMBEDDED)))
+            .thenReturn(List.of(connection(12, APP_SECRET, "5678")));
+        when(
+            jobResumeFacade.resumeJob(
+                RESUME_ID, Map.of("approved", true),
+                Responder.whatsApp("15550001", "Jane", Set.of(10L, 11L, 12L))))
+                    .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        expectReply(NOT_ALLOWED_TEXT);
+
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+
+        mockRestServiceServer.verify();
     }
 
     @Test
@@ -156,7 +202,7 @@ class WhatsAppInteractivityHandlerTest {
     void testExpiredApprovalRepliesToTheApprover() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.GONE);
         when(approvalResolutionLookup.describe(RESUME_ID)).thenReturn(Resolution.EXPIRED);
 
@@ -174,7 +220,7 @@ class WhatsAppInteractivityHandlerTest {
     void testAlreadyResolvedApprovalRepliesThatItWasResolved() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.GONE);
         when(approvalResolutionLookup.describe(RESUME_ID)).thenReturn(Resolution.RESOLVED);
 
@@ -192,10 +238,10 @@ class WhatsAppInteractivityHandlerTest {
     void testNotYetSuspendedRepliesToTheApprover() throws Exception {
         String rawBody = buttonReplyBody("d:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", false)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", false)), eq(JANE)))
             .thenReturn(JobResumeOutcome.NOT_YET_SUSPENDED);
 
-        expectReply("Still preparing — try again in a moment.");
+        expectReply("Still preparing. Try again in a moment.");
 
         whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
 
@@ -206,7 +252,7 @@ class WhatsAppInteractivityHandlerTest {
     void testApprovalWithoutAReviewerRepliesThatTheRequestIsStillOpen() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
 
         expectReply("This request needs an identified approver. It is still open under Approval Tasks in ByteChef.");
@@ -221,7 +267,7 @@ class WhatsAppInteractivityHandlerTest {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
         when(approvalResolutionLookup.isQueued(RESUME_ID)).thenReturn(true);
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.INVALID_ID);
 
         expectReply(
@@ -237,7 +283,7 @@ class WhatsAppInteractivityHandlerTest {
     void testInvalidIdRepliesThatTheApprovalIsNoLongerAvailable() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.INVALID_ID);
 
         expectReply("⚠️ This approval is no longer available.");
@@ -251,7 +297,7 @@ class WhatsAppInteractivityHandlerTest {
     void testResolvedApprovalSendsNoReply() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
-        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.OK);
 
         whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
@@ -266,7 +312,7 @@ class WhatsAppInteractivityHandlerTest {
         ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 
         when(approvalTokens.resolveInnerToken(signedValue)).thenReturn(Optional.of(RESUME_ID));
-        when(jobResumeFacade.resumeJob(eq(signedValue), eq(Map.of("approved", true)), eq("Jane")))
+        when(jobResumeFacade.resumeJob(eq(signedValue), eq(Map.of("approved", true)), eq(JANE)))
             .thenReturn(JobResumeOutcome.OK);
 
         String rawBody = buttonReplyBody("a:" + signedValue);
@@ -276,7 +322,7 @@ class WhatsAppInteractivityHandlerTest {
 
         assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
 
-        verify(jobResumeFacade).resumeJob(signedValue, Map.of("approved", true), "Jane");
+        verify(jobResumeFacade).resumeJob(signedValue, Map.of("approved", true), JANE);
     }
 
     @Test
@@ -326,15 +372,41 @@ class WhatsAppInteractivityHandlerTest {
             + "{\"name\":\"Jane\"}},{\"wa_id\":\"2\",\"profile\":{\"name\":\"John\"}}],\"messages\":["
             + messageJson("1", "a:" + RESUME_ID) + "," + messageJson("2", "d:" + RESUME_ID) + "]}}]}]}";
 
-        when(jobResumeFacade.resumeJob(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJob(any(), any(), any(Responder.class))).thenReturn(JobResumeOutcome.OK);
 
         WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
             rawBody, sign(rawBody, APP_SECRET));
 
         assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
 
-        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), "Jane");
-        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", false), "John");
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true),
+            Responder.whatsApp("1", "Jane", Set.of(10L)));
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", false),
+            Responder.whatsApp("2", "John", Set.of(10L)));
+    }
+
+    @Test
+    void testDecisionTheRequestCannotTakeRepliesAndTheBatchGoesOn() throws Exception {
+        String rawBody = "{\"entry\":[{\"changes\":[{\"value\":{\"contacts\":[{\"wa_id\":\"15550001\",\"profile\":"
+            + "{\"name\":\"Jane\"}},{\"wa_id\":\"2\",\"profile\":{\"name\":\"John\"}}],\"messages\":["
+            + messageJson("15550001", "a:" + RESUME_ID) + "," + messageJson("2", "d:" + RESUME_ID) + "]}}]}]}";
+
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), any(Responder.class)))
+            .thenThrow(new ApprovalInputException(List.of("Answer at least one question")));
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", false)), any(Responder.class)))
+            .thenReturn(JobResumeOutcome.OK);
+
+        expectReply("This request cannot be approved or discarded here. Open it on the page instead.");
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", false),
+            Responder.whatsApp("2", "John", Set.of(10L)));
+
+        mockRestServiceServer.verify();
     }
 
     @Test
@@ -342,12 +414,55 @@ class WhatsAppInteractivityHandlerTest {
         String rawBody = "{\"entry\":[{\"changes\":[{\"value\":{\"messages\":["
             + messageJson("1", "a:" + RESUME_ID) + ",{\"from\":\"2\",\"text\":{\"body\":\"Hi\"}}]}}]}]}";
 
-        when(jobResumeFacade.resumeJob(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJob(any(), any(), any(Responder.class))).thenReturn(JobResumeOutcome.OK);
 
         WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
             rawBody, sign(rawBody, APP_SECRET));
 
         assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED_PARTIALLY);
+    }
+
+    @Test
+    void testListedPresserIsAccepted() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", true), JANE)).thenReturn(JobResumeOutcome.OK);
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), JANE);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testUnlistedPresserGetsAPrivateNote() throws Exception {
+        String rawBody = buttonReplyBody("d:" + RESUME_ID);
+
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", false), JANE))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        expectReply(NOT_ALLOWED_TEXT);
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        mockRestServiceServer.verify();
+    }
+
+    private static Connection connection(long id, String appSecret, String phoneNumberId) {
+        Connection connection = new Connection();
+
+        connection.setId(id);
+        connection.setParameters(
+            Map.of("appSecret", appSecret, "systemUserAccessToken", ACCESS_TOKEN, "phoneNumberId", phoneNumberId));
+
+        return connection;
     }
 
     private static String messageJson(String from, String buttonId) {
@@ -378,7 +493,8 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     private void verifyNeverResumed() {
-        verify(jobResumeFacade, never()).resumeJob(anyString(), any(), any());
+        verify(jobResumeFacade, never()).resumeJob(any(), any());
+        verify(jobResumeFacade, never()).resumeJob(any(), any(), any(Responder.class));
     }
 
     private static String buttonReplyBody(String buttonId) {

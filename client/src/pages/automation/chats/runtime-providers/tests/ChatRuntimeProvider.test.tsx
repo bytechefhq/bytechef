@@ -798,7 +798,7 @@ describe('ChatRuntimeProvider resume', () => {
 
         act(() => {
             sseOptions.eventHandlers!.stream('I need approval first.');
-            sseOptions.eventHandlers!.approval_request({resumeId: 'resume-1'});
+            sseOptions.eventHandlers!.approval_request({requestKind: 'FORM', resumeId: 'resume-1'});
             sseOptions.eventHandlers!.suspended?.('');
         });
 
@@ -807,7 +807,12 @@ describe('ChatRuntimeProvider resume', () => {
         expect(messages).toHaveLength(3);
         expect(messages[1]).toEqual({content: 'I need approval first.', role: 'assistant'});
         expect(messages[2]).toMatchObject({
-            content: [{data: {kind: 'approval-request', resumeId: 'resume-1'}, type: 'data-approval-request'}],
+            content: [
+                {
+                    data: {kind: 'approval-request', requestKind: 'FORM', resumeId: 'resume-1'},
+                    type: 'data-approval-request',
+                },
+            ],
             role: 'assistant',
         });
     });
@@ -1171,6 +1176,27 @@ describe('ChatRuntimeProvider approval resolution', () => {
         await expect(decision).resolves.toBeUndefined();
 
         expect(useChatsStore.getState().messages).toEqual([APPROVAL_CARD_MESSAGE, {content: '', role: 'assistant'}]);
+    });
+
+    it('says to open the form when the person is not allowed to decide', async () => {
+        renderProvider();
+
+        let decision: Promise<void> | undefined;
+
+        act(() => {
+            decision = approvalResolution!.resolveApproval!('first', {approved: true});
+        });
+
+        const [request, sseOptions] = getLastSseCall();
+
+        act(() => {
+            sseOptions.onRequestError?.(403, request, {title: 'Not allowed'});
+        });
+
+        await expect(decision).rejects.toMatchObject({
+            message: "You can't answer this here. Open the form and sign in to answer.",
+            status: 403,
+        });
     });
 
     it('leaves the chat untouched when a decision is refused, however often it is retried', async () => {

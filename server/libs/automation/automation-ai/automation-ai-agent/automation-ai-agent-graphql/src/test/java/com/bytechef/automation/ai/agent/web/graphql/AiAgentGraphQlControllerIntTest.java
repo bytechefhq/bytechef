@@ -184,7 +184,7 @@ class AiAgentGraphQlControllerIntTest {
             "slack/v1/sendChannelMessage", true, Map.of(), Map.of(), Set.of(), Set.of(),
             new ResolvedAgentChannel.Binding(
                 "conversationId", "message", null, "text", "channel", null, Map.of(), Map.of(), null, null, null),
-            new ResolvedAgentChannel.ApprovalDelivery("slack", "slack", true), null);
+            new ResolvedAgentChannel.ApprovalDelivery("slack", "slack", true, Set.of("channel")), null);
         ResolvedAgentChannel scheduleChannel = new ResolvedAgentChannel(
             "schedule", "Schedule", null, "path:assets/schedule.svg", "schedule/v1/cron", null, false, Map.of(),
             Map.of(), Set.of("expression", "timezone"), Set.of(),

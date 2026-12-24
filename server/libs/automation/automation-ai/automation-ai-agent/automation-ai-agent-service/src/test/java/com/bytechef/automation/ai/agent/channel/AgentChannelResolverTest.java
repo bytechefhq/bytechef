@@ -69,7 +69,8 @@ class AgentChannelResolverTest {
         assertThat(resolvedAgentChannel.triggerType()).isEqualTo("slack/v1/newMessage");
         assertThat(resolvedAgentChannel.replyActionType()).isEqualTo("slack/v1/sendChannelMessage");
         assertThat(resolvedAgentChannel.componentName()).isEqualTo("slack");
-        assertThat(resolvedAgentChannel.approvalDelivery()).isEqualTo(new ApprovalDelivery("slack", "slack", true));
+        assertThat(resolvedAgentChannel.approvalDelivery())
+            .isEqualTo(new ApprovalDelivery("slack", "slack", true, Set.of("channel", "threadTs")));
 
         Binding binding = resolvedAgentChannel.binding();
 
@@ -78,6 +79,15 @@ class AgentChannelResolverTest {
         assertThat(binding.attachmentsPath()).isEqualTo("attachments");
         assertThat(binding.replyMessageProperty()).isEqualTo("text");
         assertThat(binding.replyConversationIdProperty()).isEqualTo("channel");
+    }
+
+    @Test
+    void testResolveToleratesAnApprovalChannelWithoutAnElement() {
+        ResolvedAgentChannel resolvedAgentChannel = agentChannelResolver.resolve("telegram")
+            .orElseThrow();
+
+        assertThat(resolvedAgentChannel.approvalDelivery()).isEqualTo(
+            new ApprovalDelivery("telegram", "telegram", true, Set.of()));
     }
 
     @Test

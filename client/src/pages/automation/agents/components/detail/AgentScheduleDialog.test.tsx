@@ -14,7 +14,8 @@ describe('AgentScheduleDialog', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Add'}));
 
         expect(onSubmit).toHaveBeenCalledWith(
-            expect.objectContaining({expression: '30 9 * * ?', frequencyKind: 'DAILY', timeOfDay: '09:30'})
+            expect.objectContaining({expression: '30 9 * * ?', frequencyKind: 'DAILY', timeOfDay: '09:30'}),
+            null
         );
     });
 

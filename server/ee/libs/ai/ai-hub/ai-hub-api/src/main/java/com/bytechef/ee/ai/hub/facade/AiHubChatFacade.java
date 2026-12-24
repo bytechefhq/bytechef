@@ -46,7 +46,7 @@ public interface AiHubChatFacade {
         long workspaceId, int environment, String workflowExecutionId, @Nullable String title);
 
     String decideWorkflowChatApproval(
-        long workspaceId, long id, String resumeId, boolean approved, Map<String, ?> formData);
+        long workspaceId, long id, String resumeId, @Nullable Boolean approved, Map<String, ?> formData);
 
     void deleteChat(long workspaceId, long id);
 

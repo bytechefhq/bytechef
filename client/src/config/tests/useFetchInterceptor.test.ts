@@ -184,6 +184,22 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).toHaveBeenCalledWith('/login');
         });
 
+        it('keeps the person signed in when an approval form answers 401', () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                status: 401,
+                url: 'http://localhost/api/platform/internal/approval-form/abc/responses',
+            });
+
+            const result = hoisted.registeredHandlers!.response(response);
+
+            expect(result).toBe(response);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
+            expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+
         it('does not clear auth or navigate on a 403 for a csrf-protected url', () => {
             renderHook(() => useFetchInterceptor());
 
@@ -1338,6 +1354,32 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
+
+        it.each(['Approver required', 'Not allowed'])(
+            'neither replays nor logs out when a restricted request answers "%s"',
+            async (title) => {
+                const url = '/api/platform/internal/approval-form/abc/responses';
+
+                const refusedResponse = createMockResponse({
+                    jsonData: {status: 403, title},
+                    status: 403,
+                    url: `http://localhost${url}`,
+                });
+
+                const innerFetch = vi.fn().mockResolvedValue(refusedResponse);
+
+                window.fetch = innerFetch as unknown as typeof window.fetch;
+
+                renderHook(() => useFetchInterceptor());
+
+                const result = await window.fetch(url, {method: 'POST'});
+
+                expect(result).toBe(refusedResponse);
+                expect(innerFetch).toHaveBeenCalledTimes(1);
+                expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+                expect(hoisted.navigate).not.toHaveBeenCalled();
+            }
+        );
 
         it('still replays a csrf 403 whose body is not an access-denied problem detail', async () => {
             const innerFetch = vi

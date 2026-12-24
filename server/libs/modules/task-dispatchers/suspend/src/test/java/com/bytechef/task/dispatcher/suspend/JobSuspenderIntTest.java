@@ -35,6 +35,7 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.task.dispatcher.suspend.config.SuspendIntTestConfiguration;
@@ -148,6 +149,53 @@ class JobSuspenderIntTest {
 
         verify(triggerScheduler).scheduleOneTimeTask(
             SECOND_EXPIRES_AT, Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, secondJobResumeId), jobId);
+    }
+
+    @Test
+    void testQuestionMarkerIsClearedByALaterApproval() {
+        suspend(FIRST_TASK_EXECUTION_ID, Map.of(MetadataConstants.QUESTION_RESUME, true), FIRST_EXPIRES_AT);
+
+        Job questionJob = getJob();
+
+        assertThat(questionJob.getMetadata(MetadataConstants.QUESTION_RESUME)).isEqualTo(true);
+        assertThat(questionJob.getMetadata(MetadataConstants.APPROVAL_RESUME)).isEqualTo(false);
+
+        suspend(SECOND_TASK_EXECUTION_ID, Map.of(MetadataConstants.APPROVAL_RESUME, true), SECOND_EXPIRES_AT);
+
+        resumeTheSuspendTheJobWaitsOn();
+
+        jobSuspender.suspendOnNextQueuedSuspend(jobId);
+
+        Job approvalJob = getJob();
+
+        assertThat(approvalJob.getMetadata(MetadataConstants.QUESTION_RESUME)).isEqualTo(false);
+        assertThat(approvalJob.getMetadata(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
+    }
+
+    @Test
+    void testPromotingAQueuedQuestionMakesTheJobWaitForItsAnswer() {
+        suspend(FIRST_TASK_EXECUTION_ID, Map.of(MetadataConstants.APPROVAL_RESUME, true), FIRST_EXPIRES_AT);
+
+        String questionJobResumeId = suspend(
+            SECOND_TASK_EXECUTION_ID, Map.of(MetadataConstants.QUESTION_RESUME, true), SECOND_EXPIRES_AT);
+
+        assertThat(JobSuspends.isAwaitingApproval(getJob())).isTrue();
+        assertThat(JobSuspends.isAwaitingQuestion(getJob())).isFalse();
+
+        resumeTheSuspendTheJobWaitsOn();
+
+        jobSuspender.suspendOnNextQueuedSuspend(jobId);
+
+        Job job = getJob();
+
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isTrue();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(questionJobResumeId);
+        assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
+            .isEqualTo(SECOND_TASK_EXECUTION_ID);
+
+        verify(triggerScheduler).scheduleOneTimeTask(
+            SECOND_EXPIRES_AT, Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, questionJobResumeId), jobId);
     }
 
     @Test

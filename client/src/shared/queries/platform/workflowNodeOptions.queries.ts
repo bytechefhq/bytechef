@@ -48,11 +48,13 @@ export const useGetWorkflowNodeOptionsQuery = (
 
 export const useGetClusterElementNodeOptionsQuery = (
     {loadDependencyValueKey, request}: {loadDependencyValueKey: string; request: GetClusterElementNodeOptionsRequest},
-    enabled?: boolean
+    enabled?: boolean,
+    options?: {retry: boolean}
 ) =>
     useQuery<Array<Option>, Error>({
         queryKey: WorkflowNodeOptionKeys.propertyClusterElementNodeOptions(request, loadDependencyValueKey),
         queryFn: () => new WorkflowNodeOptionApi().getClusterElementNodeOptions(request),
         enabled: enabled === undefined ? true : enabled,
         staleTime: 60000,
+        ...options,
     });

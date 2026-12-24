@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -465,6 +466,45 @@ class ApprovalControllerIntTest {
         }
 
         @Test
+        void testApprovalForListedPeopleIsForbiddenThroughALink() throws Exception {
+            stubSuspend(
+                Map.of(MetadataConstants.RESPONDENTS, List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"))));
+
+            for (boolean approved : List.of(true, false)) {
+                mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, approved))))
+                    .andExpect(status().isForbidden());
+            }
+
+            verifyNeverResumed();
+            verify(jobService, never()).update(any());
+        }
+
+        @Test
+        void testOneClickLinkOfARestrictedApprovalShowsTheSignInHint() throws Exception {
+            stubSuspend(
+                Map.of(MetadataConstants.RESPONDENTS, List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"))));
+
+            for (boolean approved : List.of(true, false)) {
+                String signedToken = sign(ApprovalId.of(TENANT_ID, JOB_ID, approved));
+
+                mockMvc.perform(post("/approvals/{id}", signedToken).accept(MediaType.TEXT_HTML))
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().string(containsString("You can't answer this")))
+                    .andExpect(content().string(containsString("Open the form and sign in to answer.")));
+
+                mockMvc.perform(post("/approvals/{id}", signedToken))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.title").value("Not allowed"))
+                    .andExpect(
+                        jsonPath("$.detail")
+                            .value("You can't answer this. Ask the person who set it up for access."));
+            }
+
+            verifyNeverResumed();
+            verify(jobService, never()).update(any());
+        }
+
+        @Test
         void testDiscardResolvesARuleApprovalThroughALink() throws Exception {
             stubRuleApprovalSuspend();
 
@@ -475,6 +515,10 @@ class ApprovalControllerIntTest {
         }
 
         private void stubRuleApprovalSuspend() {
+            stubSuspend(Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true));
+        }
+
+        private void stubSuspend(Map<String, Object> continueParameters) {
             stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
@@ -482,7 +526,7 @@ class ApprovalControllerIntTest {
             taskExecution.putMetadata(
                 MetadataConstants.SUSPEND,
                 Map.of(
-                    "continueParameters", Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true),
+                    "continueParameters", continueParameters,
                     "expiresAt", Instant.now()
                         .plusSeconds(3600)
                         .toEpochMilli()));
@@ -524,6 +568,10 @@ class ApprovalControllerIntTest {
 
     private void stubTaskExecution(Instant expiresAt) {
         TaskExecution taskExecution = new TaskExecution();
+
+        taskExecution.setWorkflowTask(
+            new WorkflowTask(
+                Map.of("name", "approval_1", "type", "approval/v1/requestApproval", "parameters", Map.of())));
 
         if (expiresAt != null) {
             taskExecution.putMetadata(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli()));

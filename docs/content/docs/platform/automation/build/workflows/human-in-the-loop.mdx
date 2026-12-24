@@ -1,11 +1,11 @@
 ---
 title: "Human-in-the-Loop (Approval)"
-description: "Pause a workflow until a person approves, rejects, or submits a form, and respond to requests from the Approval Tasks inbox."
+description: "Pause a workflow until a person approves, rejects, or submits a form, choose who can answer, and respond to requests from the Approval Tasks inbox."
 ---
 
 A **human-in-the-loop (HITL)** step pauses a workflow run until a person responds. The person either approves or discards the request, or fills in a form. The run then continues from the same step, and the response is available to later steps as output data.
 
-Human-in-the-loop steps are built with the [Approval](/reference/components/approval_v1) component. Its **Request Approval** action is available as a workflow step and as a tool for an [AI Agent](/reference/components/ai-agent_v1).
+For a decision, use the [Approval](/reference/components/approval_v1) component. Its **Request Approval** action is available as a workflow step and as a tool for an [AI Agent](/reference/components/ai-agent_v1). To ask for values without a decision, use [Ask and Wait](#ask-and-wait).
 
 ## Use cases
 
@@ -14,16 +14,21 @@ Human-in-the-loop steps are built with the [Approval](/reference/components/appr
 - **Collect input that the trigger did not provide**, such as a discount percentage.
 - **Control an AI agent**, by requiring approval before the agent calls specific tools.
 
-## Approval and Ask User Question
+## Approvals, forms and questions
 
-ByteChef has two separate human-in-the-loop primitives:
+ByteChef has three ways to ask a person. All of them use the same [channels](#approval-channels).
 
-| Primitive | Purpose | How it is answered |
-|---|---|---|
-| **Approval** | A decision. The result contains `approved` (`true` or `false`). | The buttons on an approval card, a channel message, the hosted form, or the Approval Tasks inbox. Typing a reply in a chat never resolves an approval. |
-| **Ask User Question** | A clarifying question from an AI agent. No decision. | A reply in the agent's conversation. See [AI Agent Utils](/platform/automation/build/workflows/ai/agent/agent-utils). |
+| | **Request Approval** | **Ask and Wait** | **Ask User Question** |
+|---|---|---|---|
+| Who asks | A workflow step or an AI agent | A workflow step | An AI agent |
+| Purpose | A decision. The result contains `approved` (`true` or `false`). | Values for the next steps. No decision. | A clarifying question. No decision. |
+| Buttons | **Approve** and **Discard** | Send the answer | Send the answer |
+| Nobody answers in time | The run fails. | The run continues with `answered` set to `false`. | The run continues, and the agent is told that nobody answered. |
+| Read more | [How it works](#how-it-works) | [Ask and Wait](#ask-and-wait) | [Agent Utils Tools](/platform/automation/build/workflows/ai/agent/agent-utils#ask-user-question) |
 
-The rest of this page describes Approval.
+The answer to a question or a form is never an approval, and an approval button never answers a question or a form. Typing a reply in a chat never resolves an approval. An action that must not run without permission needs **Request Approval** or an [Approval Tool Gate](#approval-tool-gate), even when a person has just answered a question.
+
+Without further settings, anyone who gets the message or the link can answer. To change that, see [Who Can Answer](#who-can-answer). Restarting a run that waits on any of the three is refused.
 
 ## How it works
 
@@ -46,13 +51,13 @@ The **Request Approval** action supports two modes, selected by whether you defi
 
 ### Approve or discard
 
-Leave **Form Inputs** empty. The channels show **Approve** and **Discard** buttons. The output is `{"approved": true}` or `{"approved": false}`, plus `comment` and `approvedBy`.
+Leave **Form Inputs** empty. The channels show **Approve** and **Discard** buttons or links. The output is `{"approved": true}` or `{"approved": false}`, plus `comment` and `approvedBy`.
 
 A one-click link in an email or message does not resolve the request when the page opens. It opens the hosted form with the decision preselected, and the approver clicks **Confirm**. This prevents link scanners and preview bots from resolving requests.
 
 ### Form
 
-Add one or more **Form Inputs**. The channels show an **Open Approval Form** button. The approver fills in the form and clicks **Approve** or **Discard**.
+Add one or more **Form Inputs**. The channels show an **Open Approval Form** button or link. The approver fills in the form and clicks **Approve** or **Discard**.
 
 Available field types: Checkbox, Custom HTML, Date Picker, Datetime Picker, Email, File, Hidden Field, Input, Number, Password, Radio Button, Select (single or multiple), and Textarea.
 
@@ -68,7 +73,7 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 |---|---|---|
 | `approved` | boolean | `true` if approved, `false` if discarded. |
 | `comment` | string | The approver's comment, on either outcome. Empty when none was given. A form field named `comment` takes precedence. |
-| `approvedBy` | string | The approver's identity, when the channel authenticated the user (an in-place resolution with a verified signature). Empty for the hosted form, which is anonymous. A value submitted in the form body is ignored. |
+| `approvedBy` | string | The approver's identity, when the channel authenticated the user (an in-place resolution with a verified signature). Empty for the hosted form, which is anonymous, unless the step has a [Who Can Answer](#who-can-answer) list: then it is the login of the person who signed in. A value submitted in the form body is ignored. |
 | *field name* | per field type | One property per form field. |
 
 ## Request Approval properties
@@ -80,12 +85,13 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 | **Form Inputs** | Optional form fields. Each field has a **Field Type**, **Field Label**, **Field Name**, **Field Description**, **Placeholder**, **Default value** and **Required** setting. Select and Radio Button fields also have **Field Options**, and Select has **Multiple Choice**, **Min selection** and **Max selection**. |
 | **Expires In** | How long the request can be resolved. Minimum `1`. Default: 60 days. |
 | **Expires In Unit** | **Hours** or **Days**. Default: **Days**. |
+| **Who Can Answer** | Optional list of the people who can respond. See [Who Can Answer](#who-can-answer). |
 
 ## Approval channels
 
-A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the Approval step. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
+A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the step. The same channels carry approvals, forms and questions. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
 
-A step without channels sends no notification. The request can then be resolved only through a link to the hosted form.
+A **Request Approval** or **Ask and Wait** step needs at least one channel. Without one, the workflow editor shows a warning on the step, and the step fails when the workflow runs.
 
 | Channel | Component | Delivery | Resolves in place |
 |---|---|---|---|
@@ -101,27 +107,57 @@ A step without channels sends no notification. The request can then be resolved 
 | **WhatsApp (Meta)** | [`whatsapp/v1`](/reference/components/whatsapp_v1) | WhatsApp message through the Meta Cloud API. | Yes, when configured |
 | **Twilio** | [`twilio/v1`](/reference/components/twilio_v1) | SMS or WhatsApp message with a link. | No |
 | **Infobip** | [`infobip/v1`](/reference/components/infobip_v1) | SMS or WhatsApp message with a link. | No |
+| **Microsoft Teams** | [`microsoft-teams/v1`](/reference/components/microsoft-teams_v1#approval-channel) | Message with links in a channel or chat, posted from your own account. | No |
+| **Microsoft Teams Bot** | [`microsoft-teams-bot/v1`](/reference/components/microsoft-teams-bot_v1) | Card with buttons in a channel or private chat, sent by your own bot. | Yes |
 | **Approval Task** | `approvalTask/v1` | Row in the [Approval Tasks](#approval-tasks-inbox) inbox. | Yes, from the inbox |
 
 ### Channel notes
 
 - **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
+- **Microsoft Teams** comes in two ways. The **Microsoft Teams** channel needs only a connection to your account, and its message holds links to the page. The **Microsoft Teams Bot** channel needs a bot of your own, and people answer on the card. See [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot).
 - **Approval Task** sets the task's **Due Date** to the request's expiry. With **Only as Fallback** on, it creates a task only when no other channel of the step could deliver the request.
 
 ### Resolving in place
 
-Channels that resolve in place let the approver respond inside the messenger, without opening the hosted form. Each needs a setting on its connection or server, and the messenger's callback URL pointed at ByteChef:
+Channels that resolve in place let the person respond inside the messenger, without opening the hosted form. Each needs a setting on its connection or server, and the messenger's callback URL pointed at ByteChef:
 
 | Channel | Callback URL | Required setting |
 |---|---|---|
-| Slack | `<public-url>/slack/interactivity` (Slack app **Interactivity Request URL**) | **Signing secret** on the Slack connection |
-| WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake |
-| Telegram | `<public-url>/telegram/interactivity` | **Webhook secret token** on the connection |
-| Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value |
-| Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. |
+| Slack | `<public-url>/slack/interactivity` | **Signing Secret** on the connection. See [the steps](/reference/components/slack_v1#answer-in-slack). |
+| WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake. See [the steps](/reference/components/whatsapp_v1#answer-in-whatsapp). |
+| Telegram | `<public-url>/telegram/interactivity` | **Webhook Secret Token** on the connection. See [the steps](/reference/components/telegram_v1#answer-in-telegram). |
+| Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value. See [the steps](/reference/components/discord_v1#answer-in-discord). |
+| Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. See [the steps](/reference/components/mattermost_v1#answer-in-mattermost). |
+| Microsoft Teams Bot | `<public-url>/microsoft-teams/interactivity`, or the webhook URL of the agent or workflow that the bot serves | Your own bot. See [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
 
 If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
+
+#### What people can answer in the message
+
+An approval without form fields gets **Approve** and **Discard** buttons in all of these channels. An approval with form fields always opens the hosted form, except in a chat.
+
+Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead.
+
+| Channel | Fields in the message | Only a link to the page when |
+|---|---|---|
+| Slack | **Input**, **Textarea**, **Radio Button** and **Select** | There are more than 47 fields, or a form has a choice with more than 10 options or with an option label longer than 75 characters. Long option labels in a question of an agent are shortened instead. |
+| Telegram | **Radio Button** and **Select** | A form has a text field, there are more than 4 questions, they have more than 98 options together, or the message is longer than 4,096 characters. |
+| Discord | **Radio Button** and **Select** as buttons or menus. **Input** and **Textarea** in a window that opens with **Write an answer**. | There is no choice at all, there are more than 4 choices or more than 5 text fields, a choice has more than 25 options, or the message is longer than 2,000 characters. |
+| Microsoft Teams Bot | **Input**, **Textarea**, **Number**, **Date Picker**, **Radio Button** and **Select** | There are more than 4 questions, or one of [these cases](/reference/components/microsoft-teams-bot_v1#approvals-questions-and-forms) applies. |
+
+The message of a form also has only the link when:
+
+- A field has a type that the table does not list for the channel, such as **Checkbox**.
+- A field has a **Default value**.
+- A field has no label. The Microsoft Teams Bot shows the name of the field instead.
+- Two options of a choice have the same value.
+
+In a message with only the link, people click **Answer** and answer on the page. Every other channel always works this way for questions and forms.
+
+In Telegram, a person who wants to write their own answer to an agent's question uses **Answer on a page**.
+
+In Telegram and Discord, the choices that a person has ticked are kept in the message until they press **Send**. If someone ticks two choices very quickly one after the other, the first one can get lost. Check the marks before you press **Send**.
 
 When a request was already resolved, expired or cancelled, the messenger reply states which.
 
@@ -194,6 +230,22 @@ When the approver fills in the hosted form and clicks **Approve**, the step outp
 
 Later steps read the value as `${approval_1.discount}`.
 
+## Ask and Wait
+
+The **Ask and Wait** action of the [Wait](/reference/components/wait_v1#ask-and-wait) component asks a person for values and pauses the run until they answer. Use it when the next steps need a piece of information and no decision, for example a delivery date or the reason for a delay.
+
+1. In the workflow editor, click **+**, search for **Wait** and select the **Ask and Wait** action.
+2. Write the **Question**. The **Title** is optional.
+3. Optional: add **Form Inputs**. Without them, the person gets one text box, and the text is in the output `answer`.
+4. Set **Wait For** and **Wait For Unit**. The default is 1 day.
+5. Add one or more channels under **Channels**.
+
+When the person answers, the run continues. The output has `answered` set to `true`, `answeredBy` with the name of the person when the channel knows it, and one value per form field.
+
+When nobody answers in time, the run also continues: `answered` is `false`, `answeredBy` is empty, and so are the fields, except that a checkbox is `false` and a hidden field keeps its default value. Add a [Condition](/reference/flow-controls/condition_v1) on `answered` after the step, so that the workflow does not go on with empty values. The [component page](/reference/components/wait_v1#ask-and-wait-action) lists the outputs and the field names that are not allowed.
+
+An answer is never an approval, so the output has no `approved`.
+
 ## Approval in AI agents
 
 ### Request Approval tool
@@ -215,6 +267,7 @@ Gate properties:
 |---|---|
 | **Name** | Shown in the approval request and used to group the gated tools in the editor. |
 | **Expires In** / **Expires In Unit** | How long a request from this gate can be resolved. Default: 60 days. |
+| **Who Can Answer** | Optional list of the people who can approve or discard the calls of this gate. See [Who Can Answer](#who-can-answer). |
 
 An agent can have several gates, each with its own channels and expiry. A gate without channels uses the chat channel.
 
@@ -230,6 +283,65 @@ In the execution view, each gated call appears in the agent's call list as **Wai
 
 - An MCP tool call that pauses on an approval returns an `approval_required` result with the form URL. Clients that support URL elicitation are prompted to open the form; clients that support only form elicitation get an inline approve and comment form. After approval, the same tool call returns the run's output. At most three elicitation rounds run per call. When an agent rule raised the approval, the result has no form URL and points to **Approval Tasks** instead, because the form can only discard it.
 - An A2A `message/send` call returns the paused task with `input-required` status and the form URL, or, when an agent rule raised the approval, a pointer to **Approval Tasks**. A later `tasks/get` returns the final output.
+
+## Who Can Answer
+
+By default, anyone who gets the message or the link can answer. With **Who Can Answer**, only the people on your list can. In the workflow editor, the setting is one of the advanced options of **Request Approval** (as a step and as a tool), **Ask and Wait**, the **Approval Tool Gate** and the **Ask User Question Tool**. An agent on the Agents page does not have it.
+
+### Add people to the list
+
+1. Open the step or the tool, and find **Who Can Answer**.
+2. Click **Add person**.
+3. Choose the **Place** where the person answers, and enter their **ID** in that place.
+4. Optional: enter a **Name**. It only helps you recognize the person.
+
+| Place | ID | Where to find it |
+|---|---|---|
+| **ByteChef** | The email of a ByteChef account | The account must exist and be activated. |
+| **Slack** | The member ID, such as `U012AB3CD` | When a Slack channel is attached to the step, search the person by name in the **ID** field. Otherwise, open the profile of the person in Slack and copy the member ID. |
+| **Telegram** | The numeric user ID | The `message.from.id` in the output of the Telegram **New Message** trigger. The @username does not work. |
+| **Discord** | The numeric user ID | In Discord, turn on **Developer Mode** in your settings. Then right-click the person and copy the user ID. |
+| **WhatsApp** | The phone number with the country code | Spaces and the plus sign do not matter. |
+| **Microsoft Teams Bot** | The Entra object ID | The `fromAadObjectId` in the output of the **New Message** trigger of the bot, or the page of the user in the [Microsoft Entra admin center](https://entra.microsoft.com). |
+
+A person who can answer in two places needs two entries. If you remove the last person, anyone can answer again.
+
+The list can also come from an expression. It must give a list of objects with `place` and `id`. The values for `place` are `BYTECHEF`, `SLACK`, `TELEGRAM`, `DISCORD`, `WHATSAPP` and `MICROSOFT_TEAMS_BOT`. An AI agent can never choose who can answer.
+
+### How people answer
+
+- **In the message.** Slack, Telegram, Discord, WhatsApp (Meta) and the Microsoft Teams Bot know who presses a button. They show the buttons when the list names someone in that place. The channel must be set up to [resolve in place](#resolving-in-place), otherwise the request is not sent there.
+- **On the page.** The page asks the person to sign in to ByteChef. After that, it shows the request only if the email of the account is on the list. For this, the list needs a **ByteChef** entry.
+
+All other channels cannot tell who answers, so they send only the link to the page, for example Mattermost, Rocket.Chat, Gmail, Microsoft Outlook 365, Email, Twilio, Infobip and Microsoft Teams. A channel also sends only the link when nobody on the list is from that place. In a chat, the card asks the person to open the form and sign in.
+
+**Tip:** add a **ByteChef** entry for at least one person. The page then works as a way to answer even when the message can have only a link.
+
+A person who is not on the list and presses a button reads *"You can't answer this. Ask the person who set it up for access."* The request stays open for the others. The page shows the same text, with a link to sign in with another account.
+
+### When nobody could answer
+
+**Request Approval**, **Ask and Wait** and the **Approval Tool Gate** fail before they ask, so that a run does not wait for nothing:
+
+| Error | What to do |
+|---|---|
+| *"Who Can Answer lists nobody, so nobody could answer."* | The list is empty, for example because an expression gave no people. Check the expression. |
+| *"Nobody on the Who Can Answer list can answer through the chosen channels. ..."* | Add a channel for one of the people, or a **ByteChef** entry. |
+| *"Who Can Answer has an entry without a known place or without an ID. ..."* | Fill in the **Place** and the **ID** of every entry. |
+
+A single channel refuses the request when its message could have only the link and the list names people of that place but no ByteChef account. If the request then reaches nobody on the list, the step fails. Messages that were already sent stay where they arrived.
+
+The **Ask User Question Tool** never fails the run. The agent is told that the question was not delivered and continues on its own. A question that counts as not delivered can still be visible in a channel where it arrived. With a list, the agent asks nothing in a streamed chat, because a chat cannot recognize the person. In the test chat of the editor, the question appears and the list is not used.
+
+### What to know before you rely on the list
+
+- **List only emails that have an account.** Users can change the email of their own account to any address that no account uses. If you list an address without an account, another user could take it.
+- **Do not replace the connection of a channel while a request waits.** ByteChef accepts a press in Slack, Telegram, WhatsApp and Microsoft Teams Bot only through the connection that sent the request. After a swap, the presses are refused. People with a ByteChef entry can still answer on the page.
+- **Whoever can edit the connection of a channel is trusted.** Such a person can change which app or bot the answers come from.
+- **An empty list in the JSON of a workflow does not last.** If you write `respondents: []` by hand, the step fails as described above. But the empty list is removed the next time someone edits the step in the editor, and then anyone can answer.
+- **The list does not replace agent rules.** An approval that an agent rule asks for is a separate request, and [other rules](#task-detail) say who can decide it. The list of your step or gate does not apply to it.
+- **People who sign in through a SAML identity provider cannot open a request with a list on the page.** List their Slack, Telegram, Discord, WhatsApp or Microsoft Teams Bot account instead.
+- **On a distributed Enterprise Edition deployment,** a request with a list cannot be answered on the page or under **Approval Tasks**. Answer it in a channel that [resolves in place](#resolving-in-place).
 
 ## Approval Tasks inbox
 
@@ -247,9 +359,11 @@ Tasks are created by the **Approval Task** channel. Click **New Approval Task** 
 
 The right pane shows the selected task: title, **Description**, and the approval form. Submit the form to resolve the request; the run continues as if the approver had used an external link. Completed and expired tasks show a message instead of the form.
 
+If the request has a [Who Can Answer](#who-can-answer) list, you can decide it here only when the email of your account is on the list. Otherwise ByteChef answers *"You can't answer this. Ask the person who set it up for access."*
+
 When an agent rule raised the request, your decision is recorded under your own login. The person who started the run, or the last person to restart it, cannot approve it here; someone else has to. They can still discard it.
 
-If the rule also announces its requests in Slack, Telegram, Discord or WhatsApp, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer, so ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
+If the rule also announces its requests in Slack, Telegram, Discord, WhatsApp or through a Microsoft Teams Bot, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. A rule has no [Who Can Answer](#who-can-answer) list. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer, so ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
 
 While a run has not paused for a request yet, for example because another approval of the same run comes first, the page says so and shows the form as soon as the run pauses.
 
@@ -278,9 +392,9 @@ A reconciliation job runs every 15 minutes and corrects tasks whose run state ch
 |---|---|
 | Expiry | Default 60 days, set per step with **Expires In**. After expiry, the request cannot be resolved, the run fails with the reason stored on the run, links return HTTP `410`, and the inbox task becomes **Expired**. A sweep runs every 15 minutes on the coordinator. |
 | Response | The resume link is single-use. Later responses return HTTP `410`. |
-| Stop | Stopping a run that waits on an approval cancels the approval. |
-| Restart | Restarting a run that waits on an approval returns HTTP `409`. |
-| Test run in a chat | In the test chats of the workflow editor and of an agent, the run pauses and the approval card appears in the chat. Nothing is sent to channels. The run waits up to 10 minutes for an answer. This includes approvals in a workflow or agent that is called by a Subflow or Call AI Agent step, or by an AI agent through its Call Workflow or Call AI Agent tool. |
+| Stop | Stopping a run that waits on an approval cancels the approval. A run that waits on a question or a form can be stopped, too. |
+| Restart | Restarting a run that waits on an approval, a question or a form returns HTTP `409`. |
+| Test run in a chat | In the test chats of the workflow editor and of an agent, the run pauses and the approval card, or the form of an **Ask and Wait** step, appears in the chat. Nothing is sent to channels. The run waits up to 10 minutes for an answer. This includes approvals and forms in a workflow or agent that is called by a Subflow or Call AI Agent step, or by an AI agent through its Call Workflow or Call AI Agent tool. |
 | Other editor test runs | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
 | Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Tool Gate) is rejected before it starts when called synchronously. |
 
@@ -295,6 +409,8 @@ There are no reminders or escalation. An expired approval fails the run, which t
 | `bytechef_approval_request` | Counter | Successful channel deliveries, tagged by channel. |
 | `bytechef_approval_delivery_failure` | Counter | Failed channel deliveries, tagged by channel. |
 | `bytechef_approval_resolution` | Counter | Resolutions, tagged by `approved`. |
+| `bytechef_question_request` | Counter | Successful channel deliveries of an agent question or a form, tagged by channel. |
+| `bytechef_question_delivery_failure` | Counter | Failed channel deliveries of an agent question or a form, tagged by channel. |
 
 ## Related
 

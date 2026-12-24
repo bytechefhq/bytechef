@@ -17,8 +17,8 @@
 package com.bytechef.platform.workflow.execution.event;
 
 /**
- * Published when a run waiting on an approval ends without a decision, because the approval expired or the run was
- * stopped.
+ * Published when a run waiting on an approval or a question ends without a decision or an answer, because the approval
+ * expired or the run was stopped.
  *
  * @author Ivica Cardic
  */

@@ -33,6 +33,7 @@ Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai.tool, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai.tool.util, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component, which leads back to it
+Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component.approval, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component.definition, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component.domain, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component.service, which leads back to it
@@ -133,6 +134,9 @@ Package com.bytechef.platform.component uses package com.bytechef.platform.compo
 Package com.bytechef.platform.component uses package com.bytechef.platform.component.jdbc.handler.loader, which leads back to it
 Package com.bytechef.platform.component uses package com.bytechef.platform.component.oas.handler.loader, which leads back to it
 Package com.bytechef.platform.component uses package com.bytechef.platform.component.util, which leads back to it
+Package com.bytechef.platform.component.approval uses package com.bytechef.platform.component, which leads back to it
+Package com.bytechef.platform.component.approval uses package com.bytechef.platform.component.definition, which leads back to it
+Package com.bytechef.platform.component.approval uses package com.bytechef.platform.component.service, which leads back to it
 Package com.bytechef.platform.component.aspect uses package com.bytechef.platform.component, which leads back to it
 Package com.bytechef.platform.component.aspect uses package com.bytechef.platform.component.context, which leads back to it
 Package com.bytechef.platform.component.aspect uses package com.bytechef.platform.component.service, which leads back to it

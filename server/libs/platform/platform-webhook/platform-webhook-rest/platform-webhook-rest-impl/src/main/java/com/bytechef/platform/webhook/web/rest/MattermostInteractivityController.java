@@ -20,12 +20,14 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +47,8 @@ public class MattermostInteractivityController {
 
     private static final Logger log = LoggerFactory.getLogger(MattermostInteractivityController.class);
 
-    private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String NOT_A_DECISION_TEXT =
+        "This request cannot be approved or discarded here. Open it on the page instead.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
     private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
@@ -94,19 +97,28 @@ public class MattermostInteractivityController {
             return ResponseEntity.ok(update("This approval is no longer available."));
         }
 
-        JobResumeOutcome outcome = TenantContext.callWithTenantId(
-            tenantId, () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approved)));
+        JobResumeOutcome outcome;
+
+        try {
+            outcome = resumeInTenant(tenantId, () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approved)));
+        } catch (ApprovalInputException approvalInputException) {
+            return ResponseEntity.ok(Map.of("ephemeral_text", NOT_A_DECISION_TEXT));
+        }
 
         if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
             return ResponseEntity.ok(Map.of("ephemeral_text", WAITING_FOR_ANOTHER_STEP_TEXT));
         }
 
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
-            return ResponseEntity.ok(Map.of("ephemeral_text", NOT_YET_SUSPENDED_TEXT));
+            return ResponseEntity.ok(Map.of("ephemeral_text", JobResumeFacade.NOT_YET_SUSPENDED_TEXT));
         }
 
         if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
             return ResponseEntity.ok(Map.of("ephemeral_text", REVIEWER_REQUIRED_TEXT));
+        }
+
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            return ResponseEntity.ok(Map.of("ephemeral_text", JobResumeFacade.NOT_ALLOWED_TEXT));
         }
 
         return ResponseEntity.ok(update(switch (outcome) {
@@ -116,7 +128,7 @@ public class MattermostInteractivityController {
                 case EXPIRED -> ":hourglass: This approval expired before it was resolved.";
                 case UNAVAILABLE -> ":warning: This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_ALLOWED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 ":warning: This approval is no longer available.";
         }));
     }
@@ -140,6 +152,18 @@ public class MattermostInteractivityController {
             }
 
             return null;
+        }
+    }
+
+    private static JobResumeOutcome resumeInTenant(String tenantId, Callable<JobResumeOutcome> resume) {
+        try {
+            return TenantContext.callWithTenantId(tenantId, resume);
+        } catch (RuntimeException runtimeException) {
+            if (runtimeException.getCause() instanceof ApprovalInputException approvalInputException) {
+                throw approvalInputException;
+            }
+
+            throw runtimeException;
         }
     }
 

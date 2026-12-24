@@ -51,6 +51,27 @@ Helpful links:
 
 When the **New Message** trigger is enabled, ByteChef registers its webhook with a secret token derived from the Bot Token, and rejects requests that do not carry it. A workflow enabled before this check was added must be disabled and enabled once, so Telegram learns the secret token.
 
+## Answer in Telegram
+
+People can approve requests and choose answers with the buttons of a Telegram message. Without this setup, the message has links to a page instead.
+
+Use a separate bot for this. A Telegram bot has only one webhook, and the **New Message** trigger uses it for its own messages. If the bot of the connection also starts a workflow or is the channel of an agent, leave **Webhook Secret Token** empty, because its buttons would not work.
+
+1. Choose a secret token of up to 256 characters. Use only letters, digits, `_` and `-`.
+2. Enter it in **Webhook Secret Token** of the connection.
+3. Register the webhook of the bot with the same secret token. Replace the bot token, the public address of your ByteChef server and the secret token in this command:
+
+```bash
+curl "https://api.telegram.org/bot<bot-token>/setWebhook" \
+  --data-urlencode "url=<public-url>/telegram/interactivity" \
+  --data-urlencode "secret_token=<secret-token>" \
+  --data-urlencode 'allowed_updates=["callback_query"]'
+```
+
+Telegram must be able to reach the address from the internet over HTTPS.
+
+For what a message can show, see [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place).
+
 
 
 <hr />

@@ -58,3 +58,22 @@ You can get your Channel ID from your Microsoft Teams:
 7. The **Channel Message ID** is the `id` value: `1616990032035`
 
 > **Note:** You can identify the right message by matching the `createdDateTime` or checking `body.content`. If you need a reply message ID specifically, add `/$expand=replies` to the request URL to include replies in the response, then find the reply's `id` inside the `replies` array of the parent message
+
+
+### Approval Channel
+
+The **Microsoft Teams** approval channel sends an approval request, a question from an AI agent or a form to a Teams channel or chat. Choose **Channel** (Team ID and Channel ID) or **Chat** (Chat ID) as the destination.
+
+The message is posted with the account of the person who owns the connection, so it appears as a message from that person. The connection already requests the scopes the channel needs: `ChannelMessage.Send` to post to a channel and `Chat.ReadWrite` to post to a chat. No additional scope is required.
+
+The message holds links, not buttons:
+
+- An approval without inputs has **Approve** and **Discard** links.
+- An approval with inputs has an **Open Approval Form** link.
+- A question or a form has an **Answer** link and never shows **Approve** or **Discard**.
+
+Opening a link only opens the form page and changes nothing until the person submits. The links point to the public address of the ByteChef server, so the server needs a public URL. Without one the message says that the link is unavailable and contains no link.
+
+When the step has a [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list, the message has only the link to the page, because a link cannot show who answers.
+
+To let people answer with buttons in Teams, use a [Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot).

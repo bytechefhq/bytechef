@@ -37,6 +37,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.MicrosoftTeamsBotGuard;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacadeImpl;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
@@ -125,6 +126,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * @version ee
@@ -139,8 +141,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     ComponentConnectionFacade.class, ComponentDefinitionHelper.class, ComponentDefinitionService.class,
     ConnectionFacade.class,
     ConnectionLifecycleFacade.class, ConnectionService.class, EnvironmentService.class, Evaluator.class,
-    JobFacade.class, JobService.class, PreBuiltTemplateService.class, PrincipalJobFacade.class,
-    PrincipalJobService.class, ProjectCodeWorkflowService.class, ProjectDeploymentService.class,
+    JobFacade.class, JobService.class, PlatformTransactionManager.class, PreBuiltTemplateService.class,
+    PrincipalJobFacade.class, PrincipalJobService.class, ProjectCodeWorkflowService.class,
+    ProjectDeploymentService.class,
     ProjectDeploymentWorkflowService.class, ProjectFacade.class, ProjectOwnershipService.class, ProjectService.class,
     ProjectWorkflowService.class,
     SharedTemplateFileStorage.class, SharedTemplateService.class, TagService.class, TriggerDefinitionService.class,
@@ -1088,7 +1091,7 @@ class ProjectCodeWorkflowFacadeIntTest {
     @EnableMethodSecurity(proxyTargetClass = true)
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
     @Import({
-        ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowFacadeImpl.class,
+        MicrosoftTeamsBotGuard.class, ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowFacadeImpl.class,
         ProjectDeploymentFacadeImpl.class
     })
     static class Config {

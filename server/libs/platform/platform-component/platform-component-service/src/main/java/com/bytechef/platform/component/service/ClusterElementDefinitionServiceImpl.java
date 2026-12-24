@@ -116,6 +116,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
     private static final String APPROVAL_DELIVERY_FAILURE_METRIC_NAME = "bytechef_approval_delivery_failure";
     private static final String APPROVAL_REQUEST_METRIC_NAME = "bytechef_approval_request";
+    private static final String QUESTION_DELIVERY_FAILURE_METRIC_NAME = "bytechef_question_delivery_failure";
+    private static final String QUESTION_REQUEST_METRIC_NAME = "bytechef_question_request";
 
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
     private final ContextFactory contextFactory;
@@ -386,15 +388,22 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Parameters inputParams = ParametersFactory.create(inputParameters);
         Parameters connectionParams = ParametersFactory.create(componentConnection);
 
+        boolean isQuestion = inputParameters.get(ApprovalChannelFunction.REQUEST_KIND) instanceof String requestKind &&
+            ApprovalChannelFunction.isAnswerRequest(requestKind);
+
         try {
             Object result = approvalChannelFunction.apply(inputParams, connectionParams, formUrl,
                 clusterElementContext);
 
-            incrementApprovalChannelCounter(APPROVAL_REQUEST_METRIC_NAME, componentName, clusterElementName);
+            incrementApprovalChannelCounter(
+                isQuestion ? QUESTION_REQUEST_METRIC_NAME : APPROVAL_REQUEST_METRIC_NAME, componentName,
+                clusterElementName);
 
             return result;
         } catch (Exception exception) {
-            incrementApprovalChannelCounter(APPROVAL_DELIVERY_FAILURE_METRIC_NAME, componentName, clusterElementName);
+            incrementApprovalChannelCounter(
+                isQuestion ? QUESTION_DELIVERY_FAILURE_METRIC_NAME : APPROVAL_DELIVERY_FAILURE_METRIC_NAME,
+                componentName, clusterElementName);
 
             if (exception instanceof ProviderException) {
                 throw (ProviderException) exception;
