@@ -96,11 +96,13 @@ list only once; copy it to send it twice.
 
 - `Page {title, description?, actions?}`, `Card {title?, actions?}`, `Stack {gap?}`, `Row {gap?}`, `Columns {count?}`
 - `Button {variant?: 'primary' | 'secondary' | 'danger' | 'ghost', type?, disabled?, onClick?}`
-- `Link {href}`: opens an outside page after the person confirms it. `href` is a full address (`https:`, `http:`, `mailto:`),
-  never a page of the app or of ByteChef; anything else is shown as text.
+- `Link {href}`: opens an outside page after the person confirms it. `href` is a full address (`https:`, `http:`,
+  `mailto:`), never a page of the app. A link to ByteChef doesn't open; anything that isn't a full address is shown as
+  text.
 - `DownloadButton {fileName, getContent, variant?, disabled?}`: `getContent` returns, or resolves with,
-  `{rows, columns: (string | {key, title})[]}` for a CSV file or `{text}` for `.txt` and `.json`; the person then saves the
-  file in ByteChef's bar. At most 5,000 rows, 50 columns and 5 MB. The button shows an error itself.
+  `{rows, columns: (string | {key, title})[]}` for a CSV file or `{text}`, a string such as `JSON.stringify(rows)`, for
+  `.txt` and `.json`; the person then saves the file in ByteChef's bar. At most 5,000 rows, 50 columns and 5 MB. The
+  button shows an error itself.
 - `Form {onSubmit}`: calls `onSubmit` when the person submits and the required fields are filled
 - `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
 - `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.

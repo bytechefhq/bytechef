@@ -325,6 +325,16 @@ describe('components', () => {
             expect(screen.getByRole('link', {name: 'mailto:ana@example.com'})).toBeInTheDocument();
         });
 
+        it('shows the number 0 as its text and its address for an empty text', async () => {
+            const {screen} = await renderView(`
+                <Link href="https://example.com/zero">{0}</Link>
+                <Link href="https://example.com/empty">{''}</Link>
+            `);
+
+            expect(screen.getByRole('link', {name: '0'})).toHaveAttribute('linkAddress', 'https://example.com/zero');
+            expect(screen.getByRole('link', {name: 'https://example.com/empty'})).toBeInTheDocument();
+        });
+
         it.each([`''`, `'  '`, 'null', 'undefined', `'n/a'`, `'www.acme.com'`])(
             'draws only the text for the address %s',
             async (href) => {

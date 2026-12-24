@@ -268,7 +268,7 @@ export const Link = ({children, href}: {children?: ReactNode; href?: null | stri
     const address = typeof href === 'string' ? href : '';
 
     const isMistake = MISTAKEN_ADDRESS_PATTERN.test(address);
-    const text = children || address;
+    const text = children === 0 ? children : children || address;
 
     useEffect(() => {
         if (isMistake) {
