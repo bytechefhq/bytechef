@@ -135,6 +135,16 @@ class WorkspaceApiKeyFacadeIntTest {
     }
 
     @Test
+    void testCreateNeedsNoMembershipOfATenantAdmin() {
+        authenticate(OWNER_USER_ID, OWNER_LOGIN, AuthorityConstants.ADMIN);
+
+        String secretKey = workspaceApiKeyFacade.create(workspaceId, newApiKey());
+
+        assertThat(apiKeyRepository.findBySecretKey(secretKey)).isPresent();
+        assertThat(workspaceApiKeyRepository.findAllByWorkspaceId(workspaceId)).hasSize(1);
+    }
+
+    @Test
     void testGetApiKeysDeniesAnAnonymousCaller() {
         ApiKey apiKey = createApiKey(OWNER_USER_ID);
 

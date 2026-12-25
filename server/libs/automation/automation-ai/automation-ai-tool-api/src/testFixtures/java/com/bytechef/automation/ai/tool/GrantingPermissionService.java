@@ -83,6 +83,16 @@ public final class GrantingPermissionService implements PermissionService {
     }
 
     @Override
+    public boolean hasOwnWorkspaceMembership(long workspaceId) {
+        return true;
+    }
+
+    @Override
+    public boolean hasOwnWorkspaceRole(long workspaceId, Environment environment) {
+        return true;
+    }
+
+    @Override
     public boolean isCurrentUserWorkspaceMember(long workspaceId) {
         return true;
     }

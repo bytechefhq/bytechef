@@ -849,6 +849,26 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
+    public boolean hasOwnWorkspaceMembership(long workspaceId) {
+        List<WorkspaceUser> workspaceUsers = getOwnWorkspaceUsers(workspaceId);
+
+        return workspaceUsers.stream()
+            .anyMatch(PermissionServiceImpl::hasRole);
+    }
+
+    @Override
+    public boolean hasOwnWorkspaceRole(long workspaceId, Environment environment) {
+        List<WorkspaceUser> workspaceUsers = getOwnWorkspaceUsers(workspaceId);
+
+        boolean explicitMode = workspaceUsers.stream()
+            .anyMatch(workspaceUser -> workspaceUser.getEnvironment() != null);
+
+        return workspaceUsers.stream()
+            .filter(workspaceUser -> workspaceUser.getEnvironment() == (explicitMode ? environment : null))
+            .anyMatch(PermissionServiceImpl::hasRole);
+    }
+
+    @Override
     public boolean isCurrentUserWorkspaceMember(long workspaceId) {
         if (isGovernedPrincipal() || ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId) ||
             !SecurityUtils.isAuthenticated()) {
@@ -856,21 +876,23 @@ public class PermissionServiceImpl implements PermissionService {
             return false;
         }
 
-        if (isTenantAdmin()) {
-            return true;
+        return isTenantAdmin() || hasOwnWorkspaceMembership(workspaceId);
+    }
+
+    private List<WorkspaceUser> getOwnWorkspaceUsers(long workspaceId) {
+        if (isGovernedPrincipal() || ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId) ||
+            !SecurityUtils.isAuthenticated()) {
+
+            return List.of();
         }
 
         OptionalLong userId = currentUserResolver.fetchCurrentUserId();
 
         if (userId.isEmpty()) {
-            return false;
+            return List.of();
         }
 
-        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByUserIdAndWorkspaceId(
-            userId.getAsLong(), workspaceId);
-
-        return workspaceUsers.stream()
-            .anyMatch(PermissionServiceImpl::hasRole);
+        return workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId.getAsLong(), workspaceId);
     }
 
     private static boolean hasRole(WorkspaceUser workspaceUser) {
