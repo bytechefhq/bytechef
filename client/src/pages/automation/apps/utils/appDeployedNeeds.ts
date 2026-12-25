@@ -146,15 +146,14 @@ export const getConfirmedTableVisitors = (
 
     confirmedNeeds
         .filter(({kind}) => kind === AppNeedKind.Table)
-        .forEach(({key, need}) => {
+        .flatMap(({key, liveNeeds}) => liveNeeds.map((liveNeed) => ({key, liveNeed})))
+        .forEach(({key, liveNeed}) => {
             const texts = textsByKey.get(key) ?? new Map<string, AppLinkTextI>();
+            const tableNeed = {kind: AppNeedKind.Table, linkColumn: null, need: liveNeed};
 
             [
-                ...getMissingNeedVisitorTexts({kind: AppNeedKind.Table, need}, visitorContext),
-                ...getMissingNeedLinkTexts(
-                    {kind: AppNeedKind.Table, linkColumn: null, need},
-                    visitorContext.isStandalone
-                ),
+                ...getMissingNeedVisitorTexts(tableNeed, visitorContext),
+                ...getMissingNeedLinkTexts(tableNeed, visitorContext.isStandalone),
             ].forEach((tableText) => texts.set(tableText.text, tableText));
 
             textsByKey.set(key, texts);

@@ -309,6 +309,43 @@ describe('AppInstanceDialog', () => {
             ]);
         });
 
+        it('says only that sign-in is needed when the live version added the owner column', async () => {
+            hoisted.confirmedNeeds = [toConfirmedTable('requests', {}, 'open', [{ownerColumn: 'owner_id'}])];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('requests')).toEqual([signInSentence]);
+        });
+
+        it('says nothing of a confirmed table no live version uses, such as one whose owner column was removed', async () => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('requests', {ownerColumn: 'owner_id'}, 'owned', []),
+                toConfirmedTable('stock', {}),
+            ];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(screen.queryByText('table "requests"')).not.toBeInTheDocument();
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+            expect(getTexts('stock')).toEqual([visitorSentence]);
+        });
+
+        it('says what each of two live versions does with the same confirmed table', async () => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('requests', {}, 'open', [{operations: ['READ']}, {ownerColumn: 'owner_id'}]),
+            ];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('requests')).toEqual(['Whoever the app lets in can see these rows.', signInSentence]);
+        });
+
         it('has no heading for a table that opens nothing', async () => {
             hoisted.confirmedNeeds = [toConfirmedTable('stock', {operations: []})];
 
