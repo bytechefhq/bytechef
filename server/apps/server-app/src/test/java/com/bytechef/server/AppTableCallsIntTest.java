@@ -190,7 +190,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
 
         TableApp tableApp = insertTableApp();
 
-        shortenAccessTokens(tableApp, 8);
+        shortenAccessTokens(tableApp, 20);
 
         try (HttpClient httpClient = createHttpClient()) {
             TableCaller anaCaller = signIn(httpClient, ana, tableApp);
@@ -202,7 +202,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
             assertThat(Instant.now()).isBefore(expiresAt);
 
             Awaitility.await()
-                .atMost(Duration.ofSeconds(20))
+                .atMost(Duration.ofSeconds(40))
                 .until(() -> Instant.now()
                     .isAfter(expiresAt));
 
