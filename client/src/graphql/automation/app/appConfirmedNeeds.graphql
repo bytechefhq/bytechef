@@ -13,6 +13,7 @@ fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
         need
         coveredByOtherRow
         fillingId
+        liveNeeds
         movedLinkColumns
         usedByLiveVersion
     }
