@@ -189,7 +189,7 @@ Create a [workspace API key](/platform/automation/settings/api-keys) under **Set
 Authorization: Bearer <your-api-key>
 ```
 
-Only workspace API keys are accepted; an admin API key is rejected with `401`. When the server requires authentication, the connection snippets below include this header. A key works only on the MCP servers of its own workspace and environment: a key from another workspace, or created for another environment, is rejected with `401`. A request may name an environment in the `X-ENVIRONMENT` header, but it must be the server's own - another one is rejected with `401`, also on a server that does not require authentication. Because the key is bound to your user account, you can revoke a single client by deleting its key without regenerating the server URL or touching other clients.
+Only workspace API keys are accepted; an admin API key is rejected with `401`. When the server requires authentication, the connection snippets below include this header. A key works only on the MCP servers of its own workspace and environment: a key from another workspace, or created for another environment, is rejected with `401`. A request may name an environment in the `X-ENVIRONMENT` header, but it must be the server's own - another one is rejected with `401`, also on a server that does not require authentication. In Enterprise Edition the owner of the key also needs a role that may view MCP servers in the server's environment, or must be a tenant administrator. All built-in roles may; a custom role needs the `MCP_VIEW` scope. Without it the key is rejected with `401`. Because the key is bound to your user account, you can revoke a single client by deleting its key without regenerating the server URL or touching other clients.
 
 ### Sign in with ByteChef (optional)
 
@@ -302,7 +302,7 @@ curl -i -X POST "https://<your-host>/api/automation/<secret-key>/mcp" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "curl", "version": "1.0"}}}'
 ```
 
-A working server answers `200` with its server info and an `Mcp-Session-Id` response header. A `401` means the key is missing, invalid, or from another workspace or environment.
+A working server answers `200` with its server info and an `Mcp-Session-Id` response header. A `401` means the key is missing, invalid, or from another workspace or environment, or that its owner's role may not view MCP servers.
 
 </Tab>
 </Tabs>

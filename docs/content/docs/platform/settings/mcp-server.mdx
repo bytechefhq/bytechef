@@ -65,7 +65,7 @@ A workspace API key belongs to one workspace and one environment, and so does ev
 - To state the environment explicitly, add an `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It must match the key's environment, or the request is rejected with `401`.
 - A key stops working when its owner leaves the workspace.
 
-The project deployment tools refuse a deployment of another environment. Other tools that act on an object by its id, such as an MCP server, check the object's workspace but not its environment.
+The project deployment tools list only the deployments of the key's environment and refuse one of another environment. In Enterprise Edition, other tools that act on an object by its id, such as an MCP server, refuse an object of a later environment. An object of an earlier environment needs the right in your role there and in your role in the key's environment. See [What a key may do](/platform/automation/settings/api-keys#what-a-key-may-do).
 
 ### Embedded API key (integration and automation builders)
 
