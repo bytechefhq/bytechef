@@ -258,6 +258,16 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
+    public boolean hasOwnWorkspaceMembership(long workspaceId) {
+        return !ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId);
+    }
+
+    @Override
+    public boolean hasOwnWorkspaceRole(long workspaceId, Environment environment) {
+        return !ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId);
+    }
+
+    @Override
     public boolean isCurrentUserWorkspaceMember(long workspaceId) {
         return !ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId);
     }

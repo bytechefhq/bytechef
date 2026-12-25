@@ -177,6 +177,16 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testHasOwnWorkspaceMembershipReturnsTrue() {
+        assertThat(permissionService.hasOwnWorkspaceMembership(1L)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleReturnsTrue() {
+        assertThat(permissionService.hasOwnWorkspaceRole(1L, Environment.PRODUCTION)).isTrue();
+    }
+
+    @Test
     void testIsCurrentUserWorkspaceMemberReturnsTrue() {
         assertThat(permissionService.isCurrentUserWorkspaceMember(1L)).isTrue();
     }
@@ -272,6 +282,8 @@ class PermissionServiceIntTest {
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo("ADMIN");
         assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isTrue();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isTrue();
         assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isTrue();
     }
@@ -291,6 +303,8 @@ class PermissionServiceIntTest {
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
         assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isFalse();
         assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isFalse();
     }

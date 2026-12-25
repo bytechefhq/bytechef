@@ -623,6 +623,106 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testHasOwnWorkspaceMembershipTrueForABuiltInRoleAndForACustomRole() {
+        WorkspaceUser workspaceUser = addMember(WorkspaceRole.VIEWER);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+
+        workspaceUserRepository.deleteById(workspaceUser.getId());
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipOfATenantAdminNeedsAWorkspaceUser() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+
+        addMember(WorkspaceRole.VIEWER);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addMember(WorkspaceRole.EDITOR);
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipTrueForARoleInOneEnvironmentOnly() {
+        addMember(WorkspaceRole.VIEWER, Environment.STAGING);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfAWorkspaceWideRoleAppliesInEveryEnvironment() {
+        addMember(WorkspaceRole.VIEWER);
+
+        assertThat(Environment.values())
+            .allMatch(environment -> permissionService.hasOwnWorkspaceRole(workspaceId, environment));
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfAnEnvironmentRoleAppliesInThatEnvironmentOnly() {
+        createCustomRole(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        addMember(WorkspaceRole.ADMIN);
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+        workspaceUserRepository.save(
+            WorkspaceUser.forCustomRole(
+                USER_ID, workspaceId, WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID, Environment.STAGING));
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.STAGING)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.PRODUCTION)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfATenantAdminNeedsAWorkspaceUser() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.PRODUCTION)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addMember(WorkspaceRole.EDITOR);
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+    }
+
+    @Test
     void testCustomRoleMemberHoldsExactlyTheScopesOfTheRole() {
         addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
 
