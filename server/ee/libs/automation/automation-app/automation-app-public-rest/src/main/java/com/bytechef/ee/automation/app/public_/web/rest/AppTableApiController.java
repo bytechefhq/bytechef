@@ -52,6 +52,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.DisconnectedClientHelper;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -221,7 +222,13 @@ public class AppTableApiController extends AbstractAppApiController {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorBody> handleException(Exception exception) {
+    public @Nullable ResponseEntity<ErrorBody> handleException(Exception exception) {
+        if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
+            log.debug("The caller of a data table call of an app hung up: {}", exception.getMessage());
+
+            return null;
+        }
+
         log.error("A data table call of an app failed", exception);
 
         return toResponse(HttpStatus.INTERNAL_SERVER_ERROR, "APP_EXECUTION_FAILED", FAILED_MESSAGE);

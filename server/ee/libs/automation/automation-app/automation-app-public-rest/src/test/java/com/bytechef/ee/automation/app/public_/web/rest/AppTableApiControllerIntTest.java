@@ -29,6 +29,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
@@ -61,6 +65,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Gro
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,6 +88,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpMethod;
@@ -98,6 +104,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -573,6 +580,42 @@ class AppTableApiControllerIntTest {
 
             assertError(mockMvc.perform(get(BASE_PATH + "/tables")), 500, "APP_EXECUTION_FAILED")
                 .andExpect(jsonPath("$.message").value(FAILED_MESSAGE));
+        }
+    }
+
+    @Test
+    void testACallerWhoHangsUpGetsNoAnswerAndNoErrorIsLogged() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(AppTableApiController.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        Level level = logger.getLevel();
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+        logger.setLevel(Level.DEBUG);
+
+        try {
+            throwFromFacade(new UncheckedIOException(new IOException("Broken pipe")));
+
+            for (Arguments callArguments : calls().toList()) {
+                Object[] arguments = callArguments.get();
+
+                perform((String) arguments[0], "ALL", (String) arguments[1])
+                    .andExpect(content().string(""))
+                    .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+            }
+
+            mockMvc.perform(get(BASE_PATH + "/tables"))
+                .andExpect(content().string(""))
+                .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+
+            assertThat(appTableApiController.handleException(new AsyncRequestNotUsableException("Response not usable")))
+                .isNull();
+            assertThat(listAppender.list).isNotEmpty()
+                .extracting(ILoggingEvent::getLevel)
+                .containsOnly(Level.DEBUG);
+        } finally {
+            logger.setLevel(level);
+            logger.detachAppender(listAppender);
         }
     }
 
