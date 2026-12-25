@@ -647,10 +647,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         boolean searched = search != null && !search.isBlank();
 
+        if (labelColumn == null && searched) {
+            throw newSearchUnavailableException(tableCall, linkColumn);
+        }
+
         if (labelColumn == null) {
-            return searched
-                ? List.of() : findOptionRows(tableCall, linkColumn, DataTableRowConditions.matchAll(), null, limit,
-                    offset);
+            return findOptionRows(tableCall, linkColumn, DataTableRowConditions.matchAll(), null, limit, offset);
         }
 
         if (searched) {
@@ -1088,6 +1090,19 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             runtimeException);
 
         return new ConfigurationException(message, runtimeException, appErrorType);
+    }
+
+    private static ConfigurationException newSearchUnavailableException(TableCall tableCall, String linkColumn) {
+        AppInstance appInstance = tableCall.appInstance();
+        TableReach tableReach = tableCall.tableReach();
+
+        log.warn(
+            "The entries of app instance {} for the data table '{}' cannot be searched: the table that the column '{}' "
+                + "links to has no usable label column",
+            appInstance.getId(), tableReach.key(), linkColumn);
+
+        return new ConfigurationException(
+            "Searching is not available right now.", AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
     private static ConfigurationException newRequestInvalidException(
