@@ -1502,6 +1502,8 @@ duplicate, export, import, Git push and pull, and restore.
   opens the side panel (`DeployedAppPanel`): address, key, sign-in, sharing, configuration, hosting, confirmed needs and
   releases. `ProjectAppPublishReview` is the apps part of the publish dialog, `ProjectDeploymentAppsReview` that of the
   deployment dialog, which blocks Save while a switched-on app has unconfirmed needs in the new version.
+  On the classic Deployments page the row of a deployment without workflows opens on its Apps tab. When no project has
+  anything but apps (`AutomationJourneyI.onlyApps`), the empty Deployments page speaks of apps instead of workflows.
 
 ## Versions and deployments
 
