@@ -768,6 +768,80 @@ describe('AppPreviewTab', () => {
             invalidateQueries.mockRestore();
         });
 
+        it.each([
+            ['Data table for requests', 'requests'],
+            ['Development deployment of this project', 'Billing dev'],
+        ])('says so before a save when they changed after the first pick of %s', async (label, option) => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption(label, option);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'The needs of this app changed since you opened them. The new needs are shown below. Check them and save again.'
+            );
+
+            await chooseOption('Deployment for notify', 'Shared dev');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
+                expect.objectContaining({acceptedNeedsSha256: 'shown-hash'})
+            );
+
+            act(() => setChoicesMutation.triggerOnError(refusal, undefined));
+
+            expect(screen.getByRole('alert')).toHaveTextContent(changedSentence);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
+                expect.objectContaining({acceptedNeedsSha256: 'new-hash'})
+            );
+        });
+
+        it('says nothing when the needs change after a save, before the next pick', async () => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+
+        it('keeps what the person saw when the save fails for another reason', async () => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            act(() => setChoicesMutation.triggerOnError(new Error('down'), undefined));
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
+                expect.objectContaining({acceptedNeedsSha256: 'shown-hash'})
+            );
+        });
+
         it('says nothing of changed needs for another error', async () => {
             render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
 

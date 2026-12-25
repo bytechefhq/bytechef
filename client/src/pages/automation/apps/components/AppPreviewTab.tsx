@@ -73,6 +73,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const [editedChoices, setEditedChoices] = useState<Partial<ChoicesType> | undefined>();
     const [editedWorkflowProjectDeploymentId, setEditedWorkflowProjectDeploymentId] = useState<string | undefined>();
     const [needsChanged, setNeedsChanged] = useState(false);
+    const [pickedNeedsSha256, setPickedNeedsSha256] = useState<string | undefined>();
     const [rotateDialogOpen, setRotateDialogOpen] = useState(false);
     const [secretKey, setSecretKey] = useState<string | undefined>();
 
@@ -128,7 +129,13 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const setAppPreviewChoicesMutation = useSetAppPreviewChoicesMutation({
         onError: (error) => {
-            setNeedsChanged(isAppNeedsChangedError(error));
+            const refused = isAppNeedsChangedError(error);
+
+            setNeedsChanged(refused);
+
+            if (refused) {
+                setPickedNeedsSha256(undefined);
+            }
 
             void invalidateAppDraftQueries(queryClient);
         },
@@ -136,6 +143,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
             setEditedChoices(undefined);
             setEditedWorkflowProjectDeploymentId(undefined);
             setNeedsChanged(false);
+            setPickedNeedsSha256(undefined);
 
             void invalidateAppDraftQueries(queryClient);
         },
@@ -153,6 +161,10 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const updateAppPreviewUserAuthMutation = useUpdateAppPreviewUserAuthMutation({onSuccess: invalidatePreview});
 
     const acceptedNeeds = draftData?.appDraft.acceptedNeeds ?? EMPTY_APP_NEEDS;
+
+    const acceptedNeedsSha256 = draftData?.appDraft.acceptedNeedsSha256 ?? undefined;
+
+    const needsChangedSincePick = !!pickedNeedsSha256 && pickedNeedsSha256 !== acceptedNeedsSha256;
 
     const preview = previewData?.appPreview;
 
@@ -206,8 +218,17 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
         (!projects && projectsError) || (!projectDeployments && projectDeploymentsError)
     );
 
-    const setChoice = (group: ChoiceGroupType, key: string, id: string) =>
+    const keepPickedNeeds = () => setPickedNeedsSha256(pickedNeedsSha256 ?? acceptedNeedsSha256);
+
+    const setChoice = (group: ChoiceGroupType, key: string, id: string) => {
+        keepPickedNeeds();
         setEditedChoices({...editedChoices, [group]: {...editedChoices?.[group], [key]: id}});
+    };
+
+    const setWorkflowProjectDeployment = (id: string) => {
+        keepPickedNeeds();
+        setEditedWorkflowProjectDeploymentId(id);
+    };
 
     const getMovedLinkColumns = (tableKey: string) =>
         choices.tables[tableKey] === savedChoices.tables[tableKey]
@@ -254,7 +275,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const saveChoices = () =>
         setAppPreviewChoicesMutation.mutate({
-            acceptedNeedsSha256: draftData?.appDraft.acceptedNeedsSha256,
+            acceptedNeedsSha256: pickedNeedsSha256 ?? acceptedNeedsSha256,
             appId: app.id,
             choices: choicesToSave,
             ...(workflowProjectDeploymentIdToSave
@@ -285,13 +306,12 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                             Choose what fills each accepted need in the Development environment.
                         </p>
 
-                        {needsChanged && (
+                        {(needsChanged || needsChangedSincePick) && (
                             <p
                                 className="rounded-md border border-stroke-destructive-secondary p-3 text-sm"
                                 role="alert"
                             >
-                                The needs of this app changed since you opened them, so your choices were not saved. The
-                                new needs are shown below. Check them and save again.
+                                {`The needs of this app changed since you opened them${needsChangedSincePick ? '' : ', so your choices were not saved'}. The new needs are shown below. Check them and save again.`}
                             </p>
                         )}
 
@@ -312,7 +332,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                                 error={workflowsError}
                                 items={getDeploymentItems(Number(app.projectId))}
                                 label="Development deployment of this project"
-                                onChange={setEditedWorkflowProjectDeploymentId}
+                                onChange={setWorkflowProjectDeployment}
                                 value={workflowProjectDeploymentId}
                             />
                         )}
