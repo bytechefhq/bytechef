@@ -198,6 +198,56 @@ describe('request', () => {
         expect(calls).toHaveLength(0);
     });
 
+    it('reads the seconds of a Retry-After and sends nothing a second time', async () => {
+        const {calls, fetch} = mockFetch(
+            jsonResponse({
+                body: {code: 'APP_CALL_LIMIT_EXCEEDED', message: 'Too many calls'},
+                headers: {'retry-after': '12'},
+                status: 429,
+            })
+        );
+        const request = createRequester(configWith(fetch));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'APP_CALL_LIMIT_EXCEEDED',
+            retryAfterSeconds: 12,
+            status: 429,
+        });
+        expect(calls).toHaveLength(1);
+    });
+
+    it.each([undefined, 'Wed, 21 Oct 2026 07:28:00 GMT', 'abc', '-1', '1.5', '99999999999999999999'])(
+        'leaves retryAfterSeconds undefined when the Retry-After is %s',
+        async (retryAfter) => {
+            const headers = retryAfter === undefined ? undefined : {'retry-after': retryAfter};
+            const {calls, fetch} = mockFetch(jsonResponse({body: {code: 'X', message: 'no'}, headers, status: 429}));
+            const request = createRequester(configWith(fetch));
+            const error = await request({method: 'GET', path: '/tools'}).catch((caught: unknown) => caught);
+
+            expect(error).toMatchObject({code: 'X', status: 429});
+            expect((error as BytechefAppError).retryAfterSeconds).toBeUndefined();
+            expect(calls).toHaveLength(1);
+        }
+    );
+
+    it.each([
+        ['key', {appKey: 'sec\nret-key'}, 'ret-key'],
+        ['key with a line break at its end', {appKey: 'sec\nret-key\n'}, 'ret-key'],
+        ['user token', {userToken: 'sec\nret-token'}, 'ret-token'],
+    ])('keeps a %s that no header can carry out of the error', async (_name, secrets, secret) => {
+        const request = createRequester(() => ({
+            appKey: 'key-1',
+            baseUrl: 'http://127.0.0.1:1',
+            fetch: globalThis.fetch,
+            timeoutMs: 5_000,
+            ...secrets,
+        }));
+        const error = (await request({method: 'GET', path: '/tools'}).catch((caught: unknown) => caught)) as Error;
+
+        expect(error).toMatchObject({code: 'NETWORK_ERROR'});
+        expect([error.message, error.stack, String(error.cause)].join('\n')).not.toContain(secret);
+    });
+
     describe('cleanup', () => {
         afterEach(() => {
             vi.useRealTimers();

@@ -66,6 +66,29 @@ export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promi
     });
 }
 
+export function parseRetryAfterSeconds(value: string | null | undefined): number | undefined {
+    if (!value || !/^\d+$/.test(value)) {
+        return undefined;
+    }
+
+    const seconds = Number(value);
+
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
+function networkError(error: unknown, {appKey, userToken}: ResolvedConfig): BytechefAppError {
+    const {message} = error as Error;
+
+    if (message.includes(appKey.trim()) || (userToken && message.includes(userToken.trim()))) {
+        return new BytechefAppError(
+            'NETWORK_ERROR',
+            'The request could not be sent: the app key or the user token has a character that no header can carry'
+        );
+    }
+
+    return new BytechefAppError('NETWORK_ERROR', `ByteChef could not be reached: ${message}`, {cause: error});
+}
+
 function parseErrorBody(text: string): ErrorBody | undefined {
     if (!text) {
         return undefined;
@@ -172,13 +195,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     throw abortError(controller.signal);
                 }
 
-                throw new BytechefAppError(
-                    'NETWORK_ERROR',
-                    `ByteChef could not be reached: ${(error as Error).message}`,
-                    {
-                        cause: error,
-                    }
-                );
+                throw networkError(error, config);
             }
 
             let text: string;
@@ -220,7 +237,10 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 const message =
                     typeof errorBody?.message === 'string' ? errorBody.message : `ByteChef answered ${response.status}`;
 
-                throw new BytechefAppError(code, message, {status: response.status});
+                throw new BytechefAppError(code, message, {
+                    retryAfterSeconds: parseRetryAfterSeconds(response.headers.get('retry-after')),
+                    status: response.status,
+                });
             }
 
             if (text === '') {

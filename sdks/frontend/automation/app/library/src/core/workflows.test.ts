@@ -252,6 +252,19 @@ describe('workflows.execute', () => {
         });
     });
 
+    it('keeps how long to wait when a poll is refused after too many calls', async () => {
+        const {workflows} = workflowsWith(
+            jsonResponse({body: running, status: 202}),
+            jsonResponse({body: {code: 'X', message: 'slow down'}, headers: {'retry-after': '7'}, status: 429})
+        );
+
+        await expect(workflows.execute('approve', {}, {wait: true})).rejects.toMatchObject({
+            retryAfterSeconds: 7,
+            runId: 'run-1',
+            status: 429,
+        });
+    });
+
     it('adds the runId to a network failure while polling', async () => {
         const {workflows} = workflowsWith(jsonResponse({body: running, status: 202}), new TypeError('fetch failed'));
 

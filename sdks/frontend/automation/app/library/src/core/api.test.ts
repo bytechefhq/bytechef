@@ -97,6 +97,18 @@ describe('api.call', () => {
         });
     });
 
+    it('says how long to wait when ByteChef itself refuses a call', async () => {
+        const {api} = apiWith(
+            jsonResponse({
+                body: {code: 'X', message: 'slow down'},
+                headers: {'retry-after': '7', 'x-bytechef-app-error': 'true'},
+                status: 429,
+            })
+        );
+
+        await expect(api.call({method: 'GET', path: 'v1/a/b'})).rejects.toMatchObject({retryAfterSeconds: 7});
+    });
+
     it('throws UNAUTHORIZED on a 401 marked as an app error', async () => {
         const {api} = apiWith(
             jsonResponse({

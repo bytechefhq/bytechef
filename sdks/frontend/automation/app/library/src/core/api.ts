@@ -1,6 +1,6 @@
 import type {CallOptions} from './connections';
 import {BytechefAppError} from './errors';
-import type {Requester} from './request';
+import {parseRetryAfterSeconds, type Requester} from './request';
 import {expectArray} from './response';
 import type {AppApiCollection} from './types';
 
@@ -57,7 +57,7 @@ function appError(body: unknown, headers: Record<string, string>, status: number
     return new BytechefAppError(
         typeof code === 'string' ? code : 'HTTP_ERROR',
         typeof message === 'string' ? message : `ByteChef answered ${status}`,
-        {status}
+        {retryAfterSeconds: parseRetryAfterSeconds(headers['retry-after']), status}
     );
 }
 

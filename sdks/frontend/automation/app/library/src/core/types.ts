@@ -43,3 +43,26 @@ export type AppWorkflow = Omit<components['schemas']['AppWorkflow'], 'inputSchem
 };
 
 export type WorkflowRun = components['schemas']['WorkflowRun'];
+
+export type RowId = number | string;
+
+export type AppTable = components['schemas']['AppTable'];
+
+type WithOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+
+export type TableQuery = WithOptional<components['schemas']['AppTableQuery'], 'limit' | 'offset'>;
+
+export type TableSummaryQuery = WithOptional<components['schemas']['AppTableSummaryQuery'], 'limit'>;
+
+export type TableOptionsQuery = WithOptional<components['schemas']['AppTableOptionsQuery'], 'limit' | 'offset'>;
+
+/** A row: its `id` and the columns the app may read. An id or a number JavaScript cannot hold exactly is text. */
+export type TableRow = Record<string, unknown> & {id: RowId};
+
+export type TablePage = Omit<components['schemas']['AppTablePage'], 'rows'> & {rows: TableRow[]};
+
+export type TableSummary = components['schemas']['AppTableSummary'];
+
+export type TableOption = Omit<components['schemas']['AppTableOption'], 'id'> & {id: RowId};
+
+export type TableOptions = Omit<components['schemas']['AppTableOptions'], 'options'> & {options: TableOption[]};
