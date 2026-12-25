@@ -860,7 +860,7 @@ export type AppVersionsQueryVariables = Exact<{
 }>;
 
 
-export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
+export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededTables: Array<{ key: string, ownerColumn: string | null, callerIdColumns: Array<string> }>, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
 
 export type AppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -7988,6 +7988,11 @@ export const AppVersionsDocument = new TypedDocumentString(`
     projectVersion
     gitRef
     gitCommitSha
+    neededTables {
+      key
+      ownerColumn
+      callerIdColumns
+    }
     neededWorkflows {
       projectUuid
       workflowUuid

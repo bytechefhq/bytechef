@@ -1073,6 +1073,13 @@ export enum AppNeedKind {
   Workflow = 'WORKFLOW'
 }
 
+export type AppNeededTable = {
+  __typename?: 'AppNeededTable';
+  callerIdColumns: Array<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  ownerColumn?: Maybe<Scalars['String']['output']>;
+};
+
 export type AppNeededWorkflow = {
   __typename?: 'AppNeededWorkflow';
   projectUuid: Scalars['ID']['output'];
@@ -1179,6 +1186,7 @@ export type AppVersion = {
   gitCommitSha?: Maybe<Scalars['String']['output']>;
   gitRef?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  neededTables: Array<AppNeededTable>;
   neededWorkflows: Array<AppNeededWorkflow>;
   projectVersion: Scalars['Int']['output'];
 };
