@@ -22,10 +22,13 @@ import com.bytechef.automation.configuration.security.WorkspaceOwnershipResolver
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyServiceImpl;
 import com.bytechef.ee.automation.configuration.config.WorkspacePermissionIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.CustomRoleScopeResolver;
+import com.bytechef.ee.automation.configuration.service.WorkspaceService;
+import com.bytechef.ee.automation.configuration.service.WorkspaceUserServiceImpl;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -39,6 +42,7 @@ import com.bytechef.platform.security.service.ApiKeyServiceImpl;
 import com.bytechef.platform.security.service.OwnedApiKeyCreatorImpl;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.facade.UserInvitationFacade;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.AuthorityServiceImpl;
@@ -49,6 +53,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -108,6 +114,18 @@ class WorkspaceApiKeyFacadeIntTest {
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
+    @MockitoBean
+    private CustomRoleRepository customRoleRepository;
+
+    @MockitoBean
+    private UserInvitationFacade userInvitationFacade;
+
+    @MockitoBean
+    private WorkspaceService workspaceService;
+
+    @Autowired
+    private WorkspaceUserFacade workspaceUserFacade;
+
     @Autowired
     private WorkspaceUserRepository workspaceUserRepository;
 
@@ -118,6 +136,8 @@ class WorkspaceApiKeyFacadeIntTest {
         Workspace workspace = workspaceRepository.save(new Workspace("API Key " + UUID.randomUUID()));
 
         workspaceId = workspace.getId();
+
+        when(workspaceService.workspaceExists(workspaceId)).thenReturn(true);
 
         jdbcTemplate.update(
             "INSERT INTO custom_role (id, name, created_date, created_by, last_modified_date, last_modified_by, " +
@@ -205,14 +225,23 @@ class WorkspaceApiKeyFacadeIntTest {
         assertCreates(user);
     }
 
-    @Test
-    void testCreateRefusesATenantAdminWithoutARoleInTheEnvironmentOfTheKey() {
+    @ParameterizedTest
+    @CsvSource({
+        "DEVELOPMENT, PRODUCTION, Development", "STAGING, DEVELOPMENT, Staging", "PRODUCTION, DEVELOPMENT, Production"
+    })
+    void testCreateRefusesATenantAdminWithoutARoleInTheEnvironmentOfTheKey(
+        Environment apiKeyEnvironment, Environment roleEnvironment, String environmentLabel) {
+
         User user = authenticate(AuthorityConstants.ADMIN);
 
         workspaceUserRepository.save(
-            WorkspaceUser.forRole(user.getId(), workspaceId, WorkspaceRole.ADMIN, Environment.PRODUCTION));
+            WorkspaceUser.forRole(user.getId(), workspaceId, WorkspaceRole.ADMIN, roleEnvironment));
 
-        assertThatThrownBy(() -> workspaceApiKeyFacade.create(workspaceId, newApiKey()))
+        ApiKey newApiKey = newApiKey();
+
+        newApiKey.setEnvironment(apiKeyEnvironment);
+
+        assertThatThrownBy(() -> workspaceApiKeyFacade.create(workspaceId, newApiKey))
             .isInstanceOfSatisfying(
                 ConfigurationException.class,
                 configurationException -> {
@@ -220,10 +249,45 @@ class WorkspaceApiKeyFacadeIntTest {
                     assertThat(configurationException.getErrorKey())
                         .isEqualTo(WorkspaceApiKeyErrorType.OWNER_WITHOUT_ROLE_IN_ENVIRONMENT.getErrorKey());
                 })
-            .hasMessage("You have no role in this environment. Add one first, then create the API key.");
+            .hasMessage(
+                "You have no role in the " + environmentLabel +
+                    " environment. Add one first, then create the API key.");
 
         assertThat(getOwnedApiKeys(user)).isEmpty();
         assertThat(workspaceApiKeyRepository.findAllByWorkspaceId(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testCreateAllowsATenantAdminAfterAddingThemselvesToTheWorkspace() {
+        User workspaceAdmin = userRepository.save(newUser(AuthorityConstants.USER));
+
+        workspaceUserRepository.save(
+            WorkspaceUser.forRole(workspaceAdmin.getId(), workspaceId, WorkspaceRole.ADMIN));
+
+        User user = authenticate(AuthorityConstants.ADMIN);
+
+        assertThatThrownBy(() -> workspaceApiKeyFacade.create(workspaceId, newApiKey()))
+            .isInstanceOf(ConfigurationException.class);
+
+        workspaceUserFacade.addWorkspaceUser(user.getId(), workspaceId, WorkspaceRole.EDITOR, null);
+
+        assertThat(workspaceUserFacade.getWorkspaceWorkspaceUsers(workspaceId))
+            .filteredOn(workspaceUser -> user.getId()
+                .equals(workspaceUser.getUserId()))
+            .singleElement()
+            .satisfies(
+                workspaceUser -> assertThat(workspaceUser.getWorkspaceRole())
+                    .isEqualTo(WorkspaceRole.EDITOR.ordinal()));
+
+        assertCreates(user);
+
+        workspaceUserFacade.removeWorkspaceUser(user.getId(), workspaceId);
+
+        assertThat(workspaceUserFacade.getWorkspaceWorkspaceUsers(workspaceId))
+            .extracting(WorkspaceUser::getUserId)
+            .containsExactly(workspaceAdmin.getId());
+        assertThatThrownBy(() -> workspaceApiKeyFacade.create(workspaceId, newApiKey()))
+            .isInstanceOf(ConfigurationException.class);
     }
 
     @Test
@@ -370,7 +434,7 @@ class WorkspaceApiKeyFacadeIntTest {
     @Import({
         ApiKeyFacadeImpl.class, ApiKeyOwnershipResolver.class, ApiKeyServiceImpl.class, AuthorityServiceImpl.class,
         OwnedApiKeyCreatorImpl.class, WorkspaceApiKeyFacadeImpl.class, WorkspaceApiKeyServiceImpl.class,
-        WorkspaceOwnershipResolver.class
+        WorkspaceOwnershipResolver.class, WorkspaceUserFacadeImpl.class, WorkspaceUserServiceImpl.class
     })
     static class WorkspaceApiKeyFacadeIntTestConfiguration {
     }
