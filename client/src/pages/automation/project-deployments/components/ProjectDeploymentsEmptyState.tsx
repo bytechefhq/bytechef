@@ -53,7 +53,10 @@ const ProjectDeploymentsEmptyState = ({
     };
 
     const journeySteps = journey && (
-        <JourneySteps aria-label="Getting started" steps={getAutomationJourneySteps(journey.stepStatuses)} />
+        <JourneySteps
+            aria-label="Getting started"
+            steps={getAutomationJourneySteps(journey.stepStatuses, undefined, journey.onlyApps)}
+        />
     );
 
     if (stage === 'createProject' || stage === 'buildWorkflow') {
@@ -108,7 +111,11 @@ const ProjectDeploymentsEmptyState = ({
                     />
                 )
             }
-            description="A deployment runs a published version of a project. Choose the version, pick which workflows to enable, and connect their accounts."
+            description={
+                journey?.onlyApps
+                    ? 'A deployment runs a published version of a project. Choose the version, then set up its apps and switch them on.'
+                    : 'A deployment runs a published version of a project. Choose the version, pick which workflows to enable, and connect their accounts.'
+            }
             icon={<Layers3Icon />}
             title="Create your first deployment"
         >

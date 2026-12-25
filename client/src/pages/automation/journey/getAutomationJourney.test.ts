@@ -119,6 +119,20 @@ describe('getAutomationJourney with projects that contain only apps', () => {
         );
     });
 
+    it('says when the projects contain only apps', () => {
+        expect(getAutomationJourney([draftProject, publishedProjectWithApp], [], true).onlyApps).toBe(true);
+        expect(getAutomationJourney([draftProjectWithApp], [], true).onlyApps).toBe(true);
+        expect(getAutomationJourney([draftProjectWithWorkflow, publishedProjectWithApp], [], true).onlyApps).toBe(
+            false
+        );
+        expect(
+            getAutomationJourney([{...publishedProject, projectWorkflowIds: []}, draftProjectWithApp], [], true)
+                .onlyApps
+        ).toBe(false);
+        expect(getAutomationJourney([draftProject], [], true).onlyApps).toBe(false);
+        expect(getAutomationJourney([publishedProjectWithApp], []).onlyApps).toBe(false);
+    });
+
     it('counts a deployment that still has a workflow', () => {
         expect(getAutomationJourney([publishedProjectWithApp], [{...enabledDeployment, projectId: 5}]).stage).toBe(
             'live'
