@@ -36,6 +36,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -142,7 +143,8 @@ public class ProjectTools {
                 projectDTO.id(), projectDTO.name(), projectDTO.description(), getLastStatusName(projectDTO),
                 projectDTO.lastPublishedDate() != null, projectDTO.lastProjectVersion(),
                 category == null ? null : category.getId(), projectDTO.workspaceId(), getTagIds(projectDTO.tags()),
-                projectVersionInfos, getProjectDeploymentStatusInfos(projectDTO), projectDTO.createdDate(),
+                projectVersionInfos, getProjectDeploymentStatusInfos(projectDTO), getProjectDeploymentsNote(),
+                projectDTO.createdDate(),
                 projectDTO.lastModifiedDate(), projectDTO.lastPublishedDate());
         } catch (Exception e) {
             log.error("getProject({}): Failed to get project {}", projectId, projectId, e);
@@ -376,6 +378,13 @@ public class ProjectTools {
         return projectDeploymentDTOs.stream()
             .map(ProjectTools::getProjectDeploymentStatusInfo)
             .toList();
+    }
+
+    private static @Nullable String getProjectDeploymentsNote() {
+        return ApiKeyBoundPrincipal.fetchCurrent()
+            .map(apiKeyBoundPrincipal -> "Only the deployments of the " + apiKeyBoundPrincipal.environment() +
+                " environment are listed, because this API key belongs to it.")
+            .orElse(null);
     }
 
     private List<ProjectInfo> getMatchingProjects(

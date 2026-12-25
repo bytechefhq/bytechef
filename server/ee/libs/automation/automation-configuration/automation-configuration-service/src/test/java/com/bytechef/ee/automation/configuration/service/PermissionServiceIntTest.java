@@ -41,6 +41,7 @@ import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
+import com.bytechef.automation.configuration.security.WorkspaceOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -2145,6 +2146,34 @@ class PermissionServiceIntTest {
         assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).isEmpty();
     }
 
+    @Test
+    void testApiKeyIsToldTheEnvironmentOfADeploymentOfItsWorkspaceOnly() {
+        long developmentDeploymentId = saveDeployment(createProject(), Environment.DEVELOPMENT);
+
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(workspaceId, developmentDeploymentId))
+            .contains(Environment.DEVELOPMENT);
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(workspaceId, Long.MAX_VALUE)).isEmpty();
+
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("Other " + UUID.randomUUID()));
+
+        long otherWorkspaceId = otherWorkspace.getId();
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.fetchProjectDeploymentEnvironment(otherWorkspaceId, developmentDeploymentId))
+                .isInstanceOf(AccessDeniedException.class);
+
+        workspaceUserRepository.save(WorkspaceUser.forRole(USER_ID, otherWorkspaceId, WorkspaceRole.VIEWER));
+
+        authenticateApiKeyBoundTo(otherWorkspaceId, Environment.PRODUCTION);
+
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(otherWorkspaceId, developmentDeploymentId))
+            .isEmpty();
+    }
+
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
         authenticateApiKeyBoundTo(boundWorkspaceId, Environment.DEVELOPMENT);
     }
@@ -2504,7 +2533,8 @@ class PermissionServiceIntTest {
     @TestConfiguration
     @Import({
         AuthorityServiceImpl.class, ProjectDeploymentEnvironmentResolver.class,
-        ProjectDeploymentOwnershipResolver.class, ProjectDeploymentServiceImpl.class, ProjectOwnershipResolver.class
+        ProjectDeploymentOwnershipResolver.class, ProjectDeploymentServiceImpl.class, ProjectOwnershipResolver.class,
+        WorkspaceOwnershipResolver.class
     })
     static class ProjectDeploymentConfiguration {
 
