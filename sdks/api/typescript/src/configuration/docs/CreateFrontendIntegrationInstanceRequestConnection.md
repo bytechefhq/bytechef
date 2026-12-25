@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`name` | string
 `parameters` | { [key: string]: any; }
 
 ## Example
@@ -15,6 +16,7 @@ import type { CreateFrontendIntegrationInstanceRequestConnection } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "name": null,
   "parameters": null,
 } satisfies CreateFrontendIntegrationInstanceRequestConnection
 
