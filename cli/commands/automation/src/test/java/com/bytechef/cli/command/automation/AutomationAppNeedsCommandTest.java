@@ -362,6 +362,100 @@ class AutomationAppNeedsCommandTest {
         }
     }
 
+    @Test
+    void testChoicesCanBeRepeatedButNotForTheSameKey() throws Exception {
+        String deploymentApps =
+            "[{\"id\":7,\"appId\":42,\"environment\":\"DEVELOPMENT\",\"projectDeploymentId\":15}]";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, deploymentApps),
+                "GET " + PREVIEW_PATH, RoutedStubApi.response(200, PREVIEW),
+                "POST " + CONFIRMED_NEEDS_PATH, RoutedStubApi.response(200, CONFIRMED),
+                "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            String[] connection = {
+                "--app-id", "42", "--host", stub.host(), "--token", "btc_x", "--environment", "DEVELOPMENT"
+            };
+            String[] confirm = {
+                "automation", "app", "confirm", "--project-deployment", "15", "--version", "4"
+            };
+            String[] previewSet = {
+                "automation", "app", "preview", "set"
+            };
+            String[] sameKey = {
+                "--table", "orders=11", "--table", "orders=12"
+            };
+
+            PrintStream originalErrorStream = System.err;
+
+            System.setErr(new PrintStream(stderr, true, StandardCharsets.UTF_8));
+
+            try {
+                assertEquals(1, execute(connection, concat(previewSet, sameKey)));
+                assertEquals(1, execute(connection, concat(confirm, sameKey)));
+            } finally {
+                System.setErr(originalErrorStream);
+            }
+
+            String error = "Invalid --table: the key 'orders' is listed twice.";
+            String errors = stderr.toString(StandardCharsets.UTF_8);
+
+            assertTrue(errors.indexOf(error) != errors.lastIndexOf(error), errors);
+            assertTrue(stub.lastRequest("PUT", CHOICES_PATH)
+                .isEmpty());
+            assertTrue(stub.lastRequest("POST", CONFIRMED_NEEDS_PATH)
+                .isEmpty());
+
+            String[] choices = {
+                "--table", "orders=11,notes=12", "--table", "stock=13", "--connection", "crm=5", "--connection",
+                "erp=6",
+                "--deployment", "notify=7", "--deployment", "approve=8", "--api-collection", "one=9",
+                "--api-collection", "two=10"
+            };
+
+            assertEquals(0, execute(connection, concat(previewSet, choices)));
+            assertEquals(0, execute(connection, concat(confirm, choices)));
+
+            JsonNode expectedChoices = OBJECT_MAPPER.readTree(
+                """
+                    {"tables":{"orders":11,"notes":12,"stock":13},"connections":{"crm":5,"erp":6},\
+                    "projectDeployments":{"notify":7,"approve":8},"apiCollections":{"one":9,"two":10}}""");
+
+            assertEquals(expectedChoices, body(stub, "PUT", CHOICES_PATH).get("choices"));
+            assertEquals(expectedChoices, body(stub, "POST", CONFIRMED_NEEDS_PATH).get("choices"));
+        }
+    }
+
+    @Test
+    void testNeedsSetTakesRepeatedConnections() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            String[] connection = {
+                "--app-id", "42", "--host", stub.host(), "--token", "btc_x", "--environment", "DEVELOPMENT"
+            };
+
+            assertEquals(
+                0,
+                execute(
+                    connection, "automation", "app", "needs", "set", "--connection", "crm=hubspot:1", "--connection",
+                    "chat=slack:1"));
+
+            JsonNode body = body(stub, "PUT", NEEDS_PATH);
+
+            assertEquals("hubspot", body.at("/needs/connections/crm/componentName")
+                .asText());
+            assertEquals("slack", body.at("/needs/connections/chat/componentName")
+                .asText());
+        }
+    }
+
+    private static String[] concat(String[] first, String[] second) {
+        return Stream.concat(Stream.of(first), Stream.of(second))
+            .toArray(String[]::new);
+    }
+
     private static int execute(String[] connection, String... arguments) {
         return CliApplication.execute(
             Stream.concat(Stream.of(arguments), Stream.of(connection))

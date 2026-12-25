@@ -428,8 +428,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   first. The commit stays set when the publish is refused afterwards, and the message says so.
 - `preview set` fills the preview's accepted needs (a key without an accepted need is refused), by key:
   `--table key=dataTableId`, `--connection key=connectionId`, `--api-collection key=apiCollectionId` and `--deployment key=projectDeploymentId` for a workflow of another
-  project, each a comma-separated list. Choices not passed stay as they are. Workflows of the app's own project take no
-  choice: `--workflow-deployment <id>` names the DEVELOPMENT deployment of that project the preview calls them in, and
+  project, each a comma-separated list or a repeated option. A key that is listed twice is refused. Choices not passed stay
+  as they are. Workflows of the app's own project take no choice: `--workflow-deployment <id>` names the DEVELOPMENT deployment of that project the preview calls them in, and
   `--sign-in NONE|OPTIONAL|REQUIRED` sets the preview's sign-in mode. When the choices were saved and the sign-in mode
   was not, the message says so.
 - `confirm --project-deployment <id> --version <project version>` confirms the app's needs in that deployment for that
