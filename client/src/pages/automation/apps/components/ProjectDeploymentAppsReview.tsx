@@ -11,7 +11,11 @@ import {
     getMissingNeedLinkTexts,
     getMissingNeedVisitorTexts,
 } from '@/pages/automation/apps/utils/appDeployedNeeds';
-import {TABLE_VISITORS_LABEL, toTableVisitorContext} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import {
+    TABLE_VISITORS_LABEL,
+    getNeededTableSignInTexts,
+    toTableVisitorContext,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import hasSameCallableInputSchema from '@/pages/automation/apps/utils/hasSameCallableInputSchema';
 import {toEnvironmentName} from '@/shared/constants';
 import {Workflow} from '@/shared/middleware/automation/configuration';
@@ -115,21 +119,21 @@ const AppReviewItem = ({
         comparesInputSchemas
     );
 
+    const newAppVersion = appVersionsData?.appVersions.find(
+        (appVersion) => appVersion.projectVersion === newProjectVersion
+    );
+
     const switchedOffWorkflowUuids = useMemo(() => {
         if (!appInstance.enabled || !projectUuid) {
             return [];
         }
-
-        const newAppVersion = appVersionsData?.appVersions.find(
-            (appVersion) => appVersion.projectVersion === newProjectVersion
-        );
 
         const neededWorkflowUuids = (newAppVersion?.neededWorkflows ?? []).flatMap((neededWorkflow) =>
             neededWorkflow.projectUuid === projectUuid ? [neededWorkflow.workflowUuid] : []
         );
 
         return [...new Set(neededWorkflowUuids)].filter((workflowUuid) => disabledWorkflowUuids.includes(workflowUuid));
-    }, [appInstance.enabled, appVersionsData, disabledWorkflowUuids, newProjectVersion, projectUuid]);
+    }, [appInstance.enabled, disabledWorkflowUuids, newAppVersion, projectUuid]);
 
     const {workflowLabel} = useAppWorkflowNames(
         appInstance.workspaceId,
@@ -170,17 +174,25 @@ const AppReviewItem = ({
 
     const leavesDeployment = appInstance.inVersion && inNewVersion === false;
 
+    const environmentName = toEnvironmentName(Number(appInstance.environmentId));
+
+    const visitorContext = toTableVisitorContext(appInstance);
+
+    const tablesWithoutSignIn = (appInstance.enabled ? (newAppVersion?.neededTables ?? []) : [])
+        .filter(
+            ({key}) => !missingNeeds.some(({key: missingKey, kind}) => kind === AppNeedKind.Table && missingKey === key)
+        )
+        .map((neededTable) => ({key: neededTable.key, texts: getNeededTableSignInTexts(neededTable, visitorContext)}))
+        .filter(({texts}) => texts.length > 0);
+
     const visible =
         leavesDeployment ||
         checkFailed ||
         missingNeeds.length > 0 ||
         droppedWorkflowUuids.length > 0 ||
         changedWorkflowUuids.length > 0 ||
-        switchedOffWorkflowUuids.length > 0;
-
-    const environmentName = toEnvironmentName(Number(appInstance.environmentId));
-
-    const visitorContext = toTableVisitorContext(appInstance);
+        switchedOffWorkflowUuids.length > 0 ||
+        tablesWithoutSignIn.length > 0;
 
     useEffect(() => {
         onStateChange(toReviewStateKey(appInstance.id, newProjectVersion), {
@@ -222,6 +234,18 @@ const AppReviewItem = ({
                     {`${appInstance.app.name} needs ${toWorkflowLabels(switchedOffWorkflowUuids)}, which is switched off. Its calls fail until the workflow is switched on.`}
                 </p>
             )}
+
+            {tablesWithoutSignIn.map(({key, texts}) => {
+                const tableLabel = describeMissingAppNeed({key, kind: AppNeedKind.Table});
+
+                return (
+                    <Fragment key={key}>
+                        <p className="text-sm font-medium">{tableLabel}</p>
+
+                        <AppLinkTexts ariaLabel={`${TABLE_VISITORS_LABEL} of ${tableLabel}`} texts={texts} />
+                    </Fragment>
+                );
+            })}
 
             {missingNeeds.length > 0 && (
                 <div className="space-y-2">

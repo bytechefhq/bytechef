@@ -4,6 +4,7 @@ import {
     AppNeedsFieldsFragment,
     AppServerSetValueType,
     AppUserAuthMode,
+    AppVersionsQuery,
 } from '@/shared/middleware/graphql';
 
 import {AppLinkTextI, joinNames} from './appLinkTexts';
@@ -61,6 +62,25 @@ export const describeTableVisitors = ({
 
 export const getTableVisitorTexts = (options: DescribeTableVisitorsOptionsI): AppLinkTextI[] =>
     describeTableVisitors(options).map((text) => ({text, warning: true}));
+
+type NeededTableType = AppVersionsQuery['appVersions'][number]['neededTables'][number];
+
+export const getNeededTableSignInTexts = (
+    {callerIdColumns, ownerColumn}: NeededTableType,
+    visitorContext: TableVisitorContextI
+): AppLinkTextI[] =>
+    getTableVisitorTexts({
+        ...visitorContext,
+        tableNeed: {
+            operations: [],
+            ownerColumn,
+            serverSetValues: callerIdColumns.map((column) => ({
+                column,
+                type: AppServerSetValueType.CallerId,
+                value: null,
+            })),
+        },
+    });
 
 export const toTableVisitorContext = ({
     hostingTarget,
