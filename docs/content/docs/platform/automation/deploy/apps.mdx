@@ -31,11 +31,12 @@ You choose **Where it runs** when you create the app, and it cannot be changed l
 
 | Choice | What it means | What the app can need |
 |---|---|---|
-| **Runs on its own host** | You host the app yourself. It calls ByteChef with the secret key of its instance. | Workflows, connections and API collections |
+| **Runs on its own host** | You host the app yourself. It calls ByteChef with the secret key of its instance. | Workflows, data tables, connections and API collections |
 | **Runs in ByteChef** | ByteChef serves the app and runs its source. It has no key, no URL to set and no releases. | Workflows and data tables |
 
 The host of an app that runs on its own host is set later, for each project deployment. See
-[Set up the provider once](#set-up-the-provider-once).
+[Set up the provider once](#set-up-the-provider-once). When such an app uses data tables, read
+[who sees the rows](#data-tables-of-an-app-on-its-own-host) first.
 
 ## Who can do what
 
@@ -142,16 +143,16 @@ click **Accept** before you ask for more.
 
 ### Linked data tables in an app
 
-When a column of a data table links to another table, an app that runs in ByteChef can use the link. For example, a
+When a column of a data table links to another table, an app can use the link. For example, a
 request can show the name and the city of its customer, and a person can choose the customer from a list with a search.
-Ask the assistant for it in the chat.
+For an app that runs in ByteChef, ask the assistant for it in the chat.
 
 The app sees only the columns of the linked table that its needs name. The plan card, the **Preview** tab and the dialog
 where you confirm the needs say what that means, for example:
 
 - *With each row, the app also shows name and city of its entry in 'customers' (column 'customer').*
 - *Everyone who can use the app can search and see every entry in 'customers' (name, city), to choose one.* This appears
-  when people can choose the entry in the app.
+  when people can choose the entry in the app. For an app on its own host it can start with *Whoever the app lets in*.
 
 <Callout title="A choice shows the whole list" type="warn">
     When people can choose a customer in the app, they can find **all** customers, also when the app shows them only
@@ -295,7 +296,7 @@ The needs of the app's draft, one per key:
   be called, and a need without endpoints allows none.
 - A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
   and the row's `id`. For a column that links to another table, the need also names the columns of that table the app
-  may show, and the one it shows as the name.
+  may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows.
 - A **workflow** need names the Call-workflow workflow the app starts.
 
 **Save and accept needs** saves the needs and accepts them in one step.
@@ -323,6 +324,8 @@ sign-in is unavailable and they start with **None**. An app that runs in ByteChe
 When you choose **None** for a deployed app on its own host, ByteChef shows, before you save, what whoever the app lets
 in can do with each connected data table, and which tables need sign-in. You can still save.
 
+When a table needs sign-in and the sign-in is **None**, calls to it fail until you choose another mode.
+
 The preview has no address and no deployment settings: users sign in to it through `http://localhost:3000`, where
 `npm run dev` runs the app.
 
@@ -334,7 +337,45 @@ The preview has no address and no deployment settings: users sign in to it throu
 **Versions** lists the versions publishing the project wrote, with their commits. **Activity** lists the calls the
 preview made through ByteChef, with the user each call was made for. For the calls of a deployed app, open **External
 Invocations** in that environment and filter by **App**. The agent checks what the app may call with
-`npm run bytechef:status` and `bytechef automation app status`.
+`npm run bytechef:status` and `bytechef automation app status`. Only the second one shows the data tables.
+
+### Data tables of an app on its own host
+
+The sign-in mode says who has to sign in. What each visitor then sees is decided by the app, not by ByteChef, unless the
+data table need has an owner column. So for each data table, decide who may see its rows:
+
+| The data table need | Who sees the rows | Sign-in |
+|---|---|---|
+| Has an owner column | Each person sees and changes only their own rows. | Needed |
+| Has no owner column | Whoever the app lets in can do everything the need allows: see, add, change or delete rows. | Only needed when the app stores who added a row |
+
+The owner column is a text or number column of your data table. ByteChef writes the person's id into it when they add a
+row, and the app cannot change it.
+
+<Callout title="Without sign-in, the app decides alone" type="warn">
+    When an app without sign-in shows a data table, anyone who reaches the app's address may be able to see its rows.
+    Connect only tables whose rows everyone may see, or use an owner column and sign-in.
+</Callout>
+
+ByteChef tells you before you confirm, for example: *Whoever the app lets in can see, change and delete these rows.* When a
+table needs sign-in and the app's sign-in is **None**, it says: *This table needs sign-in, which is switched off for this
+app.*
+
+To connect a data table, you need `DATA_TABLE_VIEW` on it and on the tables it links to, and `DATA_TABLE_EDIT` when the app
+adds, changes or deletes rows.
+
+Good to know:
+
+- All visitors who are not signed in share one limit, 600 calls per minute for each app unless the person who runs your
+  ByteChef sets another. When a public page has many visitors, the app can show an error for up to a minute. Ask the
+  agent to keep the rows of a public page for a while, so that not every visit asks ByteChef again.
+- While a new version is being released, the app still uses the data tables of the version that is online. A new column or
+  another table works only after the release.
+- When you add an owner column to a table the app already uses, or remove it, the app may not reach the table until both the
+  new version and the new code are there. The agent knows a way without this gap.
+- When a person chooses a row of a linked table, they can find all rows of that table, also when they see only their own rows
+  of the first one.
+- When many apps show totals at the same time, totals can take longer to appear, or show an error.
 
 ## Publishing with the project
 
