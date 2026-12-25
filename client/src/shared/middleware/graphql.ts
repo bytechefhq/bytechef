@@ -774,9 +774,9 @@ export type AppConfirmedNeedsQueryVariables = Exact<{
 }>;
 
 
-export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
-export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
+export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
 
 export type AppDraftQueryVariables = Exact<{
   appId: string | number;
@@ -930,7 +930,7 @@ export type ConfirmAppNeedsMutationVariables = Exact<{
 }>;
 
 
-export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type CreateAppMutationVariables = Exact<{
   projectId: string | number;
@@ -1170,7 +1170,7 @@ export type WithdrawAppNeedMutationVariables = Exact<{
 }>;
 
 
-export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type WorkspaceAppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4722,6 +4722,7 @@ export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -7578,6 +7579,7 @@ export const AppConfirmedNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -8407,6 +8409,7 @@ export const ConfirmAppNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -9397,6 +9400,7 @@ export const WithdrawAppNeedDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }

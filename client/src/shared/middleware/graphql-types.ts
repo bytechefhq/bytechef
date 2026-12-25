@@ -813,6 +813,7 @@ export type AppConfirmedNeed = {
   fillingId?: Maybe<Scalars['ID']['output']>;
   key: Scalars['String']['output'];
   kind: AppNeedKind;
+  liveNeeds: Array<Scalars['Map']['output']>;
   movedLinkColumns: Array<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
