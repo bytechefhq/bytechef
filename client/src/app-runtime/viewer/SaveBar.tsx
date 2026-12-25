@@ -11,7 +11,7 @@ interface SaveBarProps {
     ref?: Ref<HTMLDivElement>;
 }
 
-export const PARTIAL_FILE_TEXT = 'Not all rows are in this file.';
+export const PARTIAL_FILE_TEXT = 'There are more rows than this file holds.';
 
 export const SaveBar = ({fileName, isPartial, onDismiss, onSave, ref}: SaveBarProps) => {
     const {ignoreKeys, refuseEarlyInput} = useEarlyInputGuard();

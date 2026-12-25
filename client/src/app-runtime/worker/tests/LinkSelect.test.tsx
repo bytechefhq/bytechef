@@ -709,9 +709,9 @@ describe('LinkSelect', () => {
             type('ad');
 
             await advance(300);
-            await refuse(calls[1], 'Searching is not available right now.');
+            await refuse(calls[1], 'This list cannot be searched.');
 
-            expect(screen.getByRole('alert')).toHaveTextContent('Searching is not available right now.');
+            expect(screen.getByRole('alert')).toHaveTextContent('This list cannot be searched.');
             expect(screen.queryByText('No entries found')).not.toBeInTheDocument();
             expect(getShownTexts()).toEqual(['No entry', 'adams', 'smith']);
 
