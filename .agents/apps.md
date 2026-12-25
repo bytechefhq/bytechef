@@ -647,6 +647,11 @@ grouped as it is. The answer always names the zone it used.
   constant map. The six `SystemV/*` names with summer time are refused.
 - A refused zone, or one the database does not know, falls back to UTC, by asking once more. This happens for example
   with `Europe/Kyiv` on a server whose time zone data is older than 2022b.
+- **The server logs each fallback:** an unknown name at info level, because the app chooses it, cut to 100 characters and
+  without control characters; a zone the database doesn't know at warn level, because the server can be repaired.
+- **A chart says it.** The worker compares the zone of the answer with the one it sent (`RememberedSummaryI.hasUtcDays`).
+  A chart with a period or a day on its axis or as its colors then shows "Days are in UTC, not in your time zone". The
+  worker doesn't know the type of a column, so the note also appears for a plain date, where nothing moved.
 - **H2 has its own date expression.** On PostgreSQL the local time is `("c" AT TIME ZONE 'UTC') AT TIME ZONE ?`. H2
   refuses that form, and it turns a value with a zone into a date in the zone of the JVM, so 1 December can become 30
   November. There the value becomes text with `+00`, is moved to the zone, and loses its offset before it is cut to the
@@ -692,6 +697,10 @@ column in `columns` and in `links`:
   is no link gets 400 `APP_DATA_TABLE_REQUEST_INVALID`. Each of its up to three queries stops after
   `bytechef.app.data-table.summary-timeout`: 504 `APP_DATA_TABLE_TIMEOUT`. In the app it is `LinkSelect`, which always
   starts at offset 0.
+- **Without its label column a table can't be searched.** `options` with a search text then answers 409
+  `APP_DATA_TABLE_UNAVAILABLE`, "Searching is not available right now.", and logs one warning with the app instance, the
+  table key and the column, never the search text. `LinkSelect` shows the sentence and keeps the entries it has. Without
+  a search text the entries come as before, with their ids as labels.
 - **Summaries** group by the linked row, so two customers with one name are two groups. The answer carries the label and
   the id: `customer` and `customerId` in `useSummary`.
 
@@ -899,6 +908,9 @@ listeners), so a refusal leaves the deployment unchanged.
   (`getLiveProjectVersions`, the rule of `AppLiveVersions`) and none in the new one, the review says who can then see,
   change or delete the rows people saved as their own. It does so for apps run by ByteChef too, and doesn't block the
   deployment.
+- **Save waits for these warnings.** Until `appVersions` has loaded, nobody can save the deployment, not even when the
+  app is switched off, because both warnings come from it. When it can't be loaded, the review says that the app could
+  not be checked, and saving is possible again.
 - **The same sentences in four places.** What visitors can do with a table is worded in `appTableVisitorTexts.ts` and
   `appLinkTexts.ts` of the client, `AppTableVisitors` of the promotion and `AppTableWarnings` of the CLI.
   `AppTableVisitorsTest` and `AppTableWarningsTest` read the constants of the client files and fail when a sentence
@@ -960,7 +972,9 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   `app status` and `app confirm` therefore describe `liveNeeds`. The dialog, the panel and `app confirm` describe a row no
   live version uses by its own need. The dialog appears for a change to `NONE` or `OPTIONAL` and says one sentence per
   table where one is enough: what several versions open is joined, and a table that needs a person has only the sentence
-  about sign-in. The panel's title and details of a row stay those of the confirmed need. A filling
+  about sign-in. The panel's title and details of a row stay those of the confirmed need. `app status` lists the data
+  tables to see whether a connected one still exists. When that answers 403, the table is `not checked`, in JSON
+  `"checked": false`, and `filled` only says that a table is connected. A filling
   that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
@@ -1087,6 +1101,11 @@ Where each check lives:
   one value is a JavaScript number, so a number column whose values all arrive as text is sorted as text. This rests on the server: `id` can be filtered and sorted without being a
   column of the need, also as text, and the own-rows rule applies to every page.
   `AppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
+- **A file made from a part of the rows says so.** `toDownloadContent` (`worker/downloads.ts`) asks `findNote` whether the
+  rows are a page of `useTable` or cut groups, and sends `isPartial: true`. The app is not trusted, so only `true` passes
+  `readDownload`, and the viewer words it: "Not all rows are in this file." beside Save and in the text for screen
+  readers. Saving isn't blocked. Rows of `loadAll()` never get the note. Rows the app copied into new objects and a
+  `{text}` file can't be recognized, so they get none.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
   cookies belong to a host name, not to a port.

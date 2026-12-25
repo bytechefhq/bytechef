@@ -238,7 +238,8 @@ live on the app's draft and ship with the project's next version.
 - Then `npm run -s bytechef:status` in the app shows the endpoints, connections, actions, tools and workflows it may
   call. It does not list data tables: `bytechef automation app status` shows those, whether each is filled, and a
   warning for each one that visitors can reach or that needs sign-in while it is off. Pass these warnings on to the
-  person.
+  person. `not checked` (in JSON `"checked": false`) means that your key may not see the data tables, so nobody knows
+  whether that table still exists.
 <!-- /transport -->
 
 ## Publishing and releases
