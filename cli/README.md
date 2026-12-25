@@ -455,7 +455,7 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
 - `status` lists the app's deployed instances with their sign-in modes, then what one instance may call: the linked one,
   or in DEVELOPMENT the preview, unless `--project-deployment` or `--instance-id` names another. **Data tables** shows
   each table key with the table it needs, the data table connected to it and whether it is filled, with what is wrong and
-  the warnings of `confirm` below. In JSON it is the field `tables`, which is `null`, with a notice on standard error,
+  the warnings of `confirm` above. In JSON it is the field `tables`, which is `null`, with a notice on standard error,
   when your role may not read the app's needs.
 - `release record --commit <sha> [--url <url>]` records that the app was released to an instance by someone other than
   ByteChef, and makes it the instance's current release. When the commit is not the one of the deployed version, the
