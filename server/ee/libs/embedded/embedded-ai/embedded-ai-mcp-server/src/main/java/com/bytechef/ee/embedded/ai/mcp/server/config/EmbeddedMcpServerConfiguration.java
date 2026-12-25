@@ -38,6 +38,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
@@ -59,11 +60,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.HttpSecurityBuilder;
@@ -110,7 +115,8 @@ public class EmbeddedMcpServerConfiguration {
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService,
         ConnectedUserMcpAutomationResolver connectedUserMcpAutomationResolver,
-        ConnectedUserService connectedUserService, TaskFileStorage durableTaskFileStorage, Evaluator evaluator,
+        ConnectedUserService connectedUserService, ConnectionService connectionService,
+        TaskFileStorage durableTaskFileStorage, Evaluator evaluator,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
@@ -128,7 +134,7 @@ public class EmbeddedMcpServerConfiguration {
 
         return new EmbeddedMcpToolFacade(
             clusterElementDefinitionFacade, clusterElementDefinitionService, componentDefinitionService,
-            connectedUserMcpAutomationResolver, connectedUserService, evaluator,
+            connectedUserMcpAutomationResolver, connectedUserService, connectionService, evaluator,
             integrationInstanceConfigurationService, integrationInstanceConfigurationWorkflowService,
             integrationInstanceService, integrationInstanceWorkflowService, integrationService, jobCompletionAwaiter,
             jwtTokenService, mcpAutomationProjectConfigurationWorkflowService, mcpComponentService,
@@ -158,7 +164,7 @@ public class EmbeddedMcpServerConfiguration {
                     .logging()
                     .build())
             .toolFilter((exchange) -> {
-                List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = new ArrayList<>();
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
                 McpTransportContext mcpTransportContext = exchange.transportContext();
 
@@ -181,7 +187,7 @@ public class EmbeddedMcpServerConfiguration {
                             mcpTool, externalUserId, environment, tenantId);
 
                         if (callback != null) {
-                            toolSpecifications.add(toAsyncToolSpecification(callback));
+                            toolCallbacks.add(callback);
                         }
                     });
 
@@ -191,8 +197,7 @@ public class EmbeddedMcpServerConfiguration {
                     .flatMap(mcpIntegrationInstanceConfiguration -> CollectionUtils.stream(
                         embeddedMcpToolFacade.getFunctionToolCallbacks(
                             mcpIntegrationInstanceConfiguration, externalUserId, environment, tenantId)))
-                    .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
-                    .forEach(toolSpecifications::add);
+                    .forEach(toolCallbacks::add);
 
                 mcpAutomationProjectConfigurationService
                     .getMcpServerMcpAutomationProjectConfigurations(mcpServer.getId())
@@ -200,10 +205,15 @@ public class EmbeddedMcpServerConfiguration {
                     .flatMap(mcpAutomationProjectConfiguration -> CollectionUtils.stream(
                         embeddedMcpToolFacade.getAutomationToolCallbacks(
                             mcpAutomationProjectConfiguration, externalUserId, environment, tenantId)))
-                    .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
-                    .forEach(toolSpecifications::add);
+                    .forEach(toolCallbacks::add);
 
-                return toolSpecifications;
+                return addConnectAnotherAccountTool(
+                    toolCallbacks,
+                    integrationIds -> embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
+                        mcpServer.getId(), integrationIds, externalUserId, environment, tenantId))
+                            .stream()
+                            .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
+                            .toList();
             })
             .build();
     }
@@ -243,6 +253,50 @@ public class EmbeddedMcpServerConfiguration {
         }
 
         return McpTransportContext.create(context);
+    }
+
+    static List<ToolCallback> addConnectAnotherAccountTool(
+        List<ToolCallback> toolCallbacks, Function<Set<Long>, @Nullable ToolCallback> toolCallbackFunction) {
+
+        Set<Long> integrationIds = toolCallbacks.stream()
+            .filter(EmbeddedMcpToolCallback.class::isInstance)
+            .map(EmbeddedMcpToolCallback.class::cast)
+            .map(EmbeddedMcpToolCallback::meta)
+            .map(meta -> meta.get(EmbeddedMcpToolCallback.INTEGRATION_ID_META_KEY))
+            .filter(Long.class::isInstance)
+            .map(Long.class::cast)
+            .collect(Collectors.toSet());
+
+        if (integrationIds.isEmpty()) {
+            return toolCallbacks;
+        }
+
+        ToolCallback connectAnotherAccountToolCallback = toolCallbackFunction.apply(integrationIds);
+
+        if (connectAnotherAccountToolCallback == null) {
+            return toolCallbacks;
+        }
+
+        String name = getName(connectAnotherAccountToolCallback);
+
+        if (toolCallbacks.stream()
+            .map(EmbeddedMcpServerConfiguration::getName)
+            .anyMatch(name::equals)) {
+
+            return toolCallbacks;
+        }
+
+        List<ToolCallback> extendedToolCallbacks = new ArrayList<>(toolCallbacks);
+
+        extendedToolCallbacks.add(connectAnotherAccountToolCallback);
+
+        return extendedToolCallbacks;
+    }
+
+    private static String getName(ToolCallback toolCallback) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return toolDefinition.name();
     }
 
     static McpServerFeatures.AsyncToolSpecification toAsyncToolSpecification(ToolCallback toolCallback) {

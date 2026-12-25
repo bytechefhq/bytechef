@@ -66,6 +66,8 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -98,7 +100,10 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,6 +118,9 @@ import org.springframework.ai.tool.function.FunctionToolCallback;
 public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     private static final Logger log = LoggerFactory.getLogger(EmbeddedMcpToolFacade.class);
 
+    public static final String CONNECT_ANOTHER_ACCOUNT_TOOL_NAME = "CONNECT_ANOTHER_ACCOUNT";
+
+    private static final String APP_FIELD_NAME = "app";
     private static final String APPROVAL = "approval";
     private static final Set<String> APPROVAL_COMPONENT_NAMES = Set.of(APPROVAL, WAIT_FOR_APPROVAL);
     private static final String APPROVAL_REQUIRED_STATUS = "approval_required";
@@ -124,6 +132,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectedUserMcpAutomationResolver connectedUserMcpAutomationResolver;
     private final ConnectedUserService connectedUserService;
+    private final ConnectionService connectionService;
     private final JwtTokenService jwtTokenService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
@@ -152,7 +161,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService,
         ConnectedUserMcpAutomationResolver connectedUserMcpAutomationResolver,
-        ConnectedUserService connectedUserService, Evaluator evaluator,
+        ConnectedUserService connectedUserService, ConnectionService connectionService, Evaluator evaluator,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
@@ -177,6 +186,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         this.componentDefinitionService = componentDefinitionService;
         this.connectedUserMcpAutomationResolver = connectedUserMcpAutomationResolver;
         this.connectedUserService = connectedUserService;
+        this.connectionService = connectionService;
         this.jwtTokenService = jwtTokenService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
@@ -213,7 +223,19 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         IntegrationInstance integrationInstance = fetchIntegrationInstance(
             externalUserId, mcpComponent.getComponentName(), integrationId, environment);
 
-        if (integrationInstance != null && !isToolEnabled(integrationInstance.getId(), mcpTool.getId())) {
+        ConnectedAccounts connectedAccounts = getConnectedAccounts(integrationInstance, environment);
+        boolean severalAccounts = connectedAccounts.isSeveral();
+
+        if (severalAccounts) {
+            connectedAccounts = connectedAccounts.filter(
+                accountIntegrationInstance -> isToolEnabled(accountIntegrationInstance.getId(), mcpTool.getId()));
+
+            if (connectedAccounts.accounts()
+                .isEmpty()) {
+
+                return null;
+            }
+        } else if (integrationInstance != null && !isToolEnabled(integrationInstance.getId(), mcpTool.getId())) {
             return null;
         }
 
@@ -225,16 +247,27 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             return null;
         }
 
-        Long connectionId = integrationInstance == null ? null : integrationInstance.getConnectionId();
+        // The options of a field can differ between accounts, so they are not loaded before one is chosen.
+        Long connectionId = integrationInstance == null || severalAccounts
+            ? null
+            : integrationInstance.getConnectionId();
+
+        List<FromAiResult> declaredFromAiResults = extractFromAiResults(mcpTool.getParameters());
+
+        String accountFieldName = ConnectedAccounts.getFieldName(declaredFromAiResults);
 
         List<FromAiResult> fromAiResults = applyRuntimeOptions(
-            extractFromAiResults(mcpTool.getParameters()), mcpTool.getParameters(),
+            declaredFromAiResults, mcpTool.getParameters(),
             clusterElementDefinition.getProperties(),
             property -> connectionId == null
                 ? null
                 : toolOptionsResolver.resolveOptions(
                     clusterElementDefinition.getComponentName(), clusterElementDefinition.getComponentVersion(),
                     clusterElementDefinition.getName(), property, mcpTool.getParameters(), connectionId));
+
+        if (severalAccounts) {
+            fromAiResults = connectedAccounts.addField(fromAiResults, clusterElementDefinition.getComponentName());
+        }
 
         String toolName = getToolName(
             clusterElementDefinition.getComponentName(), clusterElementDefinition.getName(), mcpTool.getParameters());
@@ -247,7 +280,8 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
                     clusterElementDefinition.getComponentVersion(),
                     clusterElementDefinition.getName(), mcpTool.getParameters(),
                     ToolParameterDefaultsUtils.collectPropertyDefaults(clusterElementDefinition.getProperties()),
-                    integrationId, mcpComponent.getMcpServerId(), environment, tenantId))
+                    integrationId, mcpTool.getId(), accountFieldName, mcpComponent.getMcpServerId(), environment,
+                    tenantId))
             .inputType(Map.class)
             .inputSchema(FromAiInputSchemaUtils.generateInputSchema(fromAiResults));
 
@@ -301,12 +335,26 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             Integration integration = integrationService.getIntegration(
                 integrationInstanceConfiguration.getIntegrationId());
 
-            Long integrationInstanceId = fetchIntegrationInstanceIdByConfiguration(
-                externalUserId, integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId(),
-                environment);
+            IntegrationInstance integrationInstance = fetchConnectedUserIntegrationInstance(
+                fetchConnectedUserId(externalUserId, environment),
+                integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId());
 
-            if (integrationInstanceId != null &&
-                !isWorkflowEnabled(integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflow)) {
+            ConnectedAccounts connectedAccounts = getConfigurationConnectedAccounts(integrationInstance, environment);
+            boolean severalAccounts = connectedAccounts.isSeveral();
+
+            if (severalAccounts) {
+                connectedAccounts = connectedAccounts.filter(
+                    accountIntegrationInstance -> isWorkflowEnabled(
+                        accountIntegrationInstance.getId(), mcpIntegrationInstanceConfigurationWorkflow));
+
+                if (connectedAccounts.accounts()
+                    .isEmpty()) {
+
+                    continue;
+                }
+            } else if (integrationInstance != null &&
+                !isWorkflowEnabled(integrationInstance.getId(), mcpIntegrationInstanceConfigurationWorkflow)) {
+
                 continue;
             }
 
@@ -320,18 +368,105 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
 
             Map<String, ?> workflowParameters = mcpIntegrationInstanceConfigurationWorkflow.getParameters();
 
+            List<FromAiResult> fromAiResults = extractFromAiResults(workflowParameters);
+
+            String accountFieldName = ConnectedAccounts.getFieldName(fromAiResults);
+
+            if (severalAccounts) {
+                fromAiResults = connectedAccounts.addField(fromAiResults, integration.getComponentName());
+            }
+
             ToolCallback toolCallback = createWorkflowToolCallback(
-                workflow, workflowParameters,
+                workflow, workflowParameters, fromAiResults,
                 toolName -> getWorkflowToolCallbackFunction(
                     toolName, externalUserId, integration.getComponentName(), integration.getId(),
                     integrationInstanceConfigurationWorkflow, trigger.getName(), workflowParameters,
                     ToolParameterDefaultsUtils.collectTriggerInputDefaults(trigger.getParameters()),
+                    mcpIntegrationInstanceConfigurationWorkflow, accountFieldName,
                     mcpIntegrationInstanceConfiguration.getMcpServerId(), environment, tenantId));
 
             toolCallbacks.add(EmbeddedMcpToolCallback.ofIntegration(toolCallback, integration.getId()));
         }
 
         return toolCallbacks;
+    }
+
+    /**
+     * Returns the tool that gives a link for connecting one more account, or null when none of the integrations allows
+     * several connections or the user has not connected any of them yet.
+     */
+    public @Nullable ToolCallback getConnectAnotherAccountToolCallback(
+        long mcpServerId, Set<Long> integrationIds, @Nullable String externalUserId, Environment environment,
+        String tenantId) {
+
+        Long connectedUserId = fetchConnectedUserId(externalUserId, environment);
+
+        if (connectedUserId == null) {
+            return null;
+        }
+
+        List<Integration> integrations = integrationIds.stream()
+            .sorted()
+            .map(integrationService::getIntegration)
+            .filter(Integration::isMultipleInstances)
+            .filter(
+                integration -> integrationInstanceService
+                    .getConnectedUserIntegrationInstancesByIntegrationId(
+                        connectedUserId, integration.getId(), environment)
+                    .stream()
+                    .anyMatch(IntegrationInstance::isEnabled))
+            .toList();
+
+        if (integrations.isEmpty()) {
+            return null;
+        }
+
+        List<String> appNames = ConnectedAccounts.getDistinctNames(
+            integrations.stream()
+                .map(Integration::getId)
+                .toList(),
+            integrations.stream()
+                .map(integration -> StringUtils.defaultIfBlank(integration.getName(), integration.getComponentName()))
+                .toList());
+
+        return FunctionToolCallback
+            .builder(
+                CONNECT_ANOTHER_ACCOUNT_TOOL_NAME,
+                (Map<String, Object> arguments) -> {
+                    checkMcpServerEnabled(mcpServerId);
+
+                    int index = appNames.indexOf(String.valueOf(arguments.get(APP_FIELD_NAME)));
+
+                    if (index == -1) {
+                        throw new IllegalArgumentException(
+                            "`app` must be one of: " + String.join(", ", appNames));
+                    }
+
+                    Integration integration = integrations.get(index);
+
+                    String setupUrl = getSetupUrl(
+                        externalUserId, integration.getId(), environment, mcpServerId, tenantId) +
+                        "&newConnection=true";
+
+                    return Map.of(
+                        "message",
+                        "Instruct the user to visit this link to connect another " + appNames.get(index) +
+                            " account. The accounts that are already connected stay connected. Present it as a " +
+                            "markdown link labelled \"Connect another " + appNames.get(index) +
+                            " account\" instead of printing the raw URL.",
+                        "setupUrl", setupUrl);
+                })
+            .description(
+                "Gives a link the user can open to connect one more account of an app they already use here, for " +
+                    "example a second mailbox. Use it only when the user asks for another account.")
+            .inputType(Map.class)
+            .inputSchema(
+                FromAiInputSchemaUtils.generateInputSchema(
+                    List.of(
+                        new FromAiResult(
+                            APP_FIELD_NAME, "STRING", "The app to connect another account of.", null,
+                            List.copyOf(appNames), true))))
+            .build();
     }
 
     public List<ToolCallback> getAutomationToolCallbacks(
@@ -414,7 +549,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         Map<String, Object> triggerInputDefaults = getTriggerInputDefaults(workflow, triggerName);
 
         return createWorkflowToolCallback(
-            workflow, workflowParameters,
+            workflow, workflowParameters, extractFromAiResults(workflowParameters),
             toolName -> getAutomationToolCallbackFunction(
                 toolName, externalUserId, connectedUserId, callableAutomation, triggerName, workflowParameters,
                 triggerInputDefaults, mcpAutomationProjectConfiguration.getMcpServerId(), environment));
@@ -461,15 +596,13 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     }
 
     private ToolCallback createWorkflowToolCallback(
-        Workflow workflow, Map<String, ?> workflowParameters,
+        Workflow workflow, Map<String, ?> workflowParameters, List<FromAiResult> fromAiResults,
         Function<String, Function<Map<String, Object>, Object>> toolCallbackFunctionFactory) {
 
         String toolName = Objects.requireNonNull(
             ToolNameUtils.getWorkflowToolName(workflowParameters, workflow.getLabel()),
             () -> "Workflow %s exposes no tool name: configure one or give the workflow a label"
                 .formatted(workflow.getId()));
-
-        List<FromAiResult> fromAiResults = extractFromAiResults(workflowParameters);
 
         FunctionToolCallback.Builder<Map<String, Object>, Object> builder = FunctionToolCallback
             .builder(toolName, toolCallbackFunctionFactory.apply(toolName))
@@ -549,14 +682,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             .orElse(null);
     }
 
-    private @Nullable Long fetchIntegrationInstanceIdByConfiguration(
-        @Nullable String externalUserId, long integrationInstanceConfigurationId, Environment environment) {
-
-        return fetchConnectedUserIntegrationInstanceId(
-            fetchConnectedUserId(externalUserId, environment), integrationInstanceConfigurationId);
-    }
-
-    private @Nullable Long fetchConnectedUserIntegrationInstanceId(
+    private @Nullable IntegrationInstance fetchConnectedUserIntegrationInstance(
         @Nullable Long connectedUserId, long integrationInstanceConfigurationId) {
 
         if (connectedUserId == null) {
@@ -564,22 +690,138 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         }
 
         return integrationInstanceService.fetchIntegrationInstance(connectedUserId, integrationInstanceConfigurationId)
-            .map(IntegrationInstance::getId)
             .orElse(null);
+    }
+
+    /**
+     * Returns the accounts the user connected for the integration of the given instance.
+     */
+    private ConnectedAccounts getConnectedAccounts(
+        @Nullable IntegrationInstance integrationInstance, Environment environment) {
+
+        if (integrationInstance == null) {
+            return new ConnectedAccounts(List.of());
+        }
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration =
+            integrationInstanceConfigurationService.getIntegrationInstanceConfiguration(
+                integrationInstance.getIntegrationInstanceConfigurationId());
+
+        List<IntegrationInstance> integrationInstances = integrationInstanceService
+            .getConnectedUserIntegrationInstancesByIntegrationId(
+                integrationInstance.getConnectedUserId(), integrationInstanceConfiguration.getIntegrationId(),
+                environment)
+            .stream()
+            .filter(IntegrationInstance::isEnabled)
+            .toList();
+
+        if (integrationInstances.isEmpty()) {
+            return new ConnectedAccounts(List.of());
+        }
+
+        Map<Long, String> connectionNames = connectionService
+            .getConnections(
+                integrationInstances.stream()
+                    .map(IntegrationInstance::getConnectionId)
+                    .toList())
+            .stream()
+            .collect(Collectors.toMap(Connection::getId, Connection::getName));
+
+        List<String> names = ConnectedAccounts.getDistinctNames(
+            integrationInstances.stream()
+                .map(IntegrationInstance::getId)
+                .toList(),
+            integrationInstances.stream()
+                .map(accountIntegrationInstance -> connectionNames.getOrDefault(
+                    accountIntegrationInstance.getConnectionId(), "Account"))
+                .toList());
+
+        List<ConnectedAccounts.ConnectedAccount> accounts = new ArrayList<>();
+
+        for (int i = 0; i < names.size(); i++) {
+            accounts.add(new ConnectedAccounts.ConnectedAccount(integrationInstances.get(i), names.get(i)));
+        }
+
+        return new ConnectedAccounts(accounts);
+    }
+
+    /**
+     * Returns the accounts that can run the workflows of the configuration of the given instance.
+     */
+    private ConnectedAccounts getConfigurationConnectedAccounts(
+        @Nullable IntegrationInstance integrationInstance, Environment environment) {
+
+        if (integrationInstance == null) {
+            return new ConnectedAccounts(List.of());
+        }
+
+        return getConnectedAccounts(integrationInstance, environment).filter(
+            accountIntegrationInstance -> Objects.equals(
+                accountIntegrationInstance.getIntegrationInstanceConfigurationId(),
+                integrationInstance.getIntegrationInstanceConfigurationId()));
+    }
+
+    /**
+     * Never guesses: with several accounts, or with a name that no longer fits, the tool asks instead of running.
+     */
+    private static AccountChoice chooseAccount(
+        @Nullable IntegrationInstance newestIntegrationInstance, ConnectedAccounts connectedAccounts,
+        Predicate<IntegrationInstance> toolEnabledPredicate, String componentName, String accountFieldName,
+        Map<String, Object> arguments) {
+
+        Object accountName = arguments.get(accountFieldName);
+
+        List<ConnectedAccounts.ConnectedAccount> accounts = connectedAccounts.accounts();
+
+        if (accounts.isEmpty() || (accounts.size() == 1 && accountName == null)) {
+            return new AccountChoice(newestIntegrationInstance, null);
+        }
+
+        ConnectedAccounts usableConnectedAccounts = connectedAccounts.filter(toolEnabledPredicate);
+
+        if (usableConnectedAccounts.accounts()
+            .isEmpty()) {
+
+            throw new IllegalStateException(
+                "This tool is switched off for every connected " + componentName + " account");
+        }
+
+        IntegrationInstance integrationInstance = usableConnectedAccounts.fetchIntegrationInstance(
+            accountName == null ? null : accountName.toString());
+
+        if (integrationInstance == null) {
+            return new AccountChoice(
+                null, usableConnectedAccounts.toAccountRequiredResponse(componentName, accountFieldName));
+        }
+
+        return new AccountChoice(integrationInstance, null);
     }
 
     private Function<Map<String, Object>, Object> getClusterElementToolCallbackFunction(
         String toolName, @Nullable String externalUserId, String componentName, int componentVersion,
         String clusterElementName, Map<String, ?> parameters, Map<String, Object> propertyDefaults,
-        @Nullable Long integrationId, long mcpServerId, Environment environment, String tenantId) {
+        @Nullable Long integrationId, long mcpToolId, String accountFieldName, long mcpServerId,
+        Environment environment, String tenantId) {
 
-        return request -> {
+        return arguments -> {
             checkMcpServerEnabled(mcpServerId);
 
             Long connectedUserId = fetchConnectedUserId(externalUserId, environment);
 
-            IntegrationInstance integrationInstance = fetchConnectedUserIntegrationInstance(
+            IntegrationInstance newestIntegrationInstance = fetchConnectedUserIntegrationInstance(
                 connectedUserId, componentName, integrationId, environment);
+
+            AccountChoice accountChoice = chooseAccount(
+                newestIntegrationInstance, getConnectedAccounts(newestIntegrationInstance, environment),
+                accountIntegrationInstance -> isToolEnabled(accountIntegrationInstance.getId(), mcpToolId),
+                componentName, accountFieldName, arguments);
+
+            if (accountChoice.accountRequiredResponse() != null) {
+                return accountChoice.accountRequiredResponse();
+            }
+
+            IntegrationInstance integrationInstance = accountChoice.integrationInstance();
+            Map<String, Object> request = ConnectedAccounts.removeField(arguments, accountFieldName);
 
             Long connectionId = integrationInstance == null ? null : integrationInstance.getConnectionId();
 
@@ -653,16 +895,31 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     private Function<Map<String, Object>, Object> getWorkflowToolCallbackFunction(
         String toolName, @Nullable String externalUserId, String componentName, long integrationId,
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow, String triggerName,
-        Map<String, ?> workflowParameters, Map<String, Object> triggerInputDefaults, long mcpServerId,
-        Environment environment, String tenantId) {
+        Map<String, ?> workflowParameters, Map<String, Object> triggerInputDefaults,
+        McpIntegrationInstanceConfigurationWorkflow mcpIntegrationInstanceConfigurationWorkflow,
+        String accountFieldName, long mcpServerId, Environment environment, String tenantId) {
 
-        return inputParameters -> {
+        return arguments -> {
             checkMcpServerEnabled(mcpServerId);
 
             Long connectedUserId = fetchConnectedUserId(externalUserId, environment);
 
-            Long integrationInstanceId = fetchConnectedUserIntegrationInstanceId(
+            IntegrationInstance newestIntegrationInstance = fetchConnectedUserIntegrationInstance(
                 connectedUserId, integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId());
+
+            AccountChoice accountChoice = chooseAccount(
+                newestIntegrationInstance, getConfigurationConnectedAccounts(newestIntegrationInstance, environment),
+                accountIntegrationInstance -> isWorkflowEnabled(
+                    accountIntegrationInstance.getId(), mcpIntegrationInstanceConfigurationWorkflow),
+                componentName, accountFieldName, arguments);
+
+            if (accountChoice.accountRequiredResponse() != null) {
+                return accountChoice.accountRequiredResponse();
+            }
+
+            IntegrationInstance integrationInstance = accountChoice.integrationInstance();
+            Long integrationInstanceId = integrationInstance == null ? null : integrationInstance.getId();
+            Map<String, Object> inputParameters = ConnectedAccounts.removeField(arguments, accountFieldName);
 
             ExternalInvocationEvent.Builder eventBuilder = ExternalInvocationEvent
                 .builder(PlatformType.EMBEDDED, ExternalInvocationSource.MCP_SERVER, ExternalInvocationKind.WORKFLOW,
@@ -887,10 +1144,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         String componentName, Environment environment, String externalUserId, long integrationId, long mcpServerId,
         String tenantId) {
 
-        String jwtToken = jwtTokenService.generateJwtToken(
-            externalUserId, integrationId, environment.ordinal(), mcpServerId, tenantId);
-
-        String setupUrl = publicUrl + "/connect.html?token=" + jwtToken;
+        String setupUrl = getSetupUrl(externalUserId, integrationId, environment, mcpServerId, tenantId);
 
         return Map.of(
             "error", "connection_required",
@@ -900,6 +1154,15 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
                 "Instruct the user to visit this link to connect their account. Present it as a markdown link " +
                 "labelled \"Connect " + componentName + "\" instead of printing the raw URL.",
             "setupUrl", setupUrl);
+    }
+
+    private String getSetupUrl(
+        String externalUserId, long integrationId, Environment environment, long mcpServerId, String tenantId) {
+
+        String jwtToken = jwtTokenService.generateJwtToken(
+            externalUserId, integrationId, environment.ordinal(), mcpServerId, tenantId);
+
+        return publicUrl + "/connect.html?token=" + jwtToken;
     }
 
     private static String getConnectedUserRequiredMessage(String componentName) {
@@ -973,5 +1236,9 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         }
 
         return null;
+    }
+
+    private record AccountChoice(
+        @Nullable IntegrationInstance integrationInstance, @Nullable Map<String, Object> accountRequiredResponse) {
     }
 }
