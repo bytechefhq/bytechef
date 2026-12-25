@@ -540,6 +540,23 @@ describe('ViewerPage', () => {
             expect(savedFiles).toEqual([]);
         });
 
+        it('shows and announces that rows are missing in the file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options, {...REQUESTS, isPartial: true});
+
+            expect(screen.getByRole('status')).toHaveTextContent(
+                /^The app prepared a file: requests\.csv\. Not all rows are in this file\.$/
+            );
+            expect(screen.getByText('Not all rows are in this file.')).toBeInTheDocument();
+
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toHaveLength(1);
+        });
+
         it('saves the file and removes the bar', async () => {
             renderPage();
 

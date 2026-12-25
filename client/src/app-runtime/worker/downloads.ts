@@ -10,6 +10,7 @@ import {
 } from '../shared/download';
 import {sendRequest} from './calls';
 import {isLinkValue} from './links';
+import {findNote} from './summaries';
 
 type ColumnType = string | {key: string; title?: unknown};
 
@@ -121,5 +122,5 @@ function toTable({columns, rows}: TableContentType) {
         cells.push(keys.map((key) => toCell(row[key])));
     }
 
-    return {columns: headers, rows: cells};
+    return {columns: headers, ...(findNote(rows) && {isPartial: true as const}), rows: cells};
 }
