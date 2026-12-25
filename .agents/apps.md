@@ -587,8 +587,9 @@ own context object is shared by its parallel requests.
   `NumberColumnValues` of `platform-data-table-api` before it is expanded: 400 `APP_DATA_TABLE_REQUEST_INVALID`.
 - `APP_DISABLED` is 409 here and 403 on `/api/app/v1`. Other statuses come from `AppErrorStatuses`.
 - `AppTableCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
-  ids included, as decimal text. That is every whole number beyond 9007199254740991 in either direction. `rowId` accepts
-  both forms. The calls of a standalone app get the same answers.
+  ids included, as decimal text. That includes every whole number beyond 9007199254740991 in either direction, and a
+  decimal number with more digits than a JavaScript number keeps. `rowId` accepts both forms. The calls of a standalone
+  app get the same answers.
 - The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
   window on each node, failed calls included; 429 carries `Retry-After`. The table calls of a standalone app are counted by
   the same `AppCallRateLimiter` (**Data tables of standalone apps**).
@@ -814,7 +815,8 @@ the content type (415) and `rows` itself, without `consumes` and `@RequestParam`
   needs a person). `columns` and `links` are those of the need that answers `READ`.
 - **Adding an owner column to a table in use.** Without a deployment connection only the deployed version counts, so the calls
   stop between the new code and the new version. A second key for the same table avoids it: the README of the SDK
-  (`library/README.md`, "Data tables") has the steps.
+  (`library/README.md`, "Data tables") has the steps. The old key keeps opening all rows with `ALL` until no live version
+  has it. Rows written before have no owner, so `OWN` returns them to nobody until somebody fills the column.
 
 ## Needs and accepting a draft
 
@@ -890,7 +892,13 @@ listeners), so a refusal leaves the deployment unchanged.
   (`AppTableVisitors`; an app without an instance in the target counts with the mode a new instance gets).
 - **Sign-in in the deployment review.** `appVersions` names the tables each version needs (`neededTables`: key, owner
   column, `CALLER_ID` columns, never a constant), with the right of the version itself. The review of a deployment warns
-  about sign-in from it, also when every need is confirmed, and that warning does not block the deployment.
+  about sign-in from it, also when every need is confirmed, and that warning does not block the deployment. For a
+  switched-off app the sentence goes on: "This table needs sign-in, which is switched off for this app, so its calls will
+  fail once the app is switched on."
+- **The same sentences in four places.** What visitors can do with a table is worded in `appTableVisitorTexts.ts` and
+  `appLinkTexts.ts` of the client, `AppTableVisitors` of the promotion and `AppTableWarnings` of the CLI.
+  `AppTableVisitorsTest` and `AppTableWarningsTest` read the constants of the client files and fail when a sentence
+  differs. The CLI and the promotion leave out the longer form for a switched-off app.
 
 ## The preview
 
@@ -942,8 +950,12 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   is online and the one whose release is running. The preview uses the accepted needs of the draft. Each need takes the
   confirmed row that matches it (`AppNeedRules.match`). When no row is equal and the wider ones have different fillings,
   none is taken and the call fails as not bound. `ConfirmedNeedDTO.usedByLiveVersion` says whether a live version uses a
-  row. A filling that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's
-  `*_UNAVAILABLE`.
+  row, and `liveNeeds` lists the needs of those versions as they declare them (for the preview the accepted need of the
+  draft), in GraphQL and in REST. They can differ from the confirmed need: a version that only adds an owner column is
+  still covered by the need confirmed before. The dialog of the sign-in mode, `app status` and `app confirm` therefore
+  describe `liveNeeds`. The dialog says nothing about a row no live version uses; `app confirm` describes such a row by its
+  own need. A filling that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the
+  kind's `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
 
@@ -2220,7 +2232,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   link file does not count) finds the app's instance through
   `GET /project-deployments/{id}/apps` and sends `POST /app-instances/{id}/confirmed-needs` with the same fill options.
   When a table is among the confirmed needs it then reads the instance and prints on standard error what visitors can do
-  with each table of a standalone app, and which one needs sign-in while it is `NONE`. The exit code stays 0.
+  with each table of a standalone app, and which one needs sign-in while it is `NONE`. A row in use is described by its
+  `liveNeeds`, another one by its own need. The exit code stays 0.
 - **Instance resolution** (`AppCommandSupport`): `--project-deployment` names the app's instance in that project
   deployment and `--instance-id` an instance directly, the preview included. `GET /apps/{id}` never lists the preview, so
   without either option `link`, and `status` in a directory that is not linked, take it from `GET /apps/{id}/preview` in
@@ -2763,9 +2776,12 @@ Everything below is still true. Add a limit here, not in the section it came fro
   of the app API. A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted.
 - The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
   no `loadAll`.
-- `automation app confirm` can only warn about the needs that are confirmed. When a version only adds an owner column, the
-  need confirmed before still covers it, so the CLI says that the table needs sign-in only in `app status` after the
-  deployment. The review of the deployment in ByteChef says it before.
+- `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
+  When that version only adds an owner column, the need confirmed before still covers it, so the CLI says that the table
+  needs sign-in only in `app status` after the deployment. The review of the deployment in ByteChef says it before.
+- With sign-in off, going back from a version with an owner column to an older one without it opens everybody's rows to
+  visitors. When the older need is still confirmed, the review of the deployment doesn't say so.
+- The panel of a deployed app describes each confirmed need as it was confirmed, not by its `liveNeeds`.
 
 ### Linked data tables
 
