@@ -21,17 +21,20 @@ import com.bytechef.automation.configuration.exception.WorkspaceApiKeyErrorType;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.facade.ApiKeyFacade;
 import com.bytechef.platform.security.service.ApiKeyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * @author Ivica Cardic
@@ -67,7 +70,8 @@ public class WorkspaceApiKeyFacadeImpl implements WorkspaceApiKeyFacade {
 
         if (!permissionService.hasOwnWorkspaceRole(workspaceId, apiKey.getEnvironment())) {
             throw new ConfigurationException(
-                "You have no role in this environment. Add one first, then create the API key.",
+                "You have no role in the %s environment. Add one first, then create the API key.".formatted(
+                    getEnvironmentLabel(apiKey.getEnvironment())),
                 WorkspaceApiKeyErrorType.OWNER_WITHOUT_ROLE_IN_ENVIRONMENT);
         }
 
@@ -103,5 +107,11 @@ public class WorkspaceApiKeyFacadeImpl implements WorkspaceApiKeyFacade {
             .stream()
             .filter(apiKey -> workspaceApiKeyIds.contains(apiKey.getId()))
             .toList();
+    }
+
+    private static String getEnvironmentLabel(Environment environment) {
+        String environmentName = environment.name();
+
+        return StringUtils.capitalize(environmentName.toLowerCase(Locale.ROOT));
     }
 }
