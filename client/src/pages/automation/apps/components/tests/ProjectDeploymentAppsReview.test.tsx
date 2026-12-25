@@ -21,6 +21,7 @@ const hoisted = vi.hoisted(() => ({
             needHash: string;
         }>
     >,
+    neededTables: [] as Record<string, unknown>[],
     neededWorkflows: [] as {projectUuid: string; workflowUuid: string}[],
     versionWorkflows: {} as Record<number, unknown[]>,
 }));
@@ -115,6 +116,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                       gitCommitSha: null,
                       gitRef: null,
                       id: `${variables.appId}-${projectVersion}`,
+                      neededTables: hoisted.neededTables,
                       neededWorkflows: hoisted.neededWorkflows,
                       projectVersion,
                   })),
@@ -197,6 +199,7 @@ describe('ProjectDeploymentAppsReview', () => {
         hoisted.failing = [];
         hoisted.loading = [];
         hoisted.loadingMissingNeedsVersions = [];
+        hoisted.neededTables = [];
         hoisted.neededWorkflows = [];
         hoisted.versionWorkflows = {};
         hoisted.missingNeeds = {
@@ -354,6 +357,79 @@ describe('ProjectDeploymentAppsReview', () => {
             expect(screen.queryByText('table "stock"')).not.toBeInTheDocument();
             expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('for a table that is confirmed', () => {
+        const signInSentence = 'This table needs sign-in, which is switched off for this app.';
+
+        const ownedTable = {callerIdColumns: [], key: 'stock', ownerColumn: 'owner_id'};
+
+        const useNeededTables = (neededTables: Record<string, unknown>[], overrides: Record<string, unknown> = {}) => {
+            hoisted.appInstances = [
+                appInstance({
+                    app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+                    hostingTarget: 'SELF_HOSTED',
+                    id: '13',
+                    ...overrides,
+                }),
+            ];
+            hoisted.failing = [];
+            hoisted.missingNeeds = {};
+            hoisted.neededTables = neededTables;
+        };
+
+        const renderQuietReview = (onBlockedChange = vi.fn()) =>
+            renderReview(onBlockedChange, 8, [...VERSION_WORKFLOWS, callableWorkflow('approve-workflow')]);
+
+        it('appears for the missing sign-in alone and does not block the deploy', async () => {
+            useNeededTables([
+                ownedTable,
+                {callerIdColumns: ['created_by'], key: 'notes', ownerColumn: null},
+                {callerIdColumns: [], key: 'open', ownerColumn: null},
+            ]);
+
+            const onBlockedChange = vi.fn();
+
+            renderQuietReview(onBlockedChange);
+
+            expect(screen.getAllByText(signInSentence)).toHaveLength(2);
+            expect(screen.getByText('table "stock"').nextElementSibling).toHaveTextContent(signInSentence);
+            expect(screen.getByText('table "notes"').nextElementSibling).toHaveTextContent(signInSentence);
+            expect(screen.queryByText('table "open"')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Confirm needs'})).not.toBeInTheDocument();
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+        });
+
+        it.each([
+            ['with sign-in', {userAuthMode: 'REQUIRED'}],
+            ['that ByteChef runs', {hostingTarget: 'BYTECHEF'}],
+            ['that is switched off', {enabled: false}],
+        ])('does not appear for an app %s', (_label, overrides) => {
+            useNeededTables([ownedTable], overrides);
+
+            renderQuietReview();
+
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+            expect(screen.queryByRole('listitem', {name: 'Customer portal'})).not.toBeInTheDocument();
+        });
+
+        it('says it once for a table that is not confirmed either', () => {
+            useNeededTables([ownedTable]);
+
+            hoisted.missingNeeds = {
+                '13': [
+                    {
+                        ...missingNeed('table', 'stock'),
+                        need: {columns: {}, operations: ['READ'], ownerColumn: 'owner_id', tableName: 'stock'},
+                    },
+                ],
+            };
+
+            renderQuietReview();
+
+            expect(screen.getAllByText(signInSentence)).toHaveLength(1);
         });
     });
 
