@@ -2777,8 +2777,9 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
   no `loadAll`.
 - `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
-  When that version only adds an owner column, the need confirmed before still covers it, so the CLI says that the table
-  needs sign-in only in `app status` after the deployment. The review of the deployment in ByteChef says it before.
+  When that version only adds an owner column, the need confirmed before still covers it. Unless `confirm` names the table
+  again with `--table`, the CLI says that the table needs sign-in only in `app status` after the deployment. The review of
+  the deployment in ByteChef says it before.
 - With sign-in off, going back from a version with an owner column to an older one without it opens everybody's rows to
   visitors. When the older need is still confirmed, the review of the deployment doesn't say so.
 
