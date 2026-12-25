@@ -69,6 +69,7 @@ const Toggle = ({id, pressed, onPressedChange}: ToggleProps) => (
 );
 
 interface DialogProps {
+    accountName?: string;
     apiFetch?: ApiFetch;
     closeDialog: () => void;
     mode?: 'dark' | 'light';
@@ -89,6 +90,7 @@ interface DialogProps {
     isOAuth2?: boolean;
     isOpen: boolean;
     loading?: boolean;
+    onAccountNameChange?: (accountName: string) => void;
     mapObjectFields?: MapObjectFieldsType;
     mergedMcpTools?: MergedMcpToolType[];
     mergedMcpWorkflows?: MergedWorkflowType[];
@@ -100,6 +102,8 @@ interface DialogProps {
 }
 
 const ConnectDialog = ({
+    accountName = '',
+    onAccountNameChange,
     apiFetch,
     closeDialog,
     mode = 'light',
@@ -171,6 +175,8 @@ const ConnectDialog = ({
                     </main>
                 ) : integration ? (
                     <DialogContent
+                        accountName={accountName}
+                        onAccountNameChange={onAccountNameChange}
                         closeDialog={closeDialog}
                         executeAction={executeAction}
                         workflowsView={workflowsView}
@@ -429,6 +435,8 @@ const DialogToolsContainer = ({
 };
 
 interface DialogContentProps {
+    accountName: string;
+    onAccountNameChange?: (accountName: string) => void;
     closeDialog: () => void;
     executeAction?: ExecuteActionFunction;
     workflowsView?: boolean;
@@ -455,6 +463,8 @@ interface DialogContentProps {
 type TabType = 'tools' | 'workflows';
 
 const DialogContent = ({
+    accountName,
+    onAccountNameChange,
     executeAction,
     workflowsView = false,
     form,
@@ -491,6 +501,26 @@ const DialogContent = ({
     return (
         <main className={styles.dialogContent}>
             {!workflowsView && <p>{integration.description}</p>}
+
+            {!workflowsView && onAccountNameChange && (
+                <fieldset className={styles.dialogInputField}>
+                    <label htmlFor="connection-account-name">Account name</label>
+
+                    <input
+                        aria-describedby="connection-account-name-hint"
+                        id="connection-account-name"
+                        maxLength={100}
+                        onChange={(event) => onAccountNameChange(event.target.value)}
+                        placeholder="Work"
+                        type="text"
+                        value={accountName}
+                    />
+
+                    <span id="connection-account-name-hint">
+                        Optional. Helps you and your assistant tell your accounts apart.
+                    </span>
+                </fieldset>
+            )}
 
             {!workflowsView && form && (
                 <form id="form">

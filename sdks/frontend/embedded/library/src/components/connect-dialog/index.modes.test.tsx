@@ -125,6 +125,136 @@ describe('useConnectDialog connection-only mode', () => {
         expect(onConnected).toHaveBeenCalledWith(43, 430);
     });
 
+    it('adds another account next to one whose credentials are invalid instead of replacing it', async () => {
+        const invalidInstance = {connectionId: 70, credentialStatus: 'INVALID', id: 7};
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([invalidInstance])))
+            .mockResolvedValueOnce(jsonResponse(43))
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([invalidInstance, {connectionId: 430, id: 43}])));
+
+        global.fetch = fetchMock;
+
+        const onConnected = vi.fn();
+
+        const {result} = renderHook(() =>
+            useConnectDialog({
+                baseUrl: 'https://api.example.com',
+                connectionOnly: true,
+                integrationId: '12',
+                jwtToken: 'ey',
+                newConnection: true,
+                onConnected,
+            })
+        );
+
+        await act(async () => result.current.openDialog());
+
+        expect(lastRenderedProps(renderMock).title).toBeUndefined();
+
+        await act(async () => triggerOAuth2Code('abc'));
+
+        expect(fetchMock.mock.calls[1][0]).toBe('https://api.example.com/api/embedded/v1/integrations/12/instances');
+        expect(onConnected).toHaveBeenCalledWith(43, 430);
+    });
+
+    it('starts with an empty connection form in the full dialog when asked for a new connection', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([{connectionId: 70, id: 7}])))
+            .mockResolvedValueOnce(jsonResponse(43))
+            .mockResolvedValueOnce(
+                jsonResponse(
+                    slackIntegration([
+                        {connectionId: 70, id: 7},
+                        {connectionId: 430, id: 43},
+                    ])
+                )
+            );
+
+        global.fetch = fetchMock;
+
+        const onConnected = vi.fn();
+
+        const {result} = renderHook(() =>
+            useConnectDialog({
+                baseUrl: 'https://api.example.com',
+                integrationId: '12',
+                jwtToken: 'ey',
+                newConnection: true,
+                onConnected,
+            })
+        );
+
+        await act(async () => result.current.openDialog());
+
+        expect(lastRenderedProps(renderMock).workflowsView).toBe(false);
+        expect(lastRenderedProps(renderMock).integrationInstanceId).toBeUndefined();
+
+        await act(async () => triggerOAuth2Code('abc'));
+
+        expect(lastRenderedProps(renderMock).workflowsView).toBe(true);
+        expect(lastRenderedProps(renderMock).integrationInstanceId).toBe(43);
+        expect(lastRenderedProps(renderMock).isOpen).toBe(true);
+        expect(onConnected).toHaveBeenCalledWith(43, 430);
+    });
+
+    it('sends the name given to another account', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([{connectionId: 70, id: 7}])))
+            .mockResolvedValueOnce(jsonResponse(43))
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([{connectionId: 430, id: 43}])));
+
+        global.fetch = fetchMock;
+
+        const {result} = renderHook(() =>
+            useConnectDialog({
+                baseUrl: 'https://api.example.com',
+                integrationId: '12',
+                jwtToken: 'ey',
+                newConnection: true,
+            })
+        );
+
+        await act(async () => result.current.openDialog());
+
+        expect(lastRenderedProps(renderMock).accountName).toBe('');
+
+        await act(async () => lastRenderedProps(renderMock).onAccountNameChange(' Work '));
+
+        expect(lastRenderedProps(renderMock).accountName).toBe(' Work ');
+
+        await act(async () => triggerOAuth2Code('abc'));
+
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body).connection).toEqual({
+            name: 'Work',
+            parameters: {code: 'abc'},
+        });
+    });
+
+    it('does not ask for a name when connecting the first account', async () => {
+        global.fetch = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([])))
+            .mockResolvedValueOnce(jsonResponse(42))
+            .mockResolvedValueOnce(jsonResponse(slackIntegration([{connectionId: 420, id: 42}])));
+
+        const {result} = renderHook(() =>
+            useConnectDialog({baseUrl: 'https://api.example.com', integrationId: '12', jwtToken: 'ey'})
+        );
+
+        await act(async () => result.current.openDialog());
+
+        expect(lastRenderedProps(renderMock).onAccountNameChange).toBeUndefined();
+
+        await act(async () => triggerOAuth2Code('abc'));
+
+        expect(JSON.parse(vi.mocked(global.fetch).mock.calls[1][1]?.body as string).connection).toEqual({
+            parameters: {code: 'abc'},
+        });
+    });
+
     it('creates an instance, reports its connection id and closes instead of showing workflows', async () => {
         const fetchMock = vi
             .fn()
