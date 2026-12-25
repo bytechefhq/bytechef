@@ -41,6 +41,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
+import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -83,6 +84,9 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
+
+    @MockitoSpyBean
+    private AppInstanceClients appInstanceClients;
 
     @MockitoSpyBean
     private AppProjectAccess appProjectAccess;
@@ -905,6 +909,24 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         EnvironmentPromotionPreview currentPreview = preview(sourceProjectDeploymentId);
 
         promote(sourceProjectDeploymentId, currentPreview.destructiveChangesHash());
+    }
+
+    @Test
+    void testAnAppThatIsNewInTheTargetNeedsNoSignInSentenceWhereSignInIsTheDefault() {
+        TableNeed ownedNeed = new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "owner_id", ColumnType.STRING),
+            Set.of(AppDataTableOperation.READ), "owner_id", List.of(), Map.of());
+
+        long appId = createStandaloneApp("Portal");
+
+        long sourceProjectDeploymentId = deploy(
+            publishTableNeeds(appId, Map.of("requests", ownedNeed)), Environment.DEVELOPMENT);
+
+        doReturn(AppUserAuthMode.REQUIRED).when(appInstanceClients)
+            .getDefaultUserAuthMode();
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Starts switched off in Staging. May newly use in Staging once confirmed there: table requests");
     }
 
     @Test
