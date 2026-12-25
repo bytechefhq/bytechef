@@ -952,10 +952,10 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   none is taken and the call fails as not bound. `ConfirmedNeedDTO.usedByLiveVersion` says whether a live version uses a
   row, and `liveNeeds` lists the needs of those versions as they declare them (for the preview the accepted need of the
   draft), in GraphQL and in REST. They can differ from the confirmed need: a version that only adds an owner column is
-  still covered by the need confirmed before. The dialog of the sign-in mode, `app status` and `app confirm` therefore
-  describe `liveNeeds`. The dialog says nothing about a row no live version uses; `app confirm` describes such a row by its
-  own need. A filling that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the
-  kind's `*_UNAVAILABLE`.
+  still covered by the need confirmed before. The dialog of the sign-in mode, the panel of a deployed standalone app,
+  `app status` and `app confirm` therefore describe `liveNeeds`. The dialog, the panel and `app confirm` describe a row no
+  live version uses by its own need. The panel's title and details of a row stay those of the confirmed need. A filling
+  that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
 
@@ -2781,7 +2781,6 @@ Everything below is still true. Add a limit here, not in the section it came fro
   needs sign-in only in `app status` after the deployment. The review of the deployment in ByteChef says it before.
 - With sign-in off, going back from a version with an owner column to an older one without it opens everybody's rows to
   visitors. When the older need is still confirmed, the review of the deployment doesn't say so.
-- The panel of a deployed app describes each confirmed need as it was confirmed, not by its `liveNeeds`.
 
 ### Linked data tables
 
