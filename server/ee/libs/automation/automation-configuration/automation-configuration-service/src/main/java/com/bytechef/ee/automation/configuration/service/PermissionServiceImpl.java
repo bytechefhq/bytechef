@@ -394,7 +394,7 @@ public class PermissionServiceImpl implements PermissionService {
         }
 
         if (environment.isPresent()) {
-            return !isOutsideApiKeyEnvironment(environment.get()) &&
+            return !isAfterApiKeyEnvironment(environment.get()) &&
                 hasWorkspaceScope(workspaceId.getAsLong(), scope, environment.get());
         }
 
@@ -1150,6 +1150,12 @@ public class PermissionServiceImpl implements PermissionService {
         return scopeNames.stream()
             .filter(apiKeyScopeNames::contains)
             .collect(Collectors.toSet());
+    }
+
+    private static boolean isAfterApiKeyEnvironment(Environment environment) {
+        return ApiKeyBoundPrincipal.fetchCurrent()
+            .filter(apiKeyBoundPrincipal -> environment.compareTo(apiKeyBoundPrincipal.environment()) > 0)
+            .isPresent();
     }
 
     private static boolean isOutsideApiKeyEnvironment(Environment environment) {

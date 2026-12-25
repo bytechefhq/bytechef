@@ -1999,7 +1999,7 @@ class PermissionServiceIntTest {
     }
 
     @Test
-    void testApiKeyIsDeniedForAResourceOfAnotherEnvironment() {
+    void testApiKeyIsDeniedForAResourceOfALaterEnvironment() {
         addMember(WorkspaceRole.ADMIN);
 
         PermissionService resourcePermissionService = createPermissionService(
@@ -2016,6 +2016,38 @@ class PermissionServiceIntTest {
         authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
 
         assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isFalse();
+    }
+
+    @Test
+    void testApiKeyReachesAResourceOfAnEarlierEnvironmentWithTheScopeInBoth() {
+        addMember(WorkspaceRole.ADMIN);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            List.of(resolver("Connection", ResourceOwner.ofWorkspace(workspaceId))),
+            List.of(environmentResolver("Connection", Optional.of(Environment.STAGING))),
+            mock(EmbeddedScopeCacheService.class));
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isTrue();
+    }
+
+    @Test
+    void testApiKeyReachesAResourceOfAnEarlierEnvironmentOnlyWithTheScopesOfBothRoles() {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            List.of(resolver("Connection", ResourceOwner.ofWorkspace(workspaceId))),
+            List.of(environmentResolver("Connection", Optional.of(Environment.DEVELOPMENT))),
+            mock(EmbeddedScopeCacheService.class));
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isTrue();
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isFalse();
     }
 
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
