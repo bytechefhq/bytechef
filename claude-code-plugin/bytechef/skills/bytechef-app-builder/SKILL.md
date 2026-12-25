@@ -35,12 +35,17 @@ For each thing the app needs, take the first option that fits:
 Going past option 1 states why, in the reply to the user. An endpoint keeps the logic in a ByteChef workflow an admin
 can see, change, disable and reuse; an action called from app code hard-wires it into the app.
 
+Rows of a data table that the app only shows or changes need no endpoint: a table need reads and writes them directly,
+and that needs no reason. As soon as there is logic, a check or a side effect, such as an email for each new row, it
+belongs in a workflow behind an endpoint again.
+
 | The app needs… | Build | App uses |
 |---|---|---|
 | Logic answering within a request | `apiPlatform/v1/newApiRequest` workflow → collection endpoint, an API collection need | `api.call` |
 | A long or approval-waiting run | Call-workflow workflow, a workflow need | `workflows.execute` + poll |
 | A one-off job it starts and doesn't wait for | Call-workflow workflow, a workflow need | `workflows.execute` with `waitSeconds: 0` + poll |
-| Periodic work | Schedule-triggered workflow writing to a data table + an API endpoint reading it | `api.call` on the read endpoint |
+| Rows of a data table that the app shows or changes, without further logic | a table need | `tables.own.list`, `tables.all.list`, `insert`, `update`, `delete`, `summarize`, `options` |
+| Periodic work | Schedule-triggered workflow writing to a data table + a table need, or an API endpoint reading it | `tables.all.list`, or `api.call` on the read endpoint |
 | One operation, nothing else | a connection need | action |
 | Its own local LLM calling tools | a connection need | tools |
 | A raw API call no action covers | (none) | proxy |
@@ -75,7 +80,7 @@ is changed in the file, never with `updateWorkflow`.
 
 ## The app
 
-<!-- transport: cli uses: configure, automation app create, automation app link, automation app list, automation app instance list, automation app status, automation connection list, automation app key rotate, automation app needs set, automation app needs list, automation app commit set, automation app preview set, automation app confirm -->
+<!-- transport: cli uses: configure, automation app create, automation app link, automation app list, automation app instance list, automation app status, automation connection list, automation data-table list, automation app key rotate, automation app needs set, automation app needs list, automation app commit set, automation app preview set, automation app confirm -->
 Configure the CLI once with the DEVELOPMENT automation API key, then run the app commands in the app's directory.
 The commands that change an app's draft, needs, commit or preview (`create`, `link`, `needs set`,
 `commit set`, `preview set`, `key rotate --preview`), `needs list` and `automation connection list` refuse any
@@ -118,7 +123,8 @@ bytechef automation app status --profile dev
   names the file to write it to.
 
 **The app's needs.** The needs are what the app's code calls, each under the key the code uses: `workflows`,
-`connections` and `apiCollections`, or for an app that runs in ByteChef `workflows` and `tables`. They live on the app's draft and ship with the project's next version.
+`connections`, `apiCollections` and `tables`, or for an app that runs in ByteChef only `workflows` and `tables`. They
+live on the app's draft and ship with the project's next version.
 
 - `bytechef automation app needs set --file needs.json` replaces the draft's needs with the file's (`-` reads standard
   input). A workflow need holds `projectUuid` and `workflowUuid`, both listed by `listAppCallableWorkflows`; an API
@@ -149,8 +155,43 @@ bytechef automation app status --profile dev
   }
   ```
 
-- A table need of an app that runs in ByteChef lists a link to another data table in `columns` as `LINK` and in
-  `links`, with the columns of the linked table the app may show and the text column it shows as the name:
+- A table need names the data table, the columns the app may read with their types, the operations (`READ`, `CREATE`,
+  `UPDATE`, `DELETE`) and the columns it may write. For example, requests that each belong to the person who made them:
+
+  ```json
+  {
+    "tables": {
+      "requests": {
+        "tableName": "requests",
+        "columns": {"title": "STRING", "status": "STRING"},
+        "operations": ["READ", "CREATE"],
+        "ownerColumn": "owner",
+        "writableColumns": ["title"]
+      }
+    }
+  }
+  ```
+
+  - **Rows that belong to a person get an `ownerColumn`,** a `STRING` or `NUMBER` column of the table that is not in
+    `writableColumns`. ByteChef writes the signed-in person's id into it and shows each person only their own rows. The
+    code then calls `tables.own`. Leave `ownerColumn` out only for rows that are the same for everybody, and call
+    `tables.all`. ByteChef refuses the call that does not fit the need.
+  - `tables.own` needs a signed-in person, so it does not work in an app whose sign-in mode is `NONE`.
+  - **Ask before you pass `--accept` for a table without an `ownerColumn`.** In an app on its own host, whoever the app
+    lets in can see its rows when the need allows `READ`, and add, change or delete them when it allows `CREATE`,
+    `UPDATE` or `DELETE`. With sign-in mode `NONE` or `OPTIONAL` that can be anyone who reaches the app. Say this to the
+    person with the name of the table and the operations, ask whether that is meant, and wait for the answer.
+  - Your server functions decide who may call: one that lists rows is open to everyone who can reach the app unless it
+    checks `context.user`.
+  - All visitors without a sign-in share one limit of calls per minute. Keep the rows a public page shows for a while in
+    the app's server instead of asking ByteChef for each visitor.
+- **Adding an owner column to a table the app already uses.** Change the code from `all` to `own` in the same commit as
+  the need. Without a deployment connection, the calls for that table stop between the new code and the new version. To
+  avoid the gap, add a second key for the same table with the `ownerColumn`, move the deployment to that version first,
+  then release the code that calls the new key with `own`, and remove the old key in a later version. The old key must
+  not write the owner column.
+- A table need lists a link to another data table in `columns` as `LINK` and in `links`, with the columns of the linked
+  table the app may show and the text column it shows as the name:
 
   ```json
   {
@@ -169,7 +210,7 @@ bytechef automation app status --profile dev
   ```
 
   A link in `writableColumns` lets everyone who can use the app search and read these columns of every row of the linked
-  table. Tell the person before you pass `--accept`.
+  table, also when the need has an `ownerColumn`. Tell the person before you pass `--accept`.
 - `--connection crm=hubspot:1` declares a connection need without a file. It names no actions and tools, so it allows no
   call until a file names them. A connection need names its component,
   connection version, the actions for the app's code (`actionNames`), the tools for the app's own AI (`toolNames`)
@@ -178,7 +219,9 @@ bytechef automation app status --profile dev
 - The needs stay unaccepted until someone who may manage apps accepts them: `--accept` on `needs set`, or a person
   in ByteChef. `preview set` fills accepted needs only. The project's next version leaves out an app that was never
   accepted, and an app that changed since it was accepted stops the publish. Show the person the needs and pass `--accept` once they agreed.
-- `bytechef automation app preview set` fills the needs for the preview, by key: `--table items=<data table id>`,
+- `bytechef automation app preview set` fills the needs for the preview, by key: `--table requests=<data table id>`
+  (`bytechef automation data-table list` shows the ids; filling a table of an app on its own host needs
+  `DATA_TABLE_VIEW`, and `DATA_TABLE_EDIT` when the need writes),
   `--connection crm=<connection id>`, `--api-collection orders=<collection id>` and `--deployment
   onboard=<project deployment id>` for a workflow of another project. Workflows of the app's own project need no
   choice; `--workflow-deployment <project deployment id>` names the deployment the preview runs them in. What
@@ -190,7 +233,10 @@ bytechef automation app status --profile dev
   `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <project version>` and the same
   `--table`, `--connection`, `--api-collection` and `--deployment` options as `preview set`. Then a person switches the
   app on, on the **Apps** tab of the deployment; no command does that. Both stay their decision outside DEVELOPMENT.
-- Then `npm run -s bytechef:status` in the app shows what it may call.
+- Then `npm run -s bytechef:status` in the app shows the endpoints, connections, actions, tools and workflows it may
+  call. It does not list data tables: `bytechef automation app status` shows those, whether each is filled, and a
+  warning for each one that visitors can reach or that needs sign-in while it is off. Pass these warnings on to the
+  person.
 <!-- /transport -->
 
 ## Publishing and releases
@@ -389,20 +435,22 @@ endpoint before relying on it. The app's need stays filled. New endpoints in the
 
 ## Scheduled work
 
-Periodic work runs on a schedule trigger and writes its results to a ByteChef data table; the app reads them through
-an API endpoint whose workflow queries that table. The app never starts a scheduled workflow.
+Periodic work runs on a schedule trigger and writes its results to a ByteChef data table. The app reads them through a
+table need with `READ` alone, or through an API endpoint whose workflow queries that table when the results need logic
+first. The app never starts a scheduled workflow.
 
 1. Create the table with `createAppDataTable` (`baseName` in snake_case, `columns: [{name, type}]`; types `STRING`,
    `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`, `BOOLEAN`). It refuses a `baseName` that already exists; on a re-run,
    reuse that table.
 2. Write the scheduled workflow as a file with `"kind": "SCHEDULED"`: a schedule trigger, then
    `dataTable/v1/createRecords` or `dataTable/v1/updateRecord` with `table` = the `baseName`.
-3. Write the read workflow as a file with `"kind": "API_ENDPOINT"`, reading with `dataTable/v1/findRecords`.
+3. With a table need, declare and fill it ([The app's needs](#the-app)) and skip step 6. With an endpoint, write the read
+   workflow as a file with `"kind": "API_ENDPOINT"`, reading with `dataTable/v1/findRecords`.
 4. Apply the directory and publish it.
 5. Deploy with `deployProject`, passing the scheduled workflow's `workflowUuid` in `enabledWorkflows`, so only the
    schedule you meant starts. `deployProject` does not touch API endpoint workflows; they run on the collection's own
    deployment.
-6. Create the collection with `createAppApiCollection` (or reuse the app's collection) and the read endpoint with
+6. For an endpoint, create the collection with `createAppApiCollection` (or reuse the app's collection) and the read endpoint with
    `createAppApiEndpoint`, then declare and fill the collection need as in the API endpoint steps. On `arming failed` do not
    create it again; a person must enable it, as in the API endpoint steps.
 
@@ -417,7 +465,7 @@ Schedules are enabled only in DEVELOPMENT by this loop; staging and production s
 Use a Call-workflow need when an API endpoint does not fit: a run that takes long, waits for an approval, or runs in
 the background, started by the app, which does not wait (`workflows.execute(key, input, {waitSeconds: 0})` answers at
 once with a `runId`; the app polls `workflows.getRun`). A result that is large or must outlive run retention is also
-written to a data table and read through an API endpoint. An app calls a ByteChef workflow only when the workflow is
+written to a data table and read through a table need or an API endpoint. An app calls a ByteChef workflow only when the workflow is
 app-callable: its trigger is the Call-workflow trigger (`workflow/v1/newWorkflowCall`) with an `inputSchema` (a string
 holding a JSON Schema) describing every value the app sends. A final `workflow/v1/responseToWorkflowCall` task with an
 `outputSchema` (also a string holding a JSON Schema) describes what the app gets back; without it the app receives
