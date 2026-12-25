@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => ({
     scopes: ['WORKSPACE_MEMBER_MANAGE'] as string[],
     scopesByEnvironment: {} as Record<string, string[]>,
     setEnvironmentRoleMutate: vi.fn(),
+    tenantUsers: [{email: 'existing@example.com', id: 5}] as unknown[],
     updateWorkspaceUserRoleMutate: vi.fn(),
     workspaceUsers: [] as unknown[],
 }));
@@ -72,7 +73,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
         return {mutate: hoisted.updateWorkspaceUserRoleMutate};
     }),
-    useUsersQuery: vi.fn(() => ({data: {users: {content: [{email: 'existing@example.com', id: 5}]}}})),
+    useUsersQuery: vi.fn(() => ({data: {users: {content: hoisted.tenantUsers}}})),
     useWorkspaceUsersQuery: vi.fn(() => ({data: {workspaceUsers: hoisted.workspaceUsers}, isLoading: false})),
 }));
 
@@ -141,6 +142,7 @@ describe('WorkspaceUsers', () => {
         hoisted.scopesByEnvironment = {};
         hoisted.loadingScopeEnvironments = [];
         hoisted.failedScopeEnvironments = [];
+        hoisted.tenantUsers = [{email: 'existing@example.com', id: 5}];
         hoisted.workspaceUsers = [member];
         hoisted.customRoles = [{id: '900', name: 'Deployer', scopes: ['WORKFLOW_VIEW']}];
 
@@ -198,6 +200,32 @@ describe('WorkspaceUsers', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Invite User'}));
 
         expect(screen.getByRole('tab', {name: 'Add existing user'})).toBeInTheDocument();
+    });
+
+    it('offers a tenant admin with only an inherited entry, but not a member, for adding', async () => {
+        hoisted.authorities = ['ROLE_ADMIN'];
+        hoisted.tenantUsers = [
+            {email: 'member@example.com', id: 10},
+            {email: 'owner@example.com', id: 99},
+            {email: 'existing@example.com', id: 5},
+        ];
+        hoisted.workspaceUsers = [member, inheritedAdmin];
+
+        render(<WorkspaceUsers />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Invite User'}));
+        await userEvent.click(screen.getByRole('tab', {name: 'Add existing user'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'User'}));
+
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'owner@example.com',
+            'existing@example.com',
+        ]);
+
+        await userEvent.click(screen.getByRole('option', {name: 'owner@example.com'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Add'}));
+
+        expect(hoisted.addWorkspaceUserMutate).toHaveBeenCalledWith({role: 'EDITOR', userId: '99', workspaceId: '7'});
     });
 
     it('withholds the add-existing-user tab from a stale admin account with no session', async () => {
