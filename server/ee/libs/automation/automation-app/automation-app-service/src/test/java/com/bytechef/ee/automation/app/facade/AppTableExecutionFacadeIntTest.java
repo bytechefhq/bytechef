@@ -481,6 +481,24 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
+    void testAWholeNumberThatJavaScriptCannotHoldIsStoredAndFoundExactly() throws Exception {
+        String answer = getAnswer(
+            "{\"method\":\"insert\",\"key\":\"requests\",\"values\":{\"amount\":9007199254740993}}");
+
+        assertThat(answer).contains("\"amount\":\"9007199254740993\"");
+
+        String listBody = "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"conditions\":[[" +
+            "{\"column\":\"amount\",\"operation\":\"EQUALS\",\"value\":%s}]]}}";
+
+        performCall(listBody.formatted("9007199254740993"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+        performCall(listBody.formatted("9007199254740992"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void testInsertRefusesValueTheColumnCannotHold() {
         assertRefused(
             () -> appTableExecutionFacade.insert(KEY, null, Map.of("amount", "secret-value")),
@@ -838,6 +856,27 @@ class AppTableExecutionFacadeIntTest {
             () -> appTableExecutionFacade.delete(KEY, null, rowId), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(getRow(rowId)).isEqualTo(before);
+    }
+
+    @Test
+    void testARowWithoutAnOwnerBelongsToNobody() {
+        long rowId = insertRow(Map.of("title", "Ownerless"));
+        long emptyOwnerRowId = insertRow(Map.of("title", "Empty owner", "requester", ""));
+
+        for (long ownerlessRowId : List.of(rowId, emptyOwnerRowId)) {
+            DataTableRow before = getRow(ownerlessRowId);
+
+            assertRefused(
+                () -> appTableExecutionFacade.update(KEY, null, ownerlessRowId, Map.of("title", "Taken")),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            assertRefused(
+                () -> appTableExecutionFacade.delete(KEY, null, ownerlessRowId),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+
+            assertThat(getRow(ownerlessRowId)).isEqualTo(before);
+        }
+
+        assertThat(countListed(KEY, null)).isZero();
     }
 
     @Test
@@ -1357,6 +1396,24 @@ class AppTableExecutionFacadeIntTest {
 
         assertThat(listTitles(AppTableRows.OWN)).isEmpty();
         assertThat(getTicketTitles(ticketsTableId)).containsExactly("Laptop of " + USER_A_ID);
+    }
+
+    @Test
+    void testARowWithoutAnOwnerBelongsToNobodyInAStandaloneApp() {
+        createTicketsTable();
+        useStandaloneApp(newStandaloneNeed("requester", AppDataTableOperation.values()), USER_A_ID);
+
+        long ticketId = insertInto(ticketsTableId, Map.of("title", "Ownerless"));
+
+        assertThat(listTitles(AppTableRows.OWN)).isEmpty();
+        assertRefused(
+            () -> appTableExecutionFacade.update(
+                TICKETS_KEY, AppTableRows.OWN, ticketId, Map.of("title", "Taken")),
+            AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+        assertRefused(
+            () -> appTableExecutionFacade.delete(TICKETS_KEY, AppTableRows.OWN, ticketId),
+            AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+        assertThat(getTicketTitles(ticketsTableId)).containsExactly("Ownerless");
     }
 
     @Test
@@ -3260,6 +3317,60 @@ class AppTableExecutionFacadeIntTest {
 
         verify(dataTableRowService, never()).findRows(
             eq(customersTableId), any(), any(), anyInt(), anyInt(), any(Duration.class), anyLong());
+    }
+
+    @Test
+    void testAPromotedAppUsesOnlyTheTablesOfItsEnvironment() {
+        long sourceCustomersTableId = dataTableService.createTable(
+            WORKSPACE_ID, "source_customers", null, List.of(getCustomerColumns()), OTHER_ENVIRONMENT_ID);
+        long sourceTicketsTableId = dataTableService.createTable(
+            WORKSPACE_ID, "source_tickets", null,
+            List.of(
+                new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING),
+                linkTo("customer", sourceCustomersTableId)),
+            OTHER_ENVIRONMENT_ID);
+
+        try {
+            for (int index = 0; index < 3; index++) {
+                dataTableRowService.insertRow(
+                    sourceCustomersTableId, Map.of("name", "Source " + index), OTHER_ENVIRONMENT_ID);
+            }
+
+            long customerId = insertCustomer("Ana", "Split");
+
+            createTicketsTable();
+
+            TableNeed ticketsNeed = newTicketsNeed(AppDataTableOperation.values());
+
+            AppInstance targetAppInstance = appInstanceService.getAppInstance(appInstanceId);
+
+            AppInstance sourceAppInstance = newAppTestFixture().insertAppInstance(
+                targetAppInstance.getAppId(), Environment.DEVELOPMENT, AppHostingTarget.BYTECHEF);
+
+            appDataTableService.confirm(
+                Objects.requireNonNull(sourceAppInstance.getId()), TICKETS_KEY, ticketsNeed, sourceTicketsTableId,
+                Map.of("customer", sourceCustomersTableId));
+
+            confirmTickets(ticketsNeed);
+
+            Map<String, Object> ticket = appTableExecutionFacade.insert(
+                TICKETS_KEY, null, Map.of("title", "Laptop", "customer", customerId));
+
+            assertThat(ticket.get("customer")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                .containsEntry("id", customerId)
+                .containsEntry("label", "Ana");
+            assertThat(getOptionIds(options(null))).containsExactly(customerId);
+            assertThat(getOptionIds(options("Source"))).isEmpty();
+            assertRefused(
+                () -> appTableExecutionFacade.insert(
+                    TICKETS_KEY, null, Map.of("title", "Phone", "customer", customerId + 1)),
+                AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND);
+            assertThat(dataTableRowService.listRows(ticketsTableId, 10, 0, ENVIRONMENT_ID)).hasSize(1);
+            assertThat(dataTableRowService.listRows(sourceTicketsTableId, 10, 0, OTHER_ENVIRONMENT_ID)).isEmpty();
+        } finally {
+            dataTableService.dropTable(sourceTicketsTableId, OTHER_ENVIRONMENT_ID);
+            dataTableService.dropTable(sourceCustomersTableId, OTHER_ENVIRONMENT_ID);
+        }
     }
 
     @Test

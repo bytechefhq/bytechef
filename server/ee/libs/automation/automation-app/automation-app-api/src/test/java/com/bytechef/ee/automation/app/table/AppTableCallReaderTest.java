@@ -21,6 +21,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Gro
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
 import java.io.ByteArrayInputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
@@ -113,6 +114,20 @@ class AppTableCallReaderTest {
         assertThat(values).containsExactly(Map.entry("title", "Phone"), Map.entry("amount", 2));
     }
 
+    @Test
+    void testKeepsEveryDigitOfAWholeNumber() {
+        assertThat(readNumbers("9007199254740993")).containsExactly(9007199254740993L, 9007199254740993L);
+        assertThat(readNumbers("9223372036854775808")).containsExactly(
+            new BigInteger("9223372036854775808"), new BigInteger("9223372036854775808"));
+    }
+
+    @Test
+    void testReadsAFractionAsADoubleSoOnlyTextKeepsMoreDigits() {
+        assertThat(readNumbers("1234567890.123456789")).containsExactly(1234567890.1234567, 1234567890.1234567);
+        assertThat(readNumbers("\"1234567890.123456789\"")).containsExactly(
+            "1234567890.123456789", "1234567890.123456789");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "7", "\"7\""
@@ -167,6 +182,24 @@ class AppTableCallReaderTest {
     private JsonNode readBody(String body, long maxRequestBytes) {
         return appTableCallReader.readBody(
             new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)), maxRequestBytes);
+    }
+
+    private List<Object> readNumbers(String number) {
+        Map<String, Object> values = appTableCallReader.readValues(
+            readBody("{\"values\":{\"amount\":%s}}".formatted(number), MAX_REQUEST_BYTES));
+
+        AppTableQueryDTO appTableQueryDTO = appTableCallReader.readQuery(
+            readBody(
+                "{\"conditions\":[[{\"column\":\"amount\",\"operation\":\"EQUALS\",\"value\":%s}]]}".formatted(number),
+                MAX_REQUEST_BYTES));
+
+        List<List<DataTableRowFilter>> conditions = appTableQueryDTO.conditions();
+
+        List<DataTableRowFilter> filters = conditions.getFirst();
+
+        DataTableRowFilter filter = filters.getFirst();
+
+        return List.of(values.get("amount"), filter.value());
     }
 
     private AppTableSummaryQueryDTO readSummaryQuery(String query) {
