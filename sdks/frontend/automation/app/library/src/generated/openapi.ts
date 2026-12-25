@@ -507,7 +507,7 @@ export type components = {
         readonly AppTable: {
             /** @description False when the table is gone or no longer fits what was confirmed for the app; calls then fail with 409. */
             readonly available: boolean;
-            /** @description The columns the app may read, with their types. */
+            /** @description The columns that 'list' returns, with their types. Without the operation READ, the columns the app named. */
             readonly columns: {
                 readonly [key: string]: components["schemas"]["AppTableColumnType"];
             };
@@ -565,7 +565,7 @@ export type components = {
         /** @enum {string} */
         readonly AppTableOperation: "READ" | "CREATE" | "UPDATE" | "DELETE";
         readonly AppTableOption: {
-            /** @description An integer, or a string when the id is larger than JavaScript can hold exactly. */
+            /** @description An integer, or a string when the id is beyond plus or minus 9007199254740991. */
             readonly id: unknown;
             readonly label: string;
             readonly values: {
@@ -589,11 +589,8 @@ export type components = {
         };
         readonly AppTablePage: {
             readonly rows: readonly components["schemas"]["AppTableRow"][];
-            /**
-             * Format: int64
-             * @description The number of rows that fit the conditions, on all pages.
-             */
-            readonly total: number;
+            /** @description The number of rows that fit the conditions, on all pages. An integer, or a string when it is beyond plus or minus 9007199254740991. */
+            readonly total: unknown;
         };
         readonly AppTableQuery: {
             /** @description Groups of conditions: a row fits when it fits every condition of at least one group. */
@@ -604,9 +601,9 @@ export type components = {
             readonly offset: number;
             readonly sorts?: readonly components["schemas"]["AppTableSort"][];
         };
-        /** @description A row: its id and the columns the app may read. A date is text, a number that JavaScript cannot hold exactly is text, and a link is null or an object with id, label and values. */
+        /** @description A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values. */
         readonly AppTableRow: {
-            /** @description An integer, or a string when the id is larger than JavaScript can hold exactly. */
+            /** @description An integer, or a string when the id is beyond plus or minus 9007199254740991. */
             readonly id: unknown;
         } & {
             readonly [key: string]: unknown;
