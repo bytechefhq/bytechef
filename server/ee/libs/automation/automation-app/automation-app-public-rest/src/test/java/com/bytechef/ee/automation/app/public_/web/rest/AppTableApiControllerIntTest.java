@@ -620,6 +620,33 @@ class AppTableApiControllerIntTest {
     }
 
     @Test
+    void testARefusedCallIsLoggedWithoutAStackTrace() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(AppTableApiController.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        Level level = logger.getLevel();
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+        logger.setLevel(Level.DEBUG);
+
+        try {
+            throwFromFacade(new IllegalArgumentException("run by ByteChef"));
+
+            assertError(mockMvc.perform(get(BASE_PATH + "/tables")), 400, "INVALID_REQUEST");
+
+            assertThat(listAppender.list).singleElement()
+                .satisfies(loggingEvent -> {
+                    assertThat(loggingEvent.getLevel()).isEqualTo(Level.DEBUG);
+                    assertThat(loggingEvent.getFormattedMessage()).contains("run by ByteChef");
+                    assertThat(loggingEvent.getThrowableProxy()).isNull();
+                });
+        } finally {
+            logger.setLevel(level);
+            logger.detachAppender(listAppender);
+        }
+    }
+
+    @Test
     void testAnAppRunByByteChefIsRefused() throws Exception {
         throwFromFacade(new IllegalArgumentException("table dt_1_7"));
 
