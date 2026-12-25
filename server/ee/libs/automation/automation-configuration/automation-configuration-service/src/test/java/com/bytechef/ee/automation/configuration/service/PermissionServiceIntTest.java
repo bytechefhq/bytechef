@@ -80,6 +80,9 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -2048,6 +2051,98 @@ class PermissionServiceIntTest {
 
         assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isTrue();
         assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PRODUCTION, DEVELOPMENT", "DEVELOPMENT, PRODUCTION"
+    })
+    void testApiKeyHoldsOnlyTheScopesOfBothRolesInAnotherEnvironment(
+        Environment apiKeyEnvironment, Environment namedEnvironment) {
+
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        String workflowId = createProjectWorkflow();
+
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Project", ResourceOwner.ofWorkspace(workspaceId)));
+
+        authenticateApiKeyBoundTo(workspaceId, apiKeyEnvironment);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId, namedEnvironment))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER));
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW, namedEnvironment)).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT", namedEnvironment)).isFalse();
+        assertThat(permissionService.hasWorkflowScope(workflowId, WORKFLOW_VIEW, namedEnvironment)).isTrue();
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_EDIT", namedEnvironment)).isFalse();
+        assertThat(
+            resourcePermissionService.hasResourceScopeInEnvironment(1L, "Project", WORKFLOW_VIEW, namedEnvironment))
+                .isTrue();
+        assertThat(
+            resourcePermissionService.hasResourceScopeInEnvironment(1L, "Project", "WORKFLOW_EDIT", namedEnvironment))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Environment.class)
+    void testApiKeyHoldsAScopeInEveryEnvironmentOnlyWhenEveryRoleGrantsIt(Environment apiKeyEnvironment) {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.EDITOR, Environment.STAGING);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        authenticateApiKeyBoundTo(workspaceId, apiKeyEnvironment);
+
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, WORKFLOW_VIEW)).isTrue();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_EDIT")).isFalse();
+    }
+
+    @Test
+    void testApiKeyUsesAConnectionOfAnotherEnvironmentOnlyWithTheScopeInBoth() {
+        String workflowId = createProjectWorkflow();
+
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        PermissionService connectionPermissionService = createConnectionPermissionService(
+            workspaceId, Environment.DEVELOPMENT);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isFalse();
+
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        permissionService.evictWorkspaceScopeCache(USER_ID, workspaceId);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isTrue();
+    }
+
+    @Test
+    void testApiKeyIgnoresAWorkspaceWideRoleBesideEnvironmentRoles() {
+        addMember(WorkspaceRole.ADMIN);
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER));
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).isEmpty();
     }
 
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
