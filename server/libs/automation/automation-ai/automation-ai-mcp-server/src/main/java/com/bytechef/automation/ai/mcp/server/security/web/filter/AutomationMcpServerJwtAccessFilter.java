@@ -42,6 +42,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
 
     private static final String ENVIRONMENT_HEADER_NAME = "X-ENVIRONMENT";
+    private static final String MCP_VIEW_SCOPE = "MCP_VIEW";
     private static final Pattern SECRET_KEY_PATH_PATTERN = Pattern.compile("^/api/automation/([^/]+)/mcp/?$");
 
     private final EnvironmentService environmentService;
@@ -79,7 +80,7 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         Optional<McpServer> mcpServer = mcpServerService.fetchMcpServer(matcher.group(1));
 
         if (mcpServer.isEmpty() || !isRequestedEnvironment(request, mcpServer.get()) ||
-            !isWorkspaceMember(mcpServer.get())) {
+            !hasWorkspaceAccess(mcpServer.get())) {
 
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 
@@ -107,13 +108,14 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         return requestedEnvironment == mcpServer.getEnvironment();
     }
 
-    private boolean isWorkspaceMember(McpServer mcpServer) {
+    private boolean hasWorkspaceAccess(McpServer mcpServer) {
         if (permissionService.isTenantAdmin()) {
             return true;
         }
 
         return workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
-            .map(workspaceId -> permissionService.getMyWorkspaceRole(workspaceId) != null)
+            .map(workspaceId -> permissionService.isCurrentUserWorkspaceMember(workspaceId) &&
+                permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, mcpServer.getEnvironment()))
             .orElse(false);
     }
 }

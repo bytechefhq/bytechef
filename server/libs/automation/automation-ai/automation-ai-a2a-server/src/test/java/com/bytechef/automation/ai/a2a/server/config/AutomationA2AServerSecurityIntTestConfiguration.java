@@ -16,7 +16,9 @@
 
 package com.bytechef.automation.ai.a2a.server.config;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -83,7 +85,8 @@ public class AutomationA2AServerSecurityIntTestConfiguration {
     PermissionService permissionService() {
         PermissionService permissionService = mock(PermissionService.class);
 
-        when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(anyLong(), eq("A2A_VIEW"), any(Environment.class))).thenReturn(true);
 
         return permissionService;
     }

@@ -48,6 +48,7 @@ import org.springframework.security.core.AuthenticationException;
 public class AutomationMcpServerApiKeyAuthenticationProvider implements AuthenticationProvider {
 
     private static final String ANONYMOUS_PRINCIPAL_PREFIX = "mcp-anonymous:automation:";
+    private static final String MCP_VIEW_SCOPE = "MCP_VIEW";
 
     private final ApiKeyService apiKeyService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
@@ -118,7 +119,7 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
         Authentication apiKeyAuthentication = ApiKeyAuthenticationToken.authenticated(
             mcpApiKeyEntity, mcpApiKeyEntity.getAuthorities());
 
-        if (!isWorkspaceMember(apiKeyAuthentication, workspaceId)) {
+        if (!hasWorkspaceAccess(apiKeyAuthentication, workspaceId, mcpServer.getEnvironment())) {
             throw new BadCredentialsException("Invalid API key");
         }
 
@@ -152,9 +153,12 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
         return apiKeyWorkspaceId;
     }
 
-    private boolean isWorkspaceMember(Authentication apiKeyAuthentication, long workspaceId) {
+    private boolean hasWorkspaceAccess(Authentication apiKeyAuthentication, long workspaceId, Environment environment) {
+
         return SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            apiKeyAuthentication,
+            () -> permissionService.isCurrentUserWorkspaceMember(workspaceId) &&
+                permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, environment));
     }
 
     private McpServer getMcpServer(@Nullable String mcpServerSecretKey) {

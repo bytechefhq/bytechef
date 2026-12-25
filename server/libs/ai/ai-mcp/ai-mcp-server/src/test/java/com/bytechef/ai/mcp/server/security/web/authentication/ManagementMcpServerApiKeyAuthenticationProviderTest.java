@@ -123,7 +123,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
 
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
-        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(3L)).thenReturn(true);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.PRODUCTION, Environment.PRODUCTION, null));
@@ -143,7 +143,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.STAGING);
 
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
-        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("VIEWER");
+        when(permissionService.isCurrentUserWorkspaceMember(3L)).thenReturn(true);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.DEVELOPMENT, null, null));
@@ -156,7 +156,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.DEVELOPMENT);
 
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
-        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(3L)).thenReturn(true);
 
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
@@ -183,7 +183,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
 
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
-        when(permissionService.getMyWorkspaceRole(3L)).thenReturn(null);
+        when(permissionService.isCurrentUserWorkspaceMember(3L)).thenReturn(false);
 
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
@@ -229,7 +229,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
         when(authority.getName()).thenReturn(AuthorityConstants.ADMIN);
         when(authorityService.fetchAuthority(1L)).thenReturn(Optional.of(authority));
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
-        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("ADMIN");
+        when(permissionService.isCurrentUserWorkspaceMember(3L)).thenReturn(true);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.DEVELOPMENT, null, null));

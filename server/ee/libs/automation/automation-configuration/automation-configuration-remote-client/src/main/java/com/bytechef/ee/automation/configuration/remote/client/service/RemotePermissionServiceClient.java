@@ -379,6 +379,11 @@ public class RemotePermissionServiceClient implements PermissionService {
     }
 
     @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isEmbeddedMember() {
         BoolResponse boolResponse = getStub().isEmbeddedMember(Empty.getDefaultInstance());
 

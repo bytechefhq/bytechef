@@ -87,9 +87,20 @@ class AutomationMcpServerJwtAccessFilterTest {
 
     @Test
     void testWorkspaceMemberIsLetThrough() throws Exception {
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "MCP_VIEW", Environment.PRODUCTION)).thenReturn(true);
 
         assertThat(doFilter(request(null))).isTrue();
+    }
+
+    @Test
+    void testWorkspaceMemberWithoutTheViewScopeIsForbidden() throws Exception {
+        when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(doFilter(request(null), response)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
     @Test
@@ -116,7 +127,8 @@ class AutomationMcpServerJwtAccessFilterTest {
 
     @Test
     void testMatchingEnvironmentHeaderIsLetThrough() throws Exception {
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "MCP_VIEW", Environment.PRODUCTION)).thenReturn(true);
 
         assertThat(doFilter(request("production"))).isTrue();
     }

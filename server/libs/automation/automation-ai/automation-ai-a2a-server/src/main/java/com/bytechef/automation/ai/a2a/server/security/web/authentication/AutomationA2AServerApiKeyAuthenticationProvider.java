@@ -46,6 +46,7 @@ import org.springframework.security.core.AuthenticationException;
  */
 public class AutomationA2AServerApiKeyAuthenticationProvider implements AuthenticationProvider {
 
+    private static final String A2A_VIEW_SCOPE = "A2A_VIEW";
     private static final String ANONYMOUS_PRINCIPAL_PREFIX = "a2a-anonymous:automation:";
 
     private final ApiKeyService apiKeyService;
@@ -121,7 +122,7 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
         Authentication apiKeyAuthentication = ApiKeyAuthenticationToken.authenticated(
             mcpApiKeyEntity, mcpApiKeyEntity.getAuthorities());
 
-        if (!isWorkspaceMember(apiKeyAuthentication, a2aServerWorkspaceId)) {
+        if (!hasWorkspaceAccess(apiKeyAuthentication, a2aServerWorkspaceId, a2aServer.getEnvironment())) {
             throw new BadCredentialsException("Invalid API key");
         }
 
@@ -143,9 +144,12 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
         }
     }
 
-    private boolean isWorkspaceMember(Authentication apiKeyAuthentication, long workspaceId) {
+    private boolean hasWorkspaceAccess(Authentication apiKeyAuthentication, long workspaceId, Environment environment) {
+
         return SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            apiKeyAuthentication,
+            () -> permissionService.isCurrentUserWorkspaceMember(workspaceId) &&
+                permissionService.hasWorkspaceScope(workspaceId, A2A_VIEW_SCOPE, environment));
     }
 
     private A2aServer getA2aServer(@Nullable String a2aServerSecretKey) {

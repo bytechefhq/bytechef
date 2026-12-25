@@ -120,7 +120,7 @@ class AutomationApiKeyAuthenticationProviderTest {
     void testApiKeyOfAFormerWorkspaceMemberIsRejected() {
         AutomationApiKeyAuthenticationProvider provider = newProvider(true, true);
 
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn(null);
+        when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> provider.authenticate(newToken()))
             .isInstanceOf(BadCredentialsException.class)
@@ -204,7 +204,7 @@ class AutomationApiKeyAuthenticationProviderTest {
         when(authorityService.fetchAuthority(anyLong())).thenReturn(Optional.of(userAuthority));
 
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(WORKSPACE_ID));
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
 
         return new AutomationApiKeyAuthenticationProvider(
             apiKeyService, authorityService, permissionService, userService, workspaceApiKeyService);
@@ -271,7 +271,7 @@ class AutomationApiKeyAuthenticationProviderTest {
             when(user.isActivated()).thenReturn(true);
             when(apiKeyService.fetchApiKey(TYPED_SECRET_KEY, ENVIRONMENT_ID))
                 .thenReturn(Optional.of(createApiKey(PlatformType.AUTOMATION)));
-            when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+            when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
             when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
             when(workspaceApiKeyService.fetchApiKeyWorkspaceId(1L)).thenReturn(Optional.of(WORKSPACE_ID));
 
