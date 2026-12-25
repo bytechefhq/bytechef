@@ -151,11 +151,11 @@ const AppReviewItem = ({
         workflowUuids.map((workflowUuid) => workflowLabel({projectUuid: projectUuid!, workflowUuid})).join(', ');
 
     const checking =
-        appInstance.enabled &&
-        ((inNewVersion === undefined && !appVersionsError) ||
-            (inNewVersion === true && missingNeedsData === undefined && !missingNeedsError) ||
-            (checksOnlineScreen && confirmedNeedsData === undefined && !confirmedNeedsError) ||
-            (comparesInputSchemas && onlineWorkflows === undefined && !onlineWorkflowsError));
+        (inNewVersion === undefined && !appVersionsError) ||
+        (appInstance.enabled &&
+            ((inNewVersion === true && missingNeedsData === undefined && !missingNeedsError) ||
+                (checksOnlineScreen && confirmedNeedsData === undefined && !confirmedNeedsError) ||
+                (comparesInputSchemas && onlineWorkflows === undefined && !onlineWorkflowsError)));
 
     const checkFailed =
         (appVersionsError && appVersionsData === undefined) ||
