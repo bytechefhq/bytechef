@@ -34,6 +34,12 @@ const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
 
 const MAX_CAUSES = 10;
 
+const REDIRECT_HELP =
+    'correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http';
+
+const API_CALL_REDIRECT_HELP =
+    "either the ByteChef address in BYTECHEF_URL or the url option is wrong, for example http instead of https, or the endpoint's workflow answers with a redirect itself";
+
 interface ErrorBody {
     code?: unknown;
     message?: unknown;
@@ -80,13 +86,17 @@ export function parseRetryAfterSeconds(value: string | null | undefined): number
     return Number.isSafeInteger(seconds) ? seconds : undefined;
 }
 
-function messagesOf(error: unknown): string[] {
-    const messages: string[] = [];
-    let current = error;
+function messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
 
-    while (current instanceof Error && messages.length < MAX_CAUSES) {
-        messages.push(current.message);
-        current = current.cause;
+function messagesOf(error: unknown): string[] {
+    const messages = [messageOf(error)];
+    let current = error instanceof Error ? error.cause : undefined;
+
+    while (current !== undefined && messages.length < MAX_CAUSES) {
+        messages.push(messageOf(current));
+        current = current instanceof Error ? current.cause : undefined;
     }
 
     return messages;
@@ -97,7 +107,9 @@ export function withoutLoginAndQuery(text: string): string {
 }
 
 function hasSecret(text: string, {appKey, userToken}: ResolvedConfig): boolean {
-    return text.includes(appKey.trim()) || (userToken !== undefined && text.includes(userToken.trim()));
+    return [appKey, userToken]
+        .map((secret) => secret?.trim())
+        .some((secret) => secret !== undefined && secret !== '' && text.includes(secret));
 }
 
 export function safeCause(error: unknown, config: ResolvedConfig): unknown {
@@ -107,7 +119,7 @@ export function safeCause(error: unknown, config: ResolvedConfig): unknown {
 }
 
 function networkError(failure: string, error: unknown, config: ResolvedConfig, status?: number): BytechefAppError {
-    const {message} = error as Error;
+    const message = messageOf(error);
 
     return new BytechefAppError(
         'NETWORK_ERROR',
@@ -122,6 +134,10 @@ function isRedirect(response: Response): boolean {
     return response.type === 'opaqueredirect' || REDIRECT_STATUSES.includes(response.status);
 }
 
+export function discardBody(response: Response): void {
+    response.body?.cancel?.()?.catch(() => undefined);
+}
+
 function redirectHost(location: string | null, baseUrl: string): string | undefined {
     if (!location || !/^([a-z][a-z\d+.-]*:)?\/\//i.test(location)) {
         return undefined;
@@ -134,13 +150,13 @@ function redirectHost(location: string | null, baseUrl: string): string | undefi
     }
 }
 
-function redirectError(response: Response, baseUrl: string): BytechefAppError {
+function redirectError(response: Response, baseUrl: string, help: string): BytechefAppError {
     const status = response.status || undefined;
     const host = redirectHost(response.headers.get('location'), baseUrl);
 
     return new BytechefAppError(
         'REDIRECTED',
-        `ByteChef answered ${status ? `${status} ` : ''}with a redirect${host ? ` to ${host}` : ''}, which is not followed; correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http`,
+        `ByteChef answered ${status ? `${status} ` : ''}with a redirect${host ? ` to ${host}` : ''}, which is not followed; ${help}`,
         {status}
     );
 }
@@ -256,9 +272,9 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
             }
 
             if (isRedirect(response)) {
-                response.body?.cancel().catch(() => undefined);
+                discardBody(response);
 
-                throw redirectError(response, config.baseUrl);
+                throw redirectError(response, config.baseUrl, rawResponse ? API_CALL_REDIRECT_HELP : REDIRECT_HELP);
             }
 
             let text: string;

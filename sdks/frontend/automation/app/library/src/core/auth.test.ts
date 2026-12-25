@@ -399,4 +399,16 @@ describe('auth', () => {
         expect(calls[calls.length - 1]!.init?.redirect).toBe('manual');
         expect(calls).toHaveLength(2);
     });
+
+    it('names a redirect from the token endpoint too when its body cannot be cancelled', async () => {
+        const answer = {body: {}, headers: new Headers(), ok: false, status: 307, type: 'default'};
+        const {fetch} = mockFetch((input) =>
+            String(input).endsWith('/context') ? jsonResponse({body: CONTEXT}) : (answer as unknown as Response)
+        );
+        const client = createBytechefClient({appKey: 'key-1', fetch, url: 'https://bc.example'});
+
+        await expect(
+            client.auth.exchangeCode({code: 'c', codeVerifier: 'v', redirectUri: 'https://crm.example/cb'})
+        ).rejects.toMatchObject({code: 'SIGN_IN_MISCONFIGURED', status: 307});
+    });
 });

@@ -67,6 +67,30 @@ describe('request', () => {
         expect(error).toMatchObject({code: 'NETWORK_ERROR', status: undefined});
     });
 
+    it.each([
+        ['a text', 'boom', 'boom'],
+        ['nothing', undefined, 'undefined'],
+        ['an object', {code: 1}, '[object Object]'],
+    ])('maps a fetch that rejects with %s to NETWORK_ERROR', async (_name, reason, expected) => {
+        const {fetch} = mockFetch(() => Promise.reject(reason));
+        const request = createRequester(configWith(fetch));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: `ByteChef could not be reached: ${expected}`,
+        });
+    });
+
+    it('keeps the reason of a failed connection when the user token is blank', async () => {
+        const {fetch} = mockFetch(new TypeError('fetch failed'));
+        const request = createRequester(() => ({...configWith(fetch)(), userToken: '  '}));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: 'ByteChef could not be reached: fetch failed',
+        });
+    });
+
     it('aborts with TIMEOUT when the timeout elapses', async () => {
         const {fetch} = mockFetch(
             (_input, init) =>
@@ -234,6 +258,7 @@ describe('request', () => {
         ['key', {appKey: 'sec\nret-key'}, 'ret-key'],
         ['key with a line break at its end', {appKey: 'sec\nret-key\n'}, 'ret-key'],
         ['user token', {userToken: 'sec\nret-token'}, 'ret-token'],
+        ['user token with a line break at its end', {userToken: 'sec\nret-token\n'}, 'ret-token'],
     ])('keeps a %s that no header can carry out of the error', async (_name, secrets, secret) => {
         const request = createRequester(() => ({
             appKey: 'key-1',

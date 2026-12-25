@@ -234,6 +234,21 @@ describe('keys and row ids in the address', () => {
     });
 });
 
+describe('keys and row ids of plain JavaScript', () => {
+    it.each([[['..']], [[]], [['orders']], [null], [undefined], [{}]])(
+        'refuses %j as a key or a row id and sends nothing',
+        async (value) => {
+            const segment = value as unknown as string;
+            const {calls, tables} = tablesWith(jsonResponse({body: {id: 1}}));
+
+            await expect(tables.all.list(segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
+            await expect(tables.all.update('orders', segment, {})).rejects.toMatchObject({code: 'INVALID_PATH'});
+            await expect(tables.all.delete('orders', segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
+            expect(calls).toHaveLength(0);
+        }
+    );
+});
+
 describe('numbers in values and conditions', () => {
     const large = Number(LARGE_ID);
     const inexactCalls: Array<[string, (tables: TablesApi) => Promise<unknown>]> = [
@@ -295,11 +310,13 @@ describe('an answer that is not the one of the call', () => {
         ['a page without rows', {total: 1}, (tables) => tables.list('orders')],
         ['a page without a total', {rows: []}, (tables) => tables.list('orders')],
         ['a page with a row without an id', {rows: [{title: 'a'}], total: 1}, (tables) => tables.list('orders')],
+        ['a page with a row with an empty id', {rows: [{id: ''}], total: 1}, (tables) => tables.list('orders')],
         ['a page with a null row', {rows: [null], total: 1}, (tables) => tables.list('orders')],
         ['an inserted row without an id', {title: 'a'}, (tables) => tables.insert('orders', {})],
         ['an updated row without an id', {title: 'a'}, (tables) => tables.update('orders', 1, {})],
         ['a summary without groups', {isTruncated: false, timeZone: 'UTC'}, ANSWERED_CALLS[3]![1]],
         ['a summary with a group without values', {...summary, groups: [{keys: {}}]}, ANSWERED_CALLS[3]![1]],
+        ['a summary with a group without keys', {...summary, groups: [{values: {}}]}, ANSWERED_CALLS[3]![1]],
         ['a summary that does not say if it is cut', {groups: [], timeZone: 'UTC'}, ANSWERED_CALLS[3]![1]],
         ['options without options', {isTruncated: false}, ANSWERED_CALLS[4]![1]],
         ['options without an id', {isTruncated: false, options: [{label: 'a'}]}, ANSWERED_CALLS[4]![1]],

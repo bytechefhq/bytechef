@@ -40,9 +40,12 @@ export interface TablesApi {
 
 const TABLES_PATH = '/tables';
 
-function encodeSegment(segment: string): string {
-    if (segment === '' || segment === '.' || segment === '..') {
-        throw new BytechefAppError('INVALID_PATH', `A table key or a row id must not be '${segment}'`);
+function encodeSegment(segment: unknown): string {
+    if (typeof segment !== 'string' || segment === '' || segment === '.' || segment === '..') {
+        throw new BytechefAppError(
+            'INVALID_PATH',
+            "A table key must be a text and a row id a text or a number, and neither may be empty, '.' or '..'"
+        );
     }
 
     return encodeURIComponent(segment);
@@ -57,7 +60,7 @@ function rowPath(tableKey: string, rowId: RowId): string {
         throw new RangeError('The row id is not a number JavaScript holds exactly; pass it as the text it came as');
     }
 
-    return `${tablePath(tableKey)}/rows/${encodeSegment(String(rowId))}`;
+    return `${tablePath(tableKey)}/rows/${encodeSegment(typeof rowId === 'number' ? String(rowId) : rowId)}`;
 }
 
 function isExact(value: number): boolean {

@@ -59,7 +59,10 @@ export type TableOptionsQuery = WithOptional<components['schemas']['AppTableOpti
 /** A row: its `id` and the columns the app may read. An id or a number JavaScript cannot hold exactly is text. */
 export type TableRow = Record<string, unknown> & {id: RowId};
 
-export type TablePage = Omit<components['schemas']['AppTablePage'], 'rows'> & {rows: TableRow[]};
+export type TablePage = Omit<components['schemas']['AppTablePage'], 'rows' | 'total'> & {
+    rows: TableRow[];
+    total: number;
+};
 
 export type TableSummary = components['schemas']['AppTableSummary'];
 

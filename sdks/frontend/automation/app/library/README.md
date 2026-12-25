@@ -45,6 +45,7 @@ Create the key on the app instance in ByteChef with **Rotate key** (or `bytechef
 The variables are read when the first request is made. Options passed to `createBytechefClient` (`url`, `appKey`,
 `timeoutMs`, `contextTtlMs`, `userToken`, `fetch`) take precedence over the environment. The SDK reads no variable for
 the app's public URL: pass `appUrl` to the TanStack Start sign-in options (the scaffolded app reads `APP_URL` itself).
+A `fetch` of your own must honor `redirect: 'manual'`, or it may send the key and the user token to another server.
 
 ## Core client
 
@@ -191,12 +192,24 @@ const {groups} = await bytechef.tables.all.summarize('products', {
     measures: [{column: 'price', function: 'AVERAGE', name: 'averagePrice'}],
 });
 
-const customers = await bytechef.tables.own.options('requests', {column: 'customer', search: 'an'});
-const request = await bytechef.tables.own.insert('requests', {customer: customers.options[0]?.id, title: 'New laptop'});
+// `own` needs the token of the signed-in person: one client per person, never shared.
+const signedIn = createBytechefClient({userToken});
 
-await bytechef.tables.own.update('requests', request.id, {title: 'New laptop, 16 inches'});
-await bytechef.tables.own.delete('requests', request.id);
+const {options} = await signedIn.tables.own.options('requests', {column: 'customer', search: 'Ana'});
+const [customer] = options;
+
+if (!customer) {
+    throw new Error('No customer found');
+}
+
+const request = await signedIn.tables.own.insert('requests', {customer: customer.id, title: 'New laptop'});
+
+await signedIn.tables.own.update('requests', request.id, {title: 'New laptop, 16 inches'});
+await signedIn.tables.own.delete('requests', request.id);
 ```
+
+`userToken` is the person's access token: the [auth](#sign-in-context-and-auth) calls give it to you. With the TanStack Start
+[sign-in](#sign-in) middleware, `context.bytechef` is already such a client.
 
 | Call                              | Resolves to                                                                               |
 | --------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -212,7 +225,15 @@ await bytechef.tables.own.delete('requests', request.id);
 every row. A link column comes as `null` or `{id, label, values}`; to write it or to compare with it, send only the
 `id`. When the app may not read a table, `insert` and `update` resolve to a row with only its `id`.
 
-A server function that lists the requests of the signed-in person, in an app with the [sign-in](#sign-in) middleware:
+`summarize` returns 100 groups unless `limit` says otherwise (at most 500). `options` returns at most 50 rows, with an
+`offset` of up to 10,000; narrow the choice with `search`. `isTruncated` says that there are more.
+
+Dates come as text, `2026-12-24` for a date and `2026-12-24T10:15:30Z` for a date and time, and are written as ISO text
+the same way. A JavaScript `Date` is sent as its UTC time, so a date column stores its UTC day, which can be the day before
+or after the local one.
+
+A server function that lists the requests of the signed-in person, in an app with the [sign-in](#sign-in) middleware.
+`src/start.ts` must import this `requestMiddleware` and register it, instead of creating its own as shown there:
 
 ```ts
 import {bytechefRequestMiddleware} from '@bytechef/app/tanstack-start';
@@ -272,8 +293,8 @@ comes as text, so an `id` is a number or a string. Keep it as it came: don't cal
 text is accepted for number columns too. A number that JavaScript can't hold exactly, `NaN` and `Infinity` throw a
 `RangeError`, and nothing is sent.
 
-Nothing is retried. After a `TIMEOUT` or a `NETWORK_ERROR` a row may have been written all the same, so look before you
-insert it again.
+Nothing is retried. After a `TIMEOUT`, `NETWORK_ERROR`, `INVALID_RESPONSE` or `HTTP_ERROR` a row may have been written all
+the same, so look before you insert it again.
 
 ### Sign-in: `context` and `auth`
 
@@ -320,20 +341,20 @@ it).
 
 Codes the client raises itself:
 
-| Code                    | Meaning                                                                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NETWORK_ERROR`         | ByteChef could not be reached, or reading its answer failed.                                                                                                                                                       |
-| `TIMEOUT`               | ByteChef did not answer within `timeoutMs`.                                                                                                                                                                        |
-| `ABORTED`               | The `signal` you passed was aborted. Carries `runId` when a workflow wait was aborted.                                                                                                                             |
-| `HTTP_ERROR`            | An error status without a ByteChef error body (a proxy or gateway in between); `status` is set.                                                                                                                    |
-| `INVALID_RESPONSE`      | A success status whose body is empty, not JSON, or not the JSON array or object the endpoint returns, or a proxy body marked `BASE64` that is not base64; check that `BYTECHEF_URL` points at the ByteChef server. |
-| `INVALID_PATH`          | An API path has a `.` or `..` segment, or a table key or row id is empty, `.` or `..`; nothing was sent.                                                                                                           |
-| `REDIRECTED`            | ByteChef's address answered with a redirect. The SDK follows none, so the key and the user token reach no other server: correct `BYTECHEF_URL`, for example https instead of http.                                 |
-| `APP_TOOL_NOT_FOUND`    | `tools.executeByName` found no tool of that name that the app may use.                                                                                                                                             |
-| `SIGN_IN_UNAVAILABLE`   | The instance has no OAuth2 client (no URL, or sign-in off), so `auth` cannot start a sign-in.                                                                                                                      |
-| `SESSION_ENDED`         | The authorization server refused the code or the refresh token (`invalid_grant`): the user signs in again.                                                                                                         |
-| `SIGN_IN_MISCONFIGURED` | The token endpoint refused the client or the request (`invalid_client`, a redirect URI mismatch, ...) or answered with a redirect, which is never followed. Signing in again does not help.                        |
-| `RATE_LIMITED`          | The token endpoint answered 429.                                                                                                                                                                                   |
+| Code                    | Meaning                                                                                                                                                                                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NETWORK_ERROR`         | ByteChef could not be reached, or reading its answer failed.                                                                                                                                                                                                         |
+| `TIMEOUT`               | ByteChef did not answer within `timeoutMs`.                                                                                                                                                                                                                          |
+| `ABORTED`               | The `signal` you passed was aborted. Carries `runId` when a workflow wait was aborted.                                                                                                                                                                               |
+| `HTTP_ERROR`            | An error status without a ByteChef error body (a proxy or gateway in between); `status` is set.                                                                                                                                                                      |
+| `INVALID_RESPONSE`      | A success status whose body is empty, not JSON, or not the JSON array or object the endpoint returns, or a proxy body marked `BASE64` that is not base64; check that `BYTECHEF_URL` points at the ByteChef server.                                                   |
+| `INVALID_PATH`          | An API path has a `.` or `..` segment, or a table key or row id is empty, `.` or `..`; nothing was sent.                                                                                                                                                             |
+| `REDIRECTED`            | ByteChef's address answered with a redirect. The SDK follows none, so the key and the user token reach no other server: correct `BYTECHEF_URL`, for example https instead of http. From `api.call` it can also be a redirect the endpoint's workflow answers itself. |
+| `APP_TOOL_NOT_FOUND`    | `tools.executeByName` found no tool of that name that the app may use.                                                                                                                                                                                               |
+| `SIGN_IN_UNAVAILABLE`   | The instance has no OAuth2 client (no URL, or sign-in off), so `auth` cannot start a sign-in.                                                                                                                                                                        |
+| `SESSION_ENDED`         | The authorization server refused the code or the refresh token (`invalid_grant`): the user signs in again.                                                                                                                                                           |
+| `SIGN_IN_MISCONFIGURED` | The token endpoint refused the client or the request (`invalid_client`, a redirect URI mismatch, ...) or answered with a redirect, which is never followed. Signing in again does not help.                                                                          |
+| `RATE_LIMITED`          | The token endpoint answered 429.                                                                                                                                                                                                                                     |
 
 Refusals and failures from ByteChef arrive with the server's own `code`, `message` and `status`:
 
@@ -601,7 +622,7 @@ How outcomes reach the model:
 - An HTTP 401 (a rotated or disabled app key) and a 403 `APP_DISABLED` or 403 without a code are rethrown, so they
   reach you instead of the model. A 403 `APP_OPERATION_NOT_ALLOWED` reaches the model, since its message lists the
   allowed operations.
-- When ByteChef cannot be reached (`NETWORK_ERROR`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`), the original error is
+- When ByteChef cannot be reached (`NETWORK_ERROR`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`, `REDIRECTED`), the original error is
   logged with `console.error` and the model sees only `Error <CODE>: ByteChef is unavailable`, with no host details. A
   workflow tool's `TIMEOUT` instead tells the model the run may already have started (with its run id when known) and
   must not be retried blindly.
