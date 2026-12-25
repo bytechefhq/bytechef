@@ -188,9 +188,11 @@ const {rows, total} = await bytechef.tables.all.list('products', {
 });
 
 const {groups} = await bytechef.tables.all.summarize('products', {
-    groupBy: [{column: 'category'}],
+    groupBy: [{column: 'created', unit: 'MONTH'}, {column: 'category'}],
     measures: [{column: 'price', function: 'AVERAGE', name: 'averagePrice'}],
+    timeZone: 'Europe/Zagreb',
 });
+// groups[0]: {keys: {created: '2026-12-01', category: 'Office'}, values: {averagePrice: 49.5}}
 
 // `own` needs the token of the signed-in person: one client per person, never shared.
 const signedIn = createBytechefClient({userToken});
@@ -225,8 +227,14 @@ await signedIn.tables.own.delete('requests', request.id);
 every row. A link column comes as `null` or `{id, label, values}`; to write it or to compare with it, send only the
 `id`. When the app may not read a table, `insert` and `update` resolve to a row with only its `id`.
 
-`summarize` returns 100 groups unless `limit` says otherwise (at most 500). `options` returns at most 50 rows, with an
-`offset` of up to 10,000; narrow the choice with `search`. `isTruncated` says that there are more.
+`summarize` returns 100 groups unless `limit` says otherwise (at most 500). `timeZone` is the zone in which the days,
+weeks and months of a date and time column start. Without it, or with a name the server doesn't know, they start in UTC;
+the `timeZone` of the answer says which one was used. ByteChef computes at most 4 summaries of an app instance at the
+same time, and 10 on one server. A call that finds no free place in time throws `APP_CALL_LIMIT_EXCEEDED` (429), so keep
+a result for a while instead of asking for each visitor.
+
+`options` returns at most 50 rows, with an `offset` of up to 10,000; narrow the choice with `search`. `isTruncated` says
+that there are more.
 
 Dates come as text, `2026-12-24` for a date and `2026-12-24T10:15:30Z` for a date and time, and are written as ISO text
 the same way. A JavaScript `Date` is sent as its UTC time, so a date column stores its UTC day, which can be the day before
@@ -287,17 +295,19 @@ Before you publish an app that uses data tables:
   server sets another; a signed-in person has a limit of their own. Keep what a public page shows for a while instead of
   asking for each visitor. A call over the limit throws `APP_CALL_LIMIT_EXCEEDED` (429), and `error.retryAfterSeconds`
   says how long to wait.
-- **Call `tables.describe()` once and keep the answer,** for example in a variable of the server module. It changes only
-  when another version of the app goes live, a need is withdrawn or a data table changes. Each call reads the tables from
-  the database, so don't call it for every visit.
+- **Call `tables.describe()` once and keep the answer for a while,** for example in a variable of the server module. It
+  changes when another version of the app goes live, a need is confirmed, connected to another table or withdrawn, or a
+  data table changes, so load it again from time to time. Each call reads the tables from the database, so don't call it
+  for every visit.
 - **Check column names, conditions and row ids that come from a browser** before you pass them on. The app may ask for
   everything that was confirmed for it, so ByteChef does not refuse them for you.
 
 **Large ids and numbers.** JavaScript holds whole numbers exactly only up to 9007199254740991. A larger id or number
-comes as text, so an `id` is a number or a string. Keep it as it came: don't call `Number(id)`, and compare ids as
-`String(first) === String(second)`. Pass it back the same way, as a row id, as the value of a link or in a condition;
-text is accepted for number columns too. A number that JavaScript can't hold exactly, `NaN` and `Infinity` throw a
-`RangeError`, and nothing is sent.
+comes as text, so an `id` is a number or a string. A decimal number with more digits than JavaScript can hold comes as
+text too, such as `"1234567890.123456789"`, so any number in a row can be a string. Keep it as it came: don't call
+`Number(id)`, and compare ids as `String(first) === String(second)`. Pass it back the same way, as a row id, as the
+value of a link or in a condition; text is accepted for number columns too. A number that JavaScript can't hold exactly,
+`NaN` and `Infinity` throw a `RangeError`, and nothing is sent.
 
 Nothing is retried. After a `TIMEOUT`, `NETWORK_ERROR`, `INVALID_RESPONSE` or `HTTP_ERROR` a row may have been written all
 the same, so look before you insert it again.
