@@ -29,6 +29,7 @@ import com.bytechef.platform.security.service.ApiKeyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -68,10 +69,12 @@ public class WorkspaceApiKeyFacadeImpl implements WorkspaceApiKeyFacade {
                 WorkspaceApiKeyErrorType.OWNER_NOT_WORKSPACE_MEMBER);
         }
 
-        if (!permissionService.hasOwnWorkspaceRole(workspaceId, apiKey.getEnvironment())) {
+        Environment environment = Objects.requireNonNull(apiKey.getEnvironment(), "environment");
+
+        if (!permissionService.hasOwnWorkspaceRole(workspaceId, environment)) {
             throw new ConfigurationException(
                 "You have no role in the %s environment. Add one first, then create the API key.".formatted(
-                    getEnvironmentLabel(apiKey.getEnvironment())),
+                    getEnvironmentLabel(environment)),
                 WorkspaceApiKeyErrorType.OWNER_WITHOUT_ROLE_IN_ENVIRONMENT);
         }
 
