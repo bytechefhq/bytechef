@@ -49,10 +49,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springaicommunity.mcp.security.server.apikey.ApiKeyImpl;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
@@ -67,6 +70,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(classes = AutomationMcpServerSecurityIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
 @MockitoBean(types = AutomationMcpToolFacade.class)
+@ExtendWith(OutputCaptureExtension.class)
 class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
 
     @Autowired
@@ -161,7 +165,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
     }
 
     @Test
-    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails() {
+    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails(CapturedOutput capturedOutput) {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockMcpServer(Environment.PRODUCTION);
 
@@ -171,10 +175,13 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
             .isThrownBy(() -> automationMcpServerApiKeyAuthenticationProvider.authenticate(getUnauthenticatedToken()))
             .withMessage("Invalid API key");
         assertApiKeyNotUsed();
+        assertThat(capturedOutput.getOut()).containsOnlyOnce("MCP_VIEW")
+            .contains("MCP server id=9", "workspace id=1")
+            .doesNotContain("@localhost.com", "secret");
     }
 
     @Test
-    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails() {
+    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails(CapturedOutput capturedOutput) {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockMcpServer(Environment.PRODUCTION);
 
@@ -184,6 +191,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
             .isThrownBy(() -> automationMcpServerApiKeyAuthenticationProvider.authenticate(getUnauthenticatedToken()))
             .withMessage("Invalid API key");
         assertApiKeyNotUsed();
+        assertThat(capturedOutput.getOut()).doesNotContain("MCP_VIEW");
     }
 
     @Test

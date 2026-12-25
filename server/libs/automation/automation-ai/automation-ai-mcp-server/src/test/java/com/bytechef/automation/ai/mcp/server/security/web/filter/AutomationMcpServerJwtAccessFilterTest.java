@@ -33,6 +33,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,6 +46,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class AutomationMcpServerJwtAccessFilterTest {
 
     private static final long MCP_SERVER_ID = 9L;
@@ -94,13 +98,16 @@ class AutomationMcpServerJwtAccessFilterTest {
     }
 
     @Test
-    void testWorkspaceMemberWithoutTheViewScopeIsForbidden() throws Exception {
+    void testWorkspaceMemberWithoutTheViewScopeIsForbidden(CapturedOutput capturedOutput) throws Exception {
         when(permissionService.isCurrentUserWorkspaceMember(WORKSPACE_ID)).thenReturn(true);
 
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(doFilter(request(null), response)).isFalse();
         assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(capturedOutput.getOut()).containsOnlyOnce("MCP_VIEW")
+            .contains("MCP server id=9", "workspace id=3")
+            .doesNotContain("@localhost.com", "secret");
     }
 
     @Test
@@ -111,11 +118,12 @@ class AutomationMcpServerJwtAccessFilterTest {
     }
 
     @Test
-    void testUserOutsideTheWorkspaceIsForbidden() throws Exception {
+    void testUserOutsideTheWorkspaceIsForbidden(CapturedOutput capturedOutput) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(doFilter(request(null), response)).isFalse();
         assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(capturedOutput.getOut()).doesNotContain("MCP_VIEW");
     }
 
     @Test
