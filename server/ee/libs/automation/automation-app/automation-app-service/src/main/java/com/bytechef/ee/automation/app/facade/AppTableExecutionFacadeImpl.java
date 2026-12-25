@@ -1102,7 +1102,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             appInstance.getId(), tableReach.key(), linkColumn);
 
         return new ConfigurationException(
-            "Searching is not available right now.", AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+            "This list cannot be searched.", AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
     private static ConfigurationException newRequestInvalidException(
