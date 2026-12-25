@@ -3,7 +3,7 @@ import type {CallOptions} from './connections';
 import type {ContextApiI} from './context';
 import {BytechefAppError} from './errors';
 import {createCodeChallenge, generateCodeVerifier, generateState} from './pkce';
-import {abortError, type Requester, safeCause, untilAborted} from './request';
+import {abortError, discardBody, type Requester, safeCause, untilAborted} from './request';
 import {expectObject} from './response';
 import type {AppContext, AppCurrentUser} from './types';
 
@@ -216,7 +216,7 @@ async function postTokenRequest(
         }
 
         if (isRedirectResponse(response)) {
-            await response.body?.cancel();
+            discardBody(response);
 
             throw new BytechefAppError(
                 'SIGN_IN_MISCONFIGURED',

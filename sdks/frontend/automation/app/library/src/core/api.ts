@@ -24,7 +24,7 @@ export interface ApiApi {
      * Calls an endpoint of an API collection bound to the app. The status, headers and body the endpoint's workflow
      * chose are returned as data, a 4xx or 5xx included. Throws `BytechefAppError` for every error ByteChef itself
      * answers (marked `X-ByteChef-App-Error: true`): an unknown endpoint, an unavailable collection, a disabled app, a
-     * bad key, a failed or timed-out workflow, and for a transport failure.
+     * bad key, a failed or timed-out workflow, for a transport failure and for every redirect.
      */
     call<T = unknown>(options: ApiCallOptionsI): Promise<ApiResponseI<T>>;
     list(options?: CallOptions): Promise<AppApiCollection[]>;

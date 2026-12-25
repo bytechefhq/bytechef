@@ -10,6 +10,11 @@ import {BytechefAppError} from './errors';
 const APP_KEY = 'key-secret';
 const USER_TOKEN = 'token-secret';
 
+const ADDRESS_HELP =
+    'correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http';
+const API_CALL_HELP =
+    "either the ByteChef address in BYTECHEF_URL or the url option is wrong, for example http instead of https, or the endpoint's workflow answers with a redirect itself";
+
 interface LocalServerI {
     requests: Array<{headers: IncomingMessage['headers']; url: string | undefined}>;
     url: string;
@@ -69,7 +74,7 @@ describe('a redirect', () => {
         );
     });
 
-    it.each(CALLS)('%s is not followed to another host', async (_name, call) => {
+    it.each(CALLS)('%s is not followed to another host', async (name, call) => {
         const target = await startServer((response) => response.end('[]'));
         const first = await startServer((response) =>
             response.writeHead(307, {location: `${target.url}/moved?secret=in-address`}).end()
@@ -81,7 +86,9 @@ describe('a redirect', () => {
         expect(first.requests[0]!.headers['x-bytechef-user-token']).toBe(USER_TOKEN);
         expect(error).toMatchObject({code: 'REDIRECTED', status: 307});
         expect(error.message).toBe(
-            `ByteChef answered 307 with a redirect to ${new URL(target.url).host}, which is not followed; correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http`
+            `ByteChef answered 307 with a redirect to ${new URL(target.url).host}, which is not followed; ${
+                name === 'api.call' ? API_CALL_HELP : ADDRESS_HELP
+            }`
         );
     });
 
@@ -121,6 +128,16 @@ describe('a redirect', () => {
         expect(error.code).toBe('REDIRECTED');
         expect(error.status).toBeUndefined();
         expect(error.message).toContain('ByteChef answered with a redirect, which is not followed');
+    });
+
+    it('is an error too when the body of the answer is a stream that cannot be cancelled', async () => {
+        const answer = {body: {}, headers: new Headers({location: '/moved'}), ok: false, status: 302, type: 'default'};
+        const {fetch} = mockFetch(() => answer as unknown as Response);
+
+        await expect(clientFor('https://bc.example', fetch).tools.list()).rejects.toMatchObject({
+            code: 'REDIRECTED',
+            status: 302,
+        });
     });
 
     it('is not what a 304 of an API endpoint is', async () => {
