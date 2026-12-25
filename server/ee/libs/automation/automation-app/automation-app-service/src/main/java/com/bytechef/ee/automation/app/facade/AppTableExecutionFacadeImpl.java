@@ -23,7 +23,6 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
-import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
 import com.bytechef.ee.automation.app.reach.AppReachResolver;
@@ -593,15 +592,6 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return result;
     }
 
-    private static boolean dependsOnPerson(TableNeed need) {
-        Map<String, AppServerSetValue> serverSetValues = need.serverSetValues();
-
-        return need.ownerColumn() != null ||
-            serverSetValues.values()
-                .stream()
-                .anyMatch(serverSetValue -> serverSetValue.type() == AppServerSetValueType.CALLER_ID);
-    }
-
     private static <T> T executeTranslated(TableCall tableCall, Function<TableCall, T> function) {
         try {
             return function.apply(tableCall);
@@ -947,7 +937,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         Long userId = principal.userId();
 
         if (userId == null && allowedTableReaches.stream()
-            .anyMatch(allowedTableReach -> dependsOnPerson(allowedTableReach.need()))) {
+            .map(TableReach::need)
+            .anyMatch(TableNeed::dependsOnPerson)) {
 
             throw new ConfigurationException(
                 "The data table '%s' needs a signed-in person.".formatted(key), AppErrorType.APP_USER_REQUIRED);
@@ -1388,7 +1379,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         boolean available = operations.stream()
             .allMatch(operation -> isAvailable(dataTableInfo, tableReaches, operation));
         boolean needsUser = tableReaches.stream()
-            .anyMatch(tableReach -> dependsOnPerson(tableReach.need()));
+            .map(TableReach::need)
+            .anyMatch(TableNeed::dependsOnPerson);
 
         Map<String, AppTableDTO.Link> links = new LinkedHashMap<>();
         Map<String, LinkNeed> linkNeeds = readingNeed.links();

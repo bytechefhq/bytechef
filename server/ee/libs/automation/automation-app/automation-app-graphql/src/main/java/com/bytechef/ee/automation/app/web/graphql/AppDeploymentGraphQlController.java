@@ -17,8 +17,6 @@ import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
-import com.bytechef.ee.automation.app.needs.AppServerSetValue;
-import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -221,20 +219,7 @@ class AppDeploymentGraphQlController {
     }
 
     private static AppNeededTable toNeededTable(String key, TableNeed tableNeed) {
-        Map<String, AppServerSetValue> serverSetValues = tableNeed.serverSetValues();
-
-        List<String> callerIdColumns = serverSetValues.entrySet()
-            .stream()
-            .filter(entry -> isCallerId(entry.getValue()))
-            .map(Map.Entry::getKey)
-            .sorted()
-            .toList();
-
-        return new AppNeededTable(key, tableNeed.ownerColumn(), callerIdColumns);
-    }
-
-    private static boolean isCallerId(AppServerSetValue serverSetValue) {
-        return serverSetValue.type() == AppServerSetValueType.CALLER_ID;
+        return new AppNeededTable(key, tableNeed.ownerColumn(), tableNeed.callerIdColumns());
     }
 
     static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
@@ -257,6 +242,7 @@ class AppDeploymentGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record AppNeededTable(String key, @Nullable String ownerColumn, List<String> callerIdColumns) {
+
     }
 
     public record AppNeededWorkflow(String projectUuid, String workflowUuid) {
