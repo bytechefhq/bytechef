@@ -57,6 +57,11 @@ authority, not from a membership row, so revoking it is an organization-level ac
   admin uses the invite tab instead - inviting an address that already has an account reuses it and
   consumes no extra seat.
 
+An organization admin who appears in the list only through **Admin - inherited from tenant admin** can be
+added on the second tab too. The list then shows them once, with the role you gave them, and shows the
+inherited entry again when you remove that role. An organization admin needs a role of their own to
+[create a workspace API key](/platform/automation/settings/api-keys#who-can-manage-keys).
+
 ## Per-environment roles
 
 A member holds either one workspace-wide role or a role per environment. Environments without a role

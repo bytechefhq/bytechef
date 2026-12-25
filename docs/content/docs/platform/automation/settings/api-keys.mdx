@@ -39,11 +39,29 @@ A key authenticates as the user who created it, so it is a personal credential:
 
 In Community Edition every user can create, view, and delete keys.
 
+In Enterprise Edition you also need a role of your own in the workspace, because the key gets its rights from that role. Being a tenant administrator is not enough. ByteChef refuses to create the key in two cases:
+
+- **"You are not a member of this workspace. Add yourself to it first, then create the API key."** On **Settings → Current Workspace → [Users](/platform/automation/settings/users)**, click **Invite User**, open the **Add existing user** tab, choose yourself and a role, and click **Add**.
+- **"You have no role in the Production environment. Add one first, then create the API key."** You have a role in another environment, but not in the one the key is for. The message names that environment. Give yourself a role in it on the same page.
+
 ## Workspace and environment binding
 
 A new key is bound to the workspace you are in and to the environment active in the **Environment** selector at the moment of creation. Switching the selector re-lists the keys for that environment; it does not move an existing key.
 
-Every call made with the key stays inside that workspace and environment, on the public Automation API (`/api/automation/v1`) as on the management MCP server. The key acts with your own role in its workspace, a request for another workspace is refused, and an administrator's key carries no tenant administration rights. The key stops working when you leave the workspace. For administration scripts across workspaces, use an [Admin API key](/platform/settings/admin-api-keys).
+Every call made with the key stays inside that workspace, on the public Automation API (`/api/automation/v1`) as on the management MCP server. A request for another workspace is refused, and an administrator's key carries no tenant administration rights. The key stops working when you leave the workspace. For administration scripts across workspaces, use an [Admin API key](/platform/settings/admin-api-keys).
+
+### What a key may do
+
+In Enterprise Edition, a key may do what your role in the key's environment allows, and nothing more. It does not matter whether that is a built-in role or a [custom role](/platform/settings/users#custom-roles), or whether you hold it for the whole workspace or for that environment only. When your role changes, the rights of the key change with it. If you lose your role in the key's environment but keep one in another, the key is still accepted but may do nothing.
+
+These rules apply to other environments, on the public Automation API and the management MCP server:
+
+- **Something that belongs to a later environment**, such as a deployment or a connection, is out of reach, whatever your role there allows. The order is Development, Staging, Production, so a Development key cannot open a Production connection.
+- **Something that belongs to an earlier environment** is in reach only for what both of your roles allow: the one in the key's environment and the one in that earlier environment.
+- **An action that names another environment**, such as copying a knowledge base into it, also needs the right in both roles.
+- **The project deployment tools** of the management MCP server work only with deployments of the key's own environment.
+
+For example, you are an Admin in Development and an Editor in Production. Your Development key has the rights of an Admin in Development and cannot open a Production deployment. Your Production key has the rights of an Editor, in Development too.
 
 ## Create a key
 
