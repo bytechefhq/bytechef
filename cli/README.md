@@ -365,8 +365,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   `needs list` shows the draft: its needs, whether they are accepted and its commit. Both commands need `APP_MANAGE` in
   DEVELOPMENT.
 
-  The file has up to four groups, each keyed by the key the app's code uses. An app that runs on its own host uses
-  `workflows`, `connections` and `apiCollections`:
+  The file has up to four groups, each keyed by the key the app's code uses. An app that runs on its own host may use all
+  four: `workflows`, `connections`, `apiCollections` and `tables` (below):
 
   ```json
   {
@@ -398,7 +398,7 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   of a workflow need are optional JSON objects. `endpoints` names the endpoints the app may call, and none when it is
   empty. A connection need takes `proxyEnabled` and `proxyAllowedMethods` too.
 
-  An app that runs in ByteChef uses `workflows` and `tables`. A table need names its columns with their types and the
+  An app that runs in ByteChef uses only `workflows` and `tables`. A table need names its columns with their types and the
   operations; the app reads, filters and sorts only by the named columns and `id`:
 
   ```json
@@ -413,6 +413,9 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
     }
   }
   ```
+
+  An `ownerColumn` in a table need limits each signed-in person to their own rows. On an app that runs on its own host, a
+  table without one is open to whoever the app lets in, and a table with one needs sign-in.
 - `commit set --sha <sha> [--ref <branch or tag>]` sets the commit the draft ships with; `--app-commit <sha>` and
   `--app-ref <ref>` on `project publish`, and on `project deploy`, which publishes in the same run, do the same before
   publishing, in DEVELOPMENT only and only for an app of the project being published. `--app-id` names the app when the
@@ -432,7 +435,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
 - `confirm --project-deployment <id> --version <project version>` confirms the app's needs in that deployment for that
   version, filling each with `--table`, `--connection`, `--api-collection` and `--deployment` as in `preview set`. It
   needs `APP_MANAGE` there. The app stays off until a person switches it on, on the **Apps** tab of the deployment; no
-  command does that.
+  command does that. For an app that runs on its own host it then prints a warning on standard error for each data table
+  that whoever the app lets in can reach, and for each one that needs sign-in while the app's sign-in is `NONE`.
 - `key rotate` takes `--preview` (the preview, DEVELOPMENT) or `--project-deployment <id>` (the app in that deployment,
   its environment). The new key is printed once, or written to `--env-file` without printing.
 - `--project-deployment <id>` addresses the app's instance in that project deployment. Without it the release commands,
@@ -449,7 +453,10 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
 - `project pull` never accepts a draft. When an app stops the publish, the pulled files are saved, nothing is published,
   the command names the app and exits with code 2.
 - `status` lists the app's deployed instances with their sign-in modes, then what one instance may call: the linked one,
-  or in DEVELOPMENT the preview, unless `--project-deployment` or `--instance-id` names another.
+  or in DEVELOPMENT the preview, unless `--project-deployment` or `--instance-id` names another. **Data tables** shows
+  each table key with the table it needs, the data table connected to it and whether it is filled, with what is wrong and
+  the warnings of `confirm` below. In JSON it is the field `tables`, which is `null`, with a notice on standard error,
+  when your role may not read the app's needs.
 - `release record --commit <sha> [--url <url>]` records that the app was released to an instance by someone other than
   ByteChef, and makes it the instance's current release. When the commit is not the one of the deployed version, the
   command says so. `--url` must be an absolute `http` or `https` URL; an empty
