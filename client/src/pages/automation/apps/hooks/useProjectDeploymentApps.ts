@@ -8,7 +8,11 @@ import {
 import useAppWorkspaceScopes, {AppWorkspaceScopeTargetI} from '@/pages/automation/apps/hooks/useAppWorkspaceScopes';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useEeEdition from '@/shared/edition/useEeEdition';
-import {ProjectDeploymentAppsQuery, useProjectDeploymentAppsQuery} from '@/shared/middleware/graphql';
+import {
+    AppDeploymentStatus,
+    ProjectDeploymentAppsQuery,
+    useProjectDeploymentAppsQuery,
+} from '@/shared/middleware/graphql';
 import {useMemo} from 'react';
 
 export type ProjectDeploymentAppInstanceType = ProjectDeploymentAppsQuery['projectDeploymentApps'][number];
@@ -22,9 +26,27 @@ export interface ProjectDeploymentRefI {
     projectVersion?: number;
 }
 
+const JUST_FINISHED_MILLIS = 60_000;
+
+const isWaitingToBecomeCurrent = ({currentDeployment, deployments}: ProjectDeploymentAppInstanceType) => {
+    const latestRelease = deployments[0];
+
+    if (
+        latestRelease?.status !== AppDeploymentStatus.Ready ||
+        latestRelease.id === currentDeployment?.id ||
+        !latestRelease.finishedDate
+    ) {
+        return false;
+    }
+
+    return Date.now() - new Date(latestRelease.finishedDate).getTime() < JUST_FINISHED_MILLIS;
+};
+
 export const projectDeploymentAppsRefetchInterval = (query: {state: {data?: ProjectDeploymentAppsQuery}}) =>
-    (query.state.data?.projectDeploymentApps ?? []).some((appInstance) =>
-        appInstance.deployments.some((appRelease) => isAppDeploymentInProgress(appRelease.status))
+    (query.state.data?.projectDeploymentApps ?? []).some(
+        (appInstance) =>
+            appInstance.deployments.some((appRelease) => isAppDeploymentInProgress(appRelease.status)) ||
+            isWaitingToBecomeCurrent(appInstance)
     )
         ? APP_DEPLOYMENT_POLL_INTERVAL_MILLIS
         : false;
