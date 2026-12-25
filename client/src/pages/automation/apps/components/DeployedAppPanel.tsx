@@ -16,12 +16,13 @@ import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListSc
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {ProjectDeploymentAppInstanceType} from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
-import {fromConfirmedAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {fromConfirmedAppNeed, getUsedNeeds} from '@/pages/automation/apps/utils/appDeployedNeeds';
 import {
     AppLinkTextI,
     describeConfirmAgain,
     describeMovedLinks,
     getTableLinkTexts,
+    toDistinctTexts,
 } from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
 import {
@@ -187,7 +188,7 @@ const DeployedAppPanel = ({
             ?.name;
     };
 
-    const getLinkTexts = (confirmedNeed: ConfirmedNeedType, tableNeed: AppTableNeedType): AppLinkTextI[] => {
+    const getLinkTexts = (confirmedNeed: ConfirmedNeedType, tableNeeds: AppTableNeedType[]): AppLinkTextI[] => {
         const {movedLinkColumns, usedByLiveVersion} = confirmedNeed;
 
         return [
@@ -195,26 +196,33 @@ const DeployedAppPanel = ({
             ...(movedLinkColumns.length > 0 && usedByLiveVersion
                 ? [{text: describeConfirmAgain(appInstance.environmentId, canManage), warning: true}]
                 : []),
-            ...getTableLinkTexts(tableNeed, movedLinkColumns, !hostedByByteChef),
+            ...toDistinctTexts(
+                tableNeeds.flatMap((tableNeed) => getTableLinkTexts(tableNeed, movedLinkColumns, !hostedByByteChef))
+            ),
         ];
     };
 
     const describeConfirmedNeed = (confirmedNeed: ConfirmedNeedType) => {
         const {group, need} = fromConfirmedAppNeed(confirmedNeed.kind, confirmedNeed.need);
 
+        const tableNeeds =
+            group === 'tables'
+                ? (hostedByByteChef ? [confirmedNeed.need] : getUsedNeeds(confirmedNeed)).map(
+                      (usedNeed) => fromConfirmedAppNeed(confirmedNeed.kind, usedNeed).need as AppTableNeedType
+                  )
+                : [];
+
         const [title, ...details] = describeAppNeed(group, need, {workflowLabel}).map(toVisibleName);
 
         return {
             details,
-            linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, need as AppTableNeedType) : [],
+            linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, tableNeeds) : [],
             title,
-            visitorTexts:
-                group === 'tables'
-                    ? getTableVisitorTexts({
-                          ...toTableVisitorContext(appInstance),
-                          tableNeed: need as AppTableNeedType,
-                      })
-                    : [],
+            visitorTexts: toDistinctTexts(
+                tableNeeds.flatMap((tableNeed) =>
+                    getTableVisitorTexts({...toTableVisitorContext(appInstance), tableNeed})
+                )
+            ),
         };
     };
 
