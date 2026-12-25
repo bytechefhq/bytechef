@@ -19,6 +19,7 @@ import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.customerC
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.filter;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getCustomerColumns;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getExpectedRefusal;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getLogEvents;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getOptionIds;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRefusal;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRowCountsByCustomer;
@@ -50,6 +51,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
@@ -149,6 +152,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 import org.assertj.core.api.Assertions;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -3259,7 +3263,7 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testOptionsWithoutTheLabelColumnShowIds() {
+    void testOptionsWithoutTheLabelColumnShowIdsAndCannotBeSearched() {
         long firstCustomerId = insertCustomer("Ana", null);
         long secondCustomerId = insertCustomer("Ivo", null);
 
@@ -3273,7 +3277,23 @@ class AppTableExecutionFacadeIntTest {
 
             assertThat(options.options()).extracting(option -> option.get("label"))
                 .containsExactly(String.valueOf(firstCustomerId), String.valueOf(secondCustomerId));
-            assertThat(options(String.valueOf(firstCustomerId))).isEqualTo(new AppTableOptionsDTO(List.of(), false));
+
+            List<ILoggingEvent> loggingEvents = getLogEvents(
+                AppTableExecutionFacadeImpl.class,
+                () -> assertRefusedWithExactMessage(
+                    () -> options("Ana"), AppErrorType.APP_DATA_TABLE_UNAVAILABLE,
+                    "Searching is not available right now."));
+
+            assertThat(loggingEvents).singleElement()
+                .satisfies(loggingEvent -> {
+                    assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                    assertThat(loggingEvent.getFormattedMessage())
+                        .contains("app instance " + appInstanceId, "'tickets'", "'customer'")
+                        .doesNotContain("Ana");
+                    assertThat(loggingEvent.getThrowableProxy()).isNull();
+                });
+
+            assertThat(options(" ")).isEqualTo(options);
 
             if (index == 0) {
                 dataTableService.addColumn(
