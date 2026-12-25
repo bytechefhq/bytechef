@@ -2,6 +2,16 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {DEFAULT_TIMEOUT_MS, joinUrl, resolveConfig} from './config';
 
+function errorOf(call: () => unknown): Error {
+    try {
+        call();
+    } catch (error) {
+        return error as Error;
+    }
+
+    throw new Error('The call did not throw');
+}
+
 describe('resolveConfig', () => {
     afterEach(() => {
         vi.unstubAllEnvs();
@@ -39,6 +49,43 @@ describe('resolveConfig', () => {
         vi.stubEnv('BYTECHEF_APP_KEY', 'k');
 
         expect(() => resolveConfig({})).toThrowError(/BYTECHEF_URL/);
+    });
+
+    it.each([
+        ['no scheme', 'secret.example'],
+        ['a port and no scheme', 'secret.example:8080'],
+        ['a scheme that is not http or https', 'ftp://secret.example'],
+        ['no host', 'https://'],
+        ['a host that is not one', 'https://secret example'],
+        ['a user and a password', 'https://user:secret@bc.example'],
+        ['a user', 'https://secret@bc.example'],
+        ['a password', 'https://:secret@bc.example'],
+        ['a query', 'https://bc.example/?key=secret'],
+        ['a fragment', 'https://bc.example/#secret'],
+    ])('refuses an address with %s without showing it', (_name, url) => {
+        const text =
+            'BYTECHEF_URL or the url option is not an address the app can use. Set it to the http or https address of the ByteChef server, without a user, a password, a query or a fragment, for example https://app.bytechef.io.';
+
+        vi.stubEnv('BYTECHEF_URL', url);
+
+        for (const options of [{appKey: 'k'}, {appKey: 'k', url}]) {
+            const error = errorOf(() => resolveConfig(options));
+
+            expect(error.message).toBe(text);
+            expect(error.stack).not.toContain('secret');
+            expect(error.cause).toBeUndefined();
+        }
+    });
+
+    it.each([
+        ['http://localhost:9555', 'http://localhost:9555'],
+        ['https://bc.example/bytechef//', 'https://bc.example/bytechef'],
+        ['https://bc.example/@team', 'https://bc.example/@team'],
+        ['https://bc.example/?', 'https://bc.example'],
+        ['https://bc.example/ ', 'https://bc.example'],
+        [' https://bc.example\n', 'https://bc.example'],
+    ])('takes the address %j', (url, expected) => {
+        expect(resolveConfig({appKey: 'k', url}).baseUrl).toBe(expected);
     });
 
     it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])('rejects timeoutMs %s', (timeoutMs) => {

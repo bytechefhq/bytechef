@@ -248,6 +248,82 @@ describe('request', () => {
         expect([error.message, error.stack, String(error.cause)].join('\n')).not.toContain(secret);
     });
 
+    describe('addresses in the errors of fetch', () => {
+        const query = {email: 'ada@secret.example'};
+        const address = 'https://bc.example/api/app/v1/tools?email=ada%40secret.example';
+
+        const textOf = (error: Error) =>
+            [error.message, error.stack, JSON.stringify(error), String(error.cause)].join('\n');
+
+        it.each([
+            [
+                'the query of the request',
+                `request to ${address} failed, reason: ECONNREFUSED`,
+                'request to https://bc.example/api/app/v1/tools failed, reason: ECONNREFUSED',
+            ],
+            [
+                'the query of a path',
+                'GET /api/app/v1/tools?email=ada%40secret.example failed',
+                'GET /api/app/v1/tools failed',
+            ],
+            ['a login', 'bad proxy http://user:secret@proxy.example:3128', 'bad proxy http://proxy.example:3128'],
+        ])('leaves out %s and the cause that shows it', async (_name, message, expected) => {
+            const {fetch} = mockFetch(new TypeError(message));
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({code: 'NETWORK_ERROR', message: `ByteChef could not be reached: ${expected}`});
+            expect(error.cause).toBeUndefined();
+            expect(textOf(error)).not.toContain('secret');
+        });
+
+        it.each([
+            ['an address with a query', `connect failed for ${address}`],
+            ['the app key', 'bad header Bearer key-1'],
+        ])('leaves out a cause whose own cause shows %s', async (_name, message) => {
+            const {fetch} = mockFetch(new TypeError('fetch failed', {cause: new Error(message)}));
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({code: 'NETWORK_ERROR'});
+            expect(error.cause).toBeUndefined();
+        });
+
+        it('keeps a cause that shows none', async () => {
+            const cause = new TypeError('fetch failed', {cause: new Error('connect ECONNREFUSED 127.0.0.1:1')});
+            const {fetch} = mockFetch(cause);
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'GET', path: '/tools', query})).rejects.toMatchObject({
+                cause,
+                message: 'ByteChef could not be reached: fetch failed',
+            });
+        });
+
+        it('leaves out the query when reading the answer fails', async () => {
+            const response = Object.assign(new Response('x', {status: 200}), {
+                text: () => Promise.reject(new TypeError(`Invalid response body while fetching ${address}`)),
+            });
+            const {fetch} = mockFetch(() => response);
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({
+                code: 'NETWORK_ERROR',
+                message:
+                    'Reading the ByteChef answer failed: Invalid response body while fetching https://bc.example/api/app/v1/tools',
+                status: 200,
+            });
+            expect(textOf(error)).not.toContain('secret');
+        });
+    });
+
     describe('cleanup', () => {
         afterEach(() => {
             vi.useRealTimers();

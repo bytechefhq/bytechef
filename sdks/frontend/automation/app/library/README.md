@@ -31,7 +31,7 @@ npm install ai @ai-sdk/anthropic zod
 
 | Variable                  | Value                                                                                                                          |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `BYTECHEF_URL`            | The ByteChef server URL, for example `https://app.example.com`.                                                                |
+| `BYTECHEF_URL`            | The ByteChef server URL, for example `https://app.example.com`: http or https, without a user, a password or a query.          |
 | `BYTECHEF_APP_KEY`        | The app's key.                                                                                                                 |
 | `BYTECHEF_SESSION_SECRET` | Seals the sign-in cookies (TanStack Start sign-in only). At least 32 random characters, for example `openssl rand -base64 48`. |
 

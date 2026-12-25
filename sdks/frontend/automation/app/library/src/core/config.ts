@@ -22,6 +22,9 @@ export const DEFAULT_CONTEXT_TTL_MS = 60_000;
 const KEY_HELP =
     'BYTECHEF_APP_KEY is not set. Create or rotate the app key on the app in ByteChef (App → Rotate key) and set it in the server environment; never under a VITE_ prefix.';
 
+const URL_HELP =
+    'BYTECHEF_URL or the url option is not an address the app can use. Set it to the http or https address of the ByteChef server, without a user, a password, a query or a fragment, for example https://app.bytechef.io.';
+
 export function assertServerRuntime(): void {
     if (typeof window !== 'undefined') {
         throw new Error(
@@ -38,6 +41,28 @@ function readEnv(name: string): string | undefined {
     const value = (globalThis as {process?: {env?: Record<string, string | undefined>}}).process?.env?.[name];
 
     return value === undefined || value === '' ? undefined : value;
+}
+
+function toBaseUrl(url: string): string {
+    let address: URL;
+
+    try {
+        address = new URL(url);
+    } catch {
+        throw new Error(URL_HELP);
+    }
+
+    const {hash, hostname, origin, password, pathname, protocol, search, username} = address;
+
+    if (
+        (protocol !== 'http:' && protocol !== 'https:') ||
+        hostname === '' ||
+        [hash, password, search, username].some((part) => part !== '')
+    ) {
+        throw new Error(URL_HELP);
+    }
+
+    return `${origin}${pathname}`.replace(/\/+$/, '');
 }
 
 export function resolveConfig(options: BytechefClientOptions): ResolvedConfig {
@@ -64,7 +89,7 @@ export function resolveConfig(options: BytechefClientOptions): ResolvedConfig {
 
     return {
         appKey,
-        baseUrl: url.replace(/\/+$/, ''),
+        baseUrl: toBaseUrl(url),
         fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
         timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         userToken: options.userToken === '' ? undefined : options.userToken,

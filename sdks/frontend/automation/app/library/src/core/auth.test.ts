@@ -359,6 +359,30 @@ describe('auth', () => {
         expect(isSignInRequired(error)).toBe(false);
     });
 
+    it.each([
+        ['shows none', 'connect ECONNREFUSED 127.0.0.1:1', true],
+        ['shows a query', 'request to https://bc.example/oauth2/token?tenant=secret failed', false],
+    ])('keeps the cause of an unreachable token endpoint only when it %s', async (_name, message, isKept) => {
+        const cause = new TypeError(message);
+        const {fetch} = mockFetch((input) => {
+            if (String(input).endsWith('/context')) {
+                return jsonResponse({body: CONTEXT});
+            }
+
+            throw cause;
+        });
+        const client = createBytechefClient({appKey: 'key-1', fetch, url: 'https://bc.example'});
+        const error = (await client.auth
+            .exchangeCode({code: 'code-1', codeVerifier: 'verifier-1', redirectUri: 'https://crm.example/cb'})
+            .catch((caught: unknown) => caught)) as Error;
+
+        expect(error).toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: 'The authorization server could not be reached',
+        });
+        expect(error.cause).toBe(isKept ? cause : undefined);
+    });
+
     it('does not follow a redirect from the token endpoint', async () => {
         const {calls, fetch} = mockFetch(
             routes(new Response(null, {headers: {location: 'https://elsewhere.example/token'}, status: 307}))

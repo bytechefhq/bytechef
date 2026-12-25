@@ -1,6 +1,6 @@
 import type {CallOptions} from './connections';
 import {BytechefAppError} from './errors';
-import {parseRetryAfterSeconds, type Requester} from './request';
+import {parseRetryAfterSeconds, type Requester, withoutLoginAndQuery} from './request';
 import {expectArray} from './response';
 import type {AppApiCollection} from './types';
 
@@ -36,7 +36,10 @@ function encodePath(path: string): string {
     const segments = path.replace(/^\/+/, '').split('/');
 
     if (segments.some((segment) => segment === '.' || segment === '..')) {
-        throw new BytechefAppError('INVALID_PATH', `The API path must not contain '.' or '..' segments: ${path}`);
+        throw new BytechefAppError(
+            'INVALID_PATH',
+            `The API path must not contain '.' or '..' segments: ${withoutLoginAndQuery(path)}`
+        );
     }
 
     return segments.map((segment) => encodeURIComponent(segment)).join('/');
