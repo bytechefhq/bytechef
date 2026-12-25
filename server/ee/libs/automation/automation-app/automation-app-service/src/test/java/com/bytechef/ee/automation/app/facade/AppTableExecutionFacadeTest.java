@@ -62,6 +62,8 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
@@ -626,6 +628,62 @@ class AppTableExecutionFacadeTest {
             .returns(List.of("status"), AppTableDTO::writableColumns);
     }
 
+    @Test
+    void testATableIsAvailableWhenAnotherNeedOnItAnswersTheOperation() {
+        useStandaloneAppWithLinkedTable();
+
+        TableReach movedTableReach = newLinkReach(
+            Map.of("customer", ColumnType.LINK), OTHER_DATA_TABLE_ID, AppDataTableOperation.READ);
+
+        reach(
+            movedTableReach,
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), LINKED_DATA_TABLE_ID,
+                AppDataTableOperation.READ));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(true, AppTableDTO::available)
+            .returns(Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), AppTableDTO::columns);
+
+        reach(
+            movedTableReach,
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), LINKED_DATA_TABLE_ID,
+                AppDataTableOperation.CREATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(false, AppTableDTO::available)
+            .returns(Map.of("customer", ColumnType.LINK), AppTableDTO::columns);
+    }
+
+    @Test
+    void testColumnsAndLinksComeFromTheNeedThatReads() {
+        useStandaloneAppWithLinkedTable();
+        reach(
+            newStatusReach(AppDataTableOperation.CREATE),
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK), LINKED_DATA_TABLE_ID, AppDataTableOperation.READ));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(Map.of("customer", ColumnType.LINK), AppTableDTO::columns)
+            .returns(
+                Map.of("customer", new AppTableDTO.Link(Map.of("name", ColumnType.STRING), "name")),
+                AppTableDTO::links);
+    }
+
+    @Test
+    void testColumnsAndLinksComeFromTheFirstNeedWhenNoNeedReads() {
+        useStandaloneAppWithLinkedTable();
+        reach(
+            newStatusReach(AppDataTableOperation.CREATE),
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK), LINKED_DATA_TABLE_ID, AppDataTableOperation.UPDATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(Map.of("status", ColumnType.STRING), AppTableDTO::columns)
+            .returns(Map.of(), AppTableDTO::links);
+    }
+
     @ParameterizedTest
     @EnumSource(AppTableRows.class)
     void testCallThatNeedsAPersonTouchesNothingWithoutOne(AppTableRows rows) {
@@ -1043,11 +1101,36 @@ class AppTableExecutionFacadeTest {
         return new TableReach(1L, "requests", tableNeed, dataTableId, Map.of("customer", LINKED_DATA_TABLE_ID));
     }
 
+    private static TableReach newLinkReach(
+        Map<String, ColumnType> columns, long linkedDataTableId, AppDataTableOperation operation) {
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", columns, Set.of(operation), null, List.of(), Map.of(),
+            Map.of("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
+
+        return new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID, Map.of("customer", linkedDataTableId));
+    }
+
     private static TableReach newStatusReach(AppDataTableOperation operation) {
         TableNeed tableNeed = new TableNeed(
             "requests", Map.of("status", ColumnType.STRING), Set.of(operation), null, List.of("status"), Map.of());
 
         return new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID);
+    }
+
+    private void useStandaloneAppWithLinkedTable() {
+        useStandaloneApp(null);
+
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            DATA_TABLE_ID, "requests", WORKSPACE_ID, null,
+            List.of(
+                new ColumnSpec("status", ColumnType.STRING),
+                new ColumnSpec(
+                    "customer", ColumnType.LINK, new LinkSpec(LINKED_DATA_TABLE_ID, LinkDeleteRule.BLOCK, null))),
+            Instant.EPOCH);
+
+        when(dataTableService.getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong())).thenReturn(
+            List.of(dataTableInfo));
     }
 
     private void reach(TableReach... tableReaches) {

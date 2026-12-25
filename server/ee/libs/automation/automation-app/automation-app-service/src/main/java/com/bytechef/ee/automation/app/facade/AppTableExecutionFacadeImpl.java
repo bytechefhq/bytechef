@@ -965,6 +965,24 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return new TableCall(appInstance, tableReach, rows, userId);
     }
 
+    private static TableReach getAnsweringTableReach(
+        @Nullable DataTableInfo dataTableInfo, List<TableReach> tableReaches, AppDataTableOperation operation) {
+
+        List<TableReach> allowedTableReaches = tableReaches.stream()
+            .filter(tableReach -> tableReach.allows(operation))
+            .toList();
+
+        if (allowedTableReaches.isEmpty()) {
+            return tableReaches.getFirst();
+        }
+
+        return allowedTableReaches.stream()
+            .filter(
+                tableReach -> dataTableInfo != null && AppLinkedRows.hasConfirmedTargets(dataTableInfo, tableReach))
+            .findFirst()
+            .orElse(allowedTableReaches.getFirst());
+    }
+
     private static List<TableReach> getTableReachesOfFirstTable(List<TableReach> tableReaches) {
         TableReach firstTableReach = tableReaches.getFirst();
 
@@ -1024,17 +1042,9 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             return false;
         }
 
-        List<TableReach> allowedTableReaches = tableReaches.stream()
-            .filter(tableReach -> tableReach.allows(operation))
-            .toList();
-
-        TableReach answeringTableReach = allowedTableReaches.stream()
-            .filter(tableReach -> AppLinkedRows.hasConfirmedTargets(dataTableInfo, tableReach))
-            .findFirst()
-            .orElse(allowedTableReaches.getFirst());
-
         try {
-            checkDataTableInfo(dataTableInfo, answeringTableReach, Set.of());
+            checkDataTableInfo(
+                dataTableInfo, getAnsweringTableReach(dataTableInfo, tableReaches, operation), Set.of());
 
             return true;
         } catch (ConfigurationException configurationException) {
@@ -1359,6 +1369,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         AppTableRows rows = firstNeed.ownerColumn() == null ? AppTableRows.ALL : AppTableRows.OWN;
         DataTableInfo dataTableInfo = dataTableInfos.get(firstTableReach.dataTableId());
 
+        TableReach readingTableReach = getAnsweringTableReach(dataTableInfo, tableReaches, AppDataTableOperation.READ);
+
+        TableNeed readingNeed = readingTableReach.need();
+
         TableReach writingTableReach = tableReaches.stream()
             .filter(tableReach -> tableReach.allows(AppDataTableOperation.CREATE) ||
                 tableReach.allows(AppDataTableOperation.UPDATE))
@@ -1377,7 +1391,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .anyMatch(tableReach -> dependsOnPerson(tableReach.need()));
 
         Map<String, AppTableDTO.Link> links = new LinkedHashMap<>();
-        Map<String, LinkNeed> linkNeeds = firstNeed.links();
+        Map<String, LinkNeed> linkNeeds = readingNeed.links();
 
         for (Map.Entry<String, LinkNeed> entry : linkNeeds.entrySet()) {
             LinkNeed linkNeed = entry.getValue();
@@ -1386,7 +1400,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         return new AppTableDTO(
-            firstTableReach.key(), rows, available, firstNeed.columns(), writingNeed.writableColumns(), operations,
+            firstTableReach.key(), rows, available, readingNeed.columns(), writingNeed.writableColumns(), operations,
             links, needsUser);
     }
 
