@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -193,7 +194,7 @@ class AppTableCallReaderTest {
                 "{\"conditions\":[[{\"column\":\"amount\",\"operation\":\"EQUALS\",\"value\":%s}]]}".formatted(number),
                 MAX_REQUEST_BYTES));
 
-        List<List<DataTableRowFilter>> conditions = appTableQueryDTO.conditions();
+        List<List<DataTableRowFilter>> conditions = Objects.requireNonNull(appTableQueryDTO.conditions());
 
         List<DataTableRowFilter> filters = conditions.getFirst();
 

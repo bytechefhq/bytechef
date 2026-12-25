@@ -8,27 +8,34 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertNothingHidden;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertOnlyOwnTitles;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertOnlyPlainValues;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertOnlyTitles;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefused;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithExactMessage;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithMessage;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefusedWithName;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertTotals;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.callThenRun;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.customerConditions;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.filter;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getCustomerColumns;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getExpectedRefusal;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getLinkedRowId;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getLogEvents;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getOptionIds;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRefusal;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getRowCountsByCustomer;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getStatements;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.inNewTransaction;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.insertPreview;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.linkTo;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newExpectedCustomer;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newStandaloneNeed;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newTicketsNeed;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.performAppCall;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.runThenCall;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.waitUntilAnotherSessionWaitsForThisTransaction;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.withCallerId;
 import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.withWritableColumns;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +54,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -65,7 +71,6 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
-import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
@@ -94,7 +99,6 @@ import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
-import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -124,10 +128,8 @@ import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -149,7 +151,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 import org.assertj.core.api.Assertions;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -172,7 +173,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
@@ -181,13 +181,9 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -800,7 +796,7 @@ class AppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         doAnswer(invocation -> {
-            inNewTransaction(
+            inNewTransaction(platformTransactionManager,
                 () -> dataTableRowService.updateRow(
                     requestsTableId, rowId, Map.of("requester", String.valueOf(USER_B_ID)), ENVIRONMENT_ID));
 
@@ -822,7 +818,8 @@ class AppTableExecutionFacadeIntTest {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         doAnswer(invocation -> {
-            inNewTransaction(() -> dataTableRowService.deleteRow(requestsTableId, rowId, ENVIRONMENT_ID));
+            inNewTransaction(platformTransactionManager,
+                () -> dataTableRowService.deleteRow(requestsTableId, rowId, ENVIRONMENT_ID));
 
             return invocation.callRealMethod();
         }).when(dataTableRowFacade)
@@ -1135,12 +1132,12 @@ class AppTableExecutionFacadeIntTest {
         committedDataTableWebhookEvents.clear();
 
         try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
-            Future<?> ruleChange = executorService.submit(() -> inNewTransaction(() -> {
+            Future<?> ruleChange = executorService.submit(() -> inNewTransaction(platformTransactionManager, () -> {
                 changeDeleteRuleToClear(linkingTableId);
 
                 ruleChangedLatch.countDown();
 
-                waitUntilAnotherSessionWaitsForThisTransaction();
+                waitUntilAnotherSessionWaitsForThisTransaction(jdbcTemplate);
             }));
 
             assertThat(ruleChangedLatch.await(30, TimeUnit.SECONDS)).isTrue();
@@ -1153,7 +1150,7 @@ class AppTableExecutionFacadeIntTest {
         }
 
         assertThat(countRows()).isEqualTo(1);
-        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(rowId);
+        assertThat(getLinkedRowId(dataTableRowService, linkingTableId, linkingRowId)).isEqualTo(rowId);
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
     }
 
@@ -1166,12 +1163,12 @@ class AppTableExecutionFacadeIntTest {
         try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
             List<Future<?>> ruleChanges = new ArrayList<>();
 
-            inNewTransaction(() -> {
+            inNewTransaction(platformTransactionManager, () -> {
                 appTableExecutionFacade.delete(KEY, null, rowId);
 
                 ruleChanges.add(executorService.submit(() -> changeDeleteRuleToClear(linkingTableId)));
 
-                waitUntilAnotherSessionWaitsForThisTransaction();
+                waitUntilAnotherSessionWaitsForThisTransaction(jdbcTemplate);
 
                 assertThat(dataTableService.getLinksTo(requestsTableId, ENVIRONMENT_ID))
                     .extracting(DataTableLinkColumn::getOnDelete)
@@ -1211,7 +1208,7 @@ class AppTableExecutionFacadeIntTest {
             AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
 
         assertThat(countRows()).isEqualTo(3);
-        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(linkedRowId);
+        assertThat(getLinkedRowId(dataTableRowService, linkingTableId, linkingRowId)).isEqualTo(linkedRowId);
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
 
         appTableExecutionFacade.delete(KEY, null, freeRowId);
@@ -1930,7 +1927,7 @@ class AppTableExecutionFacadeIntTest {
         try {
             TableNeed ticketsNeed = newStandaloneNeed(null, AppDataTableOperation.values());
 
-            appInstanceId = insertPreview(ticketsNeed, AppHostingTarget.SELF_HOSTED);
+            appInstanceId = insertPreview(appService, appInstanceService, ticketsNeed, AppHostingTarget.SELF_HOSTED);
 
             authenticateAs(appInstanceId, null);
 
@@ -2169,11 +2166,11 @@ class AppTableExecutionFacadeIntTest {
         List<List<DataTableRowFilter>> conditions = List.of(
             List.of(filter("title", Operation.EQUALS, "Laptop")), List.of(filter("title", Operation.EQUALS, "Phone")));
 
-        assertTotals(null, 2, 15);
-        assertTotals(List.of(), 2, 15);
-        assertTotals(List.of(List.of()), 2, 15);
-        assertTotals(conditions, 1, 10);
-        assertTotals(
+        assertTotals(appTableExecutionFacade, null, 2, 15);
+        assertTotals(appTableExecutionFacade, List.of(), 2, 15);
+        assertTotals(appTableExecutionFacade, List.of(List.of()), 2, 15);
+        assertTotals(appTableExecutionFacade, conditions, 1, 10);
+        assertTotals(appTableExecutionFacade,
             List.of(
                 List.of(filter("requester", Operation.EQUALS, String.valueOf(USER_B_ID))),
                 List.of(filter("title", Operation.EQUALS, "Phone"))),
@@ -2181,8 +2178,8 @@ class AppTableExecutionFacadeIntTest {
 
         authenticateAs(appInstanceId, USER_B_ID);
 
-        assertTotals(null, 2, 1100);
-        assertTotals(conditions, 2, 1100);
+        assertTotals(appTableExecutionFacade, null, 2, 1100);
+        assertTotals(appTableExecutionFacade, conditions, 2, 1100);
     }
 
     @Test
@@ -2192,7 +2189,7 @@ class AppTableExecutionFacadeIntTest {
         insertRowOf(USER_A_ID, "Laptop", 10);
         insertRowOf(USER_B_ID, "Laptop", 100);
 
-        assertTotals(null, 1, 10);
+        assertTotals(appTableExecutionFacade, null, 1, 10);
     }
 
     @ParameterizedTest
@@ -2681,7 +2678,7 @@ class AppTableExecutionFacadeIntTest {
             TableNeed ticketsNeed = newTicketsNeed(
                 Map.of("name", ColumnType.STRING), AppDataTableOperation.values());
 
-            long previewId = insertPreview(ticketsNeed, AppHostingTarget.BYTECHEF);
+            long previewId = insertPreview(appService, appInstanceService, ticketsNeed, AppHostingTarget.BYTECHEF);
 
             appDataTableService.confirm(
                 previewId, TICKETS_KEY, ticketsNeed, previewTicketsTableId,
@@ -3779,7 +3776,7 @@ class AppTableExecutionFacadeIntTest {
 
         assertThat(countRows()).isEqualTo(2);
         assertThat(getRow(rowId)).isEqualTo(before);
-        assertThat(getLinkedRowId(linkingTableId, linkingRowId)).isEqualTo(rowId);
+        assertThat(getLinkedRowId(dataTableRowService, linkingTableId, linkingRowId)).isEqualTo(rowId);
         assertThat(committedDataTableWebhookEvents.getRows()).isEmpty();
 
         assertOnlyOwnTitles(list(KEY, null), "Laptop", "Desk");
@@ -3787,35 +3784,6 @@ class AppTableExecutionFacadeIntTest {
         assertThat(appTableExecutionFacade.update(KEY, null, rowId, Map.of("title", "Chair")))
             .containsEntry("title", "Chair");
         assertThat(summarize(null, null)).isNotNull();
-    }
-
-    private static void assertOnlyOwnTitles(AppTablePageDTO page, String... titles) {
-        assertThat(page.rows())
-            .allSatisfy(row -> assertThat(row).containsEntry("requester", String.valueOf(USER_A_ID)))
-            .extracting(row -> row.get("title"))
-            .containsExactly((Object[]) titles);
-    }
-
-    private void assertTotals(
-        @Nullable List<List<DataTableRowFilter>> conditions, long expectedCount, long expectedTotal) {
-
-        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            KEY, null,
-            new AppTableSummaryQueryDTO(
-                conditions, List.of(), List.of(COUNT_MEASURE, new Measure("total", Function.SUM, "amount")), List.of(),
-                100, null));
-
-        List<Group> groups = summary.groups();
-
-        assertThat(groups).hasSize(1);
-
-        Group group = groups.getFirst();
-
-        Map<String, @Nullable Object> values = group.values();
-
-        assertThat(values.get("rows")).isEqualTo(expectedCount);
-        assertThat(new BigDecimal(String.valueOf(values.get("total")))).isEqualByComparingTo(
-            BigDecimal.valueOf(expectedTotal));
     }
 
     private void assertUnavailableWithoutValues(Map<String, Object> values) {
@@ -3848,7 +3816,7 @@ class AppTableExecutionFacadeIntTest {
 
     private void beforeInsertRow(Runnable runnable) {
         doAnswer(invocation -> {
-            inNewTransaction(runnable);
+            inNewTransaction(platformTransactionManager, runnable);
 
             return invocation.callRealMethod();
         }).when(dataTableRowFacade)
@@ -3980,41 +3948,6 @@ class AppTableExecutionFacadeIntTest {
         return dataTableRow.values();
     }
 
-    private Object getLinkedRowId(long linkingTableId, long linkingRowId) {
-        DataTableRow linkingRow = Objects.requireNonNull(
-            dataTableRowService.getRow(linkingTableId, linkingRowId, ENVIRONMENT_ID));
-
-        Map<String, Object> values = linkingRow.values();
-
-        return values.get("request");
-    }
-
-    private void waitUntilAnotherSessionWaitsForThisTransaction() {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        long waitingLockCount = 0;
-
-        while (waitingLockCount == 0) {
-            assertThat(System.nanoTime() - deadline)
-                .as("No other session waits for this transaction")
-                .isNegative();
-
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
-
-            waitingLockCount = Objects.requireNonNull(
-                jdbcTemplate.queryForObject(
-                    "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))",
-                    Long.class));
-        }
-    }
-
-    private void inNewTransaction(Runnable runnable) {
-        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
-
-        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        transactionTemplate.executeWithoutResult(status -> runnable.run());
-    }
-
     private long insertLinkingRow(long linkingTableId, long rowId) {
         DataTableRow linkingRow = dataTableRowService.insertRow(
             linkingTableId, Map.of("name", "Order", "request", rowId), ENVIRONMENT_ID);
@@ -4059,32 +3992,13 @@ class AppTableExecutionFacadeIntTest {
     }
 
     private ResultActions performCall(String body) throws Exception {
-        ApplicationProperties callApplicationProperties = new ApplicationProperties();
-
-        ApplicationProperties.App app = callApplicationProperties.getApp();
-
-        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
-
-        bytechefHosting.setMaxRequestBytes(1000);
-
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppPrincipal appPrincipal = new AppPrincipal(
             TENANT_ID, appInstance.getAppId(), appInstanceId, WORKSPACE_ID, Environment.PRODUCTION,
             new AppUser(USER_A_ID, "user"));
 
-        MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(
-                new ByteChefAppCallApiController(
-                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
-                    Mockito.mock(ByteChefAppPreviewReportFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
-                    Mockito.mock(ByteChefAppSourceFacade.class), appTableExecutionFacade, objectMapper))
-            .build();
-
-        return mockMvc.perform(
-            post("/internal/bytechef-app-instances/{id}/calls", appInstanceId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+        return performAppCall(appTableExecutionFacade, objectMapper, appPrincipal, body);
     }
 
     private AppTableSummaryDTO summarize(
@@ -4249,36 +4163,6 @@ class AppTableExecutionFacadeIntTest {
             () -> appTableExecutionFacade.update(TICKETS_KEY, null, 987654L, Map.of("title", "Desk")),
             () -> appTableExecutionFacade.delete(TICKETS_KEY, null, ticketId),
             () -> appTableExecutionFacade.delete(TICKETS_KEY, null, 987654L));
-    }
-
-    private long insertPreview(TableNeed ticketsNeed, AppHostingTarget hostingTarget) {
-        App app = new App();
-
-        app.setName("preview-app");
-        app.setOwnerUserId(USER_A_ID);
-        app.setProjectId(WORKSPACE_ID);
-
-        App createdApp = appService.create(app);
-
-        long appId = Objects.requireNonNull(createdApp.getId());
-
-        appService.updateNeeds(
-            appId, new AppNeeds(Map.of(), Map.of(TICKETS_KEY, ticketsNeed), Map.of(), Map.of()));
-        appService.acceptNeeds(appId);
-
-        AppInstance appInstance = new AppInstance();
-
-        appInstance.setAppId(appId);
-        appInstance.setEnabled(true);
-        appInstance.setHostingTarget(hostingTarget);
-        appInstance.setOwnerUserId(USER_A_ID);
-        appInstance.setUserAuthMode(
-            hostingTarget == AppHostingTarget.BYTECHEF ? AppUserAuthMode.REQUIRED : AppUserAuthMode.NONE);
-        appInstance.setVisibility(ResourceVisibility.WORKSPACE);
-
-        AppInstance preview = appInstanceService.create(appInstance);
-
-        return Objects.requireNonNull(preview.getId());
     }
 
     @SuppressWarnings("unchecked")
