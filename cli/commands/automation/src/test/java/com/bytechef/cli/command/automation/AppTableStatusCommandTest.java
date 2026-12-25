@@ -170,7 +170,8 @@ class AppTableStatusCommandTest {
         assertEquals(false, tables.at("/0/filled")
             .asBoolean());
         assertEquals(
-            "A link column points to another table than the confirmed one. Connect the table again.",
+            "A link column no longer links to the table it was confirmed for. If it links to a table with another name, or "
+                + "to none, change the app first. Otherwise connect the table again.",
             tables.at("/0/problem")
                 .asText());
     }
