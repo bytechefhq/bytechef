@@ -309,6 +309,7 @@ describe('an answer that is not the one of the call', () => {
     const wrongAnswers: Array<[string, unknown, (tables: TableCalls) => Promise<unknown>]> = [
         ['a page without rows', {total: 1}, (tables) => tables.list('orders')],
         ['a page without a total', {rows: []}, (tables) => tables.list('orders')],
+        ['a page with a total that is text', {rows: [], total: LARGE_ID}, (tables) => tables.list('orders')],
         ['a page with a row without an id', {rows: [{title: 'a'}], total: 1}, (tables) => tables.list('orders')],
         ['a page with a row with an empty id', {rows: [{id: ''}], total: 1}, (tables) => tables.list('orders')],
         ['a page with a null row', {rows: [null], total: 1}, (tables) => tables.list('orders')],

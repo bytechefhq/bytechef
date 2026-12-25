@@ -318,8 +318,47 @@ describe('request', () => {
             expect(error.cause).toBeUndefined();
         });
 
+        it.each([
+            ['the code of an inner cause', ['ECONNREFUSED'], ' (ECONNREFUSED)'],
+            ['every code once', ['UND_ERR_SOCKET', 'ECONNRESET', 'ECONNRESET'], ' (UND_ERR_SOCKET, ECONNRESET)'],
+            ['no code with a space or small letters', ['see https://x/?a=secret', 'secret', 'Bearer SECRET'], ''],
+            ['no code with digits', ['AKIA1234567890'], ''],
+            ['no code that is not a text', [20, null, {code: 'SECRET'}], ''],
+            ['no code that is very long', ['A'.repeat(65)], ''],
+            ['no code that shows the app key', ['PLAIN_KEY'], ''],
+        ])('keeps %s of a dropped cause', async (_name, codes, expected) => {
+            const cause = codes.reduceRight<Error | undefined>(
+                (inner, code) => Object.assign(new Error('inner', {cause: inner}), {code}),
+                undefined
+            );
+            const {fetch} = mockFetch(new Error(`Request failed: GET ${address}`, {cause}));
+            const request = createRequester(() => ({...configWith(fetch)(), appKey: 'PLAIN_KEY'}));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error.message).toBe(
+                `ByteChef could not be reached: Request failed: GET https://bc.example/api/app/v1/tools${expected}`
+            );
+            expect(error.cause).toBeUndefined();
+        });
+
+        it('does not repeat a code the message already has', async () => {
+            const {fetch} = mockFetch(
+                Object.assign(new Error(`request to ${address} failed, reason: ECONNREFUSED`), {code: 'ECONNREFUSED'})
+            );
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'GET', path: '/tools', query})).rejects.toMatchObject({
+                message:
+                    'ByteChef could not be reached: request to https://bc.example/api/app/v1/tools failed, reason: ECONNREFUSED',
+            });
+        });
+
         it('keeps a cause that shows none', async () => {
-            const cause = new TypeError('fetch failed', {cause: new Error('connect ECONNREFUSED 127.0.0.1:1')});
+            const cause = new TypeError('fetch failed', {
+                cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), {code: 'ECONNREFUSED'}),
+            });
             const {fetch} = mockFetch(cause);
             const request = createRequester(configWith(fetch));
 
