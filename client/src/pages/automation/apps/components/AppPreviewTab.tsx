@@ -129,13 +129,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const setAppPreviewChoicesMutation = useSetAppPreviewChoicesMutation({
         onError: (error) => {
-            const refused = isAppNeedsChangedError(error);
-
-            setNeedsChanged(refused);
-
-            if (refused) {
-                setPickedNeedsSha256(undefined);
-            }
+            setNeedsChanged(isAppNeedsChangedError(error));
 
             void invalidateAppDraftQueries(queryClient);
         },
@@ -275,7 +269,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const saveChoices = () =>
         setAppPreviewChoicesMutation.mutate({
-            acceptedNeedsSha256: pickedNeedsSha256 ?? acceptedNeedsSha256,
+            acceptedNeedsSha256,
             appId: app.id,
             choices: choicesToSave,
             ...(workflowProjectDeploymentIdToSave
@@ -311,7 +305,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                                 className="rounded-md border border-stroke-destructive-secondary p-3 text-sm"
                                 role="alert"
                             >
-                                {`The needs of this app changed since you opened them${needsChangedSincePick ? '' : ', so your choices were not saved'}. The new needs are shown below. Check them and save again.`}
+                                {`The needs of this app changed since you opened them${needsChanged ? ', so your choices were not saved' : ''}. The new needs are shown below. Check them and save again.`}
                             </p>
                         )}
 
