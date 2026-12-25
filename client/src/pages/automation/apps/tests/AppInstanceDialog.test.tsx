@@ -178,6 +178,11 @@ describe('AppInstanceDialog', () => {
     describe('with connected tables', () => {
         const signInSentence = 'This table needs sign-in, which is switched off for this app.';
 
+        const otherVersionSentence =
+            'Another version of the app needs sign-in for this table, which is switched off for this app.';
+
+        const signedInSentence = 'This table works only for people who are signed in.';
+
         const visitorSentence = 'Whoever the app lets in can see and delete these rows.';
 
         const toTableNeed = (key: string, overrides: Record<string, unknown> = {}) => ({
@@ -250,7 +255,7 @@ describe('AppInstanceDialog', () => {
 
             expect(getTexts('stock')).toEqual([visitorSentence]);
             expect(getTexts('requests')).toEqual([signInSentence]);
-            expect(getTexts('notes')).toEqual(['Whoever the app lets in can add rows to this table.', signInSentence]);
+            expect(getTexts('notes')).toEqual([signInSentence]);
             expect(screen.getByText('table "stock"')).toBeInTheDocument();
             expect(screen.getAllByRole('list')).toHaveLength(3);
 
@@ -268,9 +273,68 @@ describe('AppInstanceDialog', () => {
 
             expect(screen.getByText(signInSentence)).toBeInTheDocument();
 
-            await chooseSignIn('Optional');
+            await chooseSignIn('Required');
 
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it.each(['NONE', 'REQUIRED'])('says who reaches the tables with optional sign-in, from %s', async (saved) => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('stock', {}),
+                toConfirmedTable('requests', {ownerColumn: 'owner_id'}),
+                toConfirmedTable('notes', {
+                    operations: ['CREATE'],
+                    serverSetValues: {created_by: {type: 'CALLER_ID', value: null}},
+                }),
+                toConfirmedTable('orders', {}),
+                toConfirmedTable('orders', {ownerColumn: 'owner_id'}, 'owned'),
+            ];
+
+            renderDialog({userAuthMode: saved});
+
+            expect(screen.queryByText('table "stock"')).not.toBeInTheDocument();
+
+            await chooseSignIn('Optional');
+
+            expect(getTexts('stock')).toEqual([visitorSentence]);
+            expect(getTexts('requests')).toEqual([signedInSentence]);
+            expect(getTexts('notes')).toEqual([signedInSentence]);
+            expect(getTexts('orders')).toEqual([
+                visitorSentence,
+                'In another version of the app, this table works only for people who are signed in.',
+            ]);
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it('says in one sentence what two versions open', async () => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('stock', {operations: ['READ']}),
+                toConfirmedTable('stock', {operations: ['UPDATE', 'READ']}, 'newer'),
+            ];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('stock')).toEqual(['Whoever the app lets in can see and change these rows.']);
+        });
+
+        it('leaves out what a link opens when the table needs sign-in', async () => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('orders', {
+                    columns: {customer: 'LINK'},
+                    links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                    operations: ['CREATE'],
+                    ownerColumn: 'owner_id',
+                    writableColumns: ['customer'],
+                }),
+            ];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('orders')).toEqual([signInSentence]);
         });
 
         it('names a table once when two versions confirmed it', async () => {
@@ -286,7 +350,7 @@ describe('AppInstanceDialog', () => {
 
             expect(screen.getAllByText('table "stock"')).toHaveLength(1);
             expect(screen.getAllByText(visitorSentence)).toHaveLength(1);
-            expect(screen.getAllByText(signInSentence)).toHaveLength(1);
+            expect(screen.getAllByText(otherVersionSentence)).toHaveLength(1);
         });
 
         it('says that whoever the app lets in can search the table a writable link leads to', async () => {
@@ -342,7 +406,7 @@ describe('AppInstanceDialog', () => {
 
             await chooseSignIn('None');
 
-            expect(getTexts('requests')).toEqual(['Whoever the app lets in can see these rows.', signInSentence]);
+            expect(getTexts('requests')).toEqual(['Whoever the app lets in can see these rows.', otherVersionSentence]);
         });
 
         it('has no heading for a table that opens nothing', async () => {
@@ -355,14 +419,18 @@ describe('AppInstanceDialog', () => {
             expect(screen.queryByText('table "stock"')).not.toBeInTheDocument();
         });
 
-        it('asks for the confirmed tables only while sign-in is switched off', async () => {
+        it('asks for the confirmed tables only while the chosen sign-in opens more', async () => {
             renderDialog();
 
             expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: false});
 
-            await chooseSignIn('None');
+            await chooseSignIn('Optional');
 
             expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: true});
+
+            await chooseSignIn('Required');
+
+            expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: false});
         });
 
         it('waits for the tables before sign-in can be switched off', async () => {
@@ -380,15 +448,19 @@ describe('AppInstanceDialog', () => {
 
             await chooseSignIn('Optional');
 
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+            await chooseSignIn('Required');
+
             expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
         });
 
-        it('saves other changes while the tables load when sign-in was off already', () => {
+        it('saves other changes without the tables when sign-in was off already', () => {
             hoisted.loading = true;
 
             renderDialog({userAuthMode: 'NONE'});
 
-            expect(screen.getByText('Checking the tables of this app...')).toBeInTheDocument();
+            expect(screen.queryByText('Checking the tables of this app...')).not.toBeInTheDocument();
             expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
         });
 

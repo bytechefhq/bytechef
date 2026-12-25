@@ -75,11 +75,14 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
     const byteChefSelected = selectedHostingTarget === AppHostingTarget.Bytechef;
 
-    const signInOff = !byteChefSelected && selectedUserAuthMode === AppUserAuthMode.None;
+    const opensTables =
+        !byteChefSelected &&
+        selectedUserAuthMode !== AppUserAuthMode.Required &&
+        selectedUserAuthMode !== appInstance.userAuthMode;
 
     const {data: confirmedNeedsData, isError: confirmedNeedsError} = useAppConfirmedNeedsQuery(
         {appInstanceId: appInstance.id},
-        {enabled: signInOff}
+        {enabled: opensTables}
     );
 
     const updateAppInstanceUserAuthMutation = useUpdateAppInstanceUserAuthMutation({
@@ -112,18 +115,13 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
     const tableVisitors = useMemo(
         () =>
-            signInOff
-                ? getConfirmedTableVisitors(confirmedNeedsData?.appConfirmedNeeds.needs ?? [], {
-                      isSignInOff: true,
-                      isStandalone: true,
-                  })
+            opensTables
+                ? getConfirmedTableVisitors(confirmedNeedsData?.appConfirmedNeeds.needs ?? [], selectedUserAuthMode)
                 : [],
-        [confirmedNeedsData, signInOff]
+        [confirmedNeedsData, opensTables, selectedUserAuthMode]
     );
 
-    const checkingTables = signInOff && !confirmedNeedsData && !confirmedNeedsError;
-
-    const switchingSignInOff = signInOff && appInstance.userAuthMode !== AppUserAuthMode.None;
+    const checkingTables = opensTables && !confirmedNeedsData && !confirmedNeedsError;
 
     const editingByteChefInstance = appInstance.hostingTarget === AppHostingTarget.Bytechef;
 
@@ -212,7 +210,7 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
                                         </p>
                                     )}
 
-                                    {signInOff && !confirmedNeedsData && confirmedNeedsError && (
+                                    {opensTables && !confirmedNeedsData && confirmedNeedsError && (
                                         <p className="text-sm text-content-destructive-primary">
                                             The tables of this app could not be checked.
                                         </p>
@@ -258,7 +256,7 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
                                 <Button
                                     disabled={
-                                        (checkingTables && switchingSignInOff) ||
+                                        checkingTables ||
                                         updateAppInstanceMutation.isPending ||
                                         updateAppInstanceUserAuthMutation.isPending
                                     }
