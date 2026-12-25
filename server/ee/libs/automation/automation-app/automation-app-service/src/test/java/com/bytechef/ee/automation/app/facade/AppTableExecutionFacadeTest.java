@@ -607,7 +607,8 @@ class AppTableExecutionFacadeTest {
             .containsExactly(true, false);
         assertThat(tables.getFirst()).returns(
             List.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), AppTableDTO::operations);
-        verify(dataTableService).fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong());
+        verify(dataTableService).getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong());
+        verifyNoMoreInteractions(dataTableService);
     }
 
     @Test
@@ -1081,6 +1082,8 @@ class AppTableExecutionFacadeTest {
         when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
         when(dataTableService.fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong())).thenReturn(
             Optional.of(newDataTableInfo()));
+        when(dataTableService.getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong())).thenReturn(
+            List.of(newDataTableInfo()));
     }
 
     private static TableReach withCallerId(TableReach tableReach) {

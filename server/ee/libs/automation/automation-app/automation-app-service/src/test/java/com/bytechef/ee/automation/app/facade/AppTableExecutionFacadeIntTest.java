@@ -1838,8 +1838,8 @@ class AppTableExecutionFacadeIntTest {
             () -> assertThat(appTableExecutionFacade.getTables()).hasSize(20)
                 .allMatch(AppTableDTO::available));
 
-        assertThat(statementsOfOneNeed).hasSizeLessThanOrEqualTo(15);
-        assertThat(statementsOfTwentyNeeds).hasSizeLessThanOrEqualTo(110);
+        assertThat(statementsOfOneNeed).hasSize(13);
+        assertThat(statementsOfTwentyNeeds).hasSize(13);
     }
 
     @Test
