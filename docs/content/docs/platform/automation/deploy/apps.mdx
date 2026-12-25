@@ -352,9 +352,10 @@ data table need has an owner column. So for each data table, decide who may see 
 The owner column is a text or number column of your data table. ByteChef writes the person's id into it when they add a
 row, and the app cannot change it.
 
-<Callout title="Without sign-in, the app decides alone" type="warn">
-    When an app without sign-in shows a data table, anyone who reaches the app's address may be able to see its rows.
-    Connect only tables whose rows everyone may see, or use an owner column and sign-in.
+<Callout title="When nobody has to sign in, the app decides alone" type="warn">
+    When the sign-in is **None** or **Optional**, anyone who reaches the app's address may be able to see the rows of a
+    table without an owner column, and add, change or delete them when the need allows it. Connect only tables for which
+    that is fine, or use an owner column and sign-in.
 </Callout>
 
 ByteChef tells you before you confirm, for example: *Whoever the app lets in can see, change and delete these rows.* When a
@@ -373,6 +374,9 @@ Good to know:
   another table works only after the release.
 - When you add an owner column to a table the app already uses, or remove it, the app may not reach the table until both the
   new version and the new code are there. The agent knows a way without this gap.
+- When you add an owner column later, rows that were there before belong to nobody, so nobody sees them as their own.
+- When you move a deployment back to an older version that has no owner column for a table, whoever the app lets in can
+  reach everybody's rows again. Without sign-in, that can be anyone. ByteChef may not warn you about this.
 - When a person chooses a row of a linked table, they can find all rows of that table, also when they see only their own rows
   of the first one.
 - When many apps show totals at the same time, totals can take longer to appear, or show an error.
