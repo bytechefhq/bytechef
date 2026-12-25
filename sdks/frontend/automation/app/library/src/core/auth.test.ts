@@ -360,10 +360,10 @@ describe('auth', () => {
     });
 
     it.each([
-        ['shows none', 'connect ECONNREFUSED 127.0.0.1:1', true],
-        ['shows a query', 'request to https://bc.example/oauth2/token?tenant=secret failed', false],
-    ])('keeps the cause of an unreachable token endpoint only when it %s', async (_name, message, isKept) => {
-        const cause = new TypeError(message);
+        ['shows none', 'connect ECONNREFUSED 127.0.0.1:1', true, ''],
+        ['shows a query', 'request to https://bc.example/oauth2/token?tenant=secret failed', false, ' (ECONNREFUSED)'],
+    ])('keeps the cause of an unreachable token endpoint only when it %s', async (_name, message, isKept, code) => {
+        const cause = Object.assign(new TypeError(message), {code: 'ECONNREFUSED'});
         const {fetch} = mockFetch((input) => {
             if (String(input).endsWith('/context')) {
                 return jsonResponse({body: CONTEXT});
@@ -378,7 +378,7 @@ describe('auth', () => {
 
         expect(error).toMatchObject({
             code: 'NETWORK_ERROR',
-            message: 'The authorization server could not be reached',
+            message: `The authorization server could not be reached${code}`,
         });
         expect(error.cause).toBe(isKept ? cause : undefined);
     });

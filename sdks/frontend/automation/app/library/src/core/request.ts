@@ -34,6 +34,8 @@ const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
 
 const MAX_CAUSES = 10;
 
+const ERROR_CODE = /^[A-Z][A-Z_]{1,63}$/;
+
 const REDIRECT_HELP =
     'correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http';
 
@@ -90,16 +92,16 @@ function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-function messagesOf(error: unknown): string[] {
-    const messages = [messageOf(error)];
+function chainOf(error: unknown): unknown[] {
+    const chain = [error];
     let current = error instanceof Error ? error.cause : undefined;
 
-    while (current !== undefined && messages.length < MAX_CAUSES) {
-        messages.push(messageOf(current));
+    while (current !== undefined && chain.length < MAX_CAUSES) {
+        chain.push(current);
         current = current instanceof Error ? current.cause : undefined;
     }
 
-    return messages;
+    return chain;
 }
 
 export function withoutLoginAndQuery(text: string): string {
@@ -112,21 +114,47 @@ function hasSecret(text: string, {appKey, userToken}: ResolvedConfig): boolean {
         .some((secret) => secret !== undefined && secret !== '' && text.includes(secret));
 }
 
-export function safeCause(error: unknown, config: ResolvedConfig): unknown {
-    return messagesOf(error).some((message) => hasSecret(message, config) || withoutLoginAndQuery(message) !== message)
-        ? undefined
-        : error;
+function codesOf(chain: unknown[], message: string, config: ResolvedConfig): string[] {
+    const codes = chain
+        .map((error) => (error instanceof Error ? (error as {code?: unknown}).code : undefined))
+        .filter((code): code is string => typeof code === 'string' && ERROR_CODE.test(code))
+        .filter((code) => !message.includes(code) && !hasSecret(code, config));
+
+    return [...new Set(codes)];
+}
+
+export function unreachableError(
+    message: string,
+    error: unknown,
+    config: ResolvedConfig,
+    status?: number
+): BytechefAppError {
+    const chain = chainOf(error);
+    const isCauseSafe = chain
+        .map(messageOf)
+        .every((text) => !hasSecret(text, config) && withoutLoginAndQuery(text) === text);
+
+    if (isCauseSafe) {
+        return new BytechefAppError('NETWORK_ERROR', message, {cause: error, status});
+    }
+
+    const codes = codesOf(chain, message, config);
+
+    return new BytechefAppError('NETWORK_ERROR', codes.length === 0 ? message : `${message} (${codes.join(', ')})`, {
+        status,
+    });
 }
 
 function networkError(failure: string, error: unknown, config: ResolvedConfig, status?: number): BytechefAppError {
     const message = messageOf(error);
 
-    return new BytechefAppError(
-        'NETWORK_ERROR',
+    return unreachableError(
         hasSecret(message, config)
             ? `${failure}: the app key or the user token has a character that no header can carry`
             : `${failure}: ${withoutLoginAndQuery(message)}`,
-        {cause: safeCause(error, config), status}
+        error,
+        config,
+        status
     );
 }
 
