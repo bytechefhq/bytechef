@@ -241,7 +241,7 @@ public class AppTableApiController extends AbstractAppApiController {
 
     @Override
     public ResponseEntity<ErrorBody> handleIllegalArgumentException(IllegalArgumentException illegalArgumentException) {
-        log.warn("A data table call of an app was refused", illegalArgumentException);
+        log.debug("A data table call of an app was refused: {}", illegalArgumentException.getMessage());
 
         return toResponse(HttpStatus.BAD_REQUEST, INVALID_REQUEST_CODE, REFUSED_MESSAGE);
     }
