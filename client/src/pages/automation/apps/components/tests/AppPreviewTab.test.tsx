@@ -789,21 +789,18 @@ describe('AppPreviewTab', () => {
             );
 
             await chooseOption('Deployment for notify', 'Shared dev');
-            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
-            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
-                expect.objectContaining({acceptedNeedsSha256: 'shown-hash'})
-            );
-
-            act(() => setChoicesMutation.triggerOnError(refusal, undefined));
-
-            expect(screen.getByRole('alert')).toHaveTextContent(changedSentence);
+            expect(screen.getByRole('alert')).toBeInTheDocument();
 
             await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
             expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
                 expect.objectContaining({acceptedNeedsSha256: 'new-hash'})
             );
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         });
 
         it('says nothing when the needs change after a save, before the next pick', async () => {
@@ -822,23 +819,28 @@ describe('AppPreviewTab', () => {
             expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         });
 
-        it('keeps what the person saw when the save fails for another reason', async () => {
+        it.each([
+            ['another reason', [new Error('down')]],
+            ['changed needs and then for another reason', [refusal, new Error('down')]],
+        ])('still says so before the next save when a save failed for %s', async (_label, errors) => {
             const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
 
             const {rerender} = render(<AppPreviewTab app={app} />);
 
             await chooseOption('Data table for requests', 'requests');
 
-            act(() => setChoicesMutation.triggerOnError(new Error('down'), undefined));
+            errors.forEach((error) => act(() => setChoicesMutation.triggerOnError(error, undefined)));
 
             hoisted.acceptedNeedsSha256 = 'new-hash';
 
             rerender(<AppPreviewTab app={app} />);
 
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+
             await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
             expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
-                expect.objectContaining({acceptedNeedsSha256: 'shown-hash'})
+                expect.objectContaining({acceptedNeedsSha256: 'new-hash'})
             );
         });
 
