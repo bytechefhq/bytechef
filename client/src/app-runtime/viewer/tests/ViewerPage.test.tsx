@@ -548,9 +548,9 @@ describe('ViewerPage', () => {
             prepareFile(options, {...REQUESTS, isPartial: true});
 
             expect(screen.getByRole('status')).toHaveTextContent(
-                /^The app prepared a file: requests\.csv\. Not all rows are in this file\.$/
+                /^The app prepared a file: requests\.csv\. There are more rows than this file holds\.$/
             );
-            expect(screen.getByText('Not all rows are in this file.')).toBeInTheDocument();
+            expect(screen.getByText('There are more rows than this file holds.')).toBeInTheDocument();
 
             clickButton('Save requests.csv');
 

@@ -70,7 +70,7 @@ describe('SaveBar', () => {
     it('says that rows are missing and still saves', () => {
         showBar(true);
 
-        expect(screen.getByText('Not all rows are in this file.')).toBeInTheDocument();
+        expect(screen.getByText('There are more rows than this file holds.')).toBeInTheDocument();
 
         wait(500);
 
