@@ -65,6 +65,8 @@ public interface ProjectDeploymentFacade {
 
     void enableProjectDeploymentWorkflow(long projectId, String workflowId, boolean enable, Environment environment);
 
+    Optional<Environment> fetchProjectDeploymentEnvironment(long workspaceId, long projectDeploymentId);
+
     Set<Long> getOwnedProjectDeploymentIds(
         Collection<Long> projectDeploymentIds, ProjectDeploymentOwner projectDeploymentOwner);
 

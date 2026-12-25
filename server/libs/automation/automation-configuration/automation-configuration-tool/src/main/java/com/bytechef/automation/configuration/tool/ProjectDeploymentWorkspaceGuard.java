@@ -21,7 +21,6 @@ import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
-import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.List;
 import java.util.Objects;
@@ -74,15 +73,13 @@ final class ProjectDeploymentWorkspaceGuard {
     static List<ProjectDeploymentDTO> getReadableProjectDeployments(
         ProjectDeploymentFacade projectDeploymentFacade, long workspaceId, @Nullable Long projectId) {
 
-        try {
-            return projectDeploymentFacade.getWorkspaceProjectDeployments(workspaceId, null, projectId, null, false);
-        } catch (AccessDeniedException exception) {
-            Environment apiKeyEnvironment = ApiKeyBoundPrincipal.fetchCurrentEnvironment()
-                .orElseThrow(() -> exception);
+        Long environmentId = ApiKeyBoundPrincipal.fetchCurrent()
+            .map(apiKeyBoundPrincipal -> (long) apiKeyBoundPrincipal.environment()
+                .ordinal())
+            .orElse(null);
 
-            return projectDeploymentFacade.getWorkspaceProjectDeployments(
-                workspaceId, (long) apiKeyEnvironment.ordinal(), projectId, null, false);
-        }
+        return projectDeploymentFacade.getWorkspaceProjectDeployments(
+            workspaceId, environmentId, projectId, null, false);
     }
 
     private static @Nullable Long getWorkspaceId(@Nullable ToolContext toolContext) {
