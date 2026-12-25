@@ -18,6 +18,15 @@ const VISITOR_VERBS: [AppDataTableOperation, string][] = [
     [AppDataTableOperation.Delete, 'delete'],
 ];
 
+export const TABLE_ADD_ROWS_SENTENCE = 'Whoever the app lets in can add rows to this table.';
+
+export const TABLE_OPEN_ROWS_SENTENCE = 'Whoever the app lets in can {verbs} these rows.';
+
+export const TABLE_SIGN_IN_OFF_SENTENCE = 'This table needs sign-in, which is switched off for this app.';
+
+export const TABLE_SIGN_IN_OFF_CALLS_FAIL_SENTENCE =
+    'This table needs sign-in, which is switched off for this app, so its calls will fail once the app is switched on.';
+
 export const TABLE_VISITORS_LABEL = 'Who reaches the rows';
 
 export interface TableVisitorContextI {
@@ -39,8 +48,8 @@ const describeOpenRows = ({operations, ownerColumn}: TableNeedType): string[] =>
 
     return [
         verbs.length === 1 && verbs[0] === 'add'
-            ? 'Whoever the app lets in can add rows to this table.'
-            : `Whoever the app lets in can ${joinNames(verbs)} these rows.`,
+            ? TABLE_ADD_ROWS_SENTENCE
+            : TABLE_OPEN_ROWS_SENTENCE.replace('{verbs}', joinNames(verbs)),
     ];
 };
 
@@ -57,9 +66,7 @@ export const describeTableVisitors = ({
         ? [
               ...describeOpenRows(tableNeed),
               ...(isSignInOff && dependsOnPerson(tableNeed)
-                  ? [
-                        `This table needs sign-in, which is switched off for this app${isSwitchedOff ? ', so its calls will fail once the app is switched on' : ''}.`,
-                    ]
+                  ? [isSwitchedOff ? TABLE_SIGN_IN_OFF_CALLS_FAIL_SENTENCE : TABLE_SIGN_IN_OFF_SENTENCE]
                   : []),
           ]
         : [];

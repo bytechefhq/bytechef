@@ -6,6 +6,10 @@ type TableNeedType = AppNeedsFieldsFragment['tables'][number];
 
 const WRITE_OPERATIONS: string[] = [AppDataTableOperation.Create, AppDataTableOperation.Update];
 
+export const OPEN_TABLE_SEARCHERS = 'Whoever the app lets in';
+
+export const TABLE_SEARCHERS = 'Everyone who can use the app';
+
 export interface AppLinkTextI {
     text: string;
     warning: boolean;
@@ -66,7 +70,7 @@ export const describeLinkTexts = ({
 
     if (writable) {
         texts.push({
-            text: `${isOpenToVisitors ? 'Whoever the app lets in' : 'Everyone who can use the app'} can search and see every entry in ${table}${shownColumns.length > 0 ? ` (${shownColumns.join(', ')})` : ''}, to choose one.`,
+            text: `${isOpenToVisitors ? OPEN_TABLE_SEARCHERS : TABLE_SEARCHERS} can search and see every entry in ${table}${shownColumns.length > 0 ? ` (${shownColumns.join(', ')})` : ''}, to choose one.`,
             warning: true,
         });
     }
