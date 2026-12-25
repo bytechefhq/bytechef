@@ -18,6 +18,7 @@ package com.bytechef.cli.command.automation;
 
 import com.bytechef.cli.client.automationapp.model.AppDataTableOperationModel;
 import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
+import com.bytechef.cli.client.automationapp.model.AppLinkNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppServerSetValueModel;
 import com.bytechef.cli.client.automationapp.model.AppTableNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
@@ -25,8 +26,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -35,8 +39,14 @@ final class AppTableWarnings {
 
     static final String ADD_ONLY = "Whoever the app lets in can add rows to this table.";
     static final String OPEN_ROWS = "Whoever the app lets in can %s these rows.";
+    static final String OPEN_ENTRIES = "%s can search and see every entry in '%s' (%s), to choose one.";
+    static final String OPEN_TABLE_SEARCHERS = "Whoever the app lets in";
     static final String SIGN_IN_OFF = "This table needs sign-in, which is switched off for this app.";
+    static final String TABLE_SEARCHERS = "Everyone who can use the app";
     static final Map<AppDataTableOperationModel, String> VERBS;
+
+    private static final Set<AppDataTableOperationModel> WRITE_OPERATIONS =
+        EnumSet.of(AppDataTableOperationModel.CREATE, AppDataTableOperationModel.UPDATE);
 
     static {
         Map<AppDataTableOperationModel, String> verbs = new EnumMap<>(AppDataTableOperationModel.class);
@@ -77,6 +87,8 @@ final class AppTableWarnings {
             warnings.add(describeOpenRows(operations));
         }
 
+        warnings.addAll(describeOpenLinks(appTableNeedModel));
+
         if (userAuthMode == AppUserAuthModeModel.NONE && dependsOnPerson(appTableNeedModel)) {
             warnings.add(SIGN_IN_OFF);
         }
@@ -95,6 +107,42 @@ final class AppTableWarnings {
 
         return values.stream()
             .anyMatch(serverSetValue -> serverSetValue.getType() == AppServerSetValueModel.TypeEnum.CALLER_ID);
+    }
+
+    private static String describeOpenLink(AppLinkNeedModel appLinkNeedModel, String searchers) {
+        Map<String, String> columns = appLinkNeedModel.getColumns();
+        Set<String> shownColumns = new LinkedHashSet<>();
+
+        shownColumns.add(appLinkNeedModel.getLabelColumn());
+        shownColumns.addAll(columns.keySet());
+
+        return OPEN_ENTRIES.formatted(searchers, appLinkNeedModel.getTableName(), String.join(", ", shownColumns));
+    }
+
+    private static List<String> describeOpenLinks(AppTableNeedModel appTableNeedModel) {
+        List<AppDataTableOperationModel> operations = AppCommandSupport.nullToEmpty(appTableNeedModel.getOperations());
+        Map<String, AppLinkNeedModel> links = appTableNeedModel.getLinks();
+
+        if (links == null || Collections.disjoint(operations, WRITE_OPERATIONS)) {
+            return List.of();
+        }
+
+        List<String> writableColumns = AppCommandSupport.nullToEmpty(appTableNeedModel.getWritableColumns());
+        String searchers = appTableNeedModel.getOwnerColumn() == null ? OPEN_TABLE_SEARCHERS : TABLE_SEARCHERS;
+        List<String> warnings = new ArrayList<>();
+
+        for (Map.Entry<String, AppLinkNeedModel> entry : links.entrySet()) {
+            String linkColumn = entry.getKey();
+
+            boolean writable = writableColumns.stream()
+                .anyMatch(linkColumn::equalsIgnoreCase);
+
+            if (writable) {
+                warnings.add(describeOpenLink(entry.getValue(), searchers));
+            }
+        }
+
+        return warnings;
     }
 
     private static String describeOpenRows(List<AppDataTableOperationModel> operations) {
