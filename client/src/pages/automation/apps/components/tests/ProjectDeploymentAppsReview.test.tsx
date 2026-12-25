@@ -405,7 +405,7 @@ describe('ProjectDeploymentAppsReview', () => {
         it.each([
             ['with sign-in', {userAuthMode: 'REQUIRED'}],
             ['that ByteChef runs', {hostingTarget: 'BYTECHEF'}],
-            ['that is switched off', {enabled: false}],
+            ['with sign-in that is switched off', {enabled: false, userAuthMode: 'REQUIRED'}],
         ])('does not appear for an app %s', (_label, overrides) => {
             useNeededTables([ownedTable], overrides);
 
@@ -413,6 +413,21 @@ describe('ProjectDeploymentAppsReview', () => {
 
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
             expect(screen.queryByRole('listitem', {name: 'Customer portal'})).not.toBeInTheDocument();
+        });
+
+        it('says of an app that is switched off that its calls will fail, and does not block the deploy', async () => {
+            useNeededTables([ownedTable], {enabled: false});
+
+            const onBlockedChange = vi.fn();
+
+            renderQuietReview(onBlockedChange);
+
+            expect(screen.getByText('table "stock"').nextElementSibling).toHaveTextContent(
+                'This table needs sign-in, which is switched off for this app, so its calls will fail once the app is switched on.'
+            );
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
         });
 
         it('says it once for a table that is not confirmed either', () => {

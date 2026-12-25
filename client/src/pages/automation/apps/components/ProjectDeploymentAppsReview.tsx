@@ -178,11 +178,14 @@ const AppReviewItem = ({
 
     const visitorContext = toTableVisitorContext(appInstance);
 
-    const tablesWithoutSignIn = (appInstance.enabled ? (newAppVersion?.neededTables ?? []) : [])
+    const tablesWithoutSignIn = (newAppVersion?.neededTables ?? [])
         .filter(
             ({key}) => !missingNeeds.some(({key: missingKey, kind}) => kind === AppNeedKind.Table && missingKey === key)
         )
-        .map((neededTable) => ({key: neededTable.key, texts: getNeededTableSignInTexts(neededTable, visitorContext)}))
+        .map((neededTable) => ({
+            key: neededTable.key,
+            texts: getNeededTableSignInTexts(neededTable, {...visitorContext, isSwitchedOff: !appInstance.enabled}),
+        }))
         .filter(({texts}) => texts.length > 0);
 
     const visible =
