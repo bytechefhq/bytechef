@@ -682,6 +682,7 @@ describe('AppPreviewTab', () => {
 
             await chooseOption('Data table for requests', 'requests');
             await chooseOption('Deployment for notify', 'Shared dev');
+            await chooseOption('Development deployment of this project', 'Billing dev');
             await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
             act(() => setChoicesMutation.triggerOnError(refusal, undefined));
