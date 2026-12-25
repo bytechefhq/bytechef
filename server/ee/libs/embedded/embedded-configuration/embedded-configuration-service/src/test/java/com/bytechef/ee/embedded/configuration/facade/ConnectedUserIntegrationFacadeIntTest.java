@@ -141,6 +141,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -1820,9 +1821,27 @@ class ConnectedUserIntegrationFacadeIntTest {
             assertThat(connect(externalUserId)).isEqualTo("Slack 2");
         }
 
+        @Test
+        void testConnectionTakesTheGivenName() {
+            String externalUserId = createConnectedUser();
+
+            assertThat(connect(externalUserId, " Work ")).isEqualTo("Work");
+            assertThat(connect(externalUserId, "Work")).isEqualTo("Work 2");
+            assertThat(connect(externalUserId, " ")).isEqualTo("Slack");
+        }
+
+        @Test
+        void testConnectionNameIsCutToAReadableLength() {
+            assertThat(connect(createConnectedUser(), "a".repeat(300))).hasSize(100);
+        }
+
         private String connect(String externalUserId) {
+            return connect(externalUserId, null);
+        }
+
+        private String connect(String externalUserId, @Nullable String connectionName) {
             IntegrationInstance integrationInstance = connectedUserIntegrationFacade.createIntegrationInstance(
-                externalUserId, integrationId, Map.of(), Environment.PRODUCTION);
+                externalUserId, integrationId, connectionName, Map.of(), Environment.PRODUCTION);
 
             return connectionNamesById.get(integrationInstance.getConnectionId());
         }
