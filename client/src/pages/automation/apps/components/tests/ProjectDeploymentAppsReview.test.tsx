@@ -430,6 +430,16 @@ describe('ProjectDeploymentAppsReview', () => {
             await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
         });
 
+        it('says it of a table whose key a missing connection has too', () => {
+            useNeededTables([ownedTable]);
+
+            hoisted.missingNeeds = {'13': [missingNeed('connection', 'stock')]};
+
+            renderQuietReview();
+
+            expect(screen.getAllByText(signInSentence)).toHaveLength(1);
+        });
+
         it('says it once for a table that is not confirmed either', () => {
             useNeededTables([ownedTable]);
 
