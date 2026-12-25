@@ -1,4 +1,10 @@
-import {AppMissingNeedsQuery, AppNeedKind, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
+import {
+    AppConfirmedNeedsQuery,
+    AppMissingNeedsQuery,
+    AppNeedKind,
+    AppServerSetValueType,
+    ColumnType,
+} from '@/shared/middleware/graphql';
 
 import {AppLinkTextI, describeMovedLinks, getTableLinkTexts} from './appLinkTexts';
 import {AppNeedGroupType, AppNeedsType, AppTableNeedType, AppWorkflowNeedType} from './appNeeds';
@@ -126,3 +132,31 @@ export const getMissingNeedVisitorTexts = (
               tableNeed: fromConfirmedAppNeed(kind, need).need as AppTableNeedType,
           })
         : [];
+
+export interface TableVisitorsI {
+    key: string;
+    texts: AppLinkTextI[];
+}
+
+export const getConfirmedTableVisitors = (
+    confirmedNeeds: AppConfirmedNeedsQuery['appConfirmedNeeds']['needs'],
+    visitorContext: TableVisitorContextI
+): TableVisitorsI[] => {
+    const textsByKey = new Map<string, Map<string, AppLinkTextI>>();
+
+    confirmedNeeds
+        .filter(({kind}) => kind === AppNeedKind.Table)
+        .forEach(({key, need}) => {
+            const texts = textsByKey.get(key) ?? new Map<string, AppLinkTextI>();
+
+            getMissingNeedVisitorTexts({kind: AppNeedKind.Table, need}, visitorContext).forEach((visitorText) =>
+                texts.set(visitorText.text, visitorText)
+            );
+
+            textsByKey.set(key, texts);
+        });
+
+    return [...textsByKey]
+        .map(([key, texts]) => ({key, texts: [...texts.values()]}))
+        .filter(({texts}) => texts.length > 0);
+};
