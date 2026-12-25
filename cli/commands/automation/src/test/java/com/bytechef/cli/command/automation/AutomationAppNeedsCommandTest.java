@@ -422,8 +422,17 @@ class AutomationAppNeedsCommandTest {
                     {"tables":{"orders":11,"notes":12,"stock":13},"connections":{"crm":5,"erp":6},\
                     "projectDeployments":{"notify":7,"approve":8},"apiCollections":{"one":9,"two":10}}""");
 
-            assertEquals(expectedChoices, body(stub, "PUT", CHOICES_PATH).get("choices"));
-            assertEquals(expectedChoices, body(stub, "POST", CONFIRMED_NEEDS_PATH).get("choices"));
+            assertChoicesSent(stub, expectedChoices, 1);
+
+            String[] choicesWithEqualsSign = {
+                "--table=orders=11,notes=12", "--table=stock=13", "--connection=crm=5", "--connection=erp=6",
+                "--deployment=notify=7", "--deployment=approve=8", "--api-collection=one=9", "--api-collection=two=10"
+            };
+
+            assertEquals(0, execute(connection, concat(previewSet, choicesWithEqualsSign)));
+            assertEquals(0, execute(connection, concat(confirm, choicesWithEqualsSign)));
+
+            assertChoicesSent(stub, expectedChoices, 2);
         }
     }
 
@@ -448,7 +457,36 @@ class AutomationAppNeedsCommandTest {
                 .asText());
             assertEquals("slack", body.at("/needs/connections/chat/componentName")
                 .asText());
+
+            assertEquals(
+                0,
+                execute(
+                    connection, "automation", "app", "needs", "set", "--connection=mail=gmail:1",
+                    "--connection=files=dropbox:1"));
+
+            body = body(stub, "PUT", NEEDS_PATH);
+
+            assertEquals("gmail", body.at("/needs/connections/mail/componentName")
+                .asText());
+            assertEquals("dropbox", body.at("/needs/connections/files/componentName")
+                .asText());
         }
+    }
+
+    private static void assertChoicesSent(RoutedStubApi stub, JsonNode expectedChoices, int callCount)
+        throws Exception {
+
+        assertEquals(expectedChoices, body(stub, "PUT", CHOICES_PATH).get("choices"));
+        assertEquals(expectedChoices, body(stub, "POST", CONFIRMED_NEEDS_PATH).get("choices"));
+        assertEquals(callCount, countRequests(stub, "PUT", CHOICES_PATH));
+        assertEquals(callCount, countRequests(stub, "POST", CONFIRMED_NEEDS_PATH));
+    }
+
+    private static long countRequests(RoutedStubApi stub, String method, String path) {
+        return stub.requests()
+            .stream()
+            .filter(request -> method.equals(request.method()) && path.equals(request.path()))
+            .count();
     }
 
     private static String[] concat(String[] first, String[] second) {
