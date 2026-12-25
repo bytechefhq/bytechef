@@ -141,6 +141,18 @@ public interface IntegrationInstanceRepository
         @Param("environment") int environment);
 
     @Query("""
+        SELECT integration_instance.* FROM integration_instance
+        JOIN integration_instance_configuration on integration_instance.integration_instance_configuration_id = integration_instance_configuration.id
+        WHERE integration_instance_configuration.integration_id = :integrationId
+        AND integration_instance_configuration.environment = :environment
+        AND integration_instance.connected_user_id = :connectedUserId
+        ORDER BY integration_instance.created_date, integration_instance.id
+        """)
+    List<IntegrationInstance> findAllByConnectedUserIdAndIntegrationIdAndEnvironment(
+        @Param("connectedUserId") long connectedUserId, @Param("integrationId") long integrationId,
+        @Param("environment") int environment);
+
+    @Query("""
         SELECT COUNT(*) > 0
         FROM integration_instance
         WHERE connection_id = :connectionId
