@@ -287,6 +287,9 @@ Before you publish an app that uses data tables:
   server sets another; a signed-in person has a limit of their own. Keep what a public page shows for a while instead of
   asking for each visitor. A call over the limit throws `APP_CALL_LIMIT_EXCEEDED` (429), and `error.retryAfterSeconds`
   says how long to wait.
+- **Call `tables.describe()` once and keep the answer,** for example in a variable of the server module. It changes only
+  when another version of the app goes live, a need is withdrawn or a data table changes. Each call reads the tables from
+  the database, so don't call it for every visit.
 - **Check column names, conditions and row ids that come from a browser** before you pass them on. The app may ask for
   everything that was confirmed for it, so ByteChef does not refuse them for you.
 
