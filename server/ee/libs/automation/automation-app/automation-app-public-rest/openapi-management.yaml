@@ -2389,6 +2389,14 @@ components:
           format: "int64"
         usedByLiveVersion:
           type: "boolean"
+        liveNeeds:
+          description: "The needs of the live versions of the app that this row serves, each as that version declares it.\
+            \ They can differ from the confirmed need, for example when a version only adds an owner column. For a\
+            \ preview it is the accepted need of the draft. Empty when no live version uses the row."
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: true
     AppConfirmedNeeds:
       description: "The needs confirmed for an app instance."
       type: "object"
