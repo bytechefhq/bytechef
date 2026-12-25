@@ -366,6 +366,33 @@ describe('AppInstanceDialog', () => {
             expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: true});
         });
 
+        it('waits for the tables before sign-in can be switched off', async () => {
+            hoisted.loading = true;
+
+            renderDialog();
+
+            expect(screen.queryByText('Checking the tables of this app...')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+
+            await chooseSignIn('None');
+
+            expect(screen.getByText('Checking the tables of this app...')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+            await chooseSignIn('Optional');
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+        });
+
+        it('saves other changes while the tables load when sign-in was off already', () => {
+            hoisted.loading = true;
+
+            renderDialog({userAuthMode: 'NONE'});
+
+            expect(screen.getByText('Checking the tables of this app...')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+        });
+
         it('says that the tables could not be checked when they could not be loaded, and still saves', async () => {
             hoisted.failing = true;
             hoisted.loading = true;

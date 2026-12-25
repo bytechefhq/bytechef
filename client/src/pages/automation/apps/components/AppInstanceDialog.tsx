@@ -121,6 +121,10 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
         [confirmedNeedsData, signInOff]
     );
 
+    const checkingTables = signInOff && !confirmedNeedsData && !confirmedNeedsError;
+
+    const switchingSignInOff = signInOff && appInstance.userAuthMode !== AppUserAuthMode.None;
+
     const editingByteChefInstance = appInstance.hostingTarget === AppHostingTarget.Bytechef;
 
     const hostingTargetOptions = useMemo(
@@ -202,6 +206,12 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
                                         />
                                     )}
 
+                                    {checkingTables && (
+                                        <p className="text-sm text-content-neutral-secondary" role="status">
+                                            Checking the tables of this app...
+                                        </p>
+                                    )}
+
                                     {signInOff && !confirmedNeedsData && confirmedNeedsError && (
                                         <p className="text-sm text-content-destructive-primary">
                                             The tables of this app could not be checked.
@@ -248,6 +258,7 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
                                 <Button
                                     disabled={
+                                        (checkingTables && switchingSignInOff) ||
                                         updateAppInstanceMutation.isPending ||
                                         updateAppInstanceUserAuthMutation.isPending
                                     }
