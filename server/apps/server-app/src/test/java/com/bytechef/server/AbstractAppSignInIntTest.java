@@ -118,7 +118,7 @@ abstract class AbstractAppSignInIntTest {
     private AppInstanceFacade appInstanceFacade;
 
     @Autowired
-    private AppInstanceService appInstanceService;
+    AppInstanceService appInstanceService;
 
     @Autowired
     private AppSharingFacade appSharingFacade;

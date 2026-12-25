@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -129,6 +130,16 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
 
             for (HttpResponse<String> response : sendEveryCall(visitor)) {
                 assertRefused(response, 401, "APP_USER_REQUIRED");
+            }
+
+            AppInstance appInstance = tableApp.appInstance();
+
+            appInstanceService.updateUserAuth(
+                Objects.requireNonNull(appInstance.getId()), AppUserAuthMode.OPTIONAL,
+                appInstance.getRegisteredClientId());
+
+            for (HttpResponse<String> response : sendEveryCall(visitor)) {
+                assertRefused(response, 401, "The data table 'requests' needs a signed-in person.");
             }
 
             for (HttpResponse<String> response : sendEveryCall(stranger)) {
