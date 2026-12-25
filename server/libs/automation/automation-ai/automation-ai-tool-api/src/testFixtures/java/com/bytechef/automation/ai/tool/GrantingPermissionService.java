@@ -83,6 +83,11 @@ public final class GrantingPermissionService implements PermissionService {
     }
 
     @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        return true;
+    }
+
+    @Override
     public boolean isResourceOwner(String resourceType, long id) {
         return true;
     }

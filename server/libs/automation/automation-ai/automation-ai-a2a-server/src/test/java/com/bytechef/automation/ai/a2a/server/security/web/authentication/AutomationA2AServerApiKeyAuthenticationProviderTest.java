@@ -102,7 +102,21 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
 
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(securityContext.getAuthentication()).isNull();
-        verify(permissionService).getMyWorkspaceRole(1L);
+        verify(permissionService).isCurrentUserWorkspaceMember(1L);
+        verify(permissionService).hasWorkspaceScope(1L, "A2A_VIEW", Environment.PRODUCTION);
+    }
+
+    @Test
+    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+        mockA2aServer(Environment.PRODUCTION);
+
+        when(permissionService.hasWorkspaceScope(1L, "A2A_VIEW", Environment.PRODUCTION)).thenReturn(false);
+
+        assertThatExceptionOfType(BadCredentialsException.class)
+            .isThrownBy(() -> provider.authenticate(getUnauthenticatedToken()))
+            .withMessage("Invalid API key");
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
     }
 
     @Test
@@ -110,7 +124,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockA2aServer(Environment.PRODUCTION);
 
-        when(permissionService.getMyWorkspaceRole(1L)).thenReturn(null);
+        when(permissionService.isCurrentUserWorkspaceMember(1L)).thenReturn(false);
 
         assertThatExceptionOfType(BadCredentialsException.class)
             .isThrownBy(() -> provider.authenticate(getUnauthenticatedToken()))
@@ -345,9 +359,14 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
         when(a2aServer.isAuthenticationRequired()).thenReturn(true);
         when(a2aServerService.fetchA2aServer("server-secret")).thenReturn(Optional.of(a2aServer));
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(1L));
-        when(permissionService.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
+        when(permissionService.isCurrentUserWorkspaceMember(1L)).thenAnswer(invocation -> isApiKeyOwnerCurrentUser());
+        when(permissionService.hasWorkspaceScope(1L, "A2A_VIEW", Environment.PRODUCTION))
+            .thenAnswer(invocation -> isApiKeyOwnerCurrentUser());
+    }
+
+    private static boolean isApiKeyOwnerCurrentUser() {
+        return SecurityUtils.fetchCurrentUserLogin()
             .filter("admin@localhost.com"::equals)
-            .map(login -> "EDITOR")
-            .orElse(null));
+            .isPresent();
     }
 }

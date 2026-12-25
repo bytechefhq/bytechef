@@ -532,6 +532,136 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testIsCurrentUserWorkspaceMemberTrueForEveryBuiltInRole() {
+        WorkspaceUser workspaceUser = addMember(WorkspaceRole.VIEWER);
+
+        for (WorkspaceRole workspaceRole : WorkspaceRole.values()) {
+            changeRole(workspaceUser, workspaceRole);
+
+            assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId))
+                .as(workspaceRole.name())
+                .isTrue();
+        }
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForACustomRoleWhoseBuiltInRoleIsNull() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForNonMember() {
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForAMemberOfAnotherWorkspace() {
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("Other " + UUID.randomUUID()));
+
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(otherWorkspace.getId())).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForARemovedMember() {
+        WorkspaceUser workspaceUser = addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        workspaceUserRepository.deleteById(workspaceUser.getId());
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseWithoutAPlatformUser() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        authenticate("ghost", AuthorityConstants.USER);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new AnonymousAuthenticationToken(
+                    "key", LOGIN, List.of(new SimpleGrantedAuthority(AuthorityConstants.ANONYMOUS))));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+
+        SecurityContextHolder.clearContext();
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForTenantAdmin() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testCustomRoleMemberHoldsExactlyTheScopesOfTheRole() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(getGrantedScopeNames())
+            .containsExactly(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_SCOPE);
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, WorkspaceRole.VIEWER.name())).isFalse();
+    }
+
+    @Test
+    void testCustomRoleMemberWithoutScopesIsAMemberWhoMayDoNothing() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID + 1);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(getGrantedScopeNames()).isEmpty();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForARoleInOneEnvironmentOnly() {
+        addMember(WorkspaceRole.VIEWER, Environment.STAGING);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForSeveralRoles() {
+        createCustomRole(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        addMember(WorkspaceRole.VIEWER);
+        addMember(WorkspaceRole.EDITOR, Environment.DEVELOPMENT);
+        workspaceUserRepository.save(
+            WorkspaceUser.forCustomRole(
+                USER_ID, workspaceId, WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID,
+                Environment.PRODUCTION));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+    }
+
+    @Test
     void testGetMyWorkspaceRoleNullForAMemberInExplicitMode() {
         addMember(WorkspaceRole.ADMIN, Environment.PRODUCTION);
 
@@ -1796,6 +1926,19 @@ class PermissionServiceIntTest {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, boundWorkspaceId));
+    }
+
+    private WorkspaceUser addCustomRoleMember(long customRoleId) {
+        createCustomRole(customRoleId);
+
+        return workspaceUserRepository.save(WorkspaceUser.forCustomRole(USER_ID, workspaceId, customRoleId));
+    }
+
+    private List<String> getGrantedScopeNames() {
+        return permissionScopeRegistry.getScopeNames(WorkspaceRole.ADMIN)
+            .stream()
+            .filter(scopeName -> permissionService.hasWorkspaceScope(workspaceId, scopeName))
+            .toList();
     }
 
     private WorkspaceUser addMember(WorkspaceRole workspaceRole) {

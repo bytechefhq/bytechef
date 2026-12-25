@@ -177,6 +177,11 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testIsCurrentUserWorkspaceMemberReturnsTrue() {
+        assertThat(permissionService.isCurrentUserWorkspaceMember(1L)).isTrue();
+    }
+
+    @Test
     void testEvictWorkspaceScopeCacheIsNoOp() {
         permissionService.evictWorkspaceScopeCache(1L, 2L);
 
@@ -266,6 +271,7 @@ class PermissionServiceIntTest {
             .isTrue();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo("ADMIN");
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isTrue();
         assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isTrue();
     }
@@ -284,6 +290,7 @@ class PermissionServiceIntTest {
                 .isFalse();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isFalse();
         assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isFalse();
     }

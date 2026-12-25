@@ -848,6 +848,35 @@ public class PermissionServiceImpl implements PermissionService {
             .orElse(null);
     }
 
+    @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        if (isGovernedPrincipal() || ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId) ||
+            !SecurityUtils.isAuthenticated()) {
+
+            return false;
+        }
+
+        if (isTenantAdmin()) {
+            return true;
+        }
+
+        OptionalLong userId = currentUserResolver.fetchCurrentUserId();
+
+        if (userId.isEmpty()) {
+            return false;
+        }
+
+        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByUserIdAndWorkspaceId(
+            userId.getAsLong(), workspaceId);
+
+        return workspaceUsers.stream()
+            .anyMatch(PermissionServiceImpl::hasRole);
+    }
+
+    private static boolean hasRole(WorkspaceUser workspaceUser) {
+        return workspaceUser.getCustomRoleId() != null || toWorkspaceRole(workspaceUser.getWorkspaceRole()) != null;
+    }
+
     private Optional<WorkspaceUser> fetchImplicitWorkspaceUser(long userId, long workspaceId) {
         if (workspaceUserRepository.existsByUserIdAndWorkspaceIdAndEnvironmentIsNotNull(userId, workspaceId)) {
             return Optional.empty();

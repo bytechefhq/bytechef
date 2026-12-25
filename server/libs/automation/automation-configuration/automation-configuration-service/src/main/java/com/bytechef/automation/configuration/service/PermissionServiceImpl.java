@@ -258,6 +258,11 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        return !ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId);
+    }
+
+    @Override
     public void evictWorkspaceScopeCache(long userId, long workspaceId) {
     }
 

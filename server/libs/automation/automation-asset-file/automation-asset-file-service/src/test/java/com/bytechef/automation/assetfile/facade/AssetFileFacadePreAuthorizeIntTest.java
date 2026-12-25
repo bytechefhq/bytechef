@@ -323,7 +323,7 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
         reset(permissionService);
 
         when(permissionService.isCurrentUser(CURRENT_USER_ID)).thenReturn(true);
-        when(permissionService.getMyWorkspaceRole(workspaceId)).thenReturn("ADMIN");
+        when(permissionService.isCurrentUserWorkspaceMember(workspaceId)).thenReturn(true);
     }
 
     private static byte[] bytes(String content) {

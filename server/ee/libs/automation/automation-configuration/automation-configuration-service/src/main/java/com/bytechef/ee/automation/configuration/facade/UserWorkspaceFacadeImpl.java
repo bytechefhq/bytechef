@@ -55,7 +55,7 @@ public class UserWorkspaceFacadeImpl implements WorkspaceFacade {
         }
 
         return workspaces.stream()
-            .filter(workspace -> permissionService.getMyWorkspaceRole(workspace.getId()) != null)
+            .filter(workspace -> permissionService.isCurrentUserWorkspaceMember(workspace.getId()))
             .toList();
     }
 
