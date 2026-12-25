@@ -254,9 +254,10 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             App app = appService.getApp(appInstance.getAppId());
 
             fingerprints.add(
-                "%s|%s|enabled=%s|inVersion=%s|live=%s/%s|confirmed=%s".formatted(
+                "%s|%s|enabled=%s|inVersion=%s|userAuth=%s|live=%s/%s|confirmed=%s".formatted(
                     APP, app.getUuid(), appInstance.isEnabled(), appInstance.isInVersion(),
-                    appInstance.getProjectVersion(), appInstance.getCurrentAppDeploymentId(),
+                    appInstance.getUserAuthMode(), appInstance.getProjectVersion(),
+                    appInstance.getCurrentAppDeploymentId(),
                     hashConfirmedNeeds(appNeedFillings.getConfirmedNeeds(appInstance.getId()))));
         }
 
