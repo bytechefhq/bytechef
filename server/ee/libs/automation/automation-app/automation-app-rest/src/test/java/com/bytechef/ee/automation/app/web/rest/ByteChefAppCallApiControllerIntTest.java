@@ -539,7 +539,10 @@ class ByteChefAppCallApiControllerIntTest {
         row.put("note", null);
         row.put("whole", new BigDecimal("1200.000000000"));
         row.put("fraction", new BigDecimal("0.100000000"));
-        row.put("largestExactWhole", 9007199254740992L);
+        row.put("largestSafeWhole", 9007199254740991L);
+        row.put("smallestSafeWhole", -9007199254740991L);
+        row.put("firstUnsafeWhole", 9007199254740992L);
+        row.put("roundUnsafeWhole", new BigDecimal("1E+16"));
         row.put("tooLongWhole", 9007199254740993L);
         row.put("largestLong", Long.MAX_VALUE);
         row.put("tooLongDecimal", new BigDecimal("12345678901234567890123456789.123456789"));
@@ -555,7 +558,10 @@ class ByteChefAppCallApiControllerIntTest {
                 content().string(
                     "{\"rows\":[{\"id\":7,\"dueDate\":\"2026-12-16\"," +
                         "\"createdDate\":\"2026-12-16T23:30:00.123456Z\",\"note\":null,\"whole\":1200," +
-                        "\"fraction\":0.1,\"largestExactWhole\":9007199254740992," +
+                        "\"fraction\":0.1,\"largestSafeWhole\":9007199254740991," +
+                        "\"smallestSafeWhole\":-9007199254740991," +
+                        "\"firstUnsafeWhole\":\"9007199254740992\"," +
+                        "\"roundUnsafeWhole\":\"10000000000000000\"," +
                         "\"tooLongWhole\":\"9007199254740993\",\"largestLong\":\"9223372036854775807\"," +
                         "\"tooLongDecimal\":\"12345678901234567890123456789.123456789\"," +
                         "\"tooManyDigits\":\"1234567890.123456789\"," +

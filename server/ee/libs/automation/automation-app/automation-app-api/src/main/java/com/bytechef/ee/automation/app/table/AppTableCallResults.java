@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AppTableCallResults {
 
+    private static final BigDecimal MAX_SAFE_INTEGER = BigDecimal.valueOf(9007199254740991L);
+
     private AppTableCallResults() {
     }
 
@@ -46,6 +48,8 @@ public final class AppTableCallResults {
             case BigDecimal number -> toJsonNumber(number);
             case BigInteger number -> toJsonNumber(new BigDecimal(number));
             case Long number -> toJsonNumber(BigDecimal.valueOf(number));
+            case Double number when isUnsafeWholeNumber(number) -> toJsonNumber(new BigDecimal(number.toString()));
+            case Float number when isUnsafeWholeNumber(number) -> toJsonNumber(new BigDecimal(number.toString()));
             case LinkKey linkKey -> toLinkObject(linkKey);
             case DataTableRow dataTableRow -> throw new IllegalStateException(
                 "The answer holds the whole data table row " + dataTableRow.id());
@@ -92,6 +96,10 @@ public final class AppTableCallResults {
         return options;
     }
 
+    private static boolean isUnsafeWholeNumber(double number) {
+        return Double.isFinite(number) && Math.abs(number) > MAX_SAFE_INTEGER.doubleValue();
+    }
+
     private static List<Object> toJsonArray(Collection<?> collection) {
         List<Object> jsonArray = new ArrayList<>(collection.size());
 
@@ -105,12 +113,19 @@ public final class AppTableCallResults {
     private static Object toJsonNumber(BigDecimal number) {
         BigDecimal strippedNumber = number.stripTrailingZeros();
 
+        if (strippedNumber.scale() <= 0) {
+            BigDecimal absoluteNumber = strippedNumber.abs();
+
+            return absoluteNumber.compareTo(MAX_SAFE_INTEGER) > 0
+                ? strippedNumber.toPlainString() : strippedNumber.setScale(0);
+        }
+
         double javaScriptNumber = number.doubleValue();
 
         if (Double.isFinite(javaScriptNumber) &&
             strippedNumber.compareTo(new BigDecimal(Double.toString(javaScriptNumber))) == 0) {
 
-            return strippedNumber.scale() < 0 ? strippedNumber.setScale(0) : strippedNumber;
+            return strippedNumber;
         }
 
         return strippedNumber.toPlainString();
