@@ -109,19 +109,20 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         })
     ),
     useAppVersionsQuery: vi.fn((variables: {appId: string}) => ({
-        data: hoisted.failing.includes('versions')
-            ? undefined
-            : {
-                  appVersions: (hoisted.appVersions[variables.appId] ?? []).map((projectVersion) => ({
-                      appId: variables.appId,
-                      gitCommitSha: null,
-                      gitRef: null,
-                      id: `${variables.appId}-${projectVersion}`,
-                      neededTables: hoisted.neededTablesByVersion[projectVersion] ?? hoisted.neededTables,
-                      neededWorkflows: hoisted.neededWorkflows,
-                      projectVersion,
-                  })),
-              },
+        data:
+            hoisted.failing.includes('versions') || hoisted.loading.includes('versions')
+                ? undefined
+                : {
+                      appVersions: (hoisted.appVersions[variables.appId] ?? []).map((projectVersion) => ({
+                          appId: variables.appId,
+                          gitCommitSha: null,
+                          gitRef: null,
+                          id: `${variables.appId}-${projectVersion}`,
+                          neededTables: hoisted.neededTablesByVersion[projectVersion] ?? hoisted.neededTables,
+                          neededWorkflows: hoisted.neededWorkflows,
+                          projectVersion,
+                      })),
+                  },
         isError: hoisted.failing.includes('versions'),
     })),
 }));
@@ -165,22 +166,23 @@ const callableWorkflow = (workflowUuid: string, inputSchema?: string): Workflow 
 
 const VERSION_WORKFLOWS = [callableWorkflow('archive-workflow'), callableWorkflow('other-workflow')];
 
-const renderReview = (
+const createReview = (
     onBlockedChange = vi.fn(),
     newProjectVersion = 8,
     workflows = VERSION_WORKFLOWS,
     disabledWorkflowUuids: string[] = []
-) =>
-    render(
-        <ProjectDeploymentAppsReview
-            disabledWorkflowUuids={disabledWorkflowUuids}
-            newProjectVersion={newProjectVersion}
-            onBlockedChange={onBlockedChange}
-            projectDeployment={{environmentId: 2, id: 50, name: 'Billing Production', projectId: 3, projectVersion: 7}}
-            projectUuid="project-3"
-            workflows={workflows}
-        />
-    );
+) => (
+    <ProjectDeploymentAppsReview
+        disabledWorkflowUuids={disabledWorkflowUuids}
+        newProjectVersion={newProjectVersion}
+        onBlockedChange={onBlockedChange}
+        projectDeployment={{environmentId: 2, id: 50, name: 'Billing Production', projectId: 3, projectVersion: 7}}
+        projectUuid="project-3"
+        workflows={workflows}
+    />
+);
+
+const renderReview = (...parameters: Parameters<typeof createReview>) => render(createReview(...parameters));
 
 describe('ProjectDeploymentAppsReview', () => {
     beforeEach(() => {
@@ -656,6 +658,43 @@ describe('ProjectDeploymentAppsReview', () => {
         await waitFor(() => expect(onBlockedChange).toHaveBeenCalledWith(true));
 
         expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it.each([true, false])(
+        'keeps the deploy blocked until the versions of an app are loaded, switched on: %s',
+        async (enabled) => {
+            hoisted.appInstances = [appInstance({enabled})];
+            hoisted.appVersions = {'2': [7, 8]};
+            hoisted.loading = ['versions'];
+            hoisted.missingNeeds = {};
+
+            const onBlockedChange = vi.fn();
+
+            const {rerender} = renderReview(onBlockedChange);
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenCalledWith(true));
+
+            expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+
+            hoisted.loading = [];
+
+            rerender(createReview(onBlockedChange));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+        }
+    );
+
+    it('says that a switched-off app could not be checked and does not block the deploy for good', async () => {
+        hoisted.appInstances = [appInstance({enabled: false})];
+        hoisted.failing = ['versions'];
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange);
+
+        expect(screen.getByText(/ could not be checked\.$/)).toBeInTheDocument();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
     });
 
     it('does not let the result for another version unblock the deploy', async () => {
