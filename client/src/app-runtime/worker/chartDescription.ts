@@ -68,6 +68,7 @@ const NOTHING_MESSAGE = 'Nothing to show yet';
 const NUMBERLESS_ROWS_NOTE = 'Rows without a number are not shown';
 const OTHER_LABEL = 'Other';
 const SERIES_COLOR_GROUP = 'series';
+const UTC_DAYS_NOTE = 'Days are in UTC, not in your time zone';
 
 export function createChartDescription(options: ChartOptionsI, locale?: string): ChartDescriptionType {
     checkOptions(options);
@@ -341,6 +342,7 @@ function describeSummary(
     }
 
     const {
+        hasUtcDays,
         isTruncated,
         linkColumns,
         query,
@@ -352,12 +354,16 @@ function describeSummary(
 
     const unit = findUnit(groups, x, rememberedSummary);
 
+    const splitUnit = splitBy ? findUnit(groups, splitBy, rememberedSummary) : undefined;
+
+    const noteTexts = [...(hasUtcDays && (unit || splitUnit) ? [UTC_DAYS_NOTE] : []), ...stateTexts];
+
     checkLineOrder(options, unit !== undefined, isSortedByMeasure(query));
 
     if (type === 'pie') {
         return isTruncated
             ? createMessage(options, NOT_ALL_GROUPS_NOTE, stateTexts)
-            : describePie(options, groups, stateTexts, unit, locale);
+            : describePie(options, groups, noteTexts, unit, locale);
     }
 
     const isWithoutDateless = type === 'line' && unit !== undefined;
@@ -367,8 +373,6 @@ function describeSummary(
     const canBeZero = isMissingPairEmpty(groups, rememberedSummary);
 
     const isAdditiveMeasure = (key: string) => isAdditive(measures.find(({name}) => name === key)?.function);
-
-    const splitUnit = splitBy ? findUnit(groups, splitBy, rememberedSummary) : undefined;
 
     const splitValues = splitBy
         ? sortColumnValues(listColumnValues(shownGroups, splitBy, splitUnit, locale), splitBy, rememberedSummary)
@@ -432,7 +436,7 @@ function describeSummary(
             ...(isTruncated ? [NOT_ALL_GROUPS_NOTE] : []),
             ...rangeNotes,
             ...(shownGroups.length < groups.length ? [DATELESS_ROWS_NOTE] : []),
-            ...stateTexts,
+            ...noteTexts,
         ]
     );
 }
