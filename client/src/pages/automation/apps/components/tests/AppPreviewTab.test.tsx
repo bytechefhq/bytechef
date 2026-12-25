@@ -1,3 +1,4 @@
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {
     act,
     mockScrollIntoView,
@@ -8,6 +9,7 @@ import {
     windowResizeObserver,
     within,
 } from '@/shared/util/test-utils';
+import {QueryClient} from '@tanstack/react-query';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppPreviewTab from '../AppPreviewTab';
@@ -23,6 +25,7 @@ const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
 
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
+    acceptedNeedsSha256: 'shown-hash',
     preview: undefined as Record<string, unknown> | undefined,
     scopes: [] as string[],
     scopesLoading: false,
@@ -30,7 +33,15 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
-    useAppDraftQuery: vi.fn(() => ({data: {appDraft: {acceptedNeeds: hoisted.acceptedNeeds, appId: '5'}}})),
+    useAppDraftQuery: vi.fn(() => ({
+        data: {
+            appDraft: {
+                acceptedNeeds: hoisted.acceptedNeeds,
+                acceptedNeedsSha256: hoisted.acceptedNeedsSha256,
+                appId: '5',
+            },
+        },
+    })),
     useAppPreviewQuery: vi.fn(() => ({data: {appPreview: hoisted.preview}, error: null, isLoading: false})),
     useAppUserAuthAvailableQuery: vi.fn(() => ({data: {appUserAuthAvailable: true}, isLoading: false})),
     useDataTablesQuery: vi.fn((_variables: unknown, options?: {enabled?: boolean}) =>
@@ -118,6 +129,7 @@ describe('AppPreviewTab', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
+        hoisted.acceptedNeedsSha256 = 'shown-hash';
         hoisted.scopes = ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'];
         hoisted.scopesLoading = false;
         projectsHoisted.failing = false;
@@ -167,6 +179,7 @@ describe('AppPreviewTab', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
         expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
             appId: '5',
             choices: {
                 apiCollections: [],
@@ -265,6 +278,7 @@ describe('AppPreviewTab', () => {
             await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
             expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+                acceptedNeedsSha256: 'shown-hash',
                 appId: '5',
                 choices: {
                     apiCollections: [],
@@ -503,43 +517,51 @@ describe('AppPreviewTab', () => {
             );
         });
 
-        it.each([
-            ['STANDALONE', []],
-            ['BYTECHEF', [{id: '41', key: 'requests'}]],
-        ])('does not send back a table someone else changed meanwhile (%s)', async (kind, tables) => {
-            useTableNeed({}, '40');
+        it.each(['STANDALONE', 'BYTECHEF'])(
+            'does not send back a table someone else changed meanwhile (%s)',
+            async (kind) => {
+                useTableNeed({}, '40');
 
-            const {rerender} = renderTab(kind);
+                const {rerender} = renderTab(kind);
 
-            await chooseOption('Connection for chat', 'Team Slack');
+                await chooseOption('Connection for chat', 'Team Slack');
 
-            useTableNeed({}, '41');
+                useTableNeed({}, '41');
 
-            rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+                rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
 
-            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+                await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
-            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables}),
-                })
-            );
-        });
+                expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables: []}),
+                    })
+                );
+            }
+        );
 
-        it('still sends an unchanged table of an app ByteChef runs', async () => {
-            useTableNeed({}, '40');
+        it.each(['STANDALONE', 'BYTECHEF'])(
+            'sends the shown table when the person picked it again (%s)',
+            async (kind) => {
+                useTableNeed({}, '41');
 
-            renderTab('BYTECHEF');
+                const {rerender} = renderTab(kind);
 
-            await chooseOption('Connection for chat', 'Team Slack');
-            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+                await chooseOption('Data table for requests', 'requests');
 
-            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    choices: expect.objectContaining({tables: [{id: '40', key: 'requests'}]}),
-                })
-            );
-        });
+                useTableNeed({}, '40');
+
+                rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+
+                await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+                expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        choices: expect.objectContaining({connections: [], tables: [{id: '40', key: 'requests'}]}),
+                    })
+                );
+            }
+        );
 
         it('sends no unchanged table, so that someone without its right can save another choice', async () => {
             useTableNeed({}, '40');
@@ -592,6 +614,113 @@ describe('AppPreviewTab', () => {
 
             expect(screen.getByText(sentence)).toBeInTheDocument();
             expect(screen.queryByRole('combobox', {name: 'Data table for requests'})).not.toBeInTheDocument();
+        });
+    });
+
+    it('sends only the connection, collection and deployment that were edited', async () => {
+        hoisted.acceptedNeeds = {
+            ...emptyNeeds,
+            apiCollections: [{endpoints: [], key: 'billing', name: 'Billing'}],
+            connections: ['chat', 'team'].map((key) => ({
+                actionNames: [],
+                componentName: 'slack',
+                connectionVersion: 1,
+                key,
+                proxyAllowedMethods: [],
+                proxyEnabled: false,
+                toolNames: [],
+            })),
+            workflows: [
+                {inputSchema: null, key: 'notify', outputSchema: null, projectUuid: 'project-4', workflowUuid: 'w2'},
+            ],
+        };
+        hoisted.preview = {
+            ...hoisted.preview,
+            choices: {
+                appInstanceId: '77',
+                needs: [
+                    {fillingId: '8', key: 'billing', kind: 'API_COLLECTION', movedLinkColumns: [], needHash: 'a'},
+                    {fillingId: '6', key: 'team', kind: 'CONNECTION', movedLinkColumns: [], needHash: 'b'},
+                    {fillingId: '91', key: 'notify', kind: 'WORKFLOW', movedLinkColumns: [], needHash: 'c'},
+                ],
+            },
+            workflowProjectDeploymentId: '90',
+        };
+
+        render(<AppPreviewTab app={{id: '5', kind: 'STANDALONE', projectId: '3', workspaceId: '7'} as never} />);
+
+        await chooseOption('Connection for chat', 'Team Slack');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {
+                apiCollections: [],
+                connections: [{id: '5', key: 'chat'}],
+                projectDeployments: [],
+                tables: [],
+            },
+        });
+    });
+
+    describe('when the needs changed since they were shown', () => {
+        const refusal = new GraphQLResponseError('The needs of app 5 changed', {
+            entityClass: 'App',
+            errorKey: 197,
+        });
+
+        const changedSentence =
+            'The needs of this app changed since you opened them, so your choices were not saved. The new needs are shown below. Check them and save again.';
+
+        it('says so, loads the new needs and sends the choices that still fit with the new hash', async () => {
+            const invalidateQueries = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+            await chooseOption('Deployment for notify', 'Shared dev');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            act(() => setChoicesMutation.triggerOnError(refusal, undefined));
+
+            expect(screen.getByRole('alert')).toHaveTextContent(changedSentence);
+            expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appDraft']});
+            expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appPreview']});
+
+            hoisted.acceptedNeeds = {...hoisted.acceptedNeeds, workflows: []};
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith({
+                acceptedNeedsSha256: 'new-hash',
+                appId: '5',
+                choices: {
+                    apiCollections: [],
+                    connections: [],
+                    projectDeployments: [],
+                    tables: [{id: '40', key: 'requests'}],
+                },
+            });
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            invalidateQueries.mockRestore();
+        });
+
+        it('says nothing of changed needs for another error', async () => {
+            render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+            act(() => setChoicesMutation.triggerOnError(new Error('down'), undefined));
+
+            expect(screen.queryByText(changedSentence)).not.toBeInTheDocument();
         });
     });
 

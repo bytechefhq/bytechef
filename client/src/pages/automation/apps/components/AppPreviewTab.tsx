@@ -15,6 +15,7 @@ import {
     DATA_TABLE_VIEW_SCOPE,
 } from '@/pages/automation/apps/constants';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
+import {isAppNeedsChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppNeedGroupType, AppTableNeedType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
 import {
@@ -22,6 +23,7 @@ import {
     describeMissingTableRight,
     getTableVisitorTexts,
 } from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import {
     AppKind,
@@ -54,10 +56,12 @@ const NEED_KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
     [AppNeedKind.Workflow]: 'projectDeployments',
 };
 
-const toChoiceInputs = (choices: Record<string, string>) =>
-    Object.entries(choices)
-        .filter(([, id]) => !!id)
-        .map(([key, id]) => ({id, key}));
+const toEditedChoiceInputs = (editedChoices: Record<string, string> | undefined, needs: {key: string}[]) =>
+    needs.flatMap(({key}) => {
+        const id = editedChoices?.[key];
+
+        return id ? [{id, key}] : [];
+    });
 
 const getListError = (kind: AppNeedKind, failed: boolean) => (failed ? APP_NEED_LIST_ERRORS[kind] : undefined);
 
@@ -68,6 +72,7 @@ interface AppPreviewTabProps {
 const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const [editedChoices, setEditedChoices] = useState<Partial<ChoicesType> | undefined>();
     const [editedWorkflowProjectDeploymentId, setEditedWorkflowProjectDeploymentId] = useState<string | undefined>();
+    const [needsChanged, setNeedsChanged] = useState(false);
     const [rotateDialogOpen, setRotateDialogOpen] = useState(false);
     const [secretKey, setSecretKey] = useState<string | undefined>();
 
@@ -122,11 +127,17 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     };
 
     const setAppPreviewChoicesMutation = useSetAppPreviewChoicesMutation({
+        onError: (error) => {
+            setNeedsChanged(isAppNeedsChangedError(error));
+
+            void invalidateAppDraftQueries(queryClient);
+        },
         onSuccess: () => {
             setEditedChoices(undefined);
             setEditedWorkflowProjectDeploymentId(undefined);
+            setNeedsChanged(false);
 
-            invalidatePreview();
+            void invalidateAppDraftQueries(queryClient);
         },
     });
 
@@ -221,24 +232,34 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
               .map((tableNeed) => tableNeed.key)
         : [];
 
-    const getSavedTableChoices = () =>
-        toChoiceInputs(choices.tables).filter(
-            ({id, key}) =>
-                !standalone ||
-                (!lockedTableKeys.includes(key) &&
-                    (id !== savedChoices.tables[key] || getMovedLinkColumns(key).length > 0))
-        );
+    const choicesToSave = {
+        apiCollections: toEditedChoiceInputs(editedChoices?.apiCollections, acceptedNeeds.apiCollections),
+        connections: toEditedChoiceInputs(editedChoices?.connections, acceptedNeeds.connections),
+        projectDeployments: toEditedChoiceInputs(editedChoices?.projectDeployments, otherWorkflowNeeds),
+        tables: acceptedNeeds.tables.flatMap(({key}) => {
+            const id =
+                editedChoices?.tables?.[key] ||
+                (getMovedLinkColumns(key).length > 0 ? savedChoices.tables[key] : undefined);
+
+            return id && !lockedTableKeys.includes(key) ? [{id, key}] : [];
+        }),
+    };
+
+    const workflowProjectDeploymentIdToSave =
+        ownWorkflowNeeds.length > 0 ? editedWorkflowProjectDeploymentId : undefined;
+
+    const hasChoicesToSave =
+        !!workflowProjectDeploymentIdToSave ||
+        Object.values(choicesToSave).some((choiceInputs) => choiceInputs.length > 0);
 
     const saveChoices = () =>
         setAppPreviewChoicesMutation.mutate({
+            acceptedNeedsSha256: draftData?.appDraft.acceptedNeedsSha256,
             appId: app.id,
-            choices: {
-                apiCollections: toChoiceInputs(choices.apiCollections),
-                connections: toChoiceInputs(choices.connections),
-                projectDeployments: toChoiceInputs(choices.projectDeployments),
-                tables: getSavedTableChoices(),
-            },
-            ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
+            choices: choicesToSave,
+            ...(workflowProjectDeploymentIdToSave
+                ? {workflowProjectDeploymentId: workflowProjectDeploymentIdToSave}
+                : {}),
         });
 
     const getLinkTexts = (tableNeed: AppTableNeedType) => {
@@ -246,12 +267,6 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
         return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns, standalone)];
     };
-
-    const linkMoved = acceptedNeeds.tables.some(
-        ({key}) => !lockedTableKeys.includes(key) && getMovedLinkColumns(key).length > 0
-    );
-
-    const choicesChanged = editedChoices !== undefined || editedWorkflowProjectDeploymentId !== undefined;
 
     return (
         <PageLoader errors={[error as Error | null]} loading={isLoading || projectsLoading}>
@@ -269,6 +284,16 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         <p className="text-sm text-content-neutral-secondary">
                             Choose what fills each accepted need in the Development environment.
                         </p>
+
+                        {needsChanged && (
+                            <p
+                                className="rounded-md border border-stroke-destructive-secondary p-3 text-sm"
+                                role="alert"
+                            >
+                                The needs of this app changed since you opened them, so your choices were not saved. The
+                                new needs are shown below. Check them and save again.
+                            </p>
+                        )}
 
                         {(preview.missingNeeds ?? []).length > 0 && (
                             <div className="space-y-1 text-sm">
@@ -354,7 +379,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         ))}
 
                         <Button
-                            disabled={(!choicesChanged && !linkMoved) || setAppPreviewChoicesMutation.isPending}
+                            disabled={!hasChoicesToSave || setAppPreviewChoicesMutation.isPending}
                             label="Save choices"
                             onClick={saveChoices}
                         />
