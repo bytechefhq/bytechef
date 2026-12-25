@@ -247,8 +247,8 @@ public class AutomationAppCommand {
 
     @Command(
         name = "automation app status",
-        description = "Show the app's deployed instances with their sign-in mode, and the connections, workflows and API "
-            + "collections of one instance with their availability: in DEVELOPMENT the preview, unless "
+        description = "Show the app's deployed instances with their sign-in mode, and the connections, workflows, data "
+            + "tables and API collections of one instance with their availability: in DEVELOPMENT the preview, unless "
             + "--project-deployment or --instance-id names another.")
     public void status(
         @Option(longName = "app-id") Long appId,
@@ -301,7 +301,8 @@ public class AutomationAppCommand {
             appStatusResult = new AppStatusResult(
                 toAppSummary(appModel, appInstanceModel),
                 AppCommandSupport.toInstanceSummaries(appModel.getInstances()),
-                connections, workflows, apiCollections);
+                connections, workflows, apiCollections,
+                AppTableStatuses.read(config, resolvedAppId, appInstanceModel, err));
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(
                 exception, config.environment(), AutomationAppReleaseCommand.VIEW_PERMISSION);
@@ -542,6 +543,11 @@ public class AutomationAppCommand {
         }
 
         outputRenderer.message("");
+        outputRenderer.message("Data tables");
+
+        renderDataTables(outputRenderer, appStatusResult.tables());
+
+        outputRenderer.message("");
         outputRenderer.message("API collections");
 
         if (appStatusResult.apiCollections()
@@ -562,6 +568,44 @@ public class AutomationAppCommand {
         }
 
         outputRenderer.renderTable(List.of("ID", "API COLLECTION", "PATH", "PROJECT", "AVAILABLE"), apiCollectionRows);
+    }
+
+    private static void renderDataTables(
+        OutputRenderer outputRenderer, List<AppTableStatuses.DataTableStatus> tables) {
+
+        if (tables == null) {
+            outputRenderer.message("(not shown)");
+
+            return;
+        }
+
+        if (tables.isEmpty()) {
+            outputRenderer.message("(none)");
+
+            return;
+        }
+
+        List<List<String>> rows = new ArrayList<>();
+        List<String> remarks = new ArrayList<>();
+
+        for (AppTableStatuses.DataTableStatus table : tables) {
+            String dataTable = cell(table.dataTableId()) + " " + cell(table.dataTableName());
+
+            rows.add(
+                List.of(cell(table.key()), cell(table.tableName()), dataTable.trim(), table.filled() ? "yes" : "no"));
+
+            if (table.problem() != null) {
+                remarks.add("Problem: table '" + table.key() + "': " + table.problem());
+            }
+
+            for (String warning : table.warnings()) {
+                remarks.add("Warning: table '" + table.key() + "': " + warning);
+            }
+        }
+
+        outputRenderer.renderTable(List.of("TABLE KEY", "NEEDS", "DATA TABLE", "FILLED"), rows);
+
+        remarks.forEach(outputRenderer::message);
     }
 
     private static long createApp(CliConfig config, long projectId, AppInputModel appInputModel) {
@@ -739,13 +783,14 @@ public class AutomationAppCommand {
     public record AppStatusResult(
         AppSummary app, List<AutomationAppInstanceCommand.AppInstanceSummary> instances,
         List<ConnectionBindingStatus> connections, List<WorkflowBindingStatus> workflows,
-        List<ApiCollectionBindingStatus> apiCollections) {
+        List<ApiCollectionBindingStatus> apiCollections, List<AppTableStatuses.DataTableStatus> tables) {
 
         public AppStatusResult {
             instances = List.copyOf(instances);
             connections = List.copyOf(connections);
             workflows = List.copyOf(workflows);
             apiCollections = List.copyOf(apiCollections);
+            tables = tables == null ? null : List.copyOf(tables);
         }
     }
 

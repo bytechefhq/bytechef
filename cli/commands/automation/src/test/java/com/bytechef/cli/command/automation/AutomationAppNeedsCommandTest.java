@@ -32,6 +32,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -413,6 +414,110 @@ class AutomationAppNeedsCommandTest {
                 .contains("'" + misspelledKey + "'"), cliException.getMessage());
             assertTrue(stub.requests()
                 .isEmpty());
+        }
+    }
+
+    @Test
+    void testNeedsSetSendsTheTableOfAStandaloneApp() throws Exception {
+        String needs = """
+            {"tables":{"orders":{"tableName":"orders","columns":{"title":"STRING","owner":"STRING"},\
+            "operations":["READ","CREATE"],"ownerColumn":"owner","writableColumns":["title"],\
+            "serverSetValues":{"created":{"type":"NOW"}},"links":{}}}}""";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "PUT " + NEEDS_PATH,
+                RoutedStubApi.response(200, "{\"appId\":42,\"kind\":\"STANDALONE\",\"needs\":" + needs + "}")))) {
+
+            command(needs).needsSet("-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertEquals(OBJECT_MAPPER.readTree(needs)
+                .at("/tables/orders"), body(stub, "PUT", NEEDS_PATH).at("/needs/tables/orders"));
+            assertEquals("STANDALONE", printedJson().get("kind")
+                .asText());
+        }
+    }
+
+    @Test
+    void testPreviewSetSendsTheTableOfAStandaloneApp() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PREVIEW_PATH, RoutedStubApi.response(200, PREVIEW),
+                "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            command().previewSet(
+                "orders=11", null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertEquals(
+                OBJECT_MAPPER.readTree("{\"orders\":11}"), body(stub, "PUT", CHOICES_PATH).at("/choices/tables"));
+            assertEquals(11, printedJson().at("/choices/0/fillingId")
+                .asLong());
+        }
+    }
+
+    @Test
+    void testConfirmWarnsAboutTheTablesOfAStandaloneApp() throws Exception {
+        String confirmed = """
+            {"appInstanceId":7,"needs":[\
+            {"kind":"TABLE","key":"feedback","fillingId":12,"usedByLiveVersion":false,\
+            "need":{"tableName":"feedback","operations":["CREATE"]}},\
+            {"kind":"TABLE","key":"requests","fillingId":13,"usedByLiveVersion":true,\
+            "need":{"tableName":"requests","operations":["READ"],"ownerColumn":"owner"}},\
+            {"kind":"CONNECTION","key":"crm","fillingId":3,"usedByLiveVersion":true,"need":{}}]}""";
+
+        confirm(confirmed, "SELF_HOSTED", "NONE");
+
+        assertEquals(
+            """
+                Warning: table 'feedback' (data table 12): Whoever the app lets in can add rows to this table.
+                Warning: table 'requests' (data table 13, used by the live version): This table needs sign-in, which \
+                is switched off for this app.
+                """,
+            stderr.toString(StandardCharsets.UTF_8));
+        assertEquals(3, printedJson().size());
+    }
+
+    @Test
+    void testConfirmWarnsAboutNoTableOfAnAppRunByByteChef() throws Exception {
+        confirm(
+            """
+                {"needs":[{"kind":"TABLE","key":"orders","fillingId":11,"need":{"operations":["READ"]}}]}""",
+            "BYTECHEF", "REQUIRED");
+
+        assertEquals("", stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void testConfirmSucceedsWhenTheAppCannotBeReadAfterwards() throws Exception {
+        confirm(CONFIRMED, null, null);
+
+        assertEquals("TABLE", printedJson().at("/0/kind")
+            .asText());
+        assertEquals(
+            "Notice: the needs were confirmed, but who reaches the tables could not be checked: the app could not be "
+                + "read (HTTP 599).\n",
+            stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    private void confirm(String confirmed, String hostingTarget, String userAuthMode) throws Exception {
+        String deploymentApps =
+            "[{\"id\":7,\"appId\":42,\"environment\":\"PRODUCTION\",\"projectDeploymentId\":15}]";
+        Map<String, RoutedStubApi.Response> routes = new HashMap<>(
+            Map.of(
+                "GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, deploymentApps),
+                "POST " + CONFIRMED_NEEDS_PATH, RoutedStubApi.response(200, confirmed)));
+
+        if (hostingTarget != null) {
+            routes.put(
+                "GET /api/automation/v1/app-instances/7",
+                RoutedStubApi.response(
+                    200, "{\"id\":7,\"hostingTarget\":\"" + hostingTarget + "\",\"userAuthMode\":\"" + userAuthMode
+                        + "\"}"));
+        }
+
+        try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
+            command().confirm(
+                15L, 4, "orders=11", null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
         }
     }
 }

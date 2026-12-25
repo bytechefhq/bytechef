@@ -308,6 +308,8 @@ public class AutomationAppNeedsCommand {
         new OutputRenderer(out).render(
             toConfirmedNeedSummaries(AppCommandSupport.required(appConfirmedNeedsModel, "the confirmed needs")),
             output);
+
+        warnAboutTables(config, instanceId, AppTableStatuses.getTableRows(appConfirmedNeedsModel));
     }
 
     void setConfigPath(Path configPath) {
@@ -356,6 +358,41 @@ public class AutomationAppNeedsCommand {
                 "Notice: app " + appId + " has no git ref. A release on Vercel cannot start without one: set it with "
                     + "'bytechef automation app commit set --app-id " + appId + " --sha "
                     + appCommitModel.getGitCommitSha() + " --ref <branch or tag>'.");
+        }
+    }
+
+    private void warnAboutTables(CliConfig config, long instanceId, List<AppConfirmedNeedModel> tableRows) {
+        if (tableRows.isEmpty()) {
+            return;
+        }
+
+        AppInstanceModel appInstanceModel;
+
+        try {
+            appInstanceModel = AppCommandSupport.required(
+                AutomationClientFactory.appInstanceApi(config)
+                    .getAppInstance(instanceId, null),
+                "app instance " + instanceId);
+        } catch (ApiException exception) {
+            err.println(
+                "Notice: the needs were confirmed, but who reaches the tables could not be checked: the app could not "
+                    + "be read (HTTP " + exception.getCode() + ").");
+
+            return;
+        }
+
+        for (AppConfirmedNeedModel tableRow : tableRows) {
+            String usedByLiveVersion =
+                Boolean.TRUE.equals(tableRow.getUsedByLiveVersion()) ? ", used by the live version" : "";
+            List<String> warnings = AppTableWarnings.describe(
+                AppTableStatuses.toTableNeed(config, tableRow.getNeed()), appInstanceModel.getHostingTarget(),
+                appInstanceModel.getUserAuthMode());
+
+            for (String warning : warnings) {
+                err.println(
+                    "Warning: table '" + tableRow.getKey() + "' (data table " + tableRow.getFillingId()
+                        + usedByLiveVersion + "): " + warning);
+            }
         }
     }
 

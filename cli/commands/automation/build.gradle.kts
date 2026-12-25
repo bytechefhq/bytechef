@@ -42,3 +42,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.junit.jupiter:junit-jupiter-params")
 }
+
+tasks.named<Test>("test") {
+    inputs.file(rootProject.file("client/src/pages/automation/apps/utils/appTableVisitorTexts.ts"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

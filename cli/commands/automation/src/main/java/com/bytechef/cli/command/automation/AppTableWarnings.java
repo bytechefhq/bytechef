@@ -1,0 +1,107 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.cli.command.automation;
+
+import com.bytechef.cli.client.automationapp.model.AppDataTableOperationModel;
+import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
+import com.bytechef.cli.client.automationapp.model.AppServerSetValueModel;
+import com.bytechef.cli.client.automationapp.model.AppTableNeedModel;
+import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @author Ivica Cardic
+ */
+final class AppTableWarnings {
+
+    static final String ADD_ONLY = "Whoever the app lets in can add rows to this table.";
+    static final String OPEN_ROWS = "Whoever the app lets in can %s these rows.";
+    static final String SIGN_IN_OFF = "This table needs sign-in, which is switched off for this app.";
+    static final Map<AppDataTableOperationModel, String> VERBS;
+
+    static {
+        Map<AppDataTableOperationModel, String> verbs = new EnumMap<>(AppDataTableOperationModel.class);
+
+        verbs.put(AppDataTableOperationModel.READ, "see");
+        verbs.put(AppDataTableOperationModel.CREATE, "add");
+        verbs.put(AppDataTableOperationModel.UPDATE, "change");
+        verbs.put(AppDataTableOperationModel.DELETE, "delete");
+
+        VERBS = Collections.unmodifiableMap(verbs);
+    }
+
+    private AppTableWarnings() {
+    }
+
+    static List<String> describe(
+        AppTableNeedModel appTableNeedModel, AppHostingTargetModel hostingTarget, AppUserAuthModeModel userAuthMode) {
+
+        List<String> warnings = new ArrayList<>();
+
+        if (hostingTarget == AppHostingTargetModel.BYTECHEF) {
+            return warnings;
+        }
+
+        List<AppDataTableOperationModel> operations = appTableNeedModel.getOperations();
+
+        if (appTableNeedModel.getOwnerColumn() == null && operations != null && !operations.isEmpty()) {
+            warnings.add(describeOpenRows(operations));
+        }
+
+        if (userAuthMode == AppUserAuthModeModel.NONE && dependsOnPerson(appTableNeedModel)) {
+            warnings.add(SIGN_IN_OFF);
+        }
+
+        return warnings;
+    }
+
+    private static boolean dependsOnPerson(AppTableNeedModel appTableNeedModel) {
+        Map<String, AppServerSetValueModel> serverSetValues = appTableNeedModel.getServerSetValues();
+
+        if (appTableNeedModel.getOwnerColumn() != null || serverSetValues == null) {
+            return appTableNeedModel.getOwnerColumn() != null;
+        }
+
+        Collection<AppServerSetValueModel> values = serverSetValues.values();
+
+        return values.stream()
+            .anyMatch(serverSetValue -> serverSetValue.getType() == AppServerSetValueModel.TypeEnum.CALLER_ID);
+    }
+
+    private static String describeOpenRows(List<AppDataTableOperationModel> operations) {
+        List<String> verbs = VERBS.entrySet()
+            .stream()
+            .filter(entry -> operations.contains(entry.getKey()))
+            .map(Map.Entry::getValue)
+            .toList();
+
+        if (verbs.equals(List.of("add"))) {
+            return ADD_ONLY;
+        }
+
+        int lastIndex = verbs.size() - 1;
+        String joinedVerbs = lastIndex == 0
+            ? verbs.getFirst() : String.join(", ", verbs.subList(0, lastIndex)) + " and " + verbs.get(lastIndex);
+
+        return OPEN_ROWS.formatted(joinedVerbs);
+    }
+}
