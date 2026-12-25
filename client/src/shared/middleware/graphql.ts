@@ -790,9 +790,9 @@ export type AppConfirmedNeedsQueryVariables = Exact<{
 }>;
 
 
-export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
-export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
+export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
 
 export type AppDraftQueryVariables = Exact<{
   appId: string | number;
@@ -876,7 +876,7 @@ export type AppVersionsQueryVariables = Exact<{
 }>;
 
 
-export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
+export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededTables: Array<{ key: string, ownerColumn: string | null, callerIdColumns: Array<string> }>, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
 
 export type AppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -946,7 +946,7 @@ export type ConfirmAppNeedsMutationVariables = Exact<{
 }>;
 
 
-export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type CreateAppMutationVariables = Exact<{
   projectId: string | number;
@@ -1186,7 +1186,7 @@ export type WithdrawAppNeedMutationVariables = Exact<{
 }>;
 
 
-export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type WorkspaceAppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4783,6 +4783,7 @@ export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -7691,6 +7692,7 @@ export const AppConfirmedNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -8101,6 +8103,11 @@ export const AppVersionsDocument = new TypedDocumentString(`
     projectVersion
     gitRef
     gitCommitSha
+    neededTables {
+      key
+      ownerColumn
+      callerIdColumns
+    }
     neededWorkflows {
       projectUuid
       workflowUuid
@@ -8515,6 +8522,7 @@ export const ConfirmAppNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -9505,6 +9513,7 @@ export const WithdrawAppNeedDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
