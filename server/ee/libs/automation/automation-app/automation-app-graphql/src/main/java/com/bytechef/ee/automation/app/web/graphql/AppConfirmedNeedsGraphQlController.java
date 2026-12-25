@@ -107,7 +107,7 @@ class AppConfirmedNeedsGraphQlController {
         return new AppConfirmedNeedResponse(
             AppNeedKind.of(confirmedNeed.kind()), confirmedNeed.key(), confirmedNeed.needHash(), confirmedNeed.need(),
             confirmedNeed.fillingId(), confirmedNeed.usedByLiveVersion(), confirmedNeed.coveredByOtherRow(),
-            confirmedNeed.movedLinkColumns());
+            confirmedNeed.movedLinkColumns(), confirmedNeed.liveNeeds());
     }
 
     private static AppMissingNeedResponse toResponse(MissingNeedDTO missingNeed) {
@@ -119,7 +119,8 @@ class AppConfirmedNeedsGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppConfirmedNeedResponse(
         AppNeedKind kind, String key, String needHash, Map<String, ?> need, @Nullable Long fillingId,
-        boolean usedByLiveVersion, boolean coveredByOtherRow, List<String> movedLinkColumns) {
+        boolean usedByLiveVersion, boolean coveredByOtherRow, List<String> movedLinkColumns,
+        List<Map<String, ?>> liveNeeds) {
     }
 
     @SuppressFBWarnings("EI")

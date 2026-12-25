@@ -612,6 +612,7 @@ type AppConfirmedNeed {
     usedByLiveVersion: Boolean!
     coveredByOtherRow: Boolean!
     movedLinkColumns: [String!]!
+    liveNeeds: [Map!]!
 }
 
 type AppMovedLink {
