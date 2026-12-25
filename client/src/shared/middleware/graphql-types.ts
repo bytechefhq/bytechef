@@ -951,6 +951,7 @@ export type AppDraft = {
   acceptedGitCommitSha?: Maybe<Scalars['String']['output']>;
   acceptedGitRef?: Maybe<Scalars['String']['output']>;
   acceptedNeeds?: Maybe<AppNeeds>;
+  acceptedNeedsSha256: Scalars['String']['output'];
   acceptedSourceSha256?: Maybe<Scalars['String']['output']>;
   appId: Scalars['ID']['output'];
   gitCommitSha?: Maybe<Scalars['String']['output']>;
@@ -5377,6 +5378,7 @@ export type MutationSetAppInstanceVisibilityArgs = {
 
 
 export type MutationSetAppPreviewChoicesArgs = {
+  acceptedNeedsSha256?: InputMaybe<Scalars['String']['input']>;
   appId: Scalars['ID']['input'];
   choices: AppNeedChoicesInput;
   workflowProjectDeploymentId?: InputMaybe<Scalars['ID']['input']>;
