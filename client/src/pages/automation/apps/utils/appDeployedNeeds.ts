@@ -149,9 +149,13 @@ export const getConfirmedTableVisitors = (
         .forEach(({key, need}) => {
             const texts = textsByKey.get(key) ?? new Map<string, AppLinkTextI>();
 
-            getMissingNeedVisitorTexts({kind: AppNeedKind.Table, need}, visitorContext).forEach((visitorText) =>
-                texts.set(visitorText.text, visitorText)
-            );
+            [
+                ...getMissingNeedVisitorTexts({kind: AppNeedKind.Table, need}, visitorContext),
+                ...getMissingNeedLinkTexts(
+                    {kind: AppNeedKind.Table, linkColumn: null, need},
+                    visitorContext.isStandalone
+                ),
+            ].forEach((tableText) => texts.set(tableText.text, tableText));
 
             textsByKey.set(key, texts);
         });
