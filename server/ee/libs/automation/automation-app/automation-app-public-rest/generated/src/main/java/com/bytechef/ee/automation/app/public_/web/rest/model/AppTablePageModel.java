@@ -25,12 +25,12 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("AppTablePage")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTablePageModel {
 
   private List<AppTableRowModel> rows = new ArrayList<>();
 
-  private Long total;
+  private JsonNullable<Object> total = JsonNullable.<Object>undefined();
 
   public AppTablePageModel() {
     super();
@@ -39,9 +39,9 @@ public class AppTablePageModel {
   /**
    * Constructor with only required parameters
    */
-  public AppTablePageModel(List<AppTableRowModel> rows, Long total) {
+  public AppTablePageModel(List<AppTableRowModel> rows, Object total) {
     this.rows = rows;
-    this.total = total;
+    this.total = JsonNullable.of(total);
   }
 
   public AppTablePageModel rows(List<AppTableRowModel> rows) {
@@ -73,24 +73,24 @@ public class AppTablePageModel {
     this.rows = rows;
   }
 
-  public AppTablePageModel total(Long total) {
-    this.total = total;
+  public AppTablePageModel total(Object total) {
+    this.total = JsonNullable.of(total);
     return this;
   }
 
   /**
-   * The number of rows that fit the conditions, on all pages.
+   * The number of rows that fit the conditions, on all pages. An integer, or a string when it is beyond plus or minus 9007199254740991.
    * @return total
    */
-  @NotNull 
-  @Schema(name = "total", description = "The number of rows that fit the conditions, on all pages.", requiredMode = Schema.RequiredMode.REQUIRED)
+  /* @Present */ 
+  @Schema(name = "total", description = "The number of rows that fit the conditions, on all pages. An integer, or a string when it is beyond plus or minus 9007199254740991.", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
   @JsonProperty("total")
-  public Long getTotal() {
+  public JsonNullable<Object> getTotal() {
     return total;
   }
 
   @JsonProperty("total")
-  public void setTotal(Long total) {
+  public void setTotal(JsonNullable<Object> total) {
     this.total = total;
   }
 

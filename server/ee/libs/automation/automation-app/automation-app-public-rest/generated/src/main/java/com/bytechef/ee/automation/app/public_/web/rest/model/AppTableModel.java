@@ -32,7 +32,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppTable", description = "A data table the calling app may reach, for one kind of rows.")
 @JsonTypeName("AppTable")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableModel {
 
   private String tableKey;
@@ -146,11 +146,11 @@ public class AppTableModel {
   }
 
   /**
-   * The columns the app may read, with their types.
+   * The columns that 'list' returns, with their types. Without the operation READ, the columns the app named.
    * @return columns
    */
   @NotNull 
-  @Schema(name = "columns", description = "The columns the app may read, with their types.", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "columns", description = "The columns that 'list' returns, with their types. Without the operation READ, the columns the app named.", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("columns")
   public Map<String, AppTableColumnTypeModel> getColumns() {
     return columns;
