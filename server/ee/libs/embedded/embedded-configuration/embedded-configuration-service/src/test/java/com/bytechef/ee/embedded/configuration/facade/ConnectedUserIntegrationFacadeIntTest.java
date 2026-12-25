@@ -788,6 +788,36 @@ class ConnectedUserIntegrationFacadeIntTest {
         }
 
         @Test
+        void testConnectingFromAnMcpServersLinkSwitchesOnItsTools() {
+            String externalUserId = createConnectedUser(Map.of());
+
+            long newIntegrationId = createIntegrationRow(null);
+
+            createIntegrationInstanceConfiguration(newIntegrationId, 1, AuthorizationType.API_KEY);
+
+            stubConnectionCreation();
+
+            ConnectedUser connectedUser = connectedUserService.getConnectedUser(
+                externalUserId, Environment.PRODUCTION);
+
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    new EmbeddedApiKeyAuthenticationToken(
+                        Environment.PRODUCTION.ordinal(), connectedUser.getId(),
+                        new User(externalUserId, "", List.of()), false, null, true, 7L));
+
+            try {
+                IntegrationInstance integrationInstance = connectedUserIntegrationFacade.createIntegrationInstance(
+                    externalUserId, newIntegrationId, Map.of(), Environment.PRODUCTION);
+
+                verify(mcpIntegrationInstanceRowFacade).addMissingRowsForIntegrationInstance(
+                    integrationInstance.getId(), 7L);
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        }
+
+        @Test
         void testInstanceMcpWorkflowIsEnabledByItsRowAndKeepsTheInstanceWorkflowInputs() {
             String externalUserId = createConnectedUser(Map.of());
 

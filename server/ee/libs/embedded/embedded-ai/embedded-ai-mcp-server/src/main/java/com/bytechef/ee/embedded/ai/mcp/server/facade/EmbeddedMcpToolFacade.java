@@ -606,7 +606,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
 
                 return getRecordedConnectionRequiredResponse(
                     eventBuilder, componentName, environment, externalUserId,
-                    integrationId == null ? getIntegrationId(componentName) : integrationId, tenantId);
+                    integrationId == null ? getIntegrationId(componentName) : integrationId, mcpServerId, tenantId);
             }
 
             Map<String, Object> resolvedParameters = new HashMap<>();
@@ -680,7 +680,7 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
                 }
 
                 return getRecordedConnectionRequiredResponse(
-                    eventBuilder, componentName, environment, externalUserId, integrationId, tenantId);
+                    eventBuilder, componentName, environment, externalUserId, integrationId, mcpServerId, tenantId);
             }
 
             JobParametersDTO jobParametersDTO = new JobParametersDTO(
@@ -858,10 +858,10 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
 
     private Map<String, Object> getRecordedConnectionRequiredResponse(
         ExternalInvocationEvent.Builder eventBuilder, String componentName, Environment environment,
-        String externalUserId, long integrationId, String tenantId) {
+        String externalUserId, long integrationId, long mcpServerId, String tenantId) {
 
         Map<String, Object> connectionRequiredResponse = getConnectionRequiredResponse(
-            componentName, environment, externalUserId, integrationId, tenantId);
+            componentName, environment, externalUserId, integrationId, mcpServerId, tenantId);
 
         recordConnectionRequired(eventBuilder);
 
@@ -884,9 +884,11 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
     }
 
     private Map<String, Object> getConnectionRequiredResponse(
-        String componentName, Environment environment, String externalUserId, long integrationId, String tenantId) {
+        String componentName, Environment environment, String externalUserId, long integrationId, long mcpServerId,
+        String tenantId) {
+
         String jwtToken = jwtTokenService.generateJwtToken(
-            externalUserId, integrationId, environment.ordinal(), tenantId);
+            externalUserId, integrationId, environment.ordinal(), mcpServerId, tenantId);
 
         String setupUrl = publicUrl + "/connect.html?token=" + jwtToken;
 

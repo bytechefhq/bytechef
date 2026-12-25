@@ -357,7 +357,7 @@ class EmbeddedMcpToolFacadeIntTest {
         assertThatThrownBy(() -> functionToolCallback.call("{}"))
             .hasStackTraceContaining("The httpClient tool requires a connected user");
 
-        verify(jwtTokenService, never()).generateJwtToken(any(), anyLong(), anyInt(), any());
+        verify(jwtTokenService, never()).generateJwtToken(any(), anyLong(), anyInt(), anyLong(), any());
         verify(clusterElementDefinitionFacade, never()).executeTool(
             any(), anyInt(), any(), any(), any(), anyLong(), any());
 
@@ -449,7 +449,7 @@ class EmbeddedMcpToolFacadeIntTest {
         assertThatThrownBy(() -> toolCallback.call("{}"))
             .hasStackTraceContaining("The myComponent tool requires a connected user");
 
-        verify(jwtTokenService, never()).generateJwtToken(any(), anyLong(), anyInt(), any());
+        verify(jwtTokenService, never()).generateJwtToken(any(), anyLong(), anyInt(), anyLong(), any());
     }
 
     @Test
@@ -848,7 +848,7 @@ class EmbeddedMcpToolFacadeIntTest {
         functionToolCallback.call("{}");
 
         verify(jwtTokenService).generateJwtToken(
-            eq(CONNECTED_EXTERNAL_USER_ID), eq(boundIntegrationId), anyInt(), any());
+            eq(CONNECTED_EXTERNAL_USER_ID), eq(boundIntegrationId), anyInt(), eq(mcpServerId), any());
         verify(clusterElementDefinitionFacade, never()).executeTool(
             any(), anyInt(), any(), any(), any(), anyLong(), any());
     }

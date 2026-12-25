@@ -129,6 +129,27 @@ public class McpIntegrationInstanceRowFacadeImpl implements McpIntegrationInstan
     }
 
     @Override
+    public void addMissingRowsForIntegrationInstance(long integrationInstanceId, long mcpServerId) {
+        addMissingRowsForIntegrationInstance(integrationInstanceId);
+
+        IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(
+            integrationInstanceId);
+
+        Optional<Boolean> connectedUserState = mcpServerMembership.getConnectedUserState(
+            integrationInstance.getConnectedUserId(), mcpServerId);
+
+        // A user the server already knows got their rows above, on or off like the rest of the server.
+        if (connectedUserState.isPresent()) {
+            return;
+        }
+
+        addMissingRows(
+            integrationInstance, getMcpServerOffer(mcpServerId),
+            mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(integrationInstanceId),
+            mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflows(integrationInstanceId), true);
+    }
+
+    @Override
     public void addMissingRowsForIntegrationInstanceConfiguration(long integrationInstanceConfigurationId) {
         Set<Long> mcpServerIds = new LinkedHashSet<>();
 
@@ -278,46 +299,55 @@ public class McpIntegrationInstanceRowFacadeImpl implements McpIntegrationInstan
         for (IntegrationInstance integrationInstance : integrationInstances) {
             long integrationInstanceId = Objects.requireNonNull(integrationInstance.getId());
 
-            Set<Long> existingMcpToolIds = new HashSet<>();
+            addMissingRows(
+                integrationInstance, mcpServerOffer,
+                mcpIntegrationInstanceToolsByIntegrationInstanceId.get(integrationInstanceId),
+                mcpIntegrationInstanceWorkflowsByIntegrationInstanceId.get(integrationInstanceId), enabled);
+        }
+    }
 
-            for (McpIntegrationInstanceTool mcpIntegrationInstanceTool : mcpIntegrationInstanceToolsByIntegrationInstanceId
-                .get(integrationInstanceId)) {
+    private void addMissingRows(
+        IntegrationInstance integrationInstance, McpServerOffer mcpServerOffer,
+        List<McpIntegrationInstanceTool> mcpIntegrationInstanceTools,
+        List<McpIntegrationInstanceWorkflow> mcpIntegrationInstanceWorkflows, boolean enabled) {
 
-                existingMcpToolIds.add(mcpIntegrationInstanceTool.getMcpToolId());
+        long integrationInstanceId = Objects.requireNonNull(integrationInstance.getId());
+
+        Set<Long> existingMcpToolIds = new HashSet<>();
+
+        for (McpIntegrationInstanceTool mcpIntegrationInstanceTool : mcpIntegrationInstanceTools) {
+            existingMcpToolIds.add(mcpIntegrationInstanceTool.getMcpToolId());
+        }
+
+        for (long mcpToolId : mcpServerOffer.getOfferedMcpToolIds(integrationInstance)) {
+            if (!existingMcpToolIds.contains(mcpToolId)) {
+                mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
+                    integrationInstanceId, mcpToolId, enabled);
+            }
+        }
+
+        Set<Long> existingLinkIds = new HashSet<>();
+
+        for (McpIntegrationInstanceWorkflow mcpIntegrationInstanceWorkflow : mcpIntegrationInstanceWorkflows) {
+            existingLinkIds.add(mcpIntegrationInstanceWorkflow.getMcpIntegrationInstanceConfigurationWorkflowId());
+        }
+
+        for (McpIntegrationInstanceConfigurationWorkflow mcpIntegrationInstanceConfigurationWorkflow : mcpServerOffer
+            .getOfferedLinks(integrationInstance)) {
+
+            long mcpIntegrationInstanceConfigurationWorkflowId =
+                mcpIntegrationInstanceConfigurationWorkflow.getId();
+
+            if (existingLinkIds.contains(mcpIntegrationInstanceConfigurationWorkflowId)) {
+                continue;
             }
 
-            for (long mcpToolId : mcpServerOffer.getOfferedMcpToolIds(integrationInstance)) {
-                if (!existingMcpToolIds.contains(mcpToolId)) {
-                    mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
-                        integrationInstanceId, mcpToolId, enabled);
-                }
-            }
+            mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
+                integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, enabled);
 
-            Set<Long> existingLinkIds = new HashSet<>();
-
-            for (McpIntegrationInstanceWorkflow mcpIntegrationInstanceWorkflow : mcpIntegrationInstanceWorkflowsByIntegrationInstanceId
-                .get(integrationInstanceId)) {
-
-                existingLinkIds.add(mcpIntegrationInstanceWorkflow.getMcpIntegrationInstanceConfigurationWorkflowId());
-            }
-
-            for (McpIntegrationInstanceConfigurationWorkflow mcpIntegrationInstanceConfigurationWorkflow : mcpServerOffer
-                .getOfferedLinks(integrationInstance)) {
-
-                long mcpIntegrationInstanceConfigurationWorkflowId =
-                    mcpIntegrationInstanceConfigurationWorkflow.getId();
-
-                if (existingLinkIds.contains(mcpIntegrationInstanceConfigurationWorkflowId)) {
-                    continue;
-                }
-
-                mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
-                    integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, enabled);
-
-                createMissingIntegrationInstanceWorkflow(
-                    integrationInstanceId,
-                    mcpIntegrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationWorkflowId());
-            }
+            createMissingIntegrationInstanceWorkflow(
+                integrationInstanceId,
+                mcpIntegrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationWorkflowId());
         }
     }
 
