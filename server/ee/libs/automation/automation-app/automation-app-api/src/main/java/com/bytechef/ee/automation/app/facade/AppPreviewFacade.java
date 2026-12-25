@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,6 +24,8 @@ public interface AppPreviewFacade {
     AppPreviewDTO getPreview(long appId);
 
     AppPreviewDTO setChoices(long appId, AppNeedChoices choices, @Nullable Long workflowProjectDeploymentId);
+
+    AppPreviewDTO setChoices(long appId, AppPreviewChoices previewChoices);
 
     AppSecretKeyDTO rotateKey(long appId);
 

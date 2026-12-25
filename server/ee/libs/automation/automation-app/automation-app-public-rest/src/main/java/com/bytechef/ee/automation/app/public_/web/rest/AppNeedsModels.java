@@ -114,6 +114,7 @@ final class AppNeedsModels {
             .needsSha256(appDraft.needsSha256())
             .needsAccepted(appDraft.needsAccepted())
             .acceptedNeeds(acceptedNeeds == null ? null : toModel(acceptedNeeds))
+            .acceptedNeedsSha256(appDraft.acceptedNeedsSha256())
             .sourceSha256(appDraft.sourceSha256())
             .sourceAccepted(appDraft.sourceAccepted())
             .acceptedSourceSha256(appDraft.acceptedSourceSha256())

@@ -51,7 +51,7 @@ extend type Mutation {
     setAppCommit(appId: ID!, gitRef: String, gitCommitSha: String!): AppCommit!
     setAppFavorite(appId: ID!, favorite: Boolean!): Boolean!
     setAppInstanceVisibility(workspaceId: ID!, appInstanceId: ID!, visibility: ResourceVisibility!): Boolean!
-    setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID): AppPreview!
+    setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID, acceptedNeedsSha256: String): AppPreview!
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
     undoByteChefAppSource(appId: ID!, expectedSha256: String!): String!
@@ -319,6 +319,7 @@ type AppDraft {
     needsSha256: String!
     needsAccepted: Boolean!
     acceptedNeeds: AppNeeds
+    acceptedNeedsSha256: String!
     sourceSha256: String
     sourceAccepted: Boolean!
     acceptedSourceSha256: String

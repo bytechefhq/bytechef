@@ -67,6 +67,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_DRAFT_NOT_ACCEPTED.getErrorKey() ||
             errorKey == AppErrorType.APP_PLAN_CHANGED.getErrorKey() ||
             errorKey == AppErrorType.APP_SOURCE_UNREAD.getErrorKey() ||
+            errorKey == AppErrorType.APP_NEEDS_CHANGED.getErrorKey() ||
             errorKey == AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey() ||
             errorKey == AppErrorType.APP_SWITCHED_ON.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_IN_USE.getErrorKey() ||
