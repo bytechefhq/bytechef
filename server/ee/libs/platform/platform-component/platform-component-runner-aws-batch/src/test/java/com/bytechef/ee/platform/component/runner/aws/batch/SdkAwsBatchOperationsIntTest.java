@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.localstack.LocalStackContainer;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -59,6 +60,8 @@ class SdkAwsBatchOperationsIntTest {
             "no docker daemon, so LocalStack cannot start");
 
         localStackContainer = new LocalStackContainer(DockerImageName.parse("localstack/localstack:3.8"))
+            .waitingFor(Wait.forHttp("/_localstack/health")
+                .forPort(4566))
             .withServices("s3");
 
         localStackContainer.start();
