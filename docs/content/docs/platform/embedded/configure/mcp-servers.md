@@ -137,7 +137,7 @@ Each server is reachable at `/api/embedded/{secretKey}/mcp`. A request names its
 
 Each server has a **Require authentication** setting (`authenticationRequired`), on for every newly created server. The **MCP Servers** page has no control for it. It can be changed only through the `updateEmbeddedMcpServer` GraphQL mutation, which a tenant admin can call.
 
-- **On** - the request's `Authorization` header must carry a JWT that your backend signed with one of your [Signing Keys](/platform/embedded/administration/signing-keys) for the server's environment. Its `kid` header identifies the signing key and its `sub` claim carries the external user id. The JWT resolves the caller to a connected user, created on first use. A disabled connected user is rejected. A request without a valid JWT is rejected with `401`. An API key is not accepted.
+- **On** - the request's `Authorization` header must carry a JWT that your backend signed with one of your [Signing Keys](/platform/embedded/administration/signing-keys) for the server's environment. Its `kid` header identifies the signing key and its `sub` claim carries the external user id. The JWT resolves the caller to a connected user, created on first use. A disabled connected user is rejected. A request without a valid JWT is rejected with `401`. An API key is not accepted. A server also accepts access tokens of your own login, if you [trust it](#trusted-logins).
 - **Off** - the endpoint serves the request using the URL secret alone. No credential is required, any token sent is ignored, and no ConnectedUser is resolved. A component tool that needs a connection, and every workflow tool, then fails with an error saying the tool requires a connected user and that authentication must be enabled on the MCP server.
 
 A disabled server answers a request carrying a valid JWT (or any request, when authentication is off) with `403` and the JSON body `{"error": "server_disabled", "message": "…"}`, and no sign-in challenge. A request without a valid JWT to a server that requires one still gets `401`.
@@ -171,6 +171,42 @@ const {tools} = await client.listTools();
 ```
 
 Mint a fresh JWT per user and per session, as for the SDK. A client that does not send `X-Environment` reaches the server only if it is a Production server.
+
+### Trusted logins
+
+A client your backend does not control, such as Claude or another MCP client your user connects themselves, can't get a JWT signed with your Signing Key. If your product has an OAuth 2.1 or OpenID Connect authorization server, add it as a trusted login: the client then finds it from the server's address, your user signs in there, and the server accepts the access token.
+
+1. Set `BYTECHEF_PUBLIC_URL` to the address clients use to reach ByteChef. Without it, tokens of trusted logins are rejected.
+2. Select the environment of your MCP servers. A trusted login applies to every embedded MCP server of that environment that requires authentication.
+3. Go to **Embedded → Settings → Signing Keys** and click **New Trusted Login** in the **Trusted Logins** section. Only tenant admins can open the page.
+4. Enter a **Name**, the **Issuer URL** exactly as it stands in the `iss` claim, and the **External user ID claim**, the access token claim that holds the connected user's external ID. There is no default. Use `sub` only if it holds the same ID that your Signing Key JWTs carry.
+5. Give your user the server's address, `https://your-bytechef-host.example.com/api/embedded/<secret-key>/mcp`.
+
+The access token must meet these conditions:
+
+| Part | Requirement |
+|---|---|
+| Signature | `RS256` or `ES256`, with a key the login publishes. |
+| `typ` header | `JWT`, `at+jwt` or absent. |
+| `iss` | The issuer URL of the trusted login. |
+| `aud` | Contains the full address of the MCP server. Your authorization server must honor the `resource` parameter (RFC 8707) that MCP clients send. |
+| `exp` | Required, and not in the past. |
+| `scope` or `scp` | Contains `mcp:embedded`. |
+| Your external user ID claim | A text or whole number of at most 50 characters. A token without it is rejected. |
+
+ByteChef reads the login's metadata from `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and its keys from the `jwks_uri` named there. Both must use `https` on a public address. For a login on an internal network, add its host to [`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables).
+
+The MCP server decides the environment, so these clients don't need to send `X-Environment`. If they do, it must name the server's environment.
+
+| Answer | Meaning |
+|---|---|
+| `401` | No token, or a token that is not valid. `WWW-Authenticate` names the metadata address where the client finds your login. |
+| `403` with `insufficient_scope` | The token is valid but lacks `mcp:embedded`. |
+| `503` | ByteChef can't read the login's metadata or keys now. The token may still be good. |
+
+A token whose `iss` is a trusted login is only ever checked against that login. If your backend puts the same `iss` in its Signing Key JWTs, these servers reject them once you add the login, so use another `iss` or none there.
+
+Deleting a trusted login takes effect at once. To stop one user, disable the connected user.
 
 ### When a tool needs the user's account
 

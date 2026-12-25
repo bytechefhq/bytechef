@@ -15,9 +15,12 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.EmbeddedMcpProtectedResource;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginAuthenticator;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
+import com.bytechef.ee.embedded.security.service.TrustedLoginService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -416,8 +419,10 @@ class EmbeddedMcpServerSecurityConfigurerIntTest {
                         .permitAll())
                     .with(
                         new EmbeddedMcpServerSecurityConfigurer(
-                            connectedUserService, () -> List.of(Environment.values()), mcpServerService,
-                            signingKeyService),
+                            connectedUserService,
+                            new EmbeddedMcpProtectedResource(mcpServerService, null, mock(TrustedLoginService.class)),
+                            () -> List.of(Environment.values()), mcpServerService, signingKeyService,
+                            mock(TrustedLoginAuthenticator.class)),
                         Customizer.withDefaults())
                     .build();
             }

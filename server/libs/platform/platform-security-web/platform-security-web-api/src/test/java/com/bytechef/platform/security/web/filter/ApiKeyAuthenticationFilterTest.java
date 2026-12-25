@@ -87,6 +87,21 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
+    void testDoFilterAnswersThroughTheGivenEntryPointWhenAuthenticationFails() throws Exception {
+        filter = new ApiKeyAuthenticationFilter(
+            servletRequest -> true, servletRequest -> new TestApiKeyAuthenticationToken(), authenticationManager, null,
+            (servletRequest, servletResponse, authenticationException) -> servletResponse.setStatus(
+                HttpStatus.FORBIDDEN.value()));
+
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Invalid secret key"));
+
+        filter.doFilter(request, response, filterChain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(filterChain.getRequest()).isNull();
+    }
+
+    @Test
     void testDoFilterRespondsForbiddenWithServerDisabledBodyWhenTheServerIsDisabled() throws Exception {
         when(authenticationManager.authenticate(any()))
             .thenThrow(new McpServerDisabledException(McpServerDisabledException.MCP_SERVER_MESSAGE));

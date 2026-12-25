@@ -8,6 +8,8 @@ servers:
 tags:
   - name: "signing-key"
     description: "The Embedded User Signing Key Internal API"
+  - name: "trusted-login"
+    description: "The Embedded Trusted Login Internal API"
 paths:
   /signing-keys:
     get:
@@ -118,6 +120,115 @@ paths:
       responses:
         "204":
           description: "Successful operation."
+  /trusted-logins:
+    get:
+      description: "Get trusted logins."
+      summary: "Get trusted logins"
+      tags:
+        - "trusted-login"
+      operationId: "getTrustedLogins"
+      parameters:
+        - name: "environmentId"
+          description: "The id of an environment."
+          required: true
+          in: "query"
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The list of trusted logins."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/TrustedLogin"
+    post:
+      description: "Create a new trusted login."
+      summary: "Create a new trusted login"
+      tags:
+        - "trusted-login"
+      operationId: "createTrustedLogin"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrustedLogin"
+        required: true
+      responses:
+        "200":
+          description: "The trusted login object."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustedLogin"
+  /trusted-logins/{id}:
+    delete:
+      description: "Delete a trusted login."
+      summary: "Delete a trusted login"
+      tags:
+        - "trusted-login"
+      operationId: "deleteTrustedLogin"
+      parameters:
+        - name: "id"
+          description: "The id of a trusted login."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+    get:
+      description: "Get a trusted login by id."
+      summary: "Get a trusted login by id"
+      tags:
+        - "trusted-login"
+      operationId: "getTrustedLogin"
+      parameters:
+        - name: "id"
+          description: "The id of a trusted login."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The trusted login object."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustedLogin"
+    put:
+      description: "Update an existing trusted login."
+      summary: "Update an existing trusted login"
+      tags:
+        - "trusted-login"
+      operationId: "updateTrustedLogin"
+      parameters:
+        - name: "id"
+          description: "The id of a trusted login."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrustedLogin"
+        required: true
+      responses:
+        "200":
+          description: "The trusted login object."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustedLogin"
 components:
   schemas:
     SigningKey:
@@ -165,4 +276,48 @@ components:
           readOnly: true
         name:
           description: "The name of a public key."
+          type: "string"
+    TrustedLogin:
+      description: "An outside login whose access tokens are accepted by the embedded MCP servers of an environment."
+      type: "object"
+      required:
+        - externalUserIdClaim
+        - issuerUri
+        - name
+      properties:
+        createdBy:
+          description: "The created by."
+          type: "string"
+          readOnly: true
+        createdDate:
+          description: "The created date."
+          type: "string"
+          format: "date-time"
+          readOnly: true
+        environmentId:
+          description: "The id of an environment. It can't be changed later."
+          type: "integer"
+          format: "int64"
+        externalUserIdClaim:
+          description: "The access token claim that carries the external user id."
+          type: "string"
+        id:
+          description: "The id of a trusted login."
+          type: "integer"
+          format: "int64"
+          readOnly: true
+        issuerUri:
+          description: "The address of the login, exactly as it stands in the iss claim of its tokens."
+          type: "string"
+        lastModifiedBy:
+          description: "The last modified by."
+          type: "string"
+          readOnly: true
+        lastModifiedDate:
+          description: "The last modified date."
+          type: "string"
+          format: "date-time"
+          readOnly: true
+        name:
+          description: "The name of a trusted login."
           type: "string"

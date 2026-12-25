@@ -28,6 +28,9 @@ export const EMBEDDED_SDK_SETUP_DOCUMENTATION_URL =
 export const EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/embedded/administration/signing-keys';
 
+export const EMBEDDED_TRUSTED_LOGINS_DOCUMENTATION_URL =
+    'https://docs.bytechef.io/platform/embedded/configure/mcp-servers#trusted-logins';
+
 export const EMBEDDED_WORKFLOWS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/embedded/build/workflows';
 
 export const EMBEDDED_MCP_SERVERS_DOCUMENTATION_URL =

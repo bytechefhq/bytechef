@@ -19,13 +19,16 @@ package com.bytechef.platform.security.web.configurer;
 import static org.springframework.security.web.util.matcher.RegexRequestMatcher.regexMatcher;
 
 import com.bytechef.platform.security.web.filter.ApiKeyAuthenticationFilter;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.AuthenticationConverter;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -86,9 +89,17 @@ public class AbstractApiKeyHttpConfigurer
         }
 
         ApiKeyAuthenticationFilter filter = new ApiKeyAuthenticationFilter(
-            requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher);
+            requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher,
+            getAuthenticationEntryPoint());
 
         http.addFilterBefore(filter, BasicAuthenticationFilter.class);
+    }
+
+    /**
+     * Answers a request whose credential is missing or not valid.
+     */
+    protected AuthenticationEntryPoint getAuthenticationEntryPoint() {
+        return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
     }
 
     protected void registerCsrfOverride(CsrfConfigurer<?> csrf) {
