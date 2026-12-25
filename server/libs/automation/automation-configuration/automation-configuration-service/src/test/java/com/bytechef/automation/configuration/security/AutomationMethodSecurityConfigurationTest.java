@@ -344,6 +344,45 @@ class AutomationMethodSecurityConfigurationTest {
             "automation-v1:AppProxyApiController#proxy",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry(
+            "automation-v1:AppTableApiController#deleteRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleConfigurationException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleExecutionException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleIllegalArgumentException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleOtherMethodOfPostPaths",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleOtherMethodOfRowPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleOtherMethodOfTablesPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "automation-v1:AppTableApiController#handleUnknownPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "automation-v1:AppTableApiController#insertRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "automation-v1:AppTableApiController#options",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "automation-v1:AppTableApiController#queryRows",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "automation-v1:AppTableApiController#summarize",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "automation-v1:AppTableApiController#updateRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
             "automation-v1:AppToolApiController#executeTool",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry(
