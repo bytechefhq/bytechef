@@ -26,7 +26,14 @@ public interface JwtTokenService {
 
     String ENVIRONMENT_ID_CLAIM = "environmentId";
 
-    String generateJwtToken(String externalUserId, long integrationId, int environmentId, String tenantId);
+    String MCP_SERVER_ID_CLAIM = "mcpServerId";
+
+    /**
+     * @param mcpServerId the MCP server whose tool needs the connection, so that its tools are switched on once the
+     *                    user has connected
+     */
+    String generateJwtToken(
+        String externalUserId, long integrationId, int environmentId, long mcpServerId, String tenantId);
 
     @Nullable
     PublicKey getPublicKey(String keyId);

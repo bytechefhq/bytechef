@@ -22,6 +22,12 @@ public interface McpIntegrationInstanceRowFacade {
 
     void addMissingRowsForIntegrationInstance(long integrationInstanceId);
 
+    /**
+     * Adds the rows of an integration instance the user connected because a tool of the MCP server asked for it. They
+     * are switched on, unless the server is switched off for the user.
+     */
+    void addMissingRowsForIntegrationInstance(long integrationInstanceId, long mcpServerId);
+
     void addMissingRowsForIntegrationInstanceConfiguration(long integrationInstanceConfigurationId);
 
     Set<Long> getConnectedUserIds(long mcpServerId);

@@ -47,6 +47,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.ee.embedded.connected.user.constant.ConnectedUserConstants;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -249,7 +250,13 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
         IntegrationInstance integrationInstance = integrationInstanceService.create(
             connectedUser.getId(), connectionId, integrationInstanceConfiguration.getId());
 
-        mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(integrationInstance.getId());
+        long integrationInstanceId = integrationInstance.getId();
+
+        ConnectedUserAuthentications.fetchCurrentMcpServerId()
+            .ifPresentOrElse(
+                mcpServerId -> mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(
+                    integrationInstanceId, mcpServerId),
+                () -> mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(integrationInstanceId));
 
         return integrationInstance;
     }
