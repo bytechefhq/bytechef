@@ -53,6 +53,7 @@ import org.springframework.ai.session.store.ConditionalWriteRetry;
 import org.springframework.ai.session.store.StoredSession;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer.Service;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -85,6 +86,8 @@ class S3SessionRepositoryIntTest {
     @BeforeAll
     static void beforeAll() {
         localStack = new LocalStackContainer(DockerImageName.parse("localstack/localstack:4.4"))
+            .waitingFor(Wait.forHttp("/_localstack/health")
+                .forPort(4566))
             .withServices(Service.S3);
 
         localStack.start();

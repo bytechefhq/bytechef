@@ -37,6 +37,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -60,7 +61,9 @@ class AwsFileStorageAiAutoMemoryRepositoryContractIntTest extends AiAutoMemoryRe
 
     @Container
     private static final LocalStackContainer localStack = new LocalStackContainer(
-        DockerImageName.parse("localstack/localstack:3.0"));
+        DockerImageName.parse("localstack/localstack:3.0"))
+            .waitingFor(Wait.forHttp("/_localstack/health")
+                .forPort(4566));
 
     @Autowired
     private S3Client s3Client;

@@ -29,6 +29,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer.Service;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -47,6 +48,8 @@ class S3ChatMemoryRepositoryIntTest {
     @BeforeAll
     static void beforeAll() {
         localStack = new LocalStackContainer(DockerImageName.parse("localstack/localstack:3.5"))
+            .waitingFor(Wait.forHttp("/_localstack/health")
+                .forPort(4566))
             .withServices(Service.S3);
 
         localStack.start();
