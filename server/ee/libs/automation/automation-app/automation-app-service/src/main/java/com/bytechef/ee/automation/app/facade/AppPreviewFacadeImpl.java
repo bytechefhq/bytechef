@@ -22,10 +22,13 @@ import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -117,27 +120,14 @@ public class AppPreviewFacadeImpl implements AppPreviewFacade {
     public AppPreviewDTO setChoices(
         long appId, AppNeedChoices choices, @Nullable Long workflowProjectDeploymentId) {
 
-        App app = lockAppInDraft(appId);
+        return savePreviewChoices(appId, new AppPreviewChoices(choices, workflowProjectDeploymentId, false, null));
+    }
 
-        AppInstance preview = appPreviews.getPreview(app);
-
-        appInstanceService.lockAppInstance(preview.getId());
-
-        if (workflowProjectDeploymentId != null) {
-            checkWorkflowProjectDeployment(app, workflowProjectDeploymentId);
-        }
-
-        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
-
-        appNeedFillings.fill(app, preview, acceptedNeeds, choices, false);
-
-        AppInstance updatedPreview = appInstanceService.updateWorkflowProjectDeploymentId(
-            preview.getId(), workflowProjectDeploymentId);
-
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_PREVIEW_CHOICES_SET, appId, Map.of(APP_INSTANCE_ID, updatedPreview.getId()));
-
-        return toAppPreviewDTO(app, updatedPreview);
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public AppPreviewDTO setChoices(long appId, AppPreviewChoices previewChoices) {
+        return savePreviewChoices(appId, previewChoices);
     }
 
     @Override
@@ -176,6 +166,18 @@ public class AppPreviewFacadeImpl implements AppPreviewFacade {
                 previousUserAuthMode.name()));
 
         return toAppPreviewDTO(app, updatedPreview);
+    }
+
+    private static void checkNeedsUnchanged(
+        App app, AppNeeds acceptedNeeds, @Nullable String acceptedNeedsSha256) {
+
+        if (acceptedNeedsSha256 != null &&
+            !AppHashes.isEqual(AppNeedRules.hash(acceptedNeeds), acceptedNeedsSha256)) {
+
+            throw new ConfigurationException(
+                "The needs of app %s changed since they were shown, so no choice was saved".formatted(app.getId()),
+                AppErrorType.APP_NEEDS_CHANGED);
+        }
     }
 
     private void checkWorkflowProjectDeployment(App app, long workflowProjectDeploymentId) {
@@ -231,6 +233,35 @@ public class AppPreviewFacadeImpl implements AppPreviewFacade {
         String clientId = appInstanceClients.registerClient(preview, app.getName());
 
         return appInstanceService.updateUserAuth(preview.getId(), preview.getUserAuthMode(), clientId);
+    }
+
+    private AppPreviewDTO savePreviewChoices(long appId, AppPreviewChoices previewChoices) {
+        App app = lockAppInDraft(appId);
+
+        AppNeeds acceptedNeeds = getAcceptedNeeds(app);
+
+        checkNeedsUnchanged(app, acceptedNeeds, previewChoices.acceptedNeedsSha256());
+
+        AppInstance preview = appPreviews.getPreview(app);
+
+        appInstanceService.lockAppInstance(preview.getId());
+
+        Long workflowProjectDeploymentId = previewChoices.workflowProjectDeploymentKept()
+            ? preview.getWorkflowProjectDeploymentId() : previewChoices.workflowProjectDeploymentId();
+
+        if (workflowProjectDeploymentId != null && !previewChoices.workflowProjectDeploymentKept()) {
+            checkWorkflowProjectDeployment(app, workflowProjectDeploymentId);
+        }
+
+        appNeedFillings.fill(app, preview, acceptedNeeds, previewChoices.needChoices(), false);
+
+        AppInstance updatedPreview = appInstanceService.updateWorkflowProjectDeploymentId(
+            preview.getId(), workflowProjectDeploymentId);
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_PREVIEW_CHOICES_SET, appId, Map.of(APP_INSTANCE_ID, updatedPreview.getId()));
+
+        return toAppPreviewDTO(app, updatedPreview);
     }
 
     private AppPreviewDTO toAppPreviewDTO(App app, AppInstance preview) {

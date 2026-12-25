@@ -557,6 +557,7 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 194 | `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND` | 400 |
 | 195 | `APP_DATA_TABLE_ROW_IN_USE` | 409 |
 | 196 | `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | 409 |
+| 197 | `APP_NEEDS_CHANGED` | 409 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -819,6 +820,14 @@ Each app has one preview, an instance of Development that has no project deploym
 confirm (`AppPreviewFacade.setChoices`, `APP_PREVIEW_CHOICES_SET`), `rotateKey` returns its key and `updateUserAuth`
 sets its sign-in mode. When the draft's needs change, `AppPreviews` moves each confirmed row whose filling still fits to
 the new hash and withdraws the others. A deploy to Development starts the new instance from the preview's choices.
+
+- **A key left out of the choices keeps what fills it.** So a screen sends only what the person edited, and an old screen
+  does not undo someone else's choice. Over GraphQL a workflow deployment left out is kept too; over REST its absence
+  clears it.
+- **The choices belong to the needs the person read.** `appDraft` carries `acceptedNeedsSha256`, and a caller that showed
+  the needs sends it back with the choices. When the accepted needs have another hash by then, nothing is stored and the
+  answer is `APP_NEEDS_CHANGED` (409). A need that is saved but not accepted changes nothing here. A caller that never
+  showed the needs (`automation app preview set`, the app builder, which checks `expectedPlanSha256`) sends no hash.
 
 ## Confirmed needs
 

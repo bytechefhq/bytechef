@@ -14,14 +14,20 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
@@ -36,9 +42,13 @@ import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections.BindableApiCollection;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -50,6 +60,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -69,6 +81,9 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
     @Autowired
     private AppDataTableService appDataTableService;
+
+    @MockitoSpyBean
+    private AppBindableApiCollections appBindableApiCollections;
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
@@ -704,6 +719,174 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
         appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
 
         assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+    }
+
+    @Test
+    void testChoicesForNeedsThatChangedMeanwhileAreRefusedBeforeAnythingIsStored() {
+        for (long appId : List.of(createStandaloneApp("Portal"), createByteChefApp("Requests"))) {
+            stubDataTable(71L, workspaceId, ColumnType.STRING);
+            stubDataTable(72L, workspaceId, ColumnType.STRING);
+
+            appDraftFacade.updateNeeds(appId, itemsNeeds());
+
+            String shownNeedsSha256 = getAcceptedNeedsSha256(appId);
+
+            assertThat(getFillingIds(setReviewedChoices(appId, itemsChoice(71L), null, shownNeedsSha256)))
+                .isEqualTo(Map.of(ITEMS, 71L));
+
+            appDraftFacade.updateNeeds(
+                appId,
+                new AppNeeds(
+                    Map.of(), Map.of(ITEMS, writingItemsNeed(AppDataTableOperation.UPDATE)), Map.of(), Map.of()));
+
+            AppPreviewDTO previewBefore = appPreviewFacade.getPreview(appId);
+
+            assertThatThrownBy(() -> setReviewedChoices(appId, itemsChoice(72L), null, shownNeedsSha256))
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    exception -> assertThat(exception.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_NEEDS_CHANGED.getErrorKey()))
+                .hasMessage(
+                    "The needs of app %s changed since they were shown, so no choice was saved".formatted(appId));
+
+            assertThat(appPreviewFacade.getPreview(appId)).isEqualTo(previewBefore);
+            assertThat(
+                getFillingIds(
+                    setReviewedChoices(appId, itemsChoice(72L), null, getAcceptedNeedsSha256(appId))))
+                        .isEqualTo(Map.of(ITEMS, 72L));
+        }
+    }
+
+    @Test
+    void testANeedThatIsOnlySavedAndNotAcceptedDoesNotRefuseTheChoices() {
+        long appId = createStandaloneApp("Portal");
+
+        stubDataTable(71L, workspaceId, ColumnType.STRING);
+
+        appDraftFacade.updateNeeds(appId, itemsNeeds());
+
+        String shownNeedsSha256 = getAcceptedNeedsSha256(appId);
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty(), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        assertThat(getFillingIds(setReviewedChoices(appId, itemsChoice(71L), null, shownNeedsSha256)))
+            .isEqualTo(Map.of(ITEMS, 71L));
+    }
+
+    @Test
+    void testAKeyLeftOutOfTheChoicesKeepsWhatFillsItForEachKindOfNeed() {
+        long otherProjectId = createProject("Other");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(otherProjectId, "Approve", CLOSED_SCHEMA);
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        List<Long> projectDeploymentIds = List.of(deployOther(otherProjectId), deployOther(otherProjectId));
+
+        doReturn(
+            Optional.of(
+                new CallableWorkflow("workflow-id", "trigger_1", "Approve", null, CLOSED_SCHEMA, null, Map.of())))
+                    .when(appCallableWorkflowResolver)
+                    .resolve(anyLong(), any(Environment.class), anyLong(), any(String.class));
+        doReturn(List.of(bindableApiCollection(61L), bindableApiCollection(62L))).when(appBindableApiCollections)
+            .getVisibleBindableApiCollections(anyLong(), any(Environment.class));
+
+        stubDataTable(71L, workspaceId, ColumnType.STRING);
+        stubDataTable(72L, workspaceId, ColumnType.STRING);
+
+        List<Long> connectionIds = List.of(
+            createConnection(Environment.DEVELOPMENT), createConnection(Environment.DEVELOPMENT));
+
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    "approve",
+                    new WorkflowNeed(getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString(), null, null)),
+                itemsNeeds().tables(), chatNeeds("sendMessage").connections(), ordersNeeds().apiCollections()));
+
+        appPreviewFacade.setChoices(
+            appId,
+            new AppNeedChoices(
+                Map.of(ITEMS, 71L), Map.of(CHAT, connectionIds.getFirst()),
+                Map.of("approve", projectDeploymentIds.getFirst()), Map.of(ORDERS, 61L)),
+            null);
+
+        Map<String, Long> fillingIds = new HashMap<>(
+            Map.of(
+                ITEMS, 71L, CHAT, connectionIds.getFirst(), "approve", projectDeploymentIds.getFirst(), ORDERS, 61L));
+
+        assertThat(getFillingIds(appPreviewFacade.getPreview(appId))).isEqualTo(fillingIds);
+
+        Map<String, AppNeedChoices> choicesByKey = Map.of(
+            ITEMS, itemsChoice(72L), CHAT, chatChoice(connectionIds.getLast()), "approve",
+            new AppNeedChoices(Map.of(), Map.of(), Map.of("approve", projectDeploymentIds.getLast()), Map.of()),
+            ORDERS, ordersChoice(62L));
+        Map<String, Long> nextFillingIds = Map.of(
+            ITEMS, 72L, CHAT, connectionIds.getLast(), "approve", projectDeploymentIds.getLast(), ORDERS, 62L);
+
+        for (Map.Entry<String, AppNeedChoices> entry : choicesByKey.entrySet()) {
+            fillingIds.put(entry.getKey(), nextFillingIds.get(entry.getKey()));
+
+            assertThat(
+                getFillingIds(setReviewedChoices(appId, entry.getValue(), null, getAcceptedNeedsSha256(appId))))
+                    .isEqualTo(fillingIds);
+        }
+    }
+
+    @Test
+    void testTheWorkflowDeploymentStaysWhenTheScreenDidNotChangeIt() {
+        long appId = createStandaloneApp("Portal");
+        int projectVersion = publishProject();
+        long projectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        assertThat(
+            setReviewedChoices(appId, AppNeedChoices.empty(), projectDeploymentId, getAcceptedNeedsSha256(appId))
+                .workflowProjectDeploymentId()).isEqualTo(projectDeploymentId);
+        assertThat(
+            setReviewedChoices(appId, AppNeedChoices.empty(), null, getAcceptedNeedsSha256(appId))
+                .workflowProjectDeploymentId()).isEqualTo(projectDeploymentId);
+        assertThat(appPreviewFacade.setChoices(appId, AppNeedChoices.empty(), null)
+            .workflowProjectDeploymentId()).isNull();
+    }
+
+    private static BindableApiCollection bindableApiCollection(long apiCollectionId) {
+        ApiCollection apiCollection = mock(ApiCollection.class);
+
+        when(apiCollection.getId()).thenReturn(apiCollectionId);
+
+        return new BindableApiCollection(apiCollection, mock(ProjectDeployment.class), mock(Project.class));
+    }
+
+    private long deployOther(long otherProjectId) {
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            otherProjectId, 1, Environment.DEVELOPMENT, "Other", null);
+
+        return deployedProject.projectDeploymentId();
+    }
+
+    private String getAcceptedNeedsSha256(long appId) {
+        AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
+
+        return appDraft.acceptedNeedsSha256();
+    }
+
+    private static Map<String, Long> getFillingIds(AppPreviewDTO appPreview) {
+        ConfirmedNeedsDTO choices = appPreview.choices();
+
+        return choices.needs()
+            .stream()
+            .collect(Collectors.toMap(ConfirmedNeedDTO::key, ConfirmedNeedDTO::fillingId));
+    }
+
+    private AppPreviewDTO setReviewedChoices(
+        long appId, AppNeedChoices choices, @Nullable Long workflowProjectDeploymentId, String acceptedNeedsSha256) {
+
+        return appPreviewFacade.setChoices(
+            appId,
+            new AppPreviewChoices(
+                choices, workflowProjectDeploymentId, workflowProjectDeploymentId == null, acceptedNeedsSha256));
     }
 
     private long confirmLinkedPreview(long appId, AppNeeds needs) {
