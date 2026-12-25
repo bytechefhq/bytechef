@@ -592,7 +592,7 @@ public class AutomationAppCommand {
             String dataTable = cell(table.dataTableId()) + " " + cell(table.dataTableName());
 
             rows.add(
-                List.of(cell(table.key()), cell(table.tableName()), dataTable.trim(), table.filled() ? "yes" : "no"));
+                List.of(cell(table.key()), cell(table.tableName()), dataTable.trim(), toFilledText(table)));
 
             if (table.problem() != null) {
                 remarks.add("Problem: table '" + table.key() + "': " + table.problem());
@@ -606,6 +606,14 @@ public class AutomationAppCommand {
         outputRenderer.renderTable(List.of("TABLE KEY", "NEEDS", "DATA TABLE", "FILLED"), rows);
 
         remarks.forEach(outputRenderer::message);
+    }
+
+    private static String toFilledText(AppTableStatuses.DataTableStatus table) {
+        if (!table.filled()) {
+            return "no";
+        }
+
+        return table.checked() ? "yes" : "not checked";
     }
 
     private static long createApp(CliConfig config, long projectId, AppInputModel appInputModel) {
