@@ -245,21 +245,23 @@ final class AppTableStatuses {
         List<AppTableNeedModel> needs = tableFilling.needs();
         AppTableNeedModel firstNeed = needs.getFirst();
         Long dataTableId = tableFilling.dataTableId();
-        String dataTableName = dataTableId == null || dataTableNames == null ? null : dataTableNames.get(dataTableId);
+        boolean checked = dataTableId == null || dataTableNames != null;
+        String dataTableName = dataTableId != null && checked ? dataTableNames.get(dataTableId) : null;
         String problem = tableFilling.problem();
 
-        if (dataTableId != null && dataTableNames != null && dataTableName == null) {
+        if (dataTableId != null && checked && dataTableName == null) {
             problem = "Data table " + dataTableId + " no longer exists here.";
         }
 
         return new DataTableStatus(
-            tableFilling.key(), firstNeed.getTableName(), dataTableId, dataTableName, problem == null, problem,
+            tableFilling.key(), firstNeed.getTableName(), dataTableId, dataTableName, problem == null, checked,
+            problem,
             AppTableWarnings.describe(needs, appInstanceModel.getHostingTarget(), appInstanceModel.getUserAuthMode()));
     }
 
     public record DataTableStatus(
-        String key, String tableName, Long dataTableId, String dataTableName, boolean filled, String problem,
-        List<String> warnings) {
+        String key, String tableName, Long dataTableId, String dataTableName, boolean filled, boolean checked,
+        String problem, List<String> warnings) {
 
         public DataTableStatus {
             warnings = List.copyOf(warnings);

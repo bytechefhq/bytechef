@@ -89,7 +89,7 @@ class AppTableStatusCommandTest {
             OBJECT_MAPPER.readTree(
                 """
                     {"key":"orders","tableName":"orders","dataTableId":11,"dataTableName":"orders","filled":true,\
-                    "problem":null,"warnings":["Whoever the app lets in can see, change and delete these rows."]}"""),
+                    "checked":true,"problem":null,"warnings":["Whoever the app lets in can see, change and delete these rows."]}"""),
             tables.get(0));
         assertEquals("customer_requests", tables.at("/1/dataTableName")
             .asText());
@@ -279,10 +279,34 @@ class AppTableStatusCommandTest {
             .isNull());
         assertEquals(true, tables.at("/0/filled")
             .asBoolean());
+        assertEquals("false", tables.at("/0/checked")
+            .asText());
         assertEquals(
             "Notice: the names of the data tables, and whether they still exist, are not shown: your role may not see "
                 + "the data tables of the workspace (HTTP 403).\n",
             stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void testStatusTableSaysWhichTablesWereNotChecked() throws Exception {
+        instance(7, "SELF_HOSTED", "REQUIRED", ",\"projectDeploymentId\":15,\"inVersion\":true,\"projectVersion\":4");
+        route(INSTANCES_PATH + "7/confirmed-needs", confirmedNeeds(need("orders", 11, true, ORDERS_NEED)));
+        route(
+            INSTANCES_PATH + "7/missing-needs",
+            "[{\"kind\":\"TABLE\",\"key\":\"requests\",\"need\":" + REQUESTS_NEED + "}]");
+        routes.put("GET " + DATA_TABLES_PATH, RoutedStubApi.response(403, FORBIDDEN));
+
+        String rendered = status(7, "table");
+
+        assertTrue(rendered.matches("(?s).*orders +orders +11 +not checked.*"), rendered);
+        assertTrue(rendered.matches("(?s).*requests +requests +no.*"), rendered);
+
+        JsonNode tables = statusTables(7);
+
+        assertEquals("false", tables.at("/0/checked")
+            .asText());
+        assertEquals("true", tables.at("/1/checked")
+            .asText());
     }
 
     @Test
