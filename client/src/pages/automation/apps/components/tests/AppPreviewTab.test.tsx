@@ -631,6 +631,7 @@ describe('AppPreviewTab', () => {
                 toolNames: [],
             })),
             workflows: [
+                {inputSchema: null, key: 'approve', outputSchema: null, projectUuid: 'project-3', workflowUuid: 'w1'},
                 {inputSchema: null, key: 'notify', outputSchema: null, projectUuid: 'project-4', workflowUuid: 'w2'},
             ],
         };
@@ -662,6 +663,57 @@ describe('AppPreviewTab', () => {
                 tables: [],
             },
         });
+    });
+
+    it('saves the deployment of this project alone', async () => {
+        render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+        await chooseOption('Development deployment of this project', 'Billing dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {apiCollections: [], connections: [], projectDeployments: [], tables: []},
+            workflowProjectDeploymentId: '90',
+        });
+    });
+
+    it('loads the needs again after a save and then sends only what is picked next', async () => {
+        const invalidateQueries = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        await chooseOption('Data table for requests', 'requests');
+        await chooseOption('Development deployment of this project', 'Billing dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(invalidateQueries).not.toHaveBeenCalled();
+
+        act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+        expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appDraft']});
+        expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+        await chooseOption('Deployment for notify', 'Shared dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        const [lastVariables] = vi.mocked(setChoicesMutation.mutate).mock.lastCall ?? [];
+
+        expect(lastVariables).toStrictEqual({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {
+                apiCollections: [],
+                connections: [],
+                projectDeployments: [{id: '91', key: 'notify'}],
+                tables: [],
+            },
+        });
+
+        invalidateQueries.mockRestore();
     });
 
     describe('when the needs changed since they were shown', () => {
