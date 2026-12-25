@@ -39,7 +39,7 @@ A key authenticates as the user who created it, so it is a personal credential:
 
 In Community Edition every user can create, view, and delete keys.
 
-In Enterprise Edition you also need a role of your own in the workspace, because the key gets its rights from that role. Being a tenant administrator is not enough. ByteChef refuses to create the key in two cases:
+In Enterprise Edition you also need a role of your own in the key's environment, because the key gets its rights from that role. A member without one cannot create a key for that environment. Being a tenant administrator is not enough either; a tenant administrator sees one of two messages:
 
 - **"You are not a member of this workspace. Add yourself to it first, then create the API key."** On **Settings → Current Workspace → [Users](/platform/automation/settings/users)**, click **Invite User**, open the **Add existing user** tab, choose yourself and a role, and click **Add**.
 - **"You have no role in the Production environment. Add one first, then create the API key."** You have a role in another environment, but not in the one the key is for. The message names that environment. Give yourself a role in it on the same page.
