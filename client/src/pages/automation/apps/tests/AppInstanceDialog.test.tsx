@@ -319,18 +319,17 @@ describe('AppInstanceDialog', () => {
             expect(getTexts('requests')).toEqual([signInSentence]);
         });
 
-        it('says nothing of a confirmed table no live version uses, such as one whose owner column was removed', async () => {
+        it('says what was confirmed for a table no live version uses yet', async () => {
             hoisted.confirmedNeeds = [
                 toConfirmedTable('requests', {ownerColumn: 'owner_id'}, 'owned', []),
-                toConfirmedTable('stock', {}),
+                toConfirmedTable('stock', {}, 'ahead', []),
             ];
 
             renderDialog();
 
             await chooseSignIn('None');
 
-            expect(screen.queryByText('table "requests"')).not.toBeInTheDocument();
-            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+            expect(getTexts('requests')).toEqual([signInSentence]);
             expect(getTexts('stock')).toEqual([visitorSentence]);
         });
 
