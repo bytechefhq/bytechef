@@ -23,6 +23,7 @@ export const TABLE_VISITORS_LABEL = 'Who reaches the rows';
 export interface TableVisitorContextI {
     isSignInOff?: boolean;
     isStandalone: boolean;
+    isSwitchedOff?: boolean;
 }
 
 interface DescribeTableVisitorsOptionsI extends TableVisitorContextI {
@@ -49,13 +50,16 @@ const dependsOnPerson = ({ownerColumn, serverSetValues}: TableNeedType) =>
 export const describeTableVisitors = ({
     isSignInOff,
     isStandalone,
+    isSwitchedOff,
     tableNeed,
 }: DescribeTableVisitorsOptionsI): string[] =>
     isStandalone
         ? [
               ...describeOpenRows(tableNeed),
               ...(isSignInOff && dependsOnPerson(tableNeed)
-                  ? ['This table needs sign-in, which is switched off for this app.']
+                  ? [
+                        `This table needs sign-in, which is switched off for this app${isSwitchedOff ? ', so its calls will fail once the app is switched on' : ''}.`,
+                    ]
                   : []),
           ]
         : [];
