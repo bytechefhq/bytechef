@@ -53,6 +53,27 @@ public record AppNeeds(
 
             this(tableName, columns, operations, ownerColumn, writableColumns, serverSetValues, Map.of());
         }
+
+        public List<String> callerIdColumns() {
+            return serverSetValues.entrySet()
+                .stream()
+                .filter(TableNeed::isCallerId)
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList();
+        }
+
+        public boolean dependsOnPerson() {
+            return ownerColumn != null || serverSetValues.entrySet()
+                .stream()
+                .anyMatch(TableNeed::isCallerId);
+        }
+
+        private static boolean isCallerId(Map.Entry<String, AppServerSetValue> entry) {
+            AppServerSetValue serverSetValue = entry.getValue();
+
+            return serverSetValue.type() == AppServerSetValueType.CALLER_ID;
+        }
     }
 
     @SuppressFBWarnings("EI")

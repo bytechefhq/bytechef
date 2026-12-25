@@ -9,12 +9,8 @@ package com.bytechef.ee.automation.app.promotion;
 
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
-import com.bytechef.ee.automation.app.needs.AppServerSetValue;
-import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -39,7 +35,7 @@ record AppTableVisitors(boolean standalone, boolean signInOff) {
             sentences.add(describeOpenRows(operations));
         }
 
-        if (signInOff && isDependentOnPerson(need)) {
+        if (signInOff && need.dependsOnPerson()) {
             sentences.add("this table needs sign-in, which is switched off for this app");
         }
 
@@ -61,15 +57,6 @@ record AppTableVisitors(boolean standalone, boolean signInOff) {
             .toList();
 
         return "%s can %s these rows".formatted(WHOEVER_THE_APP_LETS_IN, joinVerbs(verbs));
-    }
-
-    private static boolean isDependentOnPerson(TableNeed need) {
-        Map<String, AppServerSetValue> serverSetValues = need.serverSetValues();
-
-        Collection<AppServerSetValue> values = serverSetValues.values();
-
-        return need.ownerColumn() != null || values.stream()
-            .anyMatch(serverSetValue -> serverSetValue.type() == AppServerSetValueType.CALLER_ID);
     }
 
     private static String joinVerbs(List<String> verbs) {
