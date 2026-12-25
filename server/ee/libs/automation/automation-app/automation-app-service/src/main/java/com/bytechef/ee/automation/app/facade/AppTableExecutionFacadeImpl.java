@@ -78,7 +78,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -183,8 +182,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .map(TableReach::key)
             .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        Map<Long, Optional<DataTableInfo>> dataTableInfos = new HashMap<>();
-        List<AppTableDTO> tables = new ArrayList<>();
+        List<List<TableReach>> listedTableReaches = new ArrayList<>();
 
         for (String key : keys) {
             for (AppTableRows rows : AppTableRows.values()) {
@@ -192,22 +190,17 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                     .filter(tableReach -> key.equals(tableReach.key()) && isNeedOfRows(rows, tableReach.need()))
                     .toList();
 
-                if (tableReachesOfRows.isEmpty()) {
-                    continue;
+                if (!tableReachesOfRows.isEmpty()) {
+                    listedTableReaches.add(getTableReachesOfFirstTable(tableReachesOfRows));
                 }
-
-                List<TableReach> tableReachesOfFirstTable = getTableReachesOfFirstTable(tableReachesOfRows);
-
-                TableReach tableReach = tableReachesOfFirstTable.getFirst();
-
-                Optional<DataTableInfo> dataTableInfo = dataTableInfos.computeIfAbsent(
-                    tableReach.dataTableId(), dataTableId -> fetchDataTableInfo(appInstance, dataTableId));
-
-                tables.add(toTable(rows, tableReachesOfFirstTable, dataTableInfo.orElse(null)));
             }
         }
 
-        return tables;
+        Map<Long, DataTableInfo> dataTableInfos = getDataTableInfos(appInstance, listedTableReaches);
+
+        return listedTableReaches.stream()
+            .map(tableReachesOfFirstTable -> toTable(tableReachesOfFirstTable, dataTableInfos))
+            .toList();
     }
 
     @Override
@@ -658,17 +651,6 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .durationMs(duration.toMillis());
     }
 
-    private Optional<DataTableInfo> fetchDataTableInfo(AppInstance appInstance, long dataTableId) {
-        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
-
-        if (dataTableService == null) {
-            return Optional.empty();
-        }
-
-        return dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
-            .filter(dataTableInfo -> Objects.equals(dataTableInfo.workspaceId(), appInstance.getWorkspaceId()));
-    }
-
     private List<DataTableRow> findOptionRows(
         TableCall tableCall, String linkColumn, @Nullable String labelColumn, @Nullable String search, int limit,
         int offset) {
@@ -762,6 +744,28 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         columnNames.add(ReservedColumns.ID);
 
         return new AppDataTableColumnNames(columnNames);
+    }
+
+    private Map<Long, DataTableInfo> getDataTableInfos(
+        AppInstance appInstance, List<List<TableReach>> listedTableReaches) {
+
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+
+        if (dataTableService == null) {
+            return Map.of();
+        }
+
+        Set<Long> dataTableIds = listedTableReaches.stream()
+            .map(List::getFirst)
+            .map(TableReach::dataTableId)
+            .collect(Collectors.toSet());
+
+        List<DataTableInfo> dataTableInfos = dataTableService.getDataTableInfos(
+            dataTableIds, appInstance.getEnvironmentId());
+
+        return dataTableInfos.stream()
+            .filter(dataTableInfo -> Objects.equals(dataTableInfo.workspaceId(), appInstance.getWorkspaceId()))
+            .collect(Collectors.toMap(DataTableInfo::id, Function.identity()));
     }
 
     private AppLinkedRows getLinkedRows(TableCall tableCall, Collection<String> usedLinkColumns) {
@@ -1347,12 +1351,13 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             tableCall, CALL_REFUSED_MESSAGE, dataTableException, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
     }
 
-    private static AppTableDTO toTable(
-        AppTableRows rows, List<TableReach> tableReaches, @Nullable DataTableInfo dataTableInfo) {
-
+    private static AppTableDTO toTable(List<TableReach> tableReaches, Map<Long, DataTableInfo> dataTableInfos) {
         TableReach firstTableReach = tableReaches.getFirst();
 
         TableNeed firstNeed = firstTableReach.need();
+
+        AppTableRows rows = firstNeed.ownerColumn() == null ? AppTableRows.ALL : AppTableRows.OWN;
+        DataTableInfo dataTableInfo = dataTableInfos.get(firstTableReach.dataTableId());
 
         TableReach writingTableReach = tableReaches.stream()
             .filter(tableReach -> tableReach.allows(AppDataTableOperation.CREATE) ||
