@@ -7,7 +7,7 @@ import {
     AppVersionsQuery,
 } from '@/shared/middleware/graphql';
 
-import {AppLinkTextI, joinNames} from './appLinkTexts';
+import {AppLinkTextI, OPEN_TABLE_SEARCHERS, TABLE_SEARCHERS, joinNames} from './appLinkTexts';
 
 type TableNeedType = Pick<AppNeedsFieldsFragment['tables'][number], 'operations' | 'ownerColumn' | 'serverSetValues'>;
 
@@ -18,9 +18,14 @@ const VISITOR_VERBS: [AppDataTableOperation, string][] = [
     [AppDataTableOperation.Delete, 'delete'],
 ];
 
+const SIGNED_IN_PEOPLE = 'Everyone who can sign in to the app';
+
 export const TABLE_ADD_ROWS_SENTENCE = 'Whoever the app lets in can add rows to this table.';
 
 export const TABLE_OPEN_ROWS_SENTENCE = 'Whoever the app lets in can {verbs} these rows.';
+
+export const TABLE_OWN_ROWS_OPENED_SENTENCE =
+    'Version V{version} no longer keeps these rows apart by person. {people} can{time} {verbs} all rows, also those people saved as their own.';
 
 export const TABLE_SIGNED_IN_ONLY_OTHER_VERSION_SENTENCE =
     'In another version of the app, this table works only for people who are signed in.';
@@ -109,6 +114,47 @@ export const getNeededTableSignInTexts = (
             })),
         },
     });
+
+interface DescribeOpenedOwnRowsOptionsI {
+    hostingTarget: AppHostingTarget;
+    isSwitchedOff: boolean;
+    neededTable: NeededTableType;
+    projectVersion: number;
+    userAuthMode: AppUserAuthMode;
+}
+
+export const getOpenedOwnRowsTexts = ({
+    hostingTarget,
+    isSwitchedOff,
+    neededTable: {callerIdColumns, operations, ownerColumn},
+    projectVersion,
+    userAuthMode,
+}: DescribeOpenedOwnRowsOptionsI): AppLinkTextI[] => {
+    const verbs = getVisitorVerbs(operations.filter((operation) => operation !== AppDataTableOperation.Create));
+
+    if (ownerColumn || verbs.length === 0) {
+        return [];
+    }
+
+    const needsSignIn = userAuthMode === AppUserAuthMode.Required || callerIdColumns.length > 0;
+
+    const people =
+        hostingTarget === AppHostingTarget.Bytechef
+            ? TABLE_SEARCHERS
+            : needsSignIn
+              ? SIGNED_IN_PEOPLE
+              : OPEN_TABLE_SEARCHERS;
+
+    return [
+        {
+            text: TABLE_OWN_ROWS_OPENED_SENTENCE.replace('{version}', String(projectVersion))
+                .replace('{people}', people)
+                .replace('{time}', isSwitchedOff ? ', once the app is switched on,' : ' then')
+                .replace('{verbs}', joinNames(verbs)),
+            warning: true,
+        },
+    ];
+};
 
 export const toTableVisitorContext = ({
     hostingTarget,

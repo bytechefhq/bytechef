@@ -14,8 +14,10 @@ import {
 import {
     TABLE_VISITORS_LABEL,
     getNeededTableSignInTexts,
+    getOpenedOwnRowsTexts,
     toTableVisitorContext,
 } from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import getLiveProjectVersions from '@/pages/automation/apps/utils/getLiveProjectVersions';
 import hasSameCallableInputSchema from '@/pages/automation/apps/utils/hasSameCallableInputSchema';
 import {toEnvironmentName} from '@/shared/constants';
 import {Workflow} from '@/shared/middleware/automation/configuration';
@@ -178,13 +180,36 @@ const AppReviewItem = ({
 
     const visitorContext = toTableVisitorContext(appInstance);
 
-    const tablesWithoutSignIn = (newAppVersion?.neededTables ?? [])
+    const liveProjectVersions = getLiveProjectVersions(appInstance);
+
+    const ownedTableKeys = (appVersionsData?.appVersions ?? [])
+        .filter(({projectVersion}) => liveProjectVersions.includes(projectVersion))
+        .flatMap(({neededTables}) => neededTables.filter(({ownerColumn}) => ownerColumn).map(({key}) => key));
+
+    const describeOpenedOwnRows = (tableKey: string) => {
+        const neededTable = newAppVersion?.neededTables.find(({key}) => key === tableKey);
+
+        return neededTable && ownedTableKeys.includes(tableKey)
+            ? getOpenedOwnRowsTexts({
+                  hostingTarget: appInstance.hostingTarget,
+                  isSwitchedOff: !appInstance.enabled,
+                  neededTable,
+                  projectVersion: newProjectVersion,
+                  userAuthMode: appInstance.userAuthMode,
+              })
+            : [];
+    };
+
+    const describedTables = (newAppVersion?.neededTables ?? [])
         .filter(
             ({key}) => !missingNeeds.some(({key: missingKey, kind}) => kind === AppNeedKind.Table && missingKey === key)
         )
         .map((neededTable) => ({
             key: neededTable.key,
-            texts: getNeededTableSignInTexts(neededTable, {...visitorContext, isSwitchedOff: !appInstance.enabled}),
+            texts: [
+                ...describeOpenedOwnRows(neededTable.key),
+                ...getNeededTableSignInTexts(neededTable, {...visitorContext, isSwitchedOff: !appInstance.enabled}),
+            ],
         }))
         .filter(({texts}) => texts.length > 0);
 
@@ -195,7 +220,7 @@ const AppReviewItem = ({
         droppedWorkflowUuids.length > 0 ||
         changedWorkflowUuids.length > 0 ||
         switchedOffWorkflowUuids.length > 0 ||
-        tablesWithoutSignIn.length > 0;
+        describedTables.length > 0;
 
     useEffect(() => {
         onStateChange(toReviewStateKey(appInstance.id, newProjectVersion), {
@@ -238,7 +263,7 @@ const AppReviewItem = ({
                 </p>
             )}
 
-            {tablesWithoutSignIn.map(({key, texts}) => {
+            {describedTables.map(({key, texts}) => {
                 const tableLabel = describeMissingAppNeed({key, kind: AppNeedKind.Table});
 
                 return (
@@ -257,7 +282,10 @@ const AppReviewItem = ({
                     </p>
 
                     {missingNeeds.map((missingNeed) => {
-                        const visitorTexts = getMissingNeedVisitorTexts(missingNeed, visitorContext);
+                        const visitorTexts = [
+                            ...(missingNeed.kind === AppNeedKind.Table ? describeOpenedOwnRows(missingNeed.key) : []),
+                            ...getMissingNeedVisitorTexts(missingNeed, visitorContext),
+                        ];
 
                         return (
                             <Fragment key={`${missingNeed.kind}:${missingNeed.key}`}>
