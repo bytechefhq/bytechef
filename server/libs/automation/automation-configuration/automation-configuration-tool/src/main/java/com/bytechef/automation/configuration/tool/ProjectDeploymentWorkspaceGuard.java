@@ -21,6 +21,8 @@ import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -56,8 +58,8 @@ final class ProjectDeploymentWorkspaceGuard {
             return "Workspace context unavailable - open this chat from the AI Hub of a workspace.";
         }
 
-        List<ProjectDeploymentDTO> workspaceProjectDeployments =
-            projectDeploymentFacade.getWorkspaceProjectDeployments(workspaceId, null, null, null, false);
+        List<ProjectDeploymentDTO> workspaceProjectDeployments = getReadableProjectDeployments(
+            projectDeploymentFacade, workspaceId, null);
 
         boolean inWorkspace = workspaceProjectDeployments.stream()
             .anyMatch(projectDeployment -> Objects.equals(projectDeployment.id(), projectDeploymentId));
@@ -67,6 +69,20 @@ final class ProjectDeploymentWorkspaceGuard {
         }
 
         return null;
+    }
+
+    static List<ProjectDeploymentDTO> getReadableProjectDeployments(
+        ProjectDeploymentFacade projectDeploymentFacade, long workspaceId, @Nullable Long projectId) {
+
+        try {
+            return projectDeploymentFacade.getWorkspaceProjectDeployments(workspaceId, null, projectId, null, false);
+        } catch (AccessDeniedException exception) {
+            Environment apiKeyEnvironment = ApiKeyBoundPrincipal.fetchCurrentEnvironment()
+                .orElseThrow(() -> exception);
+
+            return projectDeploymentFacade.getWorkspaceProjectDeployments(
+                workspaceId, (long) apiKeyEnvironment.ordinal(), projectId, null, false);
+        }
     }
 
     private static @Nullable Long getWorkspaceId(@Nullable ToolContext toolContext) {

@@ -43,6 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -151,6 +152,32 @@ class DeploymentMcpContributorConfigurationTest {
         assertThat(result).contains("error", "PRODUCTION", "DEVELOPMENT");
 
         verify(projectDeploymentFacade, never()).deleteProjectDeployment(anyLong());
+    }
+
+    @Test
+    void anApiKeyWhoseRoleCoversOnlyItsEnvironmentCanChangeADeployment() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+        List<ProjectDeploymentDTO> projectDeploymentDTOs = projectDeploymentFacade.getWorkspaceProjectDeployments(
+            42L, null, null, null, false);
+
+        when(projectDeploymentFacade.getWorkspaceProjectDeployments(42L, null, null, null, false))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+        when(
+            projectDeploymentFacade.getWorkspaceProjectDeployments(
+                42L, (long) Environment.PRODUCTION.ordinal(), null, null, false))
+                    .thenReturn(projectDeploymentDTOs);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, 42L));
+
+        String result = getToolCallback(projectDeploymentFacade, "toggleProjectDeployment").call(
+            "{\"projectDeploymentId\": \"7\", \"enabled\": false}");
+
+        assertThat(result).doesNotContain("\"error\"");
+
+        verify(projectDeploymentFacade).enableProjectDeployment(7L, false);
     }
 
     @Test

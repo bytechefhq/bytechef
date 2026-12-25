@@ -83,8 +83,8 @@ class DeploymentEnvironmentToolCallback implements ToolCallback {
         JsonNode projectDeploymentIdNode = inputNode.path(PROJECT_DEPLOYMENT_ID);
         String projectDeploymentId = projectDeploymentIdNode.asString("");
 
-        List<ProjectDeploymentDTO> projectDeploymentDTOs = projectDeploymentFacade.getWorkspaceProjectDeployments(
-            workspaceId, null, null, null, false);
+        List<ProjectDeploymentDTO> projectDeploymentDTOs =
+            ProjectDeploymentWorkspaceGuard.getReadableProjectDeployments(projectDeploymentFacade, workspaceId, null);
 
         return projectDeploymentDTOs.stream()
             .filter(projectDeploymentDTO -> Objects.equals(
