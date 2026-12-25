@@ -45,7 +45,8 @@ import java.util.Set;
 final class AppTableStatuses {
 
     private static final String LINK_MOVED =
-        "A link column points to another table than the confirmed one. Connect the table again.";
+        "A link column no longer links to the table it was confirmed for. If it links to a table with another name, or "
+            + "to none, change the app first. Otherwise connect the table again.";
     private static final String NOT_CONNECTED = "No data table is connected.";
 
     private AppTableStatuses() {
