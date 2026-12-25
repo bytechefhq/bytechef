@@ -385,7 +385,7 @@ public class AutomationAppNeedsCommand {
             String usedByLiveVersion =
                 Boolean.TRUE.equals(tableRow.getUsedByLiveVersion()) ? ", used by the live version" : "";
             List<String> warnings = AppTableWarnings.describe(
-                AppTableStatuses.toTableNeed(config, tableRow.getNeed()), appInstanceModel.getHostingTarget(),
+                AppTableStatuses.getDescribedNeeds(config, tableRow), appInstanceModel.getHostingTarget(),
                 appInstanceModel.getUserAuthMode());
 
             for (String warning : warnings) {

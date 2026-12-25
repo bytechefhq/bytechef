@@ -45,7 +45,7 @@ class AppTableWarningsTest {
         "client/src/pages/automation/apps/utils/appTableVisitorTexts.ts";
 
     private static final Pattern SCREEN_VERB_PATTERN =
-        Pattern.compile("\\[AppDataTableOperation\\.(\\w+), '(\\w+)'\\]");
+        Pattern.compile("AppDataTableOperation\\.(\\w+)[\\s,:\\]]+['\"`](\\w+)['\"`]");
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
@@ -92,11 +92,11 @@ class AppTableWarningsTest {
     void testTheSentencesAreThoseOfTheScreens() throws IOException {
         String screenTexts = Files.readString(repositoryRoot().resolve(SCREEN_TEXTS_FILE));
 
-        assertTrue(screenTexts.contains("'" + AppTableWarnings.ADD_ONLY + "'"), AppTableWarnings.ADD_ONLY);
-        assertTrue(screenTexts.contains("'" + AppTableWarnings.SIGN_IN_OFF + "'"), AppTableWarnings.SIGN_IN_OFF);
-        assertTrue(
-            screenTexts.contains("`" + AppTableWarnings.OPEN_ROWS.formatted("${joinNames(verbs)}") + "`"),
-            AppTableWarnings.OPEN_ROWS);
+        assertEquals(AppTableWarnings.ADD_ONLY, getScreenConstant(screenTexts, "TABLE_ADD_ROWS_SENTENCE"));
+        assertEquals(AppTableWarnings.SIGN_IN_OFF, getScreenConstant(screenTexts, "TABLE_SIGN_IN_OFF_SENTENCE"));
+        assertEquals(
+            AppTableWarnings.OPEN_ROWS.formatted("{verbs}"),
+            getScreenConstant(screenTexts, "TABLE_OPEN_ROWS_SENTENCE"));
 
         List<String> screenVerbs = new ArrayList<>();
         Matcher matcher = SCREEN_VERB_PATTERN.matcher(screenTexts);
@@ -113,6 +113,16 @@ class AppTableWarningsTest {
             .toList();
 
         assertEquals(verbs, screenVerbs);
+    }
+
+    private static String getScreenConstant(String screenTexts, String name) {
+        Pattern pattern = Pattern.compile("\\b" + name + "\\b[^=;]*=\\s*(['\"`])(.*?)\\1", Pattern.DOTALL);
+
+        Matcher matcher = pattern.matcher(screenTexts);
+
+        assertTrue(matcher.find(), name + " is not a text constant in " + SCREEN_TEXTS_FILE);
+
+        return matcher.group(2);
     }
 
     private static Path repositoryRoot() {

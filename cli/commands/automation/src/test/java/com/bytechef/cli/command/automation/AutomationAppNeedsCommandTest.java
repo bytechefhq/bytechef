@@ -478,6 +478,27 @@ class AutomationAppNeedsCommandTest {
     }
 
     @Test
+    void testConfirmDescribesWhatTheLiveVersionNeeds() throws Exception {
+        confirm(
+            """
+                {"needs":[\
+                {"kind":"TABLE","key":"requests","fillingId":13,"usedByLiveVersion":true,\
+                "need":{"tableName":"requests","operations":["READ"]},\
+                "liveNeeds":[{"tableName":"requests","operations":["READ"],"ownerColumn":"owner"}]},\
+                {"kind":"TABLE","key":"requests","fillingId":14,"usedByLiveVersion":false,\
+                "need":{"tableName":"requests","operations":["READ"]},"liveNeeds":[]}]}""",
+            "SELF_HOSTED", "NONE");
+
+        assertEquals(
+            """
+                Warning: table 'requests' (data table 13, used by the live version): This table needs sign-in, which \
+                is switched off for this app.
+                Warning: table 'requests' (data table 14): Whoever the app lets in can see these rows.
+                """,
+            stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void testConfirmWarnsAboutNoTableOfAnAppRunByByteChef() throws Exception {
         confirm(
             """

@@ -29,6 +29,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,38 @@ class AppTableStatusCommandTest {
         assertEquals(0, tables.at("/1/warnings")
             .size());
         assertEquals("", stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void testStatusDescribesWhatTheLiveVersionNeedsInsteadOfTheConfirmedNeed() throws Exception {
+        instance(7, "SELF_HOSTED", "NONE", ",\"projectDeploymentId\":15,\"inVersion\":true,\"projectVersion\":4");
+        route(
+            INSTANCES_PATH + "7/confirmed-needs",
+            confirmedNeeds(need("orders", 11, List.of(REQUESTS_NEED), ORDERS_NEED)));
+        route(INSTANCES_PATH + "7/missing-needs", "[]");
+
+        JsonNode tables = statusTables(7);
+
+        assertEquals(1, tables.size());
+        assertEquals(true, tables.at("/0/filled")
+            .asBoolean());
+        assertEquals(OBJECT_MAPPER.valueToTree(List.of(SIGN_IN_WARNING)), tables.at("/0/warnings"));
+    }
+
+    @Test
+    void testStatusNamesEachSentenceOfTwoLiveVersionsOnce() throws Exception {
+        String olderNeed = "{\"tableName\":\"requests\",\"operations\":[\"READ\"]}";
+        String storingNeed =
+            "{\"tableName\":\"requests\",\"operations\":[\"READ\"],\"serverSetValues\":{\"author\":{\"type\":\"CALLER_ID\"}}}";
+
+        instance(7, "SELF_HOSTED", "NONE", ",\"projectDeploymentId\":15");
+        route(
+            INSTANCES_PATH + "7/confirmed-needs",
+            confirmedNeeds(need("requests", 13, List.of(olderNeed, storingNeed, REQUESTS_NEED), olderNeed)));
+
+        assertEquals(
+            OBJECT_MAPPER.valueToTree(List.of("Whoever the app lets in can see these rows.", SIGN_IN_WARNING)),
+            statusTables(7).at("/0/warnings"));
     }
 
     @Test
@@ -311,8 +344,12 @@ class AppTableStatusCommandTest {
     }
 
     private static String need(String key, long fillingId, boolean usedByLiveVersion, String need) {
+        return need(key, fillingId, usedByLiveVersion ? List.of(need) : List.of(), need);
+    }
+
+    private static String need(String key, long fillingId, List<String> liveNeeds, String need) {
         return "{\"kind\":\"TABLE\",\"key\":\"" + key + "\",\"fillingId\":" + fillingId + ",\"usedByLiveVersion\":"
-            + usedByLiveVersion + ",\"need\":" + need + "}";
+            + !liveNeeds.isEmpty() + ",\"need\":" + need + ",\"liveNeeds\":[" + String.join(",", liveNeeds) + "]}";
     }
 
     private void route(String path, String body) {

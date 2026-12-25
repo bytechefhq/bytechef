@@ -53,6 +53,16 @@ final class AppTableWarnings {
     }
 
     static List<String> describe(
+        List<AppTableNeedModel> appTableNeedModels, AppHostingTargetModel hostingTarget,
+        AppUserAuthModeModel userAuthMode) {
+
+        return appTableNeedModels.stream()
+            .flatMap(appTableNeedModel -> describe(appTableNeedModel, hostingTarget, userAuthMode).stream())
+            .distinct()
+            .toList();
+    }
+
+    static List<String> describe(
         AppTableNeedModel appTableNeedModel, AppHostingTargetModel hostingTarget, AppUserAuthModeModel userAuthMode) {
 
         List<String> warnings = new ArrayList<>();

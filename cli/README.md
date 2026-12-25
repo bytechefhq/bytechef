@@ -436,7 +436,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   version, filling each with `--table`, `--connection`, `--api-collection` and `--deployment` as in `preview set`. It
   needs `APP_MANAGE` there. The app stays off until a person switches it on, on the **Apps** tab of the deployment; no
   command does that. For an app that runs on its own host it then prints a warning on standard error for each data table
-  that whoever the app lets in can reach, and for each one that needs sign-in while the app's sign-in is `NONE`.
+  that whoever the app lets in can reach, and for each one that needs sign-in while the app's sign-in is `NONE`. A table
+  the live version uses is described by what that version does with it.
 - `key rotate` takes `--preview` (the preview, DEVELOPMENT) or `--project-deployment <id>` (the app in that deployment,
   its environment). The new key is printed once, or written to `--env-file` without printing.
 - `--project-deployment <id>` addresses the app's instance in that project deployment. Without it the release commands,

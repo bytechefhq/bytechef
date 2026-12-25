@@ -86,7 +86,16 @@ final class AppTableStatuses {
             .toList();
     }
 
-    static AppTableNeedModel toTableNeed(CliConfig config, Map<String, Object> need) {
+    static List<AppTableNeedModel> getDescribedNeeds(CliConfig config, AppConfirmedNeedModel tableRow) {
+        List<Map<String, Object>> liveNeeds = AppCommandSupport.nullToEmpty(tableRow.getLiveNeeds());
+
+        return liveNeeds.isEmpty() ? List.of(toTableNeed(config, tableRow.getNeed()))
+            : liveNeeds.stream()
+                .map(liveNeed -> toTableNeed(config, liveNeed))
+                .toList();
+    }
+
+    private static AppTableNeedModel toTableNeed(CliConfig config, Map<String, Object> need) {
         ObjectMapper objectMapper = AutomationClientFactory.appApiClient(config)
             .getObjectMapper();
 
@@ -125,7 +134,8 @@ final class AppTableStatuses {
             if (missingTable.getLinkColumn() == null) {
                 tableFillings.add(
                     new TableFilling(
-                        missingTable.getKey(), toTableNeed(config, missingTable.getNeed()), null, NOT_CONNECTED));
+                        missingTable.getKey(), List.of(toTableNeed(config, missingTable.getNeed())), null,
+                        NOT_CONNECTED));
             } else {
                 movedKeys.add(missingTable.getKey());
             }
@@ -136,7 +146,7 @@ final class AppTableStatuses {
 
             tableFillings.add(
                 new TableFilling(
-                    key, toTableNeed(config, usedTableRow.getNeed()), usedTableRow.getFillingId(),
+                    key, getDescribedNeeds(config, usedTableRow), usedTableRow.getFillingId(),
                     movedKeys.contains(key) ? LINK_MOVED : null));
         }
 
@@ -196,7 +206,7 @@ final class AppTableStatuses {
                 problem = LINK_MOVED;
             }
 
-            tableFillings.add(new TableFilling(key, entry.getValue(), dataTableId.orElse(null), problem));
+            tableFillings.add(new TableFilling(key, List.of(entry.getValue()), dataTableId.orElse(null), problem));
         }
 
         return tableFillings;
@@ -231,7 +241,8 @@ final class AppTableStatuses {
     private static DataTableStatus toDataTableStatus(
         TableFilling tableFilling, AppInstanceModel appInstanceModel, Map<Long, String> dataTableNames) {
 
-        AppTableNeedModel need = tableFilling.need();
+        List<AppTableNeedModel> needs = tableFilling.needs();
+        AppTableNeedModel firstNeed = needs.getFirst();
         Long dataTableId = tableFilling.dataTableId();
         String dataTableName = dataTableId == null || dataTableNames == null ? null : dataTableNames.get(dataTableId);
         String problem = tableFilling.problem();
@@ -241,8 +252,8 @@ final class AppTableStatuses {
         }
 
         return new DataTableStatus(
-            tableFilling.key(), need.getTableName(), dataTableId, dataTableName, problem == null, problem,
-            AppTableWarnings.describe(need, appInstanceModel.getHostingTarget(), appInstanceModel.getUserAuthMode()));
+            tableFilling.key(), firstNeed.getTableName(), dataTableId, dataTableName, problem == null, problem,
+            AppTableWarnings.describe(needs, appInstanceModel.getHostingTarget(), appInstanceModel.getUserAuthMode()));
     }
 
     public record DataTableStatus(
@@ -254,6 +265,6 @@ final class AppTableStatuses {
         }
     }
 
-    private record TableFilling(String key, AppTableNeedModel need, Long dataTableId, String problem) {
+    private record TableFilling(String key, List<AppTableNeedModel> needs, Long dataTableId, String problem) {
     }
 }

@@ -458,7 +458,7 @@ final class AppCommandSupport {
         return value == null ? null : value.toString();
     }
 
-    static List<String> nullToEmpty(List<String> values) {
+    static <T> List<T> nullToEmpty(List<T> values) {
         return values == null ? List.of() : values;
     }
 
