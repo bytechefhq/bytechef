@@ -257,6 +257,30 @@ class IntegrationInstanceServiceIntTest {
     }
 
     @Test
+    void testGetConnectedUserIntegrationInstancesByIntegrationIdReturnsTheUsersOwnInstancesOldestFirst() {
+        long integrationId = createIntegration();
+
+        long configurationId = createConfiguration(integrationId, 1);
+
+        long firstInstanceId = integrationInstanceService.create(USER_A_ID, CONNECTION_ID, configurationId)
+            .getId();
+        long secondInstanceId = integrationInstanceService.create(USER_A_ID, CONNECTION_ID, configurationId)
+            .getId();
+
+        integrationInstanceService.create(USER_B_ID, CONNECTION_ID, configurationId);
+        integrationInstanceService.create(USER_A_ID, CONNECTION_ID, createConfiguration(createIntegration(), 1));
+
+        assertThat(
+            integrationInstanceService.getConnectedUserIntegrationInstancesByIntegrationId(
+                USER_A_ID, integrationId, Environment.PRODUCTION))
+                    .extracting(IntegrationInstance::getId)
+                    .containsExactly(firstInstanceId, secondInstanceId);
+        assertThat(
+            integrationInstanceService.getConnectedUserIntegrationInstancesByIntegrationId(
+                USER_A_ID, integrationId, Environment.DEVELOPMENT)).isEmpty();
+    }
+
+    @Test
     void testFetchIntegrationInstanceByIntegrationIdIgnoresANewerInstanceOfASiblingIntegration() {
         long integrationId = createIntegration();
 

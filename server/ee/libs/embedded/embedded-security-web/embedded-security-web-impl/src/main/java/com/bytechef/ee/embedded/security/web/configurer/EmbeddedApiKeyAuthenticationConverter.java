@@ -100,7 +100,7 @@ class EmbeddedApiKeyAuthenticationConverter extends AbstractApiKeyAuthentication
 
             return new EmbeddedApiKeyAuthenticationToken(
                 environment.ordinal(), externalUserId, null, tenantKey.getTenantId(),
-                getConnectionDialogAllowedClaim(payload));
+                getConnectionDialogAllowedClaim(payload), fetchMcpServerIdClaim(payload, keyId));
         } else {
             String externalUserId = fetchPathExternalUserId(request);
 
@@ -155,6 +155,22 @@ class EmbeddedApiKeyAuthenticationConverter extends AbstractApiKeyAuthentication
         }
 
         return connectionDialogAllowed;
+    }
+
+    // Only a connect link that ByteChef signed itself names a server. A token signed with a tenant's signing key does
+    // not switch tools on.
+    private @Nullable Long fetchMcpServerIdClaim(Claims payload, String keyId) {
+        Object mcpServerIdClaim = payload.get(JwtTokenService.MCP_SERVER_ID_CLAIM);
+
+        if (mcpServerIdClaim == null || jwtTokenService.getPublicKey(keyId) == null) {
+            return null;
+        }
+
+        if (!(mcpServerIdClaim instanceof Number mcpServerId)) {
+            throw new BadCredentialsException("Token mcpServerId claim must be a number");
+        }
+
+        return mcpServerId.longValue();
     }
 
     private static void verifyEnvironmentClaim(Claims payload, Environment environment) {

@@ -37,6 +37,10 @@ public final class ConnectedUserAuthentications {
         return Optional.empty();
     }
 
+    public static Optional<Long> fetchCurrentMcpServerId() {
+        return fetchCurrent().map(ConnectedUserAuthentication::mcpServerId);
+    }
+
     public static String getCurrentExternalUserId() {
         return fetchCurrent()
             .map(ConnectedUserAuthentication::externalUserId)

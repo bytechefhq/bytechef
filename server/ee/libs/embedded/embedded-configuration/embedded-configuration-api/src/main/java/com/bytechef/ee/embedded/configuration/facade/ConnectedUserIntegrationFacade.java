@@ -23,8 +23,19 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ConnectedUserIntegrationFacade {
 
+    default IntegrationInstance createIntegrationInstance(
+        String externalUserId, long integrationId, Map<String, Object> connectionParameters, Environment environment) {
+
+        return createIntegrationInstance(externalUserId, integrationId, null, connectionParameters, environment);
+    }
+
+    /**
+     * Creates an instance whose connection has the given name, or a name derived from the configuration when it is
+     * blank. A number is added when the user already has a connection with that name.
+     */
     IntegrationInstance createIntegrationInstance(
-        String externalUserId, long integrationId, Map<String, Object> connectionParameters, Environment environment);
+        String externalUserId, long integrationId, @Nullable String connectionName,
+        Map<String, Object> connectionParameters, Environment environment);
 
     void deleteIntegrationInstance(String externalUserId, long integrationInstanceId);
 

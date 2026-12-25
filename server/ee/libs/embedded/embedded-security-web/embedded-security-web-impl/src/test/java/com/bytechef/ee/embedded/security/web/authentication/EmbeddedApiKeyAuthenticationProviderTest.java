@@ -120,12 +120,24 @@ class EmbeddedApiKeyAuthenticationProviderTest {
 
         Authentication authentication = provider.authenticate(
             new EmbeddedApiKeyAuthenticationToken(
-                ENVIRONMENT_ID, EXTERNAL_USER_ID, null, "tenant", connectionDialogAllowed));
+                ENVIRONMENT_ID, EXTERNAL_USER_ID, null, "tenant", connectionDialogAllowed, null));
 
         EmbeddedApiKeyAuthenticationToken authenticationToken = (EmbeddedApiKeyAuthenticationToken) authentication;
 
         assertThat(authenticationToken.isAuthenticated()).isTrue();
         assertThat(authenticationToken.connectionDialogAllowed()).isEqualTo(connectionDialogAllowed);
+    }
+
+    @Test
+    void testAuthenticationCarriesTheMcpServerOverToTheAuthenticatedToken() {
+        when(connectedUserService.fetchConnectedUser(EXTERNAL_USER_ID, ENVIRONMENT_ID))
+            .thenReturn(Optional.of(connectedUser(42L)));
+
+        EmbeddedApiKeyAuthenticationToken authenticationToken =
+            (EmbeddedApiKeyAuthenticationToken) provider.authenticate(
+                new EmbeddedApiKeyAuthenticationToken(ENVIRONMENT_ID, EXTERNAL_USER_ID, null, "tenant", true, 7L));
+
+        assertThat(authenticationToken.mcpServerId()).isEqualTo(7L);
     }
 
     @Test

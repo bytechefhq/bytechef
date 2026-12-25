@@ -1251,6 +1251,9 @@ paths:
                 connection:
                   type: "object"
                   properties:
+                    name:
+                      type: "string"
+                      description: "The name that tells this account apart from others of the same integration. Derived from the instance configuration if omitted."
                     parameters:
                       type: "object"
                       additionalProperties: true
@@ -2279,6 +2282,9 @@ paths:
                 connection:
                   type: "object"
                   properties:
+                    name:
+                      type: "string"
+                      description: "The name that tells this account apart from others of the same integration. Derived from the instance configuration if omitted."
                     parameters:
                       type: "object"
                       additionalProperties: true

@@ -88,6 +88,13 @@ public class RemoteIntegrationInstanceServiceClient implements IntegrationInstan
     }
 
     @Override
+    public List<IntegrationInstance> getConnectedUserIntegrationInstancesByIntegrationId(
+        long connectedUserId, long integrationId, Environment environment) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public IntegrationInstance getIntegrationInstance(
         long connectedUserId, List<String> componentNames, Environment environment) {
 

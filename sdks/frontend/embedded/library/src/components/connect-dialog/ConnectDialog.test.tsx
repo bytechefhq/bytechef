@@ -627,4 +627,42 @@ describe('ConnectDialog', () => {
             expect(handleClickMock).toHaveBeenCalled();
         });
     });
+
+    describe('account name', () => {
+        const integration = {description: 'Mail', name: 'Gmail', workflows: []} as unknown as IntegrationType;
+
+        it('asks for a name only when connecting another account', () => {
+            const onAccountNameChange = vi.fn();
+
+            const {rerender} = render(<ConnectDialog {...createConnectionProps} integration={integration} />);
+
+            expect(screen.queryByLabelText('Account name')).toBeNull();
+
+            rerender(
+                <ConnectDialog
+                    {...createConnectionProps}
+                    accountName=""
+                    integration={integration}
+                    onAccountNameChange={onAccountNameChange}
+                />
+            );
+
+            fireEvent.change(screen.getByLabelText('Account name'), {target: {value: 'Work'}});
+
+            expect(onAccountNameChange).toHaveBeenCalledWith('Work');
+        });
+
+        it('keeps the name out of the connection form, so that Enter does not submit it', () => {
+            render(
+                <ConnectDialog
+                    {...createConnectionProps}
+                    accountName=""
+                    integration={integration}
+                    onAccountNameChange={vi.fn()}
+                />
+            );
+
+            expect(screen.getByLabelText('Account name').closest('form')).toBeNull();
+        });
+    });
 });

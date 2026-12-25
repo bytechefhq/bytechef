@@ -23,10 +23,33 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("createFrontendIntegrationInstance_request_connection")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-20T21:37:42.770599+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T19:59:07.360311+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class CreateFrontendIntegrationInstanceRequestConnectionModel {
 
+  private @Nullable String name;
+
   private Map<String, Object> parameters = new HashMap<>();
+
+  public CreateFrontendIntegrationInstanceRequestConnectionModel name(@Nullable String name) {
+    this.name = name;
+    return this;
+  }
+
+  /**
+   * The name that tells this account apart from others of the same integration. Derived from the instance configuration if omitted.
+   * @return name
+   */
+  
+  @Schema(name = "name", description = "The name that tells this account apart from others of the same integration. Derived from the instance configuration if omitted.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("name")
+  public @Nullable String getName() {
+    return name;
+  }
+
+  @JsonProperty("name")
+  public void setName(@Nullable String name) {
+    this.name = name;
+  }
 
   public CreateFrontendIntegrationInstanceRequestConnectionModel parameters(Map<String, Object> parameters) {
     this.parameters = parameters;
@@ -66,18 +89,20 @@ public class CreateFrontendIntegrationInstanceRequestConnectionModel {
       return false;
     }
     CreateFrontendIntegrationInstanceRequestConnectionModel createFrontendIntegrationInstanceRequestConnection = (CreateFrontendIntegrationInstanceRequestConnectionModel) o;
-    return Objects.equals(this.parameters, createFrontendIntegrationInstanceRequestConnection.parameters);
+    return Objects.equals(this.name, createFrontendIntegrationInstanceRequestConnection.name) &&
+        Objects.equals(this.parameters, createFrontendIntegrationInstanceRequestConnection.parameters);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(parameters);
+    return Objects.hash(name, parameters);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class CreateFrontendIntegrationInstanceRequestConnectionModel {\n");
+    sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    parameters: ").append(toIndentedString(parameters)).append("\n");
     sb.append("}");
     return sb.toString();
