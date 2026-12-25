@@ -171,7 +171,12 @@ final class AppNeedsModels {
             .needHash(confirmedNeed.needHash())
             .need(new HashMap<>(confirmedNeed.need()))
             .fillingId(confirmedNeed.fillingId())
-            .usedByLiveVersion(confirmedNeed.usedByLiveVersion());
+            .usedByLiveVersion(confirmedNeed.usedByLiveVersion())
+            .liveNeeds(
+                confirmedNeed.liveNeeds()
+                    .stream()
+                    .<Map<String, Object>>map(HashMap::new)
+                    .toList());
     }
 
     private static AppNeedsModel toModel(AppNeeds needs) {
