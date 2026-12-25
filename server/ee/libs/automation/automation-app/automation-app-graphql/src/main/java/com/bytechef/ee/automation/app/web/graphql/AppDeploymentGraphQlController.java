@@ -15,7 +15,10 @@ import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -205,8 +208,33 @@ class AppDeploymentGraphQlController {
 
         return new AppVersionResponse(
             appVersion.id(), appVersion.appId(), appVersion.projectVersion(), appVersion.gitRef(),
-            appVersion.gitCommitSha(), neededWorkflows, appVersion.createdBy(),
+            appVersion.gitCommitSha(), neededWorkflows, toNeededTables(needs.tables()), appVersion.createdBy(),
             AppGraphQlMapper.toDateString(appVersion.createdDate()));
+    }
+
+    private static List<AppNeededTable> toNeededTables(Map<String, TableNeed> tableNeeds) {
+        return tableNeeds.entrySet()
+            .stream()
+            .sorted(Map.Entry.comparingByKey())
+            .map(entry -> toNeededTable(entry.getKey(), entry.getValue()))
+            .toList();
+    }
+
+    private static AppNeededTable toNeededTable(String key, TableNeed tableNeed) {
+        Map<String, AppServerSetValue> serverSetValues = tableNeed.serverSetValues();
+
+        List<String> callerIdColumns = serverSetValues.entrySet()
+            .stream()
+            .filter(entry -> isCallerId(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .sorted()
+            .toList();
+
+        return new AppNeededTable(key, tableNeed.ownerColumn(), callerIdColumns);
+    }
+
+    private static boolean isCallerId(AppServerSetValue serverSetValue) {
+        return serverSetValue.type() == AppServerSetValueType.CALLER_ID;
     }
 
     static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
@@ -227,13 +255,18 @@ class AppDeploymentGraphQlController {
     record AppDeploymentsResponse(List<AppDeploymentResponse> deployments) {
     }
 
+    @SuppressFBWarnings("EI")
+    public record AppNeededTable(String key, @Nullable String ownerColumn, List<String> callerIdColumns) {
+    }
+
     public record AppNeededWorkflow(String projectUuid, String workflowUuid) {
     }
 
     @SuppressFBWarnings("EI")
     public record AppVersionResponse(
         long id, long appId, int projectVersion, @Nullable String gitRef, @Nullable String gitCommitSha,
-        List<AppNeededWorkflow> neededWorkflows, String createdBy, @Nullable String createdDate) {
+        List<AppNeededWorkflow> neededWorkflows, List<AppNeededTable> neededTables, String createdBy,
+        @Nullable String createdDate) {
     }
 
     public record AppDeploymentResponse(

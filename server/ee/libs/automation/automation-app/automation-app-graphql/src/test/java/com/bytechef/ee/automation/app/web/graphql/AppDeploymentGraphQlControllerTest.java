@@ -24,14 +24,20 @@ import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentsKey;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentsResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppMovedLinkResponse;
+import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppNeededTable;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppVersionResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppSummaryResponse;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import graphql.GraphQLContext;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -39,6 +45,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderRegistry;
@@ -245,6 +252,36 @@ class AppDeploymentGraphQlControllerTest {
 
         assertThat(controller.appVersions(APP_ID)).extracting(AppVersionResponse::id, AppVersionResponse::gitCommitSha)
             .containsExactly(tuple(APP_VERSION_ID, appVersionDto().gitCommitSha()));
+    }
+
+    @Test
+    void testAppVersionsNamesEveryTableNeedAndTheColumnsThatHoldThePerson() {
+        TableNeed ownedTableNeed = new TableNeed(
+            "requests", Map.of("owner_id", ColumnType.STRING), Set.of(AppDataTableOperation.READ), "owner_id",
+            List.of(), Map.of());
+        TableNeed stampedTableNeed = new TableNeed(
+            "notes", Map.of("created_by", ColumnType.STRING, "status", ColumnType.STRING),
+            Set.of(AppDataTableOperation.CREATE), null, List.of(),
+            Map.of(
+                "created_by", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null), "status",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "secret")));
+        TableNeed openTableNeed = new TableNeed(
+            "stock", Map.of("item", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        AppNeeds needs = new AppNeeds(
+            Map.of(), Map.of("requests", ownedTableNeed, "notes", stampedTableNeed, "stock", openTableNeed), Map.of(),
+            Map.of());
+
+        when(appDeploymentFacade.getAppVersions(APP_ID)).thenReturn(
+            List.of(new AppVersionDTO(APP_VERSION_ID, APP_ID, 3, "main", "abc123", needs, "alice", CREATED_DATE)));
+
+        AppVersionResponse appVersionResponse = controller.appVersions(APP_ID)
+            .getFirst();
+
+        assertThat(appVersionResponse.neededTables()).containsExactly(
+            new AppNeededTable("notes", null, List.of("created_by")),
+            new AppNeededTable("requests", "owner_id", List.of()), new AppNeededTable("stock", null, List.of()));
     }
 
     @Test

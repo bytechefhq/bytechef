@@ -196,8 +196,15 @@ type AppVersion {
     gitRef: String
     gitCommitSha: String
     neededWorkflows: [AppNeededWorkflow!]!
+    neededTables: [AppNeededTable!]!
     createdBy: String
     createdDate: String
+}
+
+type AppNeededTable {
+    key: String!
+    ownerColumn: String
+    callerIdColumns: [String!]!
 }
 
 type AppNeededWorkflow {
