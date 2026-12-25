@@ -360,7 +360,7 @@ row, and the app cannot change it.
 
 ByteChef tells you before you confirm, for example: *Whoever the app lets in can see, change and delete these rows.* When a
 table needs sign-in and the app's sign-in is **None**, it says: *This table needs sign-in, which is switched off for this
-app.*
+app.* It also lists the data tables when you change the sign-in to **None** or **Optional**.
 
 To connect a data table, you need `DATA_TABLE_VIEW` on it and on the tables it links to, and `DATA_TABLE_EDIT` when the app
 adds, changes or deletes rows.
@@ -375,8 +375,10 @@ Good to know:
 - When you add an owner column to a table the app already uses, or remove it, the app may not reach the table until both the
   new version and the new code are there. The agent knows a way without this gap.
 - When you add an owner column later, rows that were there before belong to nobody, so nobody sees them as their own.
-- When you move a deployment back to an older version that has no owner column for a table, whoever the app lets in can
-  reach everybody's rows again. Without sign-in, that can be anyone. ByteChef may not warn you about this.
+- When you deploy a version that has no owner column for a table that had one, an older or a newer version, the app can
+  reach everybody's rows, also those people saved as their own. When the sign-in is **None** or **Optional**, that can be
+  anyone. ByteChef warns you when you change the version of the deployment on the screen, but not when you deploy with the
+  CLI, the API or the assistant.
 - When a person chooses a row of a linked table, they can find all rows of that table, also when they see only their own rows
   of the first one.
 - When many apps show totals at the same time, totals can take longer to appear, or show an error.
