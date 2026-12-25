@@ -698,7 +698,7 @@ column in `columns` and in `links`:
   `bytechef.app.data-table.summary-timeout`: 504 `APP_DATA_TABLE_TIMEOUT`. In the app it is `LinkSelect`, which always
   starts at offset 0.
 - **Without its label column a table can't be searched.** `options` with a search text then answers 409
-  `APP_DATA_TABLE_UNAVAILABLE`, "Searching is not available right now.", and logs one warning with the app instance, the
+  `APP_DATA_TABLE_UNAVAILABLE`, "This list cannot be searched.", and logs one warning with the app instance, the
   table key and the column, never the search text. `LinkSelect` shows the sentence and keeps the entries it has. Without
   a search text the entries come as before, with their ids as labels.
 - **Summaries** group by the linked row, so two customers with one name are two groups. The answer carries the label and
@@ -1103,8 +1103,8 @@ Where each check lives:
   `AppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
 - **A file made from a part of the rows says so.** `toDownloadContent` (`worker/downloads.ts`) asks `findNote` whether the
   rows are a page of `useTable` or cut groups, and sends `isPartial: true`. The app is not trusted, so only `true` passes
-  `readDownload`, and the viewer words it: "Not all rows are in this file." beside Save and in the text for screen
-  readers. Saving isn't blocked. Rows of `loadAll()` never get the note. Rows the app copied into new objects and a
+  `readDownload`, and the viewer words it: "There are more rows than this file holds." beside Save and in the text
+  for screen readers. Saving isn't blocked. Rows of `loadAll()` never get the note. Rows the app copied into new objects and a
   `{text}` file can't be recognized, so they get none.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
