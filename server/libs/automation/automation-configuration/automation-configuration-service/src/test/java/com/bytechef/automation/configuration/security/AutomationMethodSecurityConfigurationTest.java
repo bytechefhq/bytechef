@@ -334,6 +334,45 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "AppApiEndpointController#isEndpointCallable",
             "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppTableApiController#deleteRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#handleConfigurationException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppTableApiController#handleExecutionException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppTableApiController#handleIllegalArgumentException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppTableApiController#handleOtherMethodOfPostPaths",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppTableApiController#handleOtherMethodOfRowPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppTableApiController#handleOtherMethodOfTablesPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppTableApiController#handleUnknownPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppTableApiController#insertRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#options",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#queryRows",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#summarize",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#updateRow",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
         Map.entry("ApprovalController#approve", "permit-all inbound callback addressed by an approval id"),
         Map.entry(
             "ApprovalController#approveFromConfirmationPage",
