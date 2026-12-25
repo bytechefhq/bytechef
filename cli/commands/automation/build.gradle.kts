@@ -44,6 +44,8 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
-    inputs.file(rootProject.file("client/src/pages/automation/apps/utils/appTableVisitorTexts.ts"))
-        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.file("client/src/pages/automation/apps/utils/appLinkTexts.ts"),
+        rootProject.file("client/src/pages/automation/apps/utils/appTableVisitorTexts.ts")
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
