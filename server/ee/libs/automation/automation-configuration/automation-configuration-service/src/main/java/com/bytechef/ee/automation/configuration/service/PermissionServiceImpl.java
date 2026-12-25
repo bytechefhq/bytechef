@@ -203,7 +203,7 @@ public class PermissionServiceImpl implements PermissionService {
             return false;
         }
 
-        Set<String> scopeNames = workspaceScopeCache.getWorkspaceScopes(userId.getAsLong(), workspaceId);
+        Set<String> scopeNames = getUserWorkspaceScopes(userId.getAsLong(), workspaceId);
 
         return scopeNames.contains(scope);
     }
@@ -394,7 +394,8 @@ public class PermissionServiceImpl implements PermissionService {
         }
 
         if (environment.isPresent()) {
-            return hasWorkspaceScope(workspaceId.getAsLong(), scope, environment.get());
+            return !isOutsideApiKeyEnvironment(environment.get()) &&
+                hasWorkspaceScope(workspaceId.getAsLong(), scope, environment.get());
         }
 
         return hasWorkspaceScope(workspaceId.getAsLong(), scope);
@@ -876,7 +877,7 @@ public class PermissionServiceImpl implements PermissionService {
             return Collections.emptySet();
         }
 
-        return Set.copyOf(workspaceScopeCache.getWorkspaceScopes(userId.getAsLong(), workspaceId));
+        return Set.copyOf(getUserWorkspaceScopes(userId.getAsLong(), workspaceId));
     }
 
     @Override
@@ -900,7 +901,7 @@ public class PermissionServiceImpl implements PermissionService {
             return Collections.emptySet();
         }
 
-        return Set.copyOf(workspaceScopeCache.getWorkspaceScopes(userId.getAsLong(), workspaceId, environment));
+        return Set.copyOf(getUserWorkspaceScopes(userId.getAsLong(), workspaceId, environment));
     }
 
     @Override
@@ -1069,10 +1070,41 @@ public class PermissionServiceImpl implements PermissionService {
             return false;
         }
 
-        Set<String> scopeNames =
-            workspaceScopeCache.getWorkspaceScopes(userId.getAsLong(), workspaceId, environment);
+        Set<String> scopeNames = getUserWorkspaceScopes(userId.getAsLong(), workspaceId, environment);
 
         return scopeNames.contains(scope);
+    }
+
+    private Set<String> getUserWorkspaceScopes(long userId, long workspaceId) {
+        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipalOptional = ApiKeyBoundPrincipal.fetchCurrent();
+
+        if (apiKeyBoundPrincipalOptional.isEmpty()) {
+            return workspaceScopeCache.getWorkspaceScopes(userId, workspaceId);
+        }
+
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = apiKeyBoundPrincipalOptional.get();
+
+        return workspaceScopeCache.getWorkspaceScopes(userId, workspaceId, apiKeyBoundPrincipal.environment());
+    }
+
+    private Set<String> getUserWorkspaceScopes(long userId, long workspaceId, Environment environment) {
+        Set<String> scopeNames = workspaceScopeCache.getWorkspaceScopes(userId, workspaceId, environment);
+
+        if (!isOutsideApiKeyEnvironment(environment)) {
+            return scopeNames;
+        }
+
+        Set<String> apiKeyScopeNames = getUserWorkspaceScopes(userId, workspaceId);
+
+        return scopeNames.stream()
+            .filter(apiKeyScopeNames::contains)
+            .collect(Collectors.toSet());
+    }
+
+    private static boolean isOutsideApiKeyEnvironment(Environment environment) {
+        return ApiKeyBoundPrincipal.fetchCurrent()
+            .filter(apiKeyBoundPrincipal -> apiKeyBoundPrincipal.environment() != environment)
+            .isPresent();
     }
 
     private Optional<Boolean> decideForConnectedUser(Function<ConnectedUserAccessDecider, Decision> decision) {
