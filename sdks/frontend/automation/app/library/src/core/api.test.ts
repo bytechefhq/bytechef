@@ -164,6 +164,12 @@ describe('api.call', () => {
         expect(calls).toHaveLength(0);
     });
 
+    it('leaves the query of a refused path out of the error', async () => {
+        const {api} = apiWith(jsonResponse({body: {}}));
+
+        await expect(api.call({method: 'GET', path: 'v1/../x?email=secret'})).rejects.toThrow(/segments: v1\/\.\.\/x$/);
+    });
+
     it('encodes a hash in a segment', async () => {
         const {api, calls} = apiWith(jsonResponse({body: {}}));
 

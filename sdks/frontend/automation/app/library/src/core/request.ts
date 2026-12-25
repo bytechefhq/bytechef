@@ -32,6 +32,8 @@ export interface Requester {
 
 const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
 
+const MAX_CAUSES = 10;
+
 interface ErrorBody {
     code?: unknown;
     message?: unknown;
@@ -78,17 +80,42 @@ export function parseRetryAfterSeconds(value: string | null | undefined): number
     return Number.isSafeInteger(seconds) ? seconds : undefined;
 }
 
-function networkError(error: unknown, {appKey, userToken}: ResolvedConfig): BytechefAppError {
-    const {message} = error as Error;
+function messagesOf(error: unknown): string[] {
+    const messages: string[] = [];
+    let current = error;
 
-    if (message.includes(appKey.trim()) || (userToken && message.includes(userToken.trim()))) {
-        return new BytechefAppError(
-            'NETWORK_ERROR',
-            'The request could not be sent: the app key or the user token has a character that no header can carry'
-        );
+    while (current instanceof Error && messages.length < MAX_CAUSES) {
+        messages.push(current.message);
+        current = current.cause;
     }
 
-    return new BytechefAppError('NETWORK_ERROR', `ByteChef could not be reached: ${message}`, {cause: error});
+    return messages;
+}
+
+export function withoutLoginAndQuery(text: string): string {
+    return text.replace(/\/\/[^\s/?#]*@/g, '//').replace(/(\/[^\s?#]*)[?#]\S*/g, '$1');
+}
+
+function hasSecret(text: string, {appKey, userToken}: ResolvedConfig): boolean {
+    return text.includes(appKey.trim()) || (userToken !== undefined && text.includes(userToken.trim()));
+}
+
+export function safeCause(error: unknown, config: ResolvedConfig): unknown {
+    return messagesOf(error).some((message) => hasSecret(message, config) || withoutLoginAndQuery(message) !== message)
+        ? undefined
+        : error;
+}
+
+function networkError(failure: string, error: unknown, config: ResolvedConfig, status?: number): BytechefAppError {
+    const {message} = error as Error;
+
+    return new BytechefAppError(
+        'NETWORK_ERROR',
+        hasSecret(message, config)
+            ? `${failure}: the app key or the user token has a character that no header can carry`
+            : `${failure}: ${withoutLoginAndQuery(message)}`,
+        {cause: safeCause(error, config), status}
+    );
 }
 
 function isRedirect(response: Response): boolean {
@@ -225,7 +252,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     throw abortError(controller.signal);
                 }
 
-                throw networkError(error, config);
+                throw networkError('ByteChef could not be reached', error, config);
             }
 
             if (isRedirect(response)) {
@@ -244,14 +271,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 }
 
                 if (response.ok) {
-                    throw new BytechefAppError(
-                        'NETWORK_ERROR',
-                        `Reading the ByteChef answer failed: ${(error as Error).message}`,
-                        {
-                            cause: error,
-                            status: response.status,
-                        }
-                    );
+                    throw networkError('Reading the ByteChef answer failed', error, config, response.status);
                 }
 
                 text = '';
