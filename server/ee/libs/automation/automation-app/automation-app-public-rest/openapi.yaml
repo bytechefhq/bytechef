@@ -1553,7 +1553,8 @@ components:
             \ fail with 409."
           type: "boolean"
         columns:
-          description: "The columns the app may read, with their types."
+          description: "The columns that 'list' returns, with their types. Without the operation READ, the columns the\
+            \ app named."
           type: "object"
           additionalProperties:
             $ref: "#/components/schemas/AppTableColumnType"
@@ -1587,14 +1588,15 @@ components:
         labelColumn:
           type: "string"
     AppTableRow:
-      description: "A row: its id and the columns the app may read. A date is text, a number that JavaScript cannot\
-        \ hold exactly is text, and a link is null or an object with id, label and values."
+      description: "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or\
+        \ minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link\
+        \ is null or an object with id, label and values."
       type: "object"
       required:
         - "id"
       properties:
         id:
-          description: "An integer, or a string when the id is larger than JavaScript can hold exactly."
+          description: "An integer, or a string when the id is beyond plus or minus 9007199254740991."
       additionalProperties: true
     AppTableRowValues:
       type: "object"
@@ -1683,9 +1685,8 @@ components:
           items:
             $ref: "#/components/schemas/AppTableRow"
         total:
-          description: "The number of rows that fit the conditions, on all pages."
-          type: "integer"
-          format: "int64"
+          description: "The number of rows that fit the conditions, on all pages. An integer, or a string when it is\
+            \ beyond plus or minus 9007199254740991."
     AppTableGroupBy:
       type: "object"
       required:
@@ -1825,7 +1826,7 @@ components:
         - "values"
       properties:
         id:
-          description: "An integer, or a string when the id is larger than JavaScript can hold exactly."
+          description: "An integer, or a string when the id is beyond plus or minus 9007199254740991."
         label:
           type: "string"
         values:
