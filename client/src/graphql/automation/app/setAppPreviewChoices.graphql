@@ -1,5 +1,15 @@
-mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!, $workflowProjectDeploymentId: ID) {
-    setAppPreviewChoices(appId: $appId, choices: $choices, workflowProjectDeploymentId: $workflowProjectDeploymentId) {
+mutation setAppPreviewChoices(
+    $appId: ID!
+    $choices: AppNeedChoicesInput!
+    $workflowProjectDeploymentId: ID
+    $acceptedNeedsSha256: String
+) {
+    setAppPreviewChoices(
+        appId: $appId
+        choices: $choices
+        workflowProjectDeploymentId: $workflowProjectDeploymentId
+        acceptedNeedsSha256: $acceptedNeedsSha256
+    ) {
         ...AppPreviewFields
     }
 }
