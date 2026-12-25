@@ -289,6 +289,27 @@ describe('AppPreviewTab', () => {
             });
         });
 
+        it.each([
+            ['says that the needs changed while only the moved link can be saved', ['customer'], 1],
+            ['says nothing of changed needs once the link fits again', [], 0],
+        ])('%s', (_label, movedLinkColumns, alertCount) => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            useTableNeed([toLinkNeed('customer', 'customers')], true, ['customer']);
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            useTableNeed([toLinkNeed('customer', 'clients')], true, movedLinkColumns);
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.queryAllByRole('alert')).toHaveLength(alertCount);
+        });
+
         it('names the moved one of several links and says no longer what it opened', () => {
             useTableNeed([toLinkNeed('customer', 'customers'), toLinkNeed('supplier', 'suppliers')], true, [
                 'supplier',
@@ -723,7 +744,7 @@ describe('AppPreviewTab', () => {
         });
 
         const changedSentence =
-            'The needs of this app changed since you opened them, so your choices were not saved. The new needs are shown below. Check them and save again.';
+            'The needs of this app changed since you opened them, so your choices were not saved. The new needs are shown above. Check them and save again.';
 
         it('says so, loads the new needs and sends the choices that still fit with the new hash', async () => {
             const invalidateQueries = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
@@ -740,6 +761,9 @@ describe('AppPreviewTab', () => {
             act(() => setChoicesMutation.triggerOnError(refusal, undefined));
 
             expect(screen.getByRole('alert')).toHaveTextContent(changedSentence);
+            expect(screen.getByRole('alert').nextElementSibling).toBe(
+                screen.getByRole('button', {name: 'Save choices'})
+            );
             expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appDraft']});
             expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appPreview']});
 
@@ -785,7 +809,7 @@ describe('AppPreviewTab', () => {
             rerender(<AppPreviewTab app={app} />);
 
             expect(screen.getByRole('alert')).toHaveTextContent(
-                'The needs of this app changed since you opened them. The new needs are shown below. Check them and save again.'
+                'The needs of this app changed since you opened them. The new needs are shown above. Check them and save again.'
             );
 
             await chooseOption('Deployment for notify', 'Shared dev');
@@ -801,6 +825,30 @@ describe('AppPreviewTab', () => {
             act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
 
             expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+
+        it('says so again when they change a second time', async () => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            const firstAlert = screen.getByRole('alert');
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).toBe(firstAlert);
+
+            hoisted.acceptedNeedsSha256 = 'newest-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).not.toBe(firstAlert);
         });
 
         it('says nothing when the needs change after a save, before the next pick', async () => {
