@@ -3317,7 +3317,7 @@ class AppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testAPromotedAppUsesOnlyTheTablesOfItsEnvironment() {
+    void testAnAppUsesOnlyTheTablesOfItsEnvironment() {
         long sourceCustomersTableId = dataTableService.createTable(
             WORKSPACE_ID, "source_customers", null, List.of(getCustomerColumns()), OTHER_ENVIRONMENT_ID);
         long sourceTicketsTableId = dataTableService.createTable(
@@ -3390,7 +3390,7 @@ class AppTableExecutionFacadeIntTest {
                 AppTableExecutionFacadeImpl.class,
                 () -> assertRefusedWithExactMessage(
                     () -> options("Ana"), AppErrorType.APP_DATA_TABLE_UNAVAILABLE,
-                    "Searching is not available right now."));
+                    "This list cannot be searched."));
 
             assertThat(loggingEvents).singleElement()
                 .satisfies(loggingEvent -> {
