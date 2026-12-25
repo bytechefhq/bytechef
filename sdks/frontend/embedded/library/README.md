@@ -113,6 +113,11 @@ activation dialog's Connect is in use.
   and posts to `/connections/{id}/reauthorize`.
 - `toolsOnly: true`: in the workflows view, shows only the integration's MCP tools, without the **Workflows** tab.
 
+### Connecting another account
+
+Pass `newConnection: true` to `useConnectDialog` to start on an empty connection form although the user already has an
+instance. The form also asks for an optional account name. `onConnected` tells you which instance was created.
+
 ### Theming the dialogs
 
 Both dialogs read their colors from `--bytechef-dialog-surface`, `--bytechef-dialog-surface-raised`,
