@@ -884,6 +884,30 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
     }
 
     @Test
+    void testATargetWhoseSignInChangedSinceThePreviewIsRefused() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+        long targetAppInstanceId = getAppInstance(appId, targetProjectDeploymentId).getId();
+
+        appInstanceService.updateUserAuth(targetAppInstanceId, AppUserAuthMode.REQUIRED, "target-client");
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        appInstanceService.updateUserAuth(targetAppInstanceId, AppUserAuthMode.NONE, null);
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, preview.destructiveChangesHash()))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey()));
+
+        EnvironmentPromotionPreview currentPreview = preview(sourceProjectDeploymentId);
+
+        promote(sourceProjectDeploymentId, currentPreview.destructiveChangesHash());
+    }
+
+    @Test
     void testAStandaloneAppSaysWhatVisitorsCanDoWithAMissingAGainedAndAFilledTableAndThatItNeedsSignIn() {
         long stagingDataTableId = 7002L;
         String signInSentence = "this table needs sign-in, which is switched off for this app";
