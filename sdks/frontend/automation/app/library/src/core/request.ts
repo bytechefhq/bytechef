@@ -30,6 +30,8 @@ export interface Requester {
     <T>(options: RequestOptions): Promise<RequestResult<T>>;
 }
 
+const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
+
 interface ErrorBody {
     code?: unknown;
     message?: unknown;
@@ -87,6 +89,33 @@ function networkError(error: unknown, {appKey, userToken}: ResolvedConfig): Byte
     }
 
     return new BytechefAppError('NETWORK_ERROR', `ByteChef could not be reached: ${message}`, {cause: error});
+}
+
+function isRedirect(response: Response): boolean {
+    return response.type === 'opaqueredirect' || REDIRECT_STATUSES.includes(response.status);
+}
+
+function redirectHost(location: string | null, baseUrl: string): string | undefined {
+    if (!location || !/^([a-z][a-z\d+.-]*:)?\/\//i.test(location)) {
+        return undefined;
+    }
+
+    try {
+        return new URL(location, baseUrl).host || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function redirectError(response: Response, baseUrl: string): BytechefAppError {
+    const status = response.status || undefined;
+    const host = redirectHost(response.headers.get('location'), baseUrl);
+
+    return new BytechefAppError(
+        'REDIRECTED',
+        `ByteChef answered ${status ? `${status} ` : ''}with a redirect${host ? ` to ${host}` : ''}, which is not followed; correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http`,
+        {status}
+    );
 }
 
 function parseErrorBody(text: string): ErrorBody | undefined {
@@ -188,6 +217,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     body: payload,
                     headers,
                     method,
+                    redirect: 'manual',
                     signal: controller.signal,
                 });
             } catch (error) {
@@ -196,6 +226,12 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 }
 
                 throw networkError(error, config);
+            }
+
+            if (isRedirect(response)) {
+                response.body?.cancel().catch(() => undefined);
+
+                throw redirectError(response, config.baseUrl);
             }
 
             let text: string;

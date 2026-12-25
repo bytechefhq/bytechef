@@ -23,7 +23,7 @@ export interface ToAiSdkToolsOptions {
 
 const ANY_OBJECT: JsonSchema = {additionalProperties: true, type: 'object'};
 
-const UNAVAILABLE_CODES = new Set(['HTTP_ERROR', 'INVALID_RESPONSE', 'NETWORK_ERROR', 'TIMEOUT']);
+const UNAVAILABLE_CODES = new Set(['HTTP_ERROR', 'INVALID_RESPONSE', 'NETWORK_ERROR', 'REDIRECTED', 'TIMEOUT']);
 
 const APPROVAL_REQUIRED = 'Approval required: a person must decide before the workflow continues';
 
