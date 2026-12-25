@@ -181,15 +181,17 @@ live on the app's draft and ship with the project's next version.
     lets in can see its rows when the need allows `READ`, and add, change or delete them when it allows `CREATE`,
     `UPDATE` or `DELETE`. With sign-in mode `NONE` or `OPTIONAL` that can be anyone who reaches the app. Say this to the
     person with the name of the table and the operations, ask whether that is meant, and wait for the answer.
-  - Your server functions decide who may call: one that lists rows is open to everyone who can reach the app unless it
-    checks `context.user`.
+  - Call `tables` only from the app's server code, never from the browser, and never put the app key under a `VITE_`
+    variable. Your server functions decide who may call: one that lists rows is open to everyone who can reach the app
+    unless it checks `context.user`.
   - All visitors without a sign-in share one limit of calls per minute. Keep the rows a public page shows for a while in
     the app's server instead of asking ByteChef for each visitor.
 - **Adding an owner column to a table the app already uses.** Change the code from `all` to `own` in the same commit as
   the need. Without a deployment connection, the calls for that table stop between the new code and the new version. To
   avoid the gap, add a second key for the same table with the `ownerColumn`, move the deployment to that version first,
   then release the code that calls the new key with `own`, and remove the old key in a later version. The old key must
-  not write the owner column.
+  not write the owner column, and it still opens all rows until the version without it is live. Rows written before have
+  no owner, so nobody sees them through `own` until somebody fills the column. Tell the person.
 - A table need lists a link to another data table in `columns` as `LINK` and in `links`, with the columns of the linked
   table the app may show and the text column it shows as the name:
 
