@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.Depl
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -42,6 +43,7 @@ import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -233,6 +235,16 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                     new DataTableInfo(
                         dataTableId, "Items", dataTableWorkspaceId, null,
                         List.of(new ColumnSpec("name", nameColumnType, null)), Instant.now())));
+    }
+
+    static List<Object> toLiveOwnerColumns(ConfirmedNeedDTO confirmedNeed) {
+        List<Object> ownerColumns = new ArrayList<>();
+
+        for (Map<String, ?> liveNeed : confirmedNeed.liveNeeds()) {
+            ownerColumns.add(liveNeed.get("ownerColumn"));
+        }
+
+        return ownerColumns;
     }
 
     static ColumnSpec linkColumn(String name, long targetDataTableId) {

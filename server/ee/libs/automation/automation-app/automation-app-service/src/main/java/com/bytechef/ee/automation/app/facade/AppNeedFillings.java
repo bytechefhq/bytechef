@@ -59,6 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -803,7 +804,7 @@ public class AppNeedFillings {
 
         otherRows.remove(row);
 
-        boolean used = false;
+        Set<Map<String, ?>> usedLiveNeeds = new LinkedHashSet<>();
         boolean coveredByOtherRow = true;
 
         for (AppNeeds needs : liveNeeds) {
@@ -821,14 +822,14 @@ public class AppNeedFillings {
                 continue;
             }
 
-            used = true;
+            usedLiveNeeds.add(JsonUtils.readMap(JsonUtils.write(liveNeed)));
 
             coveredByOtherRow = coveredByOtherRow && match.apply(liveNeed, otherRows)
                 .filter(otherRow -> AppNeedRules.isSameFilling(liveNeed, otherRow, row))
                 .isPresent();
         }
 
-        return new LiveUse(used, used && coveredByOtherRow);
+        return new LiveUse(List.copyOf(usedLiveNeeds), !usedLiveNeeds.isEmpty() && coveredByOtherRow);
     }
 
     private static ConfirmedNeedDTO toConfirmedNeedDTO(
@@ -837,7 +838,7 @@ public class AppNeedFillings {
 
         return new ConfirmedNeedDTO(
             kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow(),
-            movedLinkColumns);
+            movedLinkColumns, liveUse.liveNeeds());
     }
 
     @FunctionalInterface
@@ -846,6 +847,10 @@ public class AppNeedFillings {
         void confirm(String key, T need, Confirmed<T> confirmed);
     }
 
-    private record LiveUse(boolean used, boolean coveredByOtherRow) {
+    private record LiveUse(List<Map<String, ?>> liveNeeds, boolean coveredByOtherRow) {
+
+        boolean used() {
+            return !liveNeeds.isEmpty();
+        }
     }
 }
