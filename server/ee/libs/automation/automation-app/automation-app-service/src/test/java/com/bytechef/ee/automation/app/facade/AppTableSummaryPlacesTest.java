@@ -185,6 +185,24 @@ class AppTableSummaryPlacesTest {
         assertThat(appTableSummaryPlaces.<String>runWithPlace("tenant2", 1, () -> "ran")).isEqualTo("ran");
     }
 
+    @Test
+    void testTenantsShareThePlacesOfTheServer() throws InterruptedException {
+        AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(LONG_WAIT);
+
+        occupyPlaces(appTableSummaryPlaces, "tenant1", 1, 4);
+        occupyPlaces(appTableSummaryPlaces, "tenant2", 1, 4);
+        occupyPlaces(appTableSummaryPlaces, "tenant3", 1, 2);
+
+        WaitingCall eleventhCall = startWaitingCall(appTableSummaryPlaces, 1);
+
+        assertThat(eleventhCall.ran).isFalse();
+
+        finishLatch.countDown();
+        eleventhCall.thread.join();
+
+        assertThat(eleventhCall.ran).isTrue();
+    }
+
     private void assertAppHasFourPlacesAfterFinish(AppTableSummaryPlaces appTableSummaryPlaces)
         throws InterruptedException {
 
