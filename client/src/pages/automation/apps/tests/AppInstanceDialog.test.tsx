@@ -15,19 +15,20 @@ import AppInstanceDialog from '../components/AppInstanceDialog';
 const hoisted = vi.hoisted(() => ({
     confirmedNeeds: [] as Record<string, unknown>[],
     failing: false,
+    loading: false,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppConfirmedNeedsQuery: vi.fn(() => ({
-        data: hoisted.failing ? undefined : {appConfirmedNeeds: {appInstanceId: '11', needs: hoisted.confirmedNeeds}},
+        data: hoisted.loading ? undefined : {appConfirmedNeeds: {appInstanceId: '11', needs: hoisted.confirmedNeeds}},
         isError: hoisted.failing,
     })),
     useUpdateAppInstanceMutation: vi.fn(),
     useUpdateAppInstanceUserAuthMutation: vi.fn(),
 }));
 
-const {useUpdateAppInstanceMutation, useUpdateAppInstanceUserAuthMutation} =
+const {useAppConfirmedNeedsQuery, useUpdateAppInstanceMutation, useUpdateAppInstanceUserAuthMutation} =
     await import('@/shared/middleware/graphql');
 
 const updateMutation = stubMutation(vi.mocked(useUpdateAppInstanceMutation));
@@ -62,6 +63,7 @@ describe('AppInstanceDialog', () => {
 
         hoisted.confirmedNeeds = [];
         hoisted.failing = false;
+        hoisted.loading = false;
     });
 
     it('updates an existing instance, including its URL', async () => {
@@ -178,15 +180,33 @@ describe('AppInstanceDialog', () => {
 
         const visitorSentence = 'Whoever the app lets in can see and delete these rows.';
 
-        const toConfirmedTable = (key: string, need: Record<string, unknown>, needHash = key) => ({
+        const toTableNeed = (key: string, overrides: Record<string, unknown> = {}) => ({
+            columns: {},
+            operations: ['READ', 'DELETE'],
+            tableName: key,
+            ...overrides,
+        });
+
+        const toConfirmedTable = (
+            key: string,
+            need: Record<string, unknown>,
+            needHash = key,
+            liveNeeds: Record<string, unknown>[] = [need]
+        ) => ({
             fillingId: '40',
             key,
             kind: 'TABLE',
+            liveNeeds: liveNeeds.map((liveNeed) => toTableNeed(key, liveNeed)),
             movedLinkColumns: [],
-            need: {columns: {}, operations: ['READ', 'DELETE'], tableName: key, ...need},
+            need: toTableNeed(key, need),
             needHash,
-            usedByLiveVersion: true,
+            usedByLiveVersion: liveNeeds.length > 0,
         });
+
+        const getTexts = (key: string) =>
+            within(screen.getByRole('list', {name: `Who reaches the rows of table "${key}"`}))
+                .getAllByRole('listitem')
+                .map((item) => item.textContent);
 
         const renderDialog = (overrides: Record<string, unknown> = {}) =>
             render(
@@ -227,11 +247,6 @@ describe('AppInstanceDialog', () => {
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
 
             await chooseSignIn('None');
-
-            const getTexts = (key: string) =>
-                within(screen.getByRole('list', {name: `Who reaches the rows of table "${key}"`}))
-                    .getAllByRole('listitem')
-                    .map((item) => item.textContent);
 
             expect(getTexts('stock')).toEqual([visitorSentence]);
             expect(getTexts('requests')).toEqual([signInSentence]);
@@ -274,14 +289,72 @@ describe('AppInstanceDialog', () => {
             expect(screen.getAllByText(signInSentence)).toHaveLength(1);
         });
 
-        it('says that the tables could not be checked when they could not be loaded', async () => {
+        it('says that whoever the app lets in can search the table a writable link leads to', async () => {
+            hoisted.confirmedNeeds = [
+                toConfirmedTable('orders', {
+                    columns: {customer: 'LINK'},
+                    links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                    operations: ['CREATE'],
+                    writableColumns: ['customer'],
+                }),
+            ];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('orders')).toEqual([
+                'Whoever the app lets in can add rows to this table.',
+                "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one.",
+            ]);
+        });
+
+        it('has no heading for a table that opens nothing', async () => {
+            hoisted.confirmedNeeds = [toConfirmedTable('stock', {operations: []})];
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(screen.queryByText('table "stock"')).not.toBeInTheDocument();
+        });
+
+        it('asks for the confirmed tables only while sign-in is switched off', async () => {
+            renderDialog();
+
+            expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: false});
+
+            await chooseSignIn('None');
+
+            expect(useAppConfirmedNeedsQuery).toHaveBeenLastCalledWith({appInstanceId: '11'}, {enabled: true});
+        });
+
+        it('says that the tables could not be checked when they could not be loaded, and still saves', async () => {
             hoisted.failing = true;
+            hoisted.loading = true;
 
             renderDialog();
 
             await chooseSignIn('None');
 
             expect(screen.getByText('The tables of this app could not be checked.')).toBeInTheDocument();
+            expect(screen.queryByText('Checking the tables of this app...')).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => expect(updateMutation.mutate).toHaveBeenCalled());
+        });
+
+        it('keeps the tables it already has when loading them again fails', async () => {
+            hoisted.confirmedNeeds = [toConfirmedTable('stock', {})];
+            hoisted.failing = true;
+
+            renderDialog();
+
+            await chooseSignIn('None');
+
+            expect(getTexts('stock')).toEqual([visitorSentence]);
+            expect(screen.queryByText('The tables of this app could not be checked.')).not.toBeInTheDocument();
         });
 
         it('says nothing for an app ByteChef runs', () => {
