@@ -320,6 +320,9 @@ The **Sign-in** modes are:
 A new preview, and a new app in a project deployment, start with **Required**. When the authorization server is off,
 sign-in is unavailable and they start with **None**. An app that runs in ByteChef always requires sign-in.
 
+When you choose **None** for a deployed app on its own host, ByteChef shows, before you save, what whoever the app lets
+in can do with each connected data table, and which tables need sign-in. You can still save.
+
 The preview has no address and no deployment settings: users sign in to it through `http://localhost:3000`, where
 `npm run dev` runs the app.
 
