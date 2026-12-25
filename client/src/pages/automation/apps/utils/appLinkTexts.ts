@@ -15,6 +15,10 @@ export interface AppLinkTextI {
     warning: boolean;
 }
 
+export const toDistinctTexts = (texts: AppLinkTextI[]): AppLinkTextI[] => [
+    ...new Map(texts.map((linkText) => [linkText.text, linkText])).values(),
+];
+
 interface MovedLinkI {
     key: string;
     linkColumn: string;
