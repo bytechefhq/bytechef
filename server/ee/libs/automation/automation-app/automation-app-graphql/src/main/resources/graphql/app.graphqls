@@ -209,6 +209,7 @@ type AppVersion {
 
 type AppNeededTable {
     key: String!
+    operations: [AppDataTableOperation!]!
     ownerColumn: String
     callerIdColumns: [String!]!
 }
