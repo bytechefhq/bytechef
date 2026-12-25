@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getLogEvents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +102,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -299,10 +301,22 @@ class AppTableExecutionFacadeTest {
         List<DataTableRowSort> sorts = List.of(
             new DataTableRowSort("rows", Direction.DESC), new DataTableRowSort("Status", Direction.ASC));
 
-        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            "requests", null, new AppTableSummaryQueryDTO(null, groupColumns, measures, sorts, 7, "Europe/Zagreb"));
+        AtomicReference<AppTableSummaryDTO> summaryReference = new AtomicReference<>();
 
-        assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> summaryReference.set(
+                appTableExecutionFacade.summarize(
+                    "requests", null,
+                    new AppTableSummaryQueryDTO(null, groupColumns, measures, sorts, 7, "Europe/Zagreb"))));
+
+        assertThat(summaryReference).hasValue(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+        assertThat(loggingEvents).singleElement()
+            .satisfies(loggingEvent -> {
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo(
+                    "The database does not know the time zone 'Europe/Zagreb'. The totals are grouped in UTC.");
+            });
 
         ArgumentCaptor<DataTableRowSummary> summaryCaptor = ArgumentCaptor.forClass(DataTableRowSummary.class);
 
@@ -313,6 +327,39 @@ class AppTableExecutionFacadeTest {
             new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("Europe/Zagreb")),
             new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("UTC")));
         assertRecorded(ExternalInvocationStatus.SUCCESS);
+    }
+
+    @Test
+    void testUnknownNameOfATimeZoneIsLoggedCleanedAndCut() {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> appTableExecutionFacade.summarize(
+                "requests", null, newQuery("status", "a\n" + "b".repeat(200))));
+
+        assertThat(loggingEvents).singleElement()
+            .satisfies(loggingEvent -> {
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.INFO);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo(
+                    "The time zone 'a?" + "b".repeat(98) + "' is unknown. The totals are grouped in UTC.");
+            });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "UTC", "Europe/Zagreb"
+    })
+    void testKnownOrMissingTimeZoneIsNotLogged(@Nullable String timeZone) {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        assertThat(
+            getLogEvents(
+                AppTableExecutionFacadeImpl.class,
+                () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", timeZone)))).isEmpty();
     }
 
     @ParameterizedTest
@@ -1000,7 +1047,7 @@ class AppTableExecutionFacadeTest {
         return appTableExecutionFacade.list("requests", null, new AppTableQueryDTO(null, null, 10, 0));
     }
 
-    private static AppTableSummaryQueryDTO newQuery(String columnName, String timeZone) {
+    private static AppTableSummaryQueryDTO newQuery(String columnName, @Nullable String timeZone) {
         return new AppTableSummaryQueryDTO(
             null, List.of(new GroupColumn(columnName, null)), List.of(new Measure("rows", Function.COUNT, null)),
             List.of(), 100, timeZone);

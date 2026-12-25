@@ -182,6 +182,22 @@ final class AppTableTestHelper {
             .toList();
     }
 
+    static List<ILoggingEvent> getLogEvents(Class<?> loggerClass, Runnable runnable) {
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            runnable.run();
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+
+        return listAppender.list;
+    }
+
     static @Nullable String getRefusal(ThrowingCallable call) {
         Throwable throwable = Assertions.catchThrowable(call);
 

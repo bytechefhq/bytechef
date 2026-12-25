@@ -1247,6 +1247,13 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             rowGroups = dataTableRowService.summarizeRows(
                 tableCall.dataTableId(), conditions, rowSummary, timeout, tableCall.environmentId());
         } catch (DataTableUnknownTimeZoneException unknownTimeZoneException) {
+            if (UTC.equals(timeZone)) {
+                throw unknownTimeZoneException;
+            }
+
+            log.warn(
+                "The database does not know the time zone '{}'. The totals are grouped in UTC.", timeZone.getId());
+
             timeZone = UTC;
 
             DataTableRowSummary utcRowSummary = new DataTableRowSummary(
@@ -1530,7 +1537,16 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static ZoneId toTimeZone(@Nullable String timeZone) {
         Set<String> availableZoneIds = ZoneId.getAvailableZoneIds();
 
-        return timeZone != null && availableZoneIds.contains(timeZone) ? ZoneId.of(timeZone) : UTC;
+        if (timeZone != null && availableZoneIds.contains(timeZone)) {
+            return ZoneId.of(timeZone);
+        }
+
+        if (timeZone != null) {
+            log.info(
+                "The time zone '{}' is unknown. The totals are grouped in UTC.", AppInvocationTexts.toName(timeZone));
+        }
+
+        return UTC;
     }
 
     private static Map<String, Object> toWritableValues(TableCall tableCall, @Nullable Map<String, Object> values) {
