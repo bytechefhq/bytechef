@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -219,7 +220,13 @@ class AppDeploymentGraphQlController {
     }
 
     private static AppNeededTable toNeededTable(String key, TableNeed tableNeed) {
-        return new AppNeededTable(key, tableNeed.ownerColumn(), tableNeed.callerIdColumns());
+        Set<AppDataTableOperation> tableOperations = tableNeed.operations();
+
+        List<AppDataTableOperation> operations = tableOperations.stream()
+            .sorted()
+            .toList();
+
+        return new AppNeededTable(key, operations, tableNeed.ownerColumn(), tableNeed.callerIdColumns());
     }
 
     static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
@@ -241,7 +248,9 @@ class AppDeploymentGraphQlController {
     }
 
     @SuppressFBWarnings("EI")
-    public record AppNeededTable(String key, @Nullable String ownerColumn, List<String> callerIdColumns) {
+    public record AppNeededTable(
+        String key, List<AppDataTableOperation> operations, @Nullable String ownerColumn,
+        List<String> callerIdColumns) {
 
     }
 

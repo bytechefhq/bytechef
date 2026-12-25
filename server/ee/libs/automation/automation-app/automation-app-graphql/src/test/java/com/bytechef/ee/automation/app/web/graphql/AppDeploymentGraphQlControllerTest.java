@@ -257,7 +257,9 @@ class AppDeploymentGraphQlControllerTest {
     @Test
     void testAppVersionsNamesEveryTableNeedAndTheColumnsThatHoldThePerson() {
         TableNeed ownedTableNeed = new TableNeed(
-            "requests", Map.of("owner_id", ColumnType.STRING), Set.of(AppDataTableOperation.READ), "owner_id",
+            "requests", Map.of("owner_id", ColumnType.STRING),
+            Set.of(AppDataTableOperation.UPDATE, AppDataTableOperation.READ),
+            "owner_id",
             List.of(), Map.of());
         TableNeed stampedTableNeed = new TableNeed(
             "notes", Map.of("created_by", ColumnType.STRING, "status", ColumnType.STRING),
@@ -280,8 +282,10 @@ class AppDeploymentGraphQlControllerTest {
             .getFirst();
 
         assertThat(appVersionResponse.neededTables()).containsExactly(
-            new AppNeededTable("notes", null, List.of("created_by")),
-            new AppNeededTable("requests", "owner_id", List.of()), new AppNeededTable("stock", null, List.of()));
+            new AppNeededTable("notes", List.of(AppDataTableOperation.CREATE), null, List.of("created_by")),
+            new AppNeededTable(
+                "requests", List.of(AppDataTableOperation.READ, AppDataTableOperation.UPDATE), "owner_id", List.of()),
+            new AppNeededTable("stock", List.of(AppDataTableOperation.READ), null, List.of()));
     }
 
     @Test
