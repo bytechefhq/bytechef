@@ -31,6 +31,8 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -40,6 +42,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * @author Ivica Cardic
  */
 public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(AutomationMcpServerJwtAccessFilter.class);
 
     private static final String ENVIRONMENT_HEADER_NAME = "X-ENVIRONMENT";
     private static final String MCP_VIEW_SCOPE = "MCP_VIEW";
@@ -114,8 +118,23 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         }
 
         return workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
-            .map(workspaceId -> permissionService.isCurrentUserWorkspaceMember(workspaceId) &&
-                permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, mcpServer.getEnvironment()))
+            .map(workspaceId -> hasWorkspaceViewScope(workspaceId, mcpServer))
             .orElse(false);
+    }
+
+    private boolean hasWorkspaceViewScope(long workspaceId, McpServer mcpServer) {
+        if (!permissionService.isCurrentUserWorkspaceMember(workspaceId)) {
+            return false;
+        }
+
+        if (!permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, mcpServer.getEnvironment())) {
+            log.info(
+                "Denied a member access to MCP server id={}: the role in workspace id={} does not grant {}",
+                mcpServer.getId(), workspaceId, MCP_VIEW_SCOPE);
+
+            return false;
+        }
+
+        return true;
     }
 }

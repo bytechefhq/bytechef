@@ -35,6 +35,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -45,6 +47,8 @@ import org.springframework.security.core.AuthenticationException;
  * @author Ivica Cardic
  */
 public class AutomationA2AServerApiKeyAuthenticationProvider implements AuthenticationProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(AutomationA2AServerApiKeyAuthenticationProvider.class);
 
     private static final String A2A_VIEW_SCOPE = "A2A_VIEW";
     private static final String ANONYMOUS_PRINCIPAL_PREFIX = "a2a-anonymous:automation:";
@@ -122,7 +126,7 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
         Authentication apiKeyAuthentication = ApiKeyAuthenticationToken.authenticated(
             mcpApiKeyEntity, mcpApiKeyEntity.getAuthorities());
 
-        if (!hasWorkspaceAccess(apiKeyAuthentication, a2aServerWorkspaceId, a2aServer.getEnvironment())) {
+        if (!hasWorkspaceAccess(apiKeyAuthentication, a2aServerWorkspaceId, a2aServer)) {
             throw new BadCredentialsException("Invalid API key");
         }
 
@@ -144,12 +148,24 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
         }
     }
 
-    private boolean hasWorkspaceAccess(Authentication apiKeyAuthentication, long workspaceId, Environment environment) {
+    private boolean hasWorkspaceAccess(Authentication apiKeyAuthentication, long workspaceId, A2aServer a2aServer) {
+        return SecurityUtils.runAs(apiKeyAuthentication, () -> hasWorkspaceViewScope(workspaceId, a2aServer));
+    }
 
-        return SecurityUtils.runAs(
-            apiKeyAuthentication,
-            () -> permissionService.isCurrentUserWorkspaceMember(workspaceId) &&
-                permissionService.hasWorkspaceScope(workspaceId, A2A_VIEW_SCOPE, environment));
+    private boolean hasWorkspaceViewScope(long workspaceId, A2aServer a2aServer) {
+        if (!permissionService.isCurrentUserWorkspaceMember(workspaceId)) {
+            return false;
+        }
+
+        if (!permissionService.hasWorkspaceScope(workspaceId, A2A_VIEW_SCOPE, a2aServer.getEnvironment())) {
+            log.info(
+                "Denied a member access to A2A server id={}: the role in workspace id={} does not grant {}",
+                a2aServer.getId(), workspaceId, A2A_VIEW_SCOPE);
+
+            return false;
+        }
+
+        return true;
     }
 
     private A2aServer getA2aServer(@Nullable String a2aServerSecretKey) {

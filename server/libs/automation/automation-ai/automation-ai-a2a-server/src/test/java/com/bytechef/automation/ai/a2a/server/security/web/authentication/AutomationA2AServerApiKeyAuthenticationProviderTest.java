@@ -44,7 +44,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -54,6 +57,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("HARD_CODE_PASSWORD")
+@ExtendWith(OutputCaptureExtension.class)
 class AutomationA2AServerApiKeyAuthenticationProviderTest {
 
     private final ApiKeyService apiKeyService = mock(ApiKeyService.class);
@@ -107,7 +111,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
     }
 
     @Test
-    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails() {
+    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails(CapturedOutput capturedOutput) {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockA2aServer(Environment.PRODUCTION);
 
@@ -117,10 +121,13 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
             .isThrownBy(() -> provider.authenticate(getUnauthenticatedToken()))
             .withMessage("Invalid API key");
         verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+        assertThat(capturedOutput.getOut()).containsOnlyOnce("A2A_VIEW")
+            .contains("A2A server id=11", "workspace id=1")
+            .doesNotContain("@localhost.com", "secret");
     }
 
     @Test
-    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails() {
+    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails(CapturedOutput capturedOutput) {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockA2aServer(Environment.PRODUCTION);
 
@@ -130,6 +137,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
             .isThrownBy(() -> provider.authenticate(getUnauthenticatedToken()))
             .withMessage("Invalid API key");
         verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+        assertThat(capturedOutput.getOut()).doesNotContain("A2A_VIEW");
     }
 
     @Test
@@ -354,6 +362,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
         A2aServer a2aServer = mock(A2aServer.class);
 
         when(a2aServer.getEnvironment()).thenReturn(environment);
+        when(a2aServer.getId()).thenReturn(11L);
         when(a2aServer.getWorkspaceId()).thenReturn(1L);
         when(a2aServer.isEnabled()).thenReturn(true);
         when(a2aServer.isAuthenticationRequired()).thenReturn(true);
