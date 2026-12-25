@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.cli.client.automationapp.model.AppDataTableOperationModel;
 import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
+import com.bytechef.cli.client.automationapp.model.AppLinkNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppServerSetValueModel;
 import com.bytechef.cli.client.automationapp.model.AppTableNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
@@ -28,7 +29,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +46,8 @@ class AppTableWarningsTest {
 
     private static final String SCREEN_TEXTS_FILE =
         "client/src/pages/automation/apps/utils/appTableVisitorTexts.ts";
+
+    private static final String SCREEN_LINK_TEXTS_FILE = "client/src/pages/automation/apps/utils/appLinkTexts.ts";
 
     private static final Pattern SCREEN_VERB_PATTERN =
         Pattern.compile("AppDataTableOperation\\.(\\w+)[\\s,:\\]]+['\"`](\\w+)['\"`]");
@@ -81,6 +86,38 @@ class AppTableWarningsTest {
     }
 
     @Test
+    void testALinkPeopleChooseFromWarnsAboutTheLinkedTable() {
+        AppTableNeedModel openNeed = linkNeed("READ,CREATE");
+        AppTableNeedModel ownerNeed = linkNeed("CREATE").ownerColumn("owner");
+
+        assertEquals(
+            List.of(
+                "Whoever the app lets in can see and add these rows.",
+                "Whoever the app lets in can search and see every entry in 'customers' (name, city), to choose one."),
+            AppTableWarnings.describe(openNeed, AppHostingTargetModel.SELF_HOSTED, AppUserAuthModeModel.NONE));
+        assertEquals(
+            List.of(
+                "Everyone who can use the app can search and see every entry in 'customers' (name, city), to choose "
+                    + "one."),
+            AppTableWarnings.describe(ownerNeed, AppHostingTargetModel.SELF_HOSTED, AppUserAuthModeModel.REQUIRED));
+    }
+
+    @Test
+    void testALinkNobodyCanChooseWarnsAboutNothing() {
+        String openRows = "Whoever the app lets in can %s these rows.";
+
+        assertEquals(
+            List.of(openRows.formatted("see and delete")),
+            AppTableWarnings.describe(
+                linkNeed("READ,DELETE"), AppHostingTargetModel.SELF_HOSTED, AppUserAuthModeModel.NONE));
+        assertEquals(
+            List.of(openRows.formatted("see and change")),
+            AppTableWarnings.describe(
+                linkNeed("READ,UPDATE").writableColumns(List.of("title")), AppHostingTargetModel.SELF_HOSTED,
+                AppUserAuthModeModel.NONE));
+    }
+
+    @Test
     void testAnAppRunByByteChefHasNoWarnings() {
         assertEquals(
             List.of(),
@@ -97,6 +134,12 @@ class AppTableWarningsTest {
         assertEquals(
             AppTableWarnings.OPEN_ROWS.formatted("{verbs}"),
             getScreenConstant(screenTexts, "TABLE_OPEN_ROWS_SENTENCE"));
+
+        String screenLinkTexts = Files.readString(repositoryRoot().resolve(SCREEN_LINK_TEXTS_FILE));
+
+        assertEquals(
+            AppTableWarnings.OPEN_TABLE_SEARCHERS, getScreenConstant(screenLinkTexts, "OPEN_TABLE_SEARCHERS"));
+        assertEquals(AppTableWarnings.TABLE_SEARCHERS, getScreenConstant(screenLinkTexts, "TABLE_SEARCHERS"));
 
         List<String> screenVerbs = new ArrayList<>();
         Matcher matcher = SCREEN_VERB_PATTERN.matcher(screenTexts);
@@ -123,6 +166,22 @@ class AppTableWarningsTest {
         assertTrue(matcher.find(), name + " is not a text constant in " + SCREEN_TEXTS_FILE);
 
         return matcher.group(2);
+    }
+
+    private static AppTableNeedModel linkNeed(String operations) {
+        Map<String, String> linkedColumns = new LinkedHashMap<>();
+
+        linkedColumns.put("city", "STRING");
+        linkedColumns.put("name", "STRING");
+
+        AppLinkNeedModel appLinkNeedModel = new AppLinkNeedModel()
+            .tableName("customers")
+            .columns(linkedColumns)
+            .labelColumn("name");
+
+        return tableNeed(operations)
+            .writableColumns(List.of("Customer"))
+            .putLinksItem("customer", appLinkNeedModel);
     }
 
     private static Path repositoryRoot() {
