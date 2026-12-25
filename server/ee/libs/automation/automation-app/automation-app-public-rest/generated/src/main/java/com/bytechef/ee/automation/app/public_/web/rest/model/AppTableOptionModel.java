@@ -23,7 +23,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("AppTableOption")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableOptionModel {
 
   private JsonNullable<Object> id = JsonNullable.<Object>undefined();
@@ -51,11 +51,11 @@ public class AppTableOptionModel {
   }
 
   /**
-   * An integer, or a string when the id is larger than JavaScript can hold exactly.
+   * An integer, or a string when the id is beyond plus or minus 9007199254740991.
    * @return id
    */
   /* @Present */ 
-  @Schema(name = "id", description = "An integer, or a string when the id is larger than JavaScript can hold exactly.", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
+  @Schema(name = "id", description = "An integer, or a string when the id is beyond plus or minus 9007199254740991.", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
   @JsonProperty("id")
   public JsonNullable<Object> getId() {
     return id;

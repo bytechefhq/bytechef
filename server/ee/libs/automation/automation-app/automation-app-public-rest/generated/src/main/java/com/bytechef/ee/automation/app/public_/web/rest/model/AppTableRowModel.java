@@ -21,12 +21,12 @@ import java.util.HashMap;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 /**
- * A row: its id and the columns the app may read. A date is text, a number that JavaScript cannot hold exactly is text, and a link is null or an object with id, label and values.
+ * A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values.
  */
 
-@Schema(name = "AppTableRow", description = "A row: its id and the columns the app may read. A date is text, a number that JavaScript cannot hold exactly is text, and a link is null or an object with id, label and values.")
+@Schema(name = "AppTableRow", description = "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values.")
 @JsonTypeName("AppTableRow")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableRowModel {
 
   private JsonNullable<Object> id = JsonNullable.<Object>undefined();
@@ -48,11 +48,11 @@ public class AppTableRowModel {
   }
 
   /**
-   * An integer, or a string when the id is larger than JavaScript can hold exactly.
+   * An integer, or a string when the id is beyond plus or minus 9007199254740991.
    * @return id
    */
   /* @Present */ 
-  @Schema(name = "id", description = "An integer, or a string when the id is larger than JavaScript can hold exactly.", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
+  @Schema(name = "id", description = "An integer, or a string when the id is beyond plus or minus 9007199254740991.", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
   @JsonProperty("id")
   public JsonNullable<Object> getId() {
     return id;
