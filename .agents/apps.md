@@ -786,8 +786,8 @@ call that fits no need is 400 `APP_DATA_TABLE_REQUEST_INVALID`, with a text that
 **Calls without a person.** With the sign-in `NONE` or `OPTIONAL` a call can come without `X-ByteChef-User-Token`. Then only
 tables without an owner column and without a `CALLER_ID` value work. With `REQUIRED` only `GET /tables` works without a
 person, as the other discovery lists do. Who may see the rows of such a table is decided by the app, not by ByteChef: the
-instance key is enough. So every screen and command where a person fills or confirms the need, or switches sign-in off, says
-what whoever the app lets in can do. The texts are in `appTableVisitorTexts.ts` (screens), `AppTableVisitors` (promotion)
+instance key is enough. So every screen and command where a person fills or confirms the need, and the dialog that changes
+the sign-in to `NONE` or `OPTIONAL`, says what whoever the app lets in can do. The texts are in `appTableVisitorTexts.ts` (screens), `AppTableVisitors` (promotion)
 and `AppTableWarnings` (CLI, compared with the first by `AppTableWarningsTest`).
 
 **Filling the need** of a standalone app takes `DATA_TABLE_VIEW` on the table and on every linked table, and
@@ -890,11 +890,15 @@ listeners), so a refusal leaves the deployment unchanged.
   For a standalone app each table of the change also says what whoever the app lets in can do with its rows, and that it
   needs sign-in when it has an owner column or a `CALLER_ID` column and the target's sign-in is `NONE`
   (`AppTableVisitors`; an app without an instance in the target counts with the mode a new instance gets).
-- **Sign-in in the deployment review.** `appVersions` names the tables each version needs (`neededTables`: key, owner
-  column, `CALLER_ID` columns, never a constant), with the right of the version itself. The review of a deployment warns
+- **Sign-in in the deployment review.** `appVersions` names the tables each version needs (`neededTables`: key,
+  operations, owner column, `CALLER_ID` columns, never a constant), with the right of the version itself. The review of a deployment warns
   about sign-in from it, also when every need is confirmed, and that warning does not block the deployment. For a
   switched-off app the sentence goes on: "This table needs sign-in, which is switched off for this app, so its calls will
   fail once the app is switched on."
+- **A lost owner column in the deployment review.** For each table key that has an owner column in a live version
+  (`getLiveProjectVersions`, the rule of `AppLiveVersions`) and none in the new one, the review says who can then see,
+  change or delete the rows people saved as their own. It does so for apps run by ByteChef too, and doesn't block the
+  deployment.
 - **The same sentences in four places.** What visitors can do with a table is worded in `appTableVisitorTexts.ts` and
   `appLinkTexts.ts` of the client, `AppTableVisitors` of the promotion and `AppTableWarnings` of the CLI.
   `AppTableVisitorsTest` and `AppTableWarningsTest` read the constants of the client files and fail when a sentence
@@ -954,7 +958,9 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   draft), in GraphQL and in REST. They can differ from the confirmed need: a version that only adds an owner column is
   still covered by the need confirmed before. The dialog of the sign-in mode, the panel of a deployed standalone app,
   `app status` and `app confirm` therefore describe `liveNeeds`. The dialog, the panel and `app confirm` describe a row no
-  live version uses by its own need. The panel's title and details of a row stay those of the confirmed need. A filling
+  live version uses by its own need. The dialog appears for a change to `NONE` or `OPTIONAL` and says one sentence per
+  table where one is enough: what several versions open is joined, and a table that needs a person has only the sentence
+  about sign-in. The panel's title and details of a row stay those of the confirmed need. A filling
   that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
@@ -1077,7 +1083,8 @@ Where each check lives:
 - **`loadAll()`** of `useTable` (`worker/hooks.ts`) reads every row that matches the filter, 200 at a time, and throws
   above 5,000 rows (`MAXIMUM_DOWNLOAD_ROWS`). It sorts by `id` and asks for the rows with an `id` greater than the last
   one it got, not by offset, so that rows added or deleted meanwhile don't make it skip or repeat others. The order of
-  `sort` is made in the worker at the end. This rests on the server: `id` can be filtered and sorted without being a
+  `sort` is made in the worker at the end. The worker doesn't know the type of a column: it sorts by value when at least
+  one value is a JavaScript number, so a number column whose values all arrive as text is sorted as text. This rests on the server: `id` can be filtered and sorted without being a
   column of the need, also as text, and the own-rows rule applies to every page.
   `AppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
@@ -2199,7 +2206,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `app confirm`), `AutomationAppReleaseCommand` (`automation app release record|list|retry|cancel`),
   `AutomationAppInstanceCommand` (`automation app instance list|update` and the deployment-settings commands) and
   `AutomationConnectionCommand` (`automation connection list`). They share `AppCommandSupport`, `AppLinkFile` and
-  `EnvFile`. `AuthInterceptor` sends the profile's environment on every request.
+  `EnvFile`. `needs set`, `preview set` and `confirm` join a repeated option with its comma-separated list
+  (`joinValues`) and refuse a key that is listed twice. `AuthInterceptor` sends the profile's environment on every request.
 - **DEVELOPMENT only, refused locally before any request** (the server's `APP_OPERATION_DEVELOPMENT_ONLY` is the rule
   that counts): `create`, `link`, `needs set`, `needs list`, `commit set`, `preview set`, `key rotate --preview` and
   `connection list`, and the options `--app-commit` and `--app-ref`. Every other command runs in every environment.
@@ -2780,8 +2788,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
   When that version only adds an owner column, the need confirmed before still covers it. Unless `confirm` names the table
   again with `--table`, the CLI says that the table needs sign-in only in `app status` after the deployment. The review of
   the deployment in ByteChef says it before.
-- With sign-in off, going back from a version with an owner column to an older one without it opens everybody's rows to
-  visitors. When the older need is still confirmed, the review of the deployment doesn't say so.
+- A version without the owner column that a live version has opens the rows people saved as their own, and needs no new
+  confirmation when a need without that column is still confirmed. Only the review of the deployment in ByteChef warns
+  about it. A deployment changed by the CLI, the API or the assistant has no such warning; `app status` then says what
+  whoever the app lets in can do. The review compares by table key, so it also warns when the key moves to another table.
 
 ### Linked data tables
 
