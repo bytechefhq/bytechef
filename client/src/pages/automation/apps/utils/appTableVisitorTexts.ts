@@ -22,6 +22,14 @@ export const TABLE_ADD_ROWS_SENTENCE = 'Whoever the app lets in can add rows to 
 
 export const TABLE_OPEN_ROWS_SENTENCE = 'Whoever the app lets in can {verbs} these rows.';
 
+export const TABLE_SIGNED_IN_ONLY_OTHER_VERSION_SENTENCE =
+    'In another version of the app, this table works only for people who are signed in.';
+
+export const TABLE_SIGNED_IN_ONLY_SENTENCE = 'This table works only for people who are signed in.';
+
+export const TABLE_SIGN_IN_OFF_OTHER_VERSION_SENTENCE =
+    'Another version of the app needs sign-in for this table, which is switched off for this app.';
+
 export const TABLE_SIGN_IN_OFF_SENTENCE = 'This table needs sign-in, which is switched off for this app.';
 
 export const TABLE_SIGN_IN_OFF_CALLS_FAIL_SENTENCE =
@@ -35,12 +43,18 @@ export interface TableVisitorContextI {
     isSwitchedOff?: boolean;
 }
 
+const getVisitorVerbs = (operations: AppDataTableOperation[]) =>
+    VISITOR_VERBS.filter(([operation]) => operations.includes(operation)).map(([, verb]) => verb);
+
 interface DescribeTableVisitorsOptionsI extends TableVisitorContextI {
     tableNeed: TableNeedType;
 }
 
-const describeOpenRows = ({operations, ownerColumn}: TableNeedType): string[] => {
-    const verbs = VISITOR_VERBS.filter(([operation]) => operations.includes(operation)).map(([, verb]) => verb);
+export const describeOpenRows = ({
+    operations,
+    ownerColumn,
+}: Pick<TableNeedType, 'operations' | 'ownerColumn'>): string[] => {
+    const verbs = getVisitorVerbs(operations);
 
     if (ownerColumn || verbs.length === 0) {
         return [];
@@ -53,7 +67,10 @@ const describeOpenRows = ({operations, ownerColumn}: TableNeedType): string[] =>
     ];
 };
 
-const dependsOnPerson = ({ownerColumn, serverSetValues}: TableNeedType) =>
+export const dependsOnPerson = ({
+    ownerColumn,
+    serverSetValues,
+}: Pick<TableNeedType, 'ownerColumn' | 'serverSetValues'>) =>
     !!ownerColumn || serverSetValues.some(({type}) => type === AppServerSetValueType.CallerId);
 
 export const describeTableVisitors = ({

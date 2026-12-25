@@ -3,12 +3,22 @@ import {
     AppMissingNeedsQuery,
     AppNeedKind,
     AppServerSetValueType,
+    AppUserAuthMode,
     ColumnType,
 } from '@/shared/middleware/graphql';
 
-import {AppLinkTextI, describeMovedLinks, getTableLinkTexts} from './appLinkTexts';
+import {AppLinkTextI, describeMovedLinks, getTableLinkTexts, toDistinctTexts} from './appLinkTexts';
 import {AppNeedGroupType, AppNeedsType, AppTableNeedType, AppWorkflowNeedType} from './appNeeds';
-import {TableVisitorContextI, getTableVisitorTexts} from './appTableVisitorTexts';
+import {
+    TABLE_SIGNED_IN_ONLY_OTHER_VERSION_SENTENCE,
+    TABLE_SIGNED_IN_ONLY_SENTENCE,
+    TABLE_SIGN_IN_OFF_OTHER_VERSION_SENTENCE,
+    TABLE_SIGN_IN_OFF_SENTENCE,
+    TableVisitorContextI,
+    dependsOnPerson,
+    describeOpenRows,
+    getTableVisitorTexts,
+} from './appTableVisitorTexts';
 
 export type MissingAppNeedType = AppMissingNeedsQuery['appMissingNeeds'][number];
 
@@ -144,28 +154,47 @@ export interface TableVisitorsI {
     texts: AppLinkTextI[];
 }
 
+const describeTableUnderSignIn = (tableNeeds: AppTableNeedType[], userAuthMode: AppUserAuthMode): AppLinkTextI[] => {
+    const openNeeds = tableNeeds.filter((tableNeed) => !dependsOnPerson(tableNeed));
+
+    const openTexts = toDistinctTexts([
+        ...describeOpenRows({
+            operations: openNeeds.flatMap(({operations}) => operations),
+            ownerColumn: null,
+        }).map((text) => ({text, warning: true})),
+        ...openNeeds.flatMap((openNeed) => getTableLinkTexts(openNeed, [], true)),
+    ]);
+
+    if (openNeeds.length === tableNeeds.length) {
+        return openTexts;
+    }
+
+    const signInOff = userAuthMode === AppUserAuthMode.None;
+
+    const [signInSentence, otherVersionSentence] = signInOff
+        ? [TABLE_SIGN_IN_OFF_SENTENCE, TABLE_SIGN_IN_OFF_OTHER_VERSION_SENTENCE]
+        : [TABLE_SIGNED_IN_ONLY_SENTENCE, TABLE_SIGNED_IN_ONLY_OTHER_VERSION_SENTENCE];
+
+    return [...openTexts, {text: openTexts.length > 0 ? otherVersionSentence : signInSentence, warning: signInOff}];
+};
+
 export const getConfirmedTableVisitors = (
     confirmedNeeds: AppConfirmedNeedsQuery['appConfirmedNeeds']['needs'],
-    visitorContext: TableVisitorContextI
+    userAuthMode: AppUserAuthMode
 ): TableVisitorsI[] => {
-    const textsByKey = new Map<string, Map<string, AppLinkTextI>>();
+    const tableNeedsByKey = new Map<string, AppTableNeedType[]>();
 
     confirmedNeeds
         .filter(({kind}) => kind === AppNeedKind.Table)
-        .flatMap(({key, liveNeeds, need}) => getUsedNeeds({liveNeeds, need}).map((usedNeed) => ({key, usedNeed})))
-        .forEach(({key, usedNeed}) => {
-            const texts = textsByKey.get(key) ?? new Map<string, AppLinkTextI>();
-            const tableNeed = {kind: AppNeedKind.Table, linkColumn: null, need: usedNeed};
+        .forEach((confirmedNeed) => {
+            const usedNeeds = getUsedNeeds(confirmedNeed).map(
+                (usedNeed) => fromConfirmedAppNeed(AppNeedKind.Table, usedNeed).need as AppTableNeedType
+            );
 
-            [
-                ...getMissingNeedVisitorTexts(tableNeed, visitorContext),
-                ...getMissingNeedLinkTexts(tableNeed, visitorContext.isStandalone),
-            ].forEach((tableText) => texts.set(tableText.text, tableText));
-
-            textsByKey.set(key, texts);
+            tableNeedsByKey.set(confirmedNeed.key, [...(tableNeedsByKey.get(confirmedNeed.key) ?? []), ...usedNeeds]);
         });
 
-    return [...textsByKey]
-        .map(([key, texts]) => ({key, texts: [...texts.values()]}))
+    return [...tableNeedsByKey]
+        .map(([key, tableNeeds]) => ({key, texts: describeTableUnderSignIn(tableNeeds, userAuthMode)}))
         .filter(({texts}) => texts.length > 0);
 };
