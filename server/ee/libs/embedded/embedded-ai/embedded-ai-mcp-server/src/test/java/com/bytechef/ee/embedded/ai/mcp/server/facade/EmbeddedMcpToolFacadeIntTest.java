@@ -15,6 +15,7 @@ import static com.bytechef.ee.embedded.ai.mcp.server.facade.EmbeddedMcpToolCallb
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -70,6 +71,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
@@ -94,6 +96,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
@@ -878,6 +881,240 @@ class EmbeddedMcpToolFacadeIntTest {
     }
 
     @Test
+    void testClusterElementToolListsTheAccountsOfAUserWithSeveral() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work", "Private");
+
+        Map<String, Object> inputSchema = getInputSchema(getListedClusterElementToolCallback(mcpTool));
+
+        assertThat(inputSchema)
+            .extractingByKey("properties", MAP)
+            .extractingByKey("account", MAP)
+            .containsEntry("enum", List.of("Work", "Private"));
+        assertThat(inputSchema).containsEntry("required", List.of("account"));
+    }
+
+    @Test
+    void testClusterElementToolOfAUserWithOneAccountHasNoAccountField() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work");
+
+        assertThat(getInputSchema(getListedClusterElementToolCallback(mcpTool)))
+            .extractingByKey("properties", MAP)
+            .isEmpty();
+    }
+
+    @Test
+    void testClusterElementToolRunsWithTheChosenAccount() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        List<Long> connectionIds = insertAccounts(mcpTool, true, "Work", "Private");
+
+        getListedClusterElementToolCallback(mcpTool).call("{\"account\": \"Work\", \"text\": \"hi\"}");
+
+        ArgumentCaptor<Map<String, Object>> parametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("httpClient"), eq(1), eq("post"), parametersArgumentCaptor.capture(), eq(connectionIds.getFirst()),
+            anyLong(), eq(PlatformType.EMBEDDED));
+
+        assertThat(parametersArgumentCaptor.getValue())
+            .containsEntry("text", "hi")
+            .doesNotContainKey("account");
+    }
+
+    @Test
+    void testClusterElementToolAsksWhichAccountInsteadOfGuessing() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work", "Private");
+
+        ToolCallback toolCallback = getListedClusterElementToolCallback(mcpTool);
+
+        assertAccountRequired(toolCallback.call("{}"), "Work", "Private");
+        assertAccountRequired(toolCallback.call("{\"account\": \"Holiday\"}"), "Work", "Private");
+    }
+
+    @Test
+    void testClusterElementToolAsksWhichAccountWhenASecondOneWasConnectedAfterListing() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work");
+
+        ToolCallback toolCallback = getListedClusterElementToolCallback(mcpTool);
+
+        long integrationInstanceId = insertAccount("Private", 1);
+
+        mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
+            integrationInstanceId, Objects.requireNonNull(mcpTool.getId()), true);
+
+        assertAccountRequired(toolCallback.call("{}"), "Work", "Private");
+    }
+
+    @Test
+    void testClusterElementToolDoesNotUseTheRemainingAccountInPlaceOfADisconnectedOne() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work", "Private");
+
+        ToolCallback toolCallback = getListedClusterElementToolCallback(mcpTool);
+
+        jdbcTemplate.update(
+            "UPDATE integration_instance SET enabled = false WHERE connection_id IN " +
+                "(SELECT id FROM connection WHERE name = 'Work')");
+
+        assertAccountRequired(toolCallback.call("{\"account\": \"Work\"}"), "Private");
+    }
+
+    @Test
+    void testClusterElementToolLeavesOutAccountsItIsSwitchedOffFor() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work");
+        insertAccount("Private", 1);
+
+        ToolCallback toolCallback = getListedClusterElementToolCallback(mcpTool);
+
+        assertThat(getInputSchema(toolCallback))
+            .extractingByKey("properties", MAP)
+            .extractingByKey("account", MAP)
+            .containsEntry("enum", List.of("Work"));
+        assertAccountRequired(toolCallback.call("{\"account\": \"Private\"}"), "Work");
+    }
+
+    @Test
+    void testClusterElementToolTellsAccountsWithTheSameNameApart() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work", "Work");
+
+        List<Long> integrationInstanceIds = jdbcTemplate.queryForList(
+            "SELECT id FROM integration_instance ORDER BY id", Long.class);
+
+        assertThat(getInputSchema(getListedClusterElementToolCallback(mcpTool)))
+            .extractingByKey("properties", MAP)
+            .extractingByKey("account", MAP)
+            .containsEntry(
+                "enum",
+                integrationInstanceIds.stream()
+                    .map(id -> "Work (id " + id + ")")
+                    .toList());
+    }
+
+    @Test
+    void testClusterElementToolKeepsItsOwnAccountParameter() {
+        McpTool mcpTool = saveMcpTool(
+            "post", Map.of("account", new FromAiResult("account", "STRING", null, null, null, false)), true);
+
+        List<Long> connectionIds = insertAccounts(mcpTool, true, "Work", "Private");
+
+        ToolCallback toolCallback = getListedClusterElementToolCallback(mcpTool);
+
+        assertThat(getInputSchema(toolCallback))
+            .extractingByKey("properties", MAP)
+            .containsKeys("account", "connectedAccount");
+
+        toolCallback.call("{\"account\": \"4711\", \"connectedAccount\": \"Private\"}");
+
+        ArgumentCaptor<Map<String, Object>> parametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("httpClient"), eq(1), eq("post"), parametersArgumentCaptor.capture(), eq(connectionIds.getLast()),
+            anyLong(), eq(PlatformType.EMBEDDED));
+
+        assertThat(parametersArgumentCaptor.getValue())
+            .containsEntry("account", "4711")
+            .doesNotContainKey("connectedAccount");
+    }
+
+    @Test
+    void testWorkflowToolRunsWithTheChosenAccount() {
+        ToolCallback firstToolCallback = getConnectedWorkflowToolCallback(List.of());
+
+        assertThat(firstToolCallback).isNotNull();
+
+        long secondIntegrationInstanceId = insertSecondWorkflowAccount("Private");
+
+        assertAccountRequired(firstToolCallback.call("{}"), "myComponent", "Private");
+
+        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(1L);
+        when(jobCompletionAwaiter.await(anyLong(), any()))
+            .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
+
+        firstToolCallback.call("{\"account\": \"Private\"}");
+
+        ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(principalJobFacade).createJob(
+            jobParametersArgumentCaptor.capture(), eq(secondIntegrationInstanceId), eq(PlatformType.EMBEDDED));
+
+        JobParametersDTO jobParametersDTO = jobParametersArgumentCaptor.getValue();
+
+        assertThat(jobParametersDTO.getInputs())
+            .extractingByKey(NEW_WORKFLOW_CALL_TRIGGER_NAME, MAP)
+            .doesNotContainKey("account");
+    }
+
+    @Test
+    void testConnectAnotherAccountToolGivesALinkThatOpensOnANewConnection() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertAccounts(mcpTool, true, "Work");
+
+        long integrationId = selectId("SELECT id FROM integration");
+
+        jdbcTemplate.update("UPDATE integration SET allow_multiple_instances = true");
+
+        when(jwtTokenService.generateJwtToken(
+            eq(CONNECTED_EXTERNAL_USER_ID), eq(integrationId), eq(Environment.PRODUCTION.ordinal()), eq(mcpServerId),
+            eq("tenant"))).thenReturn("token");
+
+        ToolCallback toolCallback = embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
+            mcpServerId, Set.of(integrationId), CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+
+        assertThat(toolCallback).isNotNull();
+        assertThat(getInputSchema(toolCallback))
+            .extractingByKey("properties", MAP)
+            .extractingByKey("app", MAP)
+            .containsEntry("enum", List.of("httpClient"));
+
+        assertThat(readResult(toolCallback.call("{\"app\": \"httpClient\"}")))
+            .doesNotContainKey("error")
+            .containsEntry("setupUrl", "http://localhost:8080/connect.html?token=token&newConnection=true");
+        assertThatThrownBy(() -> toolCallback.call("{\"app\": \"other\"}"))
+            .hasMessageContaining("httpClient");
+    }
+
+    @Test
+    void testConnectAnotherAccountToolIsOfferedOnlyWhereItHelps() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        insertConnectedUser();
+
+        long integrationId = insertIntegration("httpClient");
+
+        jdbcTemplate.update("UPDATE integration SET allow_multiple_instances = true");
+
+        assertThat(getConnectAnotherAccountToolCallback(integrationId, CONNECTED_EXTERNAL_USER_ID))
+            .as("nothing connected yet: the app's own tools give the link")
+            .isNull();
+
+        mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
+            insertAccount("Work", 0), Objects.requireNonNull(mcpTool.getId()), true);
+
+        assertThat(getConnectAnotherAccountToolCallback(integrationId, CONNECTED_EXTERNAL_USER_ID)).isNotNull();
+        assertThat(getConnectAnotherAccountToolCallback(integrationId, null)).isNull();
+
+        jdbcTemplate.update("UPDATE integration SET allow_multiple_instances = false");
+
+        assertThat(getConnectAnotherAccountToolCallback(integrationId, CONNECTED_EXTERNAL_USER_ID))
+            .as("the integration allows one connection")
+            .isNull();
+    }
+
+    @Test
     void testListedClusterElementToolOffersTheOptionsOfTheConnectionOfItsIntegrationInstance() {
         McpTool mcpTool = saveMcpTool("post", CHANNEL_TOOL_PARAMETERS, true);
 
@@ -1248,10 +1485,10 @@ class EmbeddedMcpToolFacadeIntTest {
             """
                 INSERT INTO connection (name, component_name, environment, connection_version, parameters,
                     credential_status, type, created_date, created_by, last_modified_date, last_modified_by, version)
-                VALUES ('myComponent', 'myComponent', ?, 1, '{}', 0, 0, now(), 'system', now(), 'system', 0)
+                VALUES ('myComponent', 'myComponent', ?, 1, ?, 0, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
-            environment);
+            environment, encryption.encrypt("{}"));
 
         long integrationId = insert(
             """
@@ -1421,15 +1658,115 @@ class EmbeddedMcpToolFacadeIntTest {
             CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION.ordinal());
     }
 
+    private void assertAccountRequired(String result, String... accountNames) {
+        assertThat(readResult(result))
+            .containsEntry("error", "account_required")
+            .containsEntry("accounts", List.of(accountNames));
+
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            any(), anyInt(), any(), any(), any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+    }
+
+    private Map<String, Object> getInputSchema(ToolCallback toolCallback) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return readResult(toolDefinition.inputSchema());
+    }
+
+    private ToolCallback getListedClusterElementToolCallback(McpTool mcpTool) {
+        mockPostClusterElementDefinition();
+
+        ToolCallback toolCallback = embeddedMcpToolFacade.getFunctionToolCallback(
+            mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+
+        assertThat(toolCallback).isNotNull();
+
+        return toolCallback;
+    }
+
+    private @Nullable ToolCallback getConnectAnotherAccountToolCallback(
+        long integrationId, @Nullable String externalUserId) {
+
+        return embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
+            mcpServerId, Set.of(integrationId), externalUserId, Environment.PRODUCTION, "tenant");
+    }
+
+    private long insertAccount(String name, int createdMinutesFromNow) {
+        long connectionId = insertConnection();
+
+        jdbcTemplate.update("UPDATE connection SET name = ? WHERE id = ?", name, connectionId);
+
+        return insertIntegrationInstance(
+            selectId("SELECT MIN(id) FROM integration"), selectId("SELECT MIN(id) FROM connected_user"),
+            connectionId, createdMinutesFromNow);
+    }
+
+    private List<Long> insertAccounts(McpTool mcpTool, boolean toolEnabled, String... names) {
+        insertConnectedUser();
+        insertIntegration("httpClient");
+
+        for (int i = 0; i < names.length; i++) {
+            mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
+                insertAccount(names[i], i), Objects.requireNonNull(mcpTool.getId()), toolEnabled);
+        }
+
+        return jdbcTemplate.queryForList("SELECT connection_id FROM integration_instance ORDER BY id", Long.class);
+    }
+
+    private long insertSecondWorkflowAccount(String name) {
+        long connectionId = insertConnection();
+
+        jdbcTemplate.update("UPDATE connection SET name = ? WHERE id = ?", name, connectionId);
+
+        long secondIntegrationInstanceId = insert(
+            """
+                INSERT INTO integration_instance (integration_instance_configuration_id, connected_user_id,
+                    connection_id, enabled, created_date, created_by, last_modified_date, last_modified_by, version)
+                SELECT integration_instance_configuration_id, connected_user_id, ?, true, now() + interval '1 minute',
+                    'system', now(), 'system', 0
+                FROM integration_instance WHERE id = ?
+                RETURNING id
+                """,
+            connectionId, integrationInstanceId);
+
+        jdbcTemplate.update(
+            """
+                INSERT INTO integration_instance_workflow (integration_instance_id,
+                    integration_instance_configuration_workflow_id, inputs, enabled, created_date, created_by,
+                    last_modified_date, last_modified_by, version)
+                SELECT ?, integration_instance_configuration_workflow_id, inputs, enabled, now(), 'system', now(),
+                    'system', 0
+                FROM integration_instance_workflow WHERE integration_instance_id = ?
+                """,
+            secondIntegrationInstanceId, integrationInstanceId);
+        jdbcTemplate.update(
+            """
+                INSERT INTO mcp_integration_instance_workflow (integration_instance_id,
+                    mcp_integration_instance_configuration_workflow_id, enabled, created_date, created_by,
+                    last_modified_date, last_modified_by, version)
+                SELECT ?, mcp_integration_instance_configuration_workflow_id, enabled, now(), 'system', now(),
+                    'system', 0
+                FROM mcp_integration_instance_workflow WHERE integration_instance_id = ?
+                """,
+            secondIntegrationInstanceId, integrationInstanceId);
+
+        return secondIntegrationInstanceId;
+    }
+
+    private long selectId(String sql) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(sql, Long.class));
+    }
+
     private long insertConnection() {
         return insert(
             """
                 INSERT INTO connection (name, component_name, environment, connection_version, parameters,
                     credential_status, type, created_date, created_by, last_modified_date, last_modified_by, version)
-                VALUES ('httpClient', 'httpClient', ?, 1, '{}', 0, 0, now(), 'system', now(), 'system', 0)
+                VALUES ('httpClient', 'httpClient', ?, 1, ?, 0, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
-            Environment.PRODUCTION.ordinal());
+            Environment.PRODUCTION.ordinal(), encryption.encrypt("{}"));
     }
 
     private long insertIntegration(String name) {
@@ -1531,7 +1868,7 @@ class EmbeddedMcpToolFacadeIntTest {
             ClusterElementDefinitionService clusterElementDefinitionService,
             ComponentDefinitionService componentDefinitionService,
             ConnectedUserMcpAutomationResolver connectedUserMcpAutomationResolver,
-            ConnectedUserService connectedUserService, Evaluator evaluator,
+            ConnectedUserService connectedUserService, ConnectionService connectionService, Evaluator evaluator,
             IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
             IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
             IntegrationInstanceService integrationInstanceService,
@@ -1552,7 +1889,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
             return new EmbeddedMcpToolFacade(
                 clusterElementDefinitionFacade, clusterElementDefinitionService, componentDefinitionService,
-                connectedUserMcpAutomationResolver, connectedUserService, evaluator,
+                connectedUserMcpAutomationResolver, connectedUserService, connectionService, evaluator,
                 integrationInstanceConfigurationService, integrationInstanceConfigurationWorkflowService,
                 integrationInstanceService, integrationInstanceWorkflowService, integrationService,
                 jobCompletionAwaiter, jwtTokenService, mcpAutomationProjectConfigurationWorkflowService,

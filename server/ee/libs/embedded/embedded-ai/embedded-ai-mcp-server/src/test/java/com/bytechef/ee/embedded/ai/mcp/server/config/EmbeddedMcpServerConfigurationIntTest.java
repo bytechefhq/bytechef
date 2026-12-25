@@ -40,6 +40,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.external.invocation.config.ExternalInvocationConfiguration;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -50,8 +51,10 @@ import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
@@ -74,7 +77,7 @@ class EmbeddedMcpServerConfigurationIntTest {
     private static final List<Class<?>> MOCKED_DEPENDENCY_TYPES = List.of(
         ApplicationProperties.class, ClusterElementDefinitionFacade.class, ClusterElementDefinitionService.class,
         ComponentDefinitionService.class, ConnectedUserMcpAutomationResolver.class, ConnectedUserService.class,
-        EnvironmentService.class, Evaluator.class,
+        ConnectionService.class, EnvironmentService.class, Evaluator.class,
         IntegrationInstanceConfigurationService.class, IntegrationInstanceConfigurationWorkflowService.class,
         IntegrationInstanceService.class, IntegrationInstanceWorkflowService.class, IntegrationService.class,
         JobCompletionAwaiter.class, JwtTokenService.class, McpAutomationProjectConfigurationService.class,
@@ -177,11 +180,54 @@ class EmbeddedMcpServerConfigurationIntTest {
         assertThat(tool.meta()).isNull();
     }
 
+    @Test
+    void testConnectAnotherAccountToolIsAddedForTheIntegrationsOfTheListedTools() {
+        ToolCallback connectAnotherAccountToolCallback = createToolCallback("CONNECT_ANOTHER_ACCOUNT");
+        List<Set<Long>> requestedIntegrationIds = new ArrayList<>();
+
+        List<ToolCallback> toolCallbacks = EmbeddedMcpServerConfiguration.addConnectAnotherAccountTool(
+            List.of(
+                EmbeddedMcpToolCallback.ofIntegration(createToolCallback("first"), 7),
+                EmbeddedMcpToolCallback.ofIntegration(createToolCallback("second"), 7), createToolCallback("plain")),
+            integrationIds -> {
+                requestedIntegrationIds.add(integrationIds);
+
+                return connectAnotherAccountToolCallback;
+            });
+
+        assertThat(requestedIntegrationIds).containsExactly(Set.of(7L));
+        assertThat(toolCallbacks).hasSize(4)
+            .last()
+            .isSameAs(connectAnotherAccountToolCallback);
+    }
+
+    @Test
+    void testConnectAnotherAccountToolIsLeftOutWhenItIsNotOfferedOrItsNameIsTaken() {
+        List<ToolCallback> toolCallbacks = List.of(
+            EmbeddedMcpToolCallback.ofIntegration(createToolCallback("CONNECT_ANOTHER_ACCOUNT"), 7));
+
+        assertThat(
+            EmbeddedMcpServerConfiguration.addConnectAnotherAccountTool(
+                toolCallbacks, integrationIds -> createToolCallback("CONNECT_ANOTHER_ACCOUNT")))
+                    .isEqualTo(toolCallbacks);
+
+        List<ToolCallback> otherToolCallbacks = List.of(
+            EmbeddedMcpToolCallback.ofIntegration(createToolCallback("first"), 7));
+
+        assertThat(
+            EmbeddedMcpServerConfiguration.addConnectAnotherAccountTool(otherToolCallbacks, integrationIds -> null))
+                .isEqualTo(otherToolCallbacks);
+    }
+
+    private static ToolCallback createToolCallback() {
+        return createToolCallback("myTool");
+    }
+
     @SuppressWarnings({
         "rawtypes", "unchecked"
     })
-    private static ToolCallback createToolCallback() {
-        return FunctionToolCallback.builder("myTool", (Map<String, Object> input) -> "ok")
+    private static ToolCallback createToolCallback(String name) {
+        return FunctionToolCallback.builder(name, (Map<String, Object> input) -> "ok")
             .inputType(Map.class)
             .description("My tool")
             .build();
