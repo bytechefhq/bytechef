@@ -1078,6 +1078,7 @@ export type AppNeededTable = {
   __typename?: 'AppNeededTable';
   callerIdColumns: Array<Scalars['String']['output']>;
   key: Scalars['String']['output'];
+  operations: Array<AppDataTableOperation>;
   ownerColumn?: Maybe<Scalars['String']['output']>;
 };
 
