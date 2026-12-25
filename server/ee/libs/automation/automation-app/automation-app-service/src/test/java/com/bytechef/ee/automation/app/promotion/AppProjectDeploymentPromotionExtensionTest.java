@@ -13,6 +13,8 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -20,6 +22,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AppProjectDeploymentPromotionExtensionTest {
 
+    private static final AppTableVisitors BYTECHEF_VISITORS = new AppTableVisitors(false, false);
     private static final TableNeed ITEMS_NEED = new TableNeed(
         "items", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of());
 
@@ -88,7 +92,7 @@ class AppProjectDeploymentPromotionExtensionTest {
             Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
             Map.of("supplier", supplierLink, "customer", customerLink));
 
-        assertThat(AppProjectDeploymentPromotionExtension.describeTableNeed("table requests", need))
+        assertThat(AppProjectDeploymentPromotionExtension.describeTableNeed("table requests", need, BYTECHEF_VISITORS))
             .isEqualTo(
                 "table requests (column customer also shows name of its entry in \"customers\"; "
                     + "column supplier also shows title of its entry in \"suppliers\")");
@@ -96,8 +100,81 @@ class AppProjectDeploymentPromotionExtensionTest {
 
     @Test
     void testATableNeedWithoutLinksKeepsItsLabel() {
-        assertThat(AppProjectDeploymentPromotionExtension.describeTableNeed("table items", ITEMS_NEED))
-            .isEqualTo("table items");
+        assertThat(
+            AppProjectDeploymentPromotionExtension.describeTableNeed("table items", ITEMS_NEED, BYTECHEF_VISITORS))
+                .isEqualTo("table items");
+    }
+
+    @Test
+    void testAStandaloneAppSaysWhatWhoeverItLetsInCanDoWithTheRows() {
+        assertThat(describeForVisitors(Set.of(AppDataTableOperation.READ), null, Map.of(), true))
+            .isEqualTo("table requests (whoever the app lets in can see these rows)");
+        assertThat(describeForVisitors(Set.of(AppDataTableOperation.values()), null, Map.of(), true))
+            .isEqualTo("table requests (whoever the app lets in can see, add, change and delete these rows)");
+        assertThat(
+            describeForVisitors(
+                Set.of(AppDataTableOperation.DELETE, AppDataTableOperation.UPDATE), null, Map.of(), false))
+                    .isEqualTo("table requests (whoever the app lets in can change and delete these rows)");
+        assertThat(describeForVisitors(Set.of(AppDataTableOperation.CREATE), null, Map.of(), false))
+            .isEqualTo("table requests (whoever the app lets in can add rows to this table)");
+        assertThat(describeForVisitors(Set.of(), null, Map.of(), true)).isEqualTo("table requests");
+    }
+
+    @Test
+    void testATableThatDependsOnThePersonNeedsSignInOnlyWhereItIsSwitchedOff() {
+        String signIn = "this table needs sign-in, which is switched off for this app";
+
+        Map<String, AppServerSetValue> callerId = Map.of(
+            "created_by", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null));
+        Map<String, AppServerSetValue> constant = Map.of(
+            "status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "new"));
+
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.CREATE);
+
+        assertThat(describeForVisitors(operations, "owner_id", Map.of(), true))
+            .isEqualTo("table requests (" + signIn + ")");
+        assertThat(describeForVisitors(operations, "owner_id", Map.of(), false)).isEqualTo("table requests");
+        assertThat(describeForVisitors(operations, null, callerId, true))
+            .isEqualTo("table requests (whoever the app lets in can add rows to this table; " + signIn + ")");
+        assertThat(describeForVisitors(operations, null, constant, true))
+            .isEqualTo("table requests (whoever the app lets in can add rows to this table)");
+    }
+
+    @Test
+    void testTheSearchOfALinkNamesWhoeverTheAppLetsInUnlessTheTableHasAnOwnerColumn() {
+        LinkNeed link = new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name");
+
+        AppTableVisitors visitors = new AppTableVisitors(true, false);
+
+        assertThat(
+            AppProjectDeploymentPromotionExtension.describeTableNeed(
+                "table requests", linkedNeed(null, link), visitors))
+                    .isEqualTo(
+                        "table requests (whoever the app lets in can add rows to this table; "
+                            + "whoever the app lets in can search and see every entry in \"customers\": name)");
+        assertThat(
+            AppProjectDeploymentPromotionExtension.describeTableNeed(
+                "table requests", linkedNeed("owner_id", link), visitors))
+                    .isEqualTo(
+                        "table requests (everyone who can use the app can search and see every entry in "
+                            + "\"customers\": name)");
+    }
+
+    private static String describeForVisitors(
+        Set<AppDataTableOperation> operations, @Nullable String ownerColumn,
+        Map<String, AppServerSetValue> serverSetValues, boolean signInOff) {
+
+        return AppProjectDeploymentPromotionExtension.describeTableNeed(
+            "table requests",
+            new TableNeed(
+                "requests", Map.of("title", ColumnType.STRING), operations, ownerColumn, List.of(), serverSetValues),
+            new AppTableVisitors(true, signInOff));
+    }
+
+    private static TableNeed linkedNeed(@Nullable String ownerColumn, LinkNeed link) {
+        return new TableNeed(
+            "requests", Map.of("customer", ColumnType.LINK), Set.of(AppDataTableOperation.CREATE), ownerColumn,
+            List.of("customer"), Map.of(), Map.of("customer", link));
     }
 
     private static String describeRequests(Set<AppDataTableOperation> operations, List<String> writableColumns) {
@@ -108,7 +185,8 @@ class AppProjectDeploymentPromotionExtensionTest {
             "table requests",
             new TableNeed(
                 "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK), operations, null,
-                writableColumns, Map.of(), Map.of("customer", link)));
+                writableColumns, Map.of(), Map.of("customer", link)),
+            BYTECHEF_VISITORS);
     }
 
     private static String hashItems(Map<String, Long> linkedDataTableIds) {

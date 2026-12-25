@@ -812,6 +812,12 @@ listeners), so a refusal leaves the deployment unchanged.
   which apps are created, updated or leave the version, and which needs somebody still has to confirm in the target. A
   table that the same promotion creates is shown as such. It confirms nothing and copies no filling, and promoting a
   version with apps needs `APP_DEPLOY` in the target environment.
+  For a standalone app each table of the change also says what whoever the app lets in can do with its rows, and that it
+  needs sign-in when it has an owner column or a `CALLER_ID` column and the target's sign-in is `NONE`
+  (`AppTableVisitors`; an app without an instance in the target counts with the mode a new instance gets).
+- **Sign-in in the deployment review.** `appVersions` names the tables each version needs (`neededTables`: key, owner
+  column, `CALLER_ID` columns, never a constant), with the right of the version itself. The review of a deployment warns
+  about sign-in from it, also when every need is confirmed, and that warning does not block the deployment.
 
 ## The preview
 

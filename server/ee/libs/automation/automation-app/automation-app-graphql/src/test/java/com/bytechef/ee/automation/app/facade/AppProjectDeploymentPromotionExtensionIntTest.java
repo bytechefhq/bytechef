@@ -39,6 +39,8 @@ import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -879,6 +881,60 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
             "Newly uses in Staging without anyone being asked, as it is already confirmed there: "
                 + "table requests (column customer also shows name of its entry in \"customers\"; "
                 + "everyone who can use the app can search and see every entry in \"customers\": name)");
+    }
+
+    @Test
+    void testAStandaloneAppSaysWhatVisitorsCanDoWithAMissingAGainedAndAFilledTableAndThatItNeedsSignIn() {
+        long stagingDataTableId = 7002L;
+        String signInSentence = "this table needs sign-in, which is switched off for this app";
+
+        stubTable(
+            stagingDataTableId, "requests", new ColumnSpec("title", ColumnType.STRING),
+            new ColumnSpec("owner_id", ColumnType.STRING), new ColumnSpec("created_by", ColumnType.STRING));
+
+        TableNeed ownedNeed = new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "owner_id", ColumnType.STRING),
+            Set.of(AppDataTableOperation.READ), "owner_id", List.of(), Map.of());
+        TableNeed stampedNeed = new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "created_by", ColumnType.STRING),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("title"),
+            Map.of("created_by", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)));
+
+        long appId = createStandaloneApp("Portal");
+
+        int ownedVersion = publishTableNeeds(appId, Map.of("requests", ownedNeed));
+
+        long sourceProjectDeploymentId = deploy(ownedVersion, Environment.DEVELOPMENT);
+
+        assertThat(getAppInstance(appId, sourceProjectDeploymentId).getUserAuthMode()).isEqualTo(AppUserAuthMode.NONE);
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Starts switched off in Staging. May newly use in Staging once confirmed there: table requests ("
+                + signInSentence + ")");
+
+        long targetAppInstanceId = getAppInstance(appId, promote(sourceProjectDeploymentId, null)).getId();
+
+        int stampedVersion = publishTableNeeds(appId, Map.of("requests", stampedNeed));
+
+        changeVersion(sourceProjectDeploymentId, stampedVersion);
+
+        confirmRequests(targetAppInstanceId, stampedVersion, stagingDataTableId);
+
+        String stamped = "table requests (whoever the app lets in can see and add these rows; " + signInSentence + ")";
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Newly uses in Staging without anyone being asked, as it is already confirmed there: " + stamped);
+
+        promote(sourceProjectDeploymentId, null);
+
+        changeVersion(sourceProjectDeploymentId, publishTableNeeds(appId, Map.of("requests", stampedNeed)));
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail())
+            .isEqualTo("Filled in Staging: " + stamped);
+
+        appInstanceService.updateUserAuth(targetAppInstanceId, AppUserAuthMode.REQUIRED, "target-client");
+
+        assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
+            "Filled in Staging: table requests (whoever the app lets in can see and add these rows)");
     }
 
     private void confirmRequests(long appInstanceId, int projectVersion, long dataTableId) {
