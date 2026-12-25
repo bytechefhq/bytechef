@@ -278,7 +278,10 @@ Before you publish an app that uses data tables:
 - **Without a deployment connection, adding or removing an owner column on a table in use stops its calls** between the
   two steps, new code and new version. To avoid the gap, add a second key for the same table with the owner column,
   switch the version in ByteChef first, then the code, and remove the old key in a later version. The old key must not
-  write the owner column, or its callers could choose the owner of a row.
+  write the owner column, or its callers could choose the owner of a row. It still opens all rows until the version
+  without it is live.
+- **Rows written before a table got its owner column have no owner,** so nobody sees them through `own` until somebody
+  fills the column.
 - **`own.options` returns all rows of the linked table,** not only those of the person.
 - **All visitors without a sign-in share one limit of calls per minute,** 600 for each app instance unless your ByteChef
   server sets another; a signed-in person has a limit of their own. Keep what a public page shows for a while instead of
