@@ -2297,6 +2297,9 @@ components:
           type: "boolean"
         acceptedNeeds:
           $ref: "#/components/schemas/AppNeeds"
+        acceptedNeedsSha256:
+          description: "The hash of the accepted needs, which setAppPreviewChoices takes."
+          type: "string"
         sourceSha256:
           type: "string"
         sourceAccepted:
@@ -2439,6 +2442,11 @@ components:
           description: "The deployment of the app's own project whose workflows the preview calls. Absent clears it."
           type: "integer"
           format: "int64"
+        acceptedNeedsSha256:
+          description: "The acceptedNeedsSha256 of the draft whose needs the choices were made for. When the accepted\
+            \ needs have another hash by now, nothing is saved and the answer is 409 APP_NEEDS_CHANGED. Absent skips\
+            \ the check."
+          type: "string"
     AppPreview:
       description: "The preview of an app."
       type: "object"
