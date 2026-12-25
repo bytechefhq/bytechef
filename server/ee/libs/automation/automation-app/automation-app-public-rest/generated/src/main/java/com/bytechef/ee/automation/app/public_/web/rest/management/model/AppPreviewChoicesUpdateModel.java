@@ -23,12 +23,14 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppPreviewChoicesUpdate", description = "What fills the needs of an app's preview.")
 @JsonTypeName("AppPreviewChoicesUpdate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:11:27.824383+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppPreviewChoicesUpdateModel {
 
   private AppNeedChoicesModel choices;
 
   private @Nullable Long workflowProjectDeploymentId;
+
+  private @Nullable String acceptedNeedsSha256;
 
   public AppPreviewChoicesUpdateModel() {
     super();
@@ -83,6 +85,27 @@ public class AppPreviewChoicesUpdateModel {
     this.workflowProjectDeploymentId = workflowProjectDeploymentId;
   }
 
+  public AppPreviewChoicesUpdateModel acceptedNeedsSha256(@Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+    return this;
+  }
+
+  /**
+   * The acceptedNeedsSha256 of the draft whose needs the choices were made for. When the accepted needs have another hash by now, nothing is saved and the answer is 409 APP_NEEDS_CHANGED. Absent skips the check.
+   * @return acceptedNeedsSha256
+   */
+  
+  @Schema(name = "acceptedNeedsSha256", description = "The acceptedNeedsSha256 of the draft whose needs the choices were made for. When the accepted needs have another hash by now, nothing is saved and the answer is 409 APP_NEEDS_CHANGED. Absent skips the check.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("acceptedNeedsSha256")
+  public @Nullable String getAcceptedNeedsSha256() {
+    return acceptedNeedsSha256;
+  }
+
+  @JsonProperty("acceptedNeedsSha256")
+  public void setAcceptedNeedsSha256(@Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -93,12 +116,13 @@ public class AppPreviewChoicesUpdateModel {
     }
     AppPreviewChoicesUpdateModel appPreviewChoicesUpdate = (AppPreviewChoicesUpdateModel) o;
     return Objects.equals(this.choices, appPreviewChoicesUpdate.choices) &&
-        Objects.equals(this.workflowProjectDeploymentId, appPreviewChoicesUpdate.workflowProjectDeploymentId);
+        Objects.equals(this.workflowProjectDeploymentId, appPreviewChoicesUpdate.workflowProjectDeploymentId) &&
+        Objects.equals(this.acceptedNeedsSha256, appPreviewChoicesUpdate.acceptedNeedsSha256);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(choices, workflowProjectDeploymentId);
+    return Objects.hash(choices, workflowProjectDeploymentId, acceptedNeedsSha256);
   }
 
   @Override
@@ -107,6 +131,7 @@ public class AppPreviewChoicesUpdateModel {
     sb.append("class AppPreviewChoicesUpdateModel {\n");
     sb.append("    choices: ").append(toIndentedString(choices)).append("\n");
     sb.append("    workflowProjectDeploymentId: ").append(toIndentedString(workflowProjectDeploymentId)).append("\n");
+    sb.append("    acceptedNeedsSha256: ").append(toIndentedString(acceptedNeedsSha256)).append("\n");
     sb.append("}");
     return sb.toString();
   }
