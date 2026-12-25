@@ -369,8 +369,9 @@ public class ProjectTools {
     }
 
     private List<ProjectDeploymentStatusInfo> getProjectDeploymentStatusInfos(ProjectDTO projectDTO) {
-        List<ProjectDeploymentDTO> projectDeploymentDTOs = projectDeploymentFacade.getWorkspaceProjectDeployments(
-            Objects.requireNonNull(projectDTO.workspaceId()), null, projectDTO.id(), null, false);
+        List<ProjectDeploymentDTO> projectDeploymentDTOs =
+            ProjectDeploymentWorkspaceGuard.getReadableProjectDeployments(
+                projectDeploymentFacade, Objects.requireNonNull(projectDTO.workspaceId()), projectDTO.id());
 
         return projectDeploymentDTOs.stream()
             .map(ProjectTools::getProjectDeploymentStatusInfo)

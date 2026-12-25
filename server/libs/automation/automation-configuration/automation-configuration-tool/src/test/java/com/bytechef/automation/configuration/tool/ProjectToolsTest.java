@@ -46,6 +46,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.tag.domain.Tag;
 import java.time.Instant;
 import java.util.List;
@@ -57,6 +58,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
@@ -206,6 +210,45 @@ class ProjectToolsTest {
                 assertThat(deployment.environment()).isEqualTo("PRODUCTION");
                 assertThat(deployment.enabled()).isTrue();
             });
+    }
+
+    @Test
+    void testGetProjectListsTheDeploymentsOfTheApiKeyEnvironmentWhenTheRoleCoversOnlyThat() {
+        when(projectFacade.getProject(7L)).thenReturn(
+            ProjectDTO.builder()
+                .id(7L)
+                .name("Alpha")
+                .projectVersions(List.of())
+                .workspaceId(WORKSPACE_ID)
+                .build());
+
+        ProjectDeploymentDTO projectDeploymentDTO = ProjectDeploymentDTO.builder()
+            .environment(Environment.PRODUCTION)
+            .id(9L)
+            .projectId(7L)
+            .projectVersion(2)
+            .build();
+
+        when(projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, 7L, null, false))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+        when(
+            projectDeploymentFacade.getWorkspaceProjectDeployments(
+                WORKSPACE_ID, (long) Environment.PRODUCTION.ordinal(), 7L, null, false))
+                    .thenReturn(List.of(projectDeploymentDTO));
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, WORKSPACE_ID));
+
+        try {
+            ProjectDetailInfo projectDetailInfo = newTools().getProject(7L, toolContext);
+
+            assertThat(projectDetailInfo.deployments()).singleElement()
+                .satisfies(deployment -> assertThat(deployment.id()).isEqualTo(9L));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
