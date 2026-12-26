@@ -20,6 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
@@ -33,7 +37,10 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableErrorTy
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.configuration.service.DataTableServiceImpl;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
@@ -106,6 +113,12 @@ abstract class AbstractDataTableFileColumnIntTest {
     private DataTableFileRepository dataTableFileRepository;
 
     @Autowired
+    private DataTableLinkColumnRepository dataTableLinkColumnRepository;
+
+    @Autowired
+    private DataTableRepository dataTableRepository;
+
+    @Autowired
     private FilesystemFileStorageService filesystemFileStorageService;
 
     @Autowired
@@ -158,6 +171,31 @@ abstract class AbstractDataTableFileColumnIntTest {
             .singleElement()
             .satisfies(dataTableInfo -> assertThat(toColumnTypes(dataTableInfo))
                 .contains(entry("photo", ColumnType.FILE), entry("amount", ColumnType.INTEGER)));
+    }
+
+    @Test
+    void testColumnRenamedWhileTablesAreListedIsNoNumber() {
+        DataTableFileColumnRepository renamingDataTableFileColumnRepository = mock(DataTableFileColumnRepository.class);
+
+        doAnswer(invocation -> {
+            List<DataTableFileColumn> dataTableFileColumns =
+                dataTableFileColumnRepository.findAllByDataTableIdInAndEnvironmentId(
+                    List.of(dataTableId), ENVIRONMENT_ID);
+
+            dataTableService.renameColumn(dataTableId, "photo", "picture", ENVIRONMENT_ID);
+
+            return dataTableFileColumns;
+        }).when(renamingDataTableFileColumnRepository)
+            .findAllByDataTableIdInAndEnvironmentId(anyCollection(), anyLong());
+
+        DataTableService renamingDataTableService = new DataTableServiceImpl(
+            renamingDataTableFileColumnRepository, dataTableFileService, dataTableLinkColumnRepository,
+            dataTableRepository, jdbcTemplate);
+
+        assertThat(renamingDataTableService.getDataTableInfos(List.of(dataTableId), ENVIRONMENT_ID))
+            .singleElement()
+            .satisfies(dataTableInfo -> assertThat(toColumnTypes(dataTableInfo)).containsExactlyInAnyOrderEntriesOf(
+                Map.of("title", ColumnType.STRING, "amount", ColumnType.INTEGER, "photo", ColumnType.FILE)));
     }
 
     @ParameterizedTest

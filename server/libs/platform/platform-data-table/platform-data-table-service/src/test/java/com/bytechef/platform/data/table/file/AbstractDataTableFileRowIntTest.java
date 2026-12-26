@@ -499,7 +499,7 @@ abstract class AbstractDataTableFileRowIntTest {
                     List.of(new Measure("rows", Function.COUNT, null)), List.of(), 10, ZoneOffset.UTC),
                 Duration.ofSeconds(10), ENVIRONMENT_ID))
                     .isInstanceOf(DataTableColumnException.class)
-                    .hasMessageStartingWith("A label does not fit column 'photo'");
+                    .hasMessageStartingWith("A label does not fit column 'photo' of type FILE");
     }
 
     @Test
