@@ -7,16 +7,12 @@
 
 package com.bytechef.ee.automation.app.security;
 
+import com.bytechef.commons.util.KeyedRateWindow;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
-import java.time.Duration;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -31,11 +27,9 @@ import org.springframework.stereotype.Component;
 public class AppCallRateLimiterImpl implements AppCallRateLimiter {
 
     private static final long MAX_TRACKED_CALLERS = 100_000;
-    private static final long WINDOW_MILLIS = 60_000;
 
     private final ApplicationProperties applicationProperties;
-    private final Cache<Caller, Window> callerWindowCache;
-    private final Clock clock;
+    private final KeyedRateWindow<Caller> keyedRateWindow;
 
     @Autowired
     @SuppressFBWarnings("EI")
@@ -46,13 +40,7 @@ public class AppCallRateLimiterImpl implements AppCallRateLimiter {
     @SuppressFBWarnings("EI")
     AppCallRateLimiterImpl(ApplicationProperties applicationProperties, Clock clock, long maxTrackedCallers) {
         this.applicationProperties = applicationProperties;
-        this.callerWindowCache = Caffeine.newBuilder()
-            .executor(Runnable::run)
-            .expireAfterWrite(Duration.ofMillis(WINDOW_MILLIS))
-            .maximumSize(maxTrackedCallers)
-            .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
-            .build();
-        this.clock = clock;
+        this.keyedRateWindow = new KeyedRateWindow<>(clock, maxTrackedCallers);
     }
 
     @Override
@@ -61,42 +49,19 @@ public class AppCallRateLimiterImpl implements AppCallRateLimiter {
 
         ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
 
-        ConcurrentMap<Caller, Window> callerWindows = callerWindowCache.asMap();
-
-        Window window = callerWindows.compute(
+        long retryAfterSeconds = keyedRateWindow.count(
             new Caller(appPrincipal.tenantId(), appPrincipal.userId(), appPrincipal.appInstanceId()),
-            (caller, currentWindow) -> nextWindow(currentWindow, clock.millis()));
+            bytechefHosting.getCallsPerMinute());
 
-        if (window.callCount() > bytechefHosting.getCallsPerMinute()) {
-            long remainingMillis = window.startMillis() + WINDOW_MILLIS - clock.millis();
-
-            throw new AppCallLimitExceededException(Math.clamp(Math.ceilDiv(remainingMillis, 1000L), 1L, 60L));
+        if (retryAfterSeconds > 0) {
+            throw new AppCallLimitExceededException(retryAfterSeconds);
         }
     }
 
     long getTrackedCallerCount() {
-        callerWindowCache.cleanUp();
-
-        return callerWindowCache.estimatedSize();
-    }
-
-    private static Window nextWindow(Window currentWindow, long nowMillis) {
-        if (currentWindow == null) {
-            return new Window(nowMillis, 1);
-        }
-
-        long elapsedMillis = nowMillis - currentWindow.startMillis();
-
-        if (elapsedMillis < 0 || elapsedMillis >= WINDOW_MILLIS) {
-            return new Window(nowMillis, 1);
-        }
-
-        return new Window(currentWindow.startMillis(), currentWindow.callCount() + 1);
+        return keyedRateWindow.keyCount();
     }
 
     private record Caller(String tenantId, @Nullable Long userId, long appInstanceId) {
-    }
-
-    private record Window(long startMillis, long callCount) {
     }
 }
