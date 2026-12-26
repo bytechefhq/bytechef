@@ -17,36 +17,23 @@
 package com.bytechef.automation.data.table.tool.datatable;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
-import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
-import com.bytechef.platform.data.table.domain.DataTableFileUpload;
-import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
-import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
-import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
-import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.definition.ToolDefinition;
-import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /**
  * @author Ivica Cardic
  */
 class UpdateDataTableRowToolCallbackIntTest extends AbstractDataTableToolIntTest {
-
-    @Autowired
-    private DataTableFileFacade dataTableFileFacade;
-
-    @Autowired
-    private DataTableFileStorage dataTableFileStorage;
 
     @Test
     void testReturnsWhyTheRowWasRejected() throws Exception {
@@ -72,36 +59,34 @@ class UpdateDataTableRowToolCallbackIntTest extends AbstractDataTableToolIntTest
     }
 
     @Test
-    void testRemovesAFileWithNull() {
+    void testRemovesAFileWithNull() throws Exception {
         long dataTableId = createTable("products", List.of(new ColumnSpec("photo", ColumnType.FILE)));
 
-        when(dataTableFileStorage.storeFile(anyString(), any())).thenReturn(new FileEntry("photo.jpg", "url"));
-
-        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
-            new NewDataTableFile(dataTableId, ENVIRONMENT_ID, "photo", "photo.jpg", "image/jpeg", true, 7, 9),
-            new byte[] {
-                1
-            });
-
-        DataTableRow dataTableRow = workspaceDataTableFacade.insertRow(
-            dataTableId, Map.of("photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
-            ENVIRONMENT_ID);
+        DataTableRow dataTableRow = insertRowWithFile(dataTableId, "photo");
 
         assertThat(dataTableRow.values()).extractingByKey("photo")
             .isNotNull();
 
         UpdateDataTableRowToolCallback toolCallback = new UpdateDataTableRowToolCallback(workspaceDataTableFacade);
 
-        toolCallback.call(
-            """
-                {"dataTableId": "%d", "rowId": "%d", "values": {"photo": null}}"""
-                .formatted(dataTableId, dataTableRow.id()),
-            toolContext());
+        JsonNode resultNode = jsonMapper.readTree(
+            toolCallback.call(
+                """
+                    {"dataTableId": "%d", "rowId": "%d", "values": {"photo": null}}"""
+                    .formatted(dataTableId, dataTableRow.id()),
+                toolContext()));
+
+        JsonNode updatedNode = resultNode.get("updated");
+
+        assertThat(resultNode.has("error")).isFalse();
+        assertThat(updatedNode.asBoolean()).isTrue();
 
         assertThat(listRows(dataTableId))
             .hasSize(1)
             .allSatisfy(row -> assertThat(row.values()).extractingByKey("photo")
                 .isNull());
+
+        verify(dataTableFileStorage, timeout(5_000).atLeastOnce()).deleteFile(anyString());
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 

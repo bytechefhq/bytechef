@@ -100,6 +100,30 @@ class AggregateDataTableToolCallbackIntTest extends AbstractDataTableToolIntTest
     }
 
     @Test
+    void testCallCountsFilesAndSumsNone() throws Exception {
+        long dataTableId = createTable(
+            "products", List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)));
+
+        insertRowWithFile(dataTableId, "photo");
+        insertRows(dataTableId, Map.of("title", "Plum"));
+
+        JsonNode resultNode = aggregate(
+            dataTableId, null, aggregation("photo", "count"), aggregation("photo", "sum"));
+
+        assertThat(resultNode).hasSize(1);
+
+        JsonNode rowNode = resultNode.get(0);
+
+        JsonNode countNode = rowNode.get("count_photo");
+        JsonNode sumNode = rowNode.get("sum_photo");
+        JsonNode skippedNode = rowNode.get("sum_photo_skippedNonNumeric");
+
+        assertThat(countNode.asInt()).isEqualTo(1);
+        assertThat(sumNode.isNull()).isTrue();
+        assertThat(skippedNode.asInt()).isEqualTo(1);
+    }
+
+    @Test
     void testCallMatchesColumnsRegardlessOfCase() throws Exception {
         long dataTableId = createTable("sales", COLUMN_SPECS);
 
