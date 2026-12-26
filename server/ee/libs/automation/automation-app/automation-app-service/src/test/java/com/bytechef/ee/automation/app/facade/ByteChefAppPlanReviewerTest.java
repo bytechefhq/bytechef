@@ -44,6 +44,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -64,7 +65,9 @@ import org.springframework.beans.factory.ObjectProvider;
  *
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 class ByteChefAppPlanReviewerTest {
 
     private static final long DATA_TABLE_ID = 5L;
@@ -269,7 +272,16 @@ class ByteChefAppPlanReviewerTest {
             newCurrentPlan(ColumnType.FILE, List.of("item")),
             newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item", writableColumn)));
 
-        assertThat(review.problems()).containsExactly(FILE_COLUMN_PROBLEM);
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': Column 'photo' holds files, and an app run by ByteChef cannot add files yet. Keep "
+                +
+                "it in columns and take it out of writableColumns");
+
+        ByteChefAppPlanReviewDTO followingReview = review(
+            newCurrentPlan(ColumnType.FILE, List.of("item")),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item")));
+
+        assertThat(followingReview.problems()).isEmpty();
     }
 
     @Test
@@ -358,6 +370,23 @@ class ByteChefAppPlanReviewerTest {
     }
 
     @Test
+    void testReviewSaysThatATableHasOnlyFileColumns() {
+        whenDataTablesHaveColumns(new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("scan", ColumnType.FILE));
+
+        ByteChefAppPlanReviewDTO review = review(
+            ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, List.of(), List.of()));
+        ByteChefAppPlanReviewDTO reviewOfAnUnknownColumn = review(
+            ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, List.of("phone"), List.of()));
+
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': list in columns what the app may read of the table 'equipment'. It has no columns "
+                +
+                "that the app can use");
+        assertThat(reviewOfAnUnknownColumn.problems()).containsExactly(
+            "Data table 'requests': the table 'equipment' has no column 'phone'. It has no columns that the app can use");
+    }
+
+    @Test
     void testReviewRefusesAFileColumnOfALinkedTable() {
         whenDataTablesHaveFileColumns();
         when(dataTableService.fetchDataTableInfo(OTHER_DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal()))
@@ -428,15 +457,18 @@ class ByteChefAppPlanReviewerTest {
     }
 
     private void whenDataTablesHaveFileColumns() {
+        whenDataTablesHaveColumns(
+            new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE),
+            new ColumnSpec("scan", ColumnType.FILE), new ColumnSpec("note", ColumnType.STRING));
+    }
+
+    private void whenDataTablesHaveColumns(ColumnSpec... columnSpecs) {
         when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
         when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
         when(dataTableService.fetchDataTableInfo(anyLong(), anyLong())).thenAnswer(
             invocation -> Optional.of(
                 new DataTableInfo(
                     invocation.<Long>getArgument(0), "equipment", WORKSPACE_ID, null,
-                    List.of(
-                        new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE),
-                        new ColumnSpec("scan", ColumnType.FILE), new ColumnSpec("note", ColumnType.STRING)),
-                    Instant.EPOCH)));
+                    List.of(columnSpecs), Instant.EPOCH)));
     }
 }
