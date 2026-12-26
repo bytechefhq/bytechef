@@ -1,4 +1,5 @@
 import {ColumnType} from '@/shared/middleware/graphql';
+import {GraphQLHttpError, GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {
     fireEvent,
     mockScrollIntoView,
@@ -396,6 +397,38 @@ describe('DataTableGrid with a file column', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(getFileButton()).toBeInTheDocument();
     });
+
+    it('shows one toast when the server cannot be reached to remove the file', async () => {
+        hoisted.updateRowMutate.mockRejectedValue(new TypeError('Failed to fetch'));
+
+        render(<DataTableGrid tableId="7" />);
+
+        await openFile();
+        await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+
+        await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledTimes(1));
+
+        expect(hoisted.toastError).toHaveBeenCalledWith('The file could not be removed. Please try again.');
+    });
+
+    it.each([new GraphQLResponseError('The row is gone'), new GraphQLHttpError(500)])(
+        'leaves the toast of $name to the global handler when the file cannot be removed',
+        async (error) => {
+            hoisted.updateRowMutate.mockRejectedValue(error);
+
+            render(<DataTableGrid tableId="7" />);
+
+            await openFile();
+            await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+
+            await waitFor(() => expect(getFileButton()).toHaveFocus());
+
+            expect(hoisted.updateRowMutate).toHaveBeenCalledTimes(1);
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        }
+    );
 
     describe('with files in several rows and columns', () => {
         beforeEach(() => {

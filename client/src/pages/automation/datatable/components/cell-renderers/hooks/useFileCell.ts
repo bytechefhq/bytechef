@@ -1,3 +1,4 @@
+import {GraphQlRequestError} from '@/shared/middleware/graphqlFetcher';
 import {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -90,8 +91,12 @@ export default function useFileCell({
 
         try {
             await onRemove(row.id, columnName);
-        } catch {
+        } catch (error) {
             gridCellRef.current = null;
+
+            if (!(error instanceof GraphQlRequestError)) {
+                toast.error('The file could not be removed. Please try again.');
+            }
         }
     };
 
