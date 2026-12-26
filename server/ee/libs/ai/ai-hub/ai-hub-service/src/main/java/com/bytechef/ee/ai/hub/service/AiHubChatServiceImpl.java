@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -626,10 +627,36 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         }
 
         try {
-            return Objects.equals(JsonUtils.read(normalizedArguments), JsonUtils.read(normalizedToolCallArguments));
+            return isSameValue(JsonUtils.read(normalizedArguments), JsonUtils.read(normalizedToolCallArguments));
         } catch (RuntimeException exception) {
             return false;
         }
+    }
+
+    private static boolean isSameValue(@Nullable Object storedValue, @Nullable Object sentValue) {
+        if (Objects.equals(storedValue, sentValue)) {
+            return true;
+        }
+
+        if (sentValue instanceof String text && (storedValue instanceof List || storedValue instanceof Map)) {
+            return isSameValue(storedValue, JsonUtils.read(text));
+        }
+
+        if (storedValue instanceof List<?> storedItems && sentValue instanceof List<?> sentItems) {
+            return storedItems.size() == sentItems.size() &&
+                IntStream.range(0, storedItems.size())
+                    .allMatch(index -> isSameValue(storedItems.get(index), sentItems.get(index)));
+        }
+
+        if (storedValue instanceof Map<?, ?> storedMap && sentValue instanceof Map<?, ?> sentMap) {
+            Set<?> storedKeys = storedMap.keySet();
+
+            return storedKeys.equals(sentMap.keySet()) &&
+                storedKeys.stream()
+                    .allMatch(key -> isSameValue(storedMap.get(key), sentMap.get(key)));
+        }
+
+        return false;
     }
 
     private static String normalizeArguments(@Nullable String arguments) {

@@ -32,6 +32,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -145,11 +146,12 @@ class AppDraftFacadeTest {
         when(assetFileFacade.downloadContent(ASSET_FILE_ID))
             .thenReturn(toInputStream("source"), toInputStream("changed"));
 
-        appDraftFacade.accept(APP_ID, SOURCE_SHA256, needsSha256);
+        appDraftFacade.accept(APP_ID, SOURCE_SHA256, null, needsSha256);
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
         verify(appFileStorage).storeSource("source".getBytes(StandardCharsets.UTF_8));
-        verify(appService).acceptSource(APP_ID, SOURCE_FILE, SOURCE_SHA256, SOURCE_REVISION);
+        verify(appService).acceptSource(
+            APP_ID, SOURCE_FILE, SOURCE_SHA256, SOURCE_REVISION, SourceAcceptance.REVIEWED);
     }
 
     @Test
@@ -157,10 +159,10 @@ class AppDraftFacadeTest {
         when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
 
         assertErrorType(
-            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256.toUpperCase(Locale.ROOT), needsSha256),
+            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256.toUpperCase(Locale.ROOT), null, needsSha256),
             AppErrorType.SOURCE_CHANGED);
 
-        verify(appService, never()).acceptSource(anyLong(), any(), anyString(), anyString());
+        verify(appService, never()).acceptSource(anyLong(), any(), anyString(), anyString(), any());
         verify(appService, never()).acceptNeeds(anyLong());
     }
 
@@ -169,7 +171,7 @@ class AppDraftFacadeTest {
         stubDraftFile(MAX_SOURCE_BYTES + 1);
 
         assertErrorType(
-            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256, needsSha256), AppErrorType.SOURCE_TOO_LARGE);
+            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256, null, needsSha256), AppErrorType.SOURCE_TOO_LARGE);
 
         verify(assetFileFacade, never()).downloadContent(anyLong());
     }

@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.ai.hub.tool;
 
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
@@ -27,6 +28,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * @version ee
@@ -42,6 +45,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
     private static final String DEFERRED_RESULT =
         "{\"deferred\":true,\"reason\":\"Another tool call is awaiting approval. Retry after it is resolved.\"}";
+    private static final String NO_OBJECT_PROBLEM = "The arguments must be a JSON object. Call the tool again.";
     private static final String REFUSED_RESULT =
         "{\"error\":\"approval could not be recorded; the tool was not executed\"}";
     private static final String CHAT_MISSING_RESULT =
@@ -121,12 +125,20 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         AiHubChat aiHubChat = chatOptional.get();
 
+        String arguments = ToolArgumentNormalizer.normalize(toolDefinition.inputSchema(), toolInput);
+
+        String argumentProblem = clusterElementToolCallback == null ? findArgumentProblem(toolName, arguments) : null;
+
+        if (argumentProblem != null) {
+            return JsonUtils.write(Map.of("error", argumentProblem));
+        }
+
         AiHubToolApproval aiHubToolApproval;
 
         try {
             aiHubToolApproval = aiHubToolApprovalService.createPending(
                 toApproval(
-                    aiHubChat, userId, toolName, toolInput, invocationContext, toolContext,
+                    aiHubChat, userId, toolName, arguments, invocationContext, toolContext,
                     clusterElementToolCallback));
         } catch (ConflictException conflictException) {
             return DEFERRED_RESULT;
@@ -163,6 +175,30 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         return unwrapped instanceof ClusterElementToolCallback clusterElementToolCallback
             ? clusterElementToolCallback : null;
+    }
+
+    private @Nullable String findArgumentProblem(String toolName, @Nullable String arguments) {
+        ToolArgumentCheck toolArgumentCheck = aiHubToolApprovalPolicy.getArgumentCheck(toolName);
+
+        if (toolArgumentCheck == null) {
+            return null;
+        }
+
+        Map<String, Object> argumentMap = readArguments(arguments);
+
+        return argumentMap == null ? NO_OBJECT_PROBLEM : toolArgumentCheck.findProblem(argumentMap);
+    }
+
+    private static @Nullable Map<String, Object> readArguments(@Nullable String arguments) {
+        if (arguments == null) {
+            return Map.of();
+        }
+
+        try {
+            return JsonUtils.read(arguments, new TypeReference<Map<String, Object>>() {});
+        } catch (JacksonException exception) {
+            return null;
+        }
     }
 
     private static AiHubToolApproval toApproval(

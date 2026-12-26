@@ -18,11 +18,13 @@ package com.bytechef.automation.assetfile.tool;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -31,13 +33,16 @@ public class AssetFileToolCallbacksFactory {
 
     private final AssetFileFacade assetFileFacade;
     private final @Nullable ToolArtifactRecorder artifactRecorder;
+    private final ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AssetFileToolCallbacksFactory(
-        AssetFileFacade assetFileFacade, @Nullable ToolArtifactRecorder artifactRecorder) {
+        AssetFileFacade assetFileFacade, @Nullable ToolArtifactRecorder artifactRecorder,
+        ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider) {
 
         this.assetFileFacade = assetFileFacade;
         this.artifactRecorder = artifactRecorder;
+        this.assetFileToolChangeGuardProvider = assetFileToolChangeGuardProvider;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -54,7 +59,9 @@ public class AssetFileToolCallbacksFactory {
 
         toolCallbacks.add(new CreateAssetFileToolCallback(assetFileFacade, artifactRecorder));
         toolCallbacks.add(new CreateBinaryAssetFileToolCallback(assetFileFacade, artifactRecorder));
-        toolCallbacks.add(new UpdateAssetFileContentToolCallback(assetFileFacade, artifactRecorder));
+        toolCallbacks.add(
+            new UpdateAssetFileContentToolCallback(
+                assetFileFacade, artifactRecorder, assetFileToolChangeGuardProvider));
         toolCallbacks.add(new CloneAssetFileToolCallback(assetFileFacade));
         toolCallbacks.add(new CreateAssetFileFromUrlToolCallback(assetFileFacade, artifactRecorder));
 

@@ -1,0 +1,8 @@
+query byteChefApps($workspaceId: ID!) {
+    byteChefApps(workspaceId: $workspaceId) {
+        appId
+        projectId
+        name
+        pendingWorkflowKeys
+    }
+}

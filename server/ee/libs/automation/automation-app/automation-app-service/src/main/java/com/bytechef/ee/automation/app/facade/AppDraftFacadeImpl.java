@@ -24,16 +24,16 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -63,8 +63,8 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     private final AppNeedNormalizer appNeedNormalizer;
     private final AppPreviews appPreviews;
     private final AppService appService;
+    private final ByteChefAppSourceAcceptor byteChefAppSourceAcceptor;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
-    private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final TransactionTemplate readTransactionTemplate;
     private final TransactionTemplate saveTransactionTemplate;
 
@@ -81,8 +81,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
             appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
         this.appPreviews = appPreviews;
         this.appService = appService;
+        this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(
+            appService, new ByteChefAppSourceFiles(appFileStorage));
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
-        this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.readTransactionTemplate = new TransactionTemplate(platformTransactionManager);
 
         this.readTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
@@ -92,7 +93,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
-    public AppDraftDTO accept(long appId, @Nullable String sourceSha256, String needsSha256) {
+    public AppDraftDTO accept(
+        long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256) {
+
         App app = lockAppInDraft(appId);
 
         Map<String, Object> data = new HashMap<>();
@@ -100,18 +103,21 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         data.put("needsSha256", needsSha256);
 
         if (app.getKind() == AppKind.STANDALONE) {
-            if (sourceSha256 != null) {
+            if (sourceSha256 != null || acceptedSourceSha256 != null) {
                 AppInstanceByteChefRules.checkSource(app);
             }
 
             checkNeedsUnchanged(app, needsSha256);
         } else {
             long assetFileId = getSourceAssetFileId(app);
+
+            checkAcceptedSourceUnchanged(app, acceptedSourceSha256);
+
             AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
             ByteChefAppSourceContent content = readUnchangedContent(app, assetFile, assetFileId, sourceSha256);
 
             checkNeedsUnchanged(app, needsSha256);
-            acceptSource(app, assetFile, content);
+            byteChefAppSourceAcceptor.accept(app, assetFile, content, SourceAcceptance.REVIEWED);
 
             data.put("assetFileId", assetFileId);
             data.put("sha256", content.getSha256());
@@ -181,16 +187,11 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         return updateNeedsAndReadDraft(appId, needs, needsAcceptance);
     }
 
-    private void acceptSource(App app, AssetFile assetFile, ByteChefAppSourceContent content) {
-        long appId = app.getId();
-        FileEntry replacedSourceFile = app.getAcceptedSourceFile();
-
-        appService.acceptSource(
-            appId, byteChefAppSourceFiles.store(appId, content), content.getSha256(),
-            ByteChefAppDraftFiles.getRevision(assetFile));
-
-        if (replacedSourceFile != null) {
-            byteChefAppSourceFiles.deleteAfterCommit(appId, List.of(replacedSourceFile));
+    private static void checkAcceptedSourceUnchanged(App app, @Nullable String acceptedSourceSha256) {
+        if (!Objects.equals(app.getAcceptedSourceHash(), acceptedSourceSha256)) {
+            throw new ConfigurationException(
+                "The accepted source of app %s changed since the draft was reviewed".formatted(app.getId()),
+                AppErrorType.SOURCE_CHANGED);
         }
     }
 
@@ -277,9 +278,12 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     private App saveNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
         App app = lockAppInDraft(appId);
 
-        App updatedApp = appService.updateNeeds(appId, appNeedNormalizer.normalize(app, needs));
+        AppNeeds normalizedNeeds = needsAcceptance == NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS
+            ? appNeedNormalizer.normalizeKeepingRemovedWorkflows(app, needs) : appNeedNormalizer.normalize(app, needs);
 
-        boolean accepted = needsAcceptance == NeedsAcceptance.ACCEPT;
+        App updatedApp = appService.updateNeeds(appId, normalizedNeeds);
+
+        boolean accepted = needsAcceptance != NeedsAcceptance.LEAVE_UNACCEPTED;
 
         if (accepted) {
             updatedApp = appService.acceptNeeds(appId);

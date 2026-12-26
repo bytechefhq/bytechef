@@ -45,7 +45,7 @@ export const ENABLED_PROVIDER_CATALOG: AiProviderCatalogType = [
 export const DISABLED_PROVIDER_CATALOG: AiProviderCatalogType = [{...ENABLED_PROVIDER_CATALOG[0], enabled: false}];
 
 interface GraphQlRequestBodyI {
-    query?: string;
+    query?: unknown;
     variables?: Record<string, unknown>;
 }
 
@@ -54,7 +54,9 @@ const GRAPHQL_OPERATION_NAME_PATTERN = /^\s*(?:query|mutation)\s+(\w+)/;
 export function readGraphQlOperationName(request: Request): string | undefined {
     const requestBody = request.postDataJSON() as GraphQlRequestBodyI | null;
 
-    return requestBody?.query?.match(GRAPHQL_OPERATION_NAME_PATTERN)?.[1];
+    const query = requestBody?.query;
+
+    return typeof query === 'string' ? query.match(GRAPHQL_OPERATION_NAME_PATTERN)?.[1] : undefined;
 }
 
 export async function stubGraphQlOperation(

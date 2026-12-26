@@ -73,6 +73,10 @@ class AppProjectLockIntTest extends AbstractAppProjectIntTest {
         AssetFile assetFile = assetFileFacade.createFromUpload(
             workspaceId, Environment.DEVELOPMENT.ordinal(), "Other.jsx", "text/jsx", toInputStream("other"));
 
+        long savedAppId = createAcceptedByteChefApp("Orders");
+
+        byteChefAppSourceFacade.saveSource(savedAppId, "saved", getAcceptedSourceHash(savedAppId));
+
         editDraft(appId, "edited");
 
         Runnable runnable = switch (appOperation) {
@@ -80,7 +84,10 @@ class AppProjectLockIntTest extends AbstractAppProjectIntTest {
             case COMMIT -> () -> appDraftFacade.setCommit(standaloneAppId, "main", FIRST_COMMIT);
             case DESCRIPTION -> () -> appFacade.updateApp(appId, null, "Other", null, null);
             case NEEDS -> () -> appDraftFacade.updateNeeds(standaloneAppId, connectionNeeds("deleteMessage"));
+            case SAVE_SOURCE -> () -> byteChefAppSourceFacade.saveSource(
+                savedAppId, "saved again", getAcceptedSourceHash(savedAppId));
             case SOURCE -> () -> byteChefAppSourceFacade.setDraft(appId, assetFile.getId());
+            case UNDO_SOURCE -> () -> byteChefAppSourceFacade.undo(savedAppId, getAcceptedSourceHash(savedAppId));
         };
 
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
@@ -98,7 +105,7 @@ class AppProjectLockIntTest extends AbstractAppProjectIntTest {
 
     private enum AppOperation {
 
-        ACCEPT, COMMIT, DESCRIPTION, NEEDS, SOURCE
+        ACCEPT, COMMIT, DESCRIPTION, NEEDS, SAVE_SOURCE, SOURCE, UNDO_SOURCE
     }
 
     private enum ProjectOperation {

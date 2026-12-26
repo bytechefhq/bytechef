@@ -16,7 +16,18 @@ const MAXIMUM_RETRY_SECONDS = 60;
 
 const UNANSWERED_MESSAGE = 'The server could not answer the call.';
 
+export class CallError extends Error {
+    constructor(
+        message: string,
+        readonly code?: string
+    ) {
+        super(message);
+    }
+}
+
 export class SessionEndedError extends Error {}
+
+export class UnreachableError extends Error {}
 
 export function createCallSender(
     instanceId: string,
@@ -56,13 +67,16 @@ export function isInstanceId(instanceId: string) {
     return INSTANCE_ID_PATTERN.test(instanceId);
 }
 
-export async function readProblemDetail(response: Response) {
+export async function readProblem(response: Response): Promise<{detail?: string; errorCode?: string}> {
     try {
-        const {detail} = (await response.json()) as {detail?: unknown};
+        const {detail, errorCode} = (await response.json()) as {detail?: unknown; errorCode?: unknown};
 
-        return typeof detail === 'string' && detail ? detail : undefined;
+        return {
+            ...(typeof detail === 'string' && detail && {detail}),
+            ...(typeof errorCode === 'string' && errorCode && {errorCode}),
+        };
     } catch {
-        return undefined;
+        return {};
     }
 }
 
@@ -81,7 +95,7 @@ async function postCall(url: string, body: string) {
             method: 'POST',
         });
     } catch {
-        throw new Error('The server could not be reached.');
+        throw new UnreachableError('The server could not be reached.');
     }
 }
 
@@ -91,9 +105,9 @@ async function readAnswer(response: Response) {
     }
 
     if (!response.ok) {
-        throw new Error(
-            (await readProblemDetail(response)) || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE)
-        );
+        const {detail, errorCode} = await readProblem(response);
+
+        throw new CallError(detail || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE), errorCode);
     }
 
     try {

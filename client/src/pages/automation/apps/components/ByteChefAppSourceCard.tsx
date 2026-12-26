@@ -3,8 +3,9 @@ import Button from '@/components/Button/Button';
 import ComboBox from '@/components/ComboBox/ComboBox';
 import PageLoader from '@/components/PageLoader';
 import {Label} from '@/components/ui/label';
-import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
-import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
+import ByteChefAppSourceDifference from '@/pages/automation/apps/components/ByteChefAppSourceDifference';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
+import {toSourceDifferenceRevision} from '@/pages/automation/apps/utils/sourceDifferenceRevision';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     ByteChefAppSourceDiffQuery,
@@ -13,18 +14,7 @@ import {
     useSetByteChefAppSourceDraftMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {Suspense, lazy, useMemo, useState} from 'react';
-
-import type {editor} from 'monaco-editor';
-
-const MonacoDiffEditorWrapper = lazy(() => import('@/shared/components/MonacoDiffEditorWrapper'));
-
-const REVIEW_DIFF_OPTIONS: editor.IDiffEditorConstructionOptions = {
-    diffWordWrap: 'on',
-    ignoreTrimWhitespace: false,
-    stopRenderingLineAfter: -1,
-    wordWrap: 'on',
-};
+import {useMemo, useState} from 'react';
 
 type ByteChefAppSourceDiffType = NonNullable<ByteChefAppSourceDiffQuery['byteChefAppSourceDiff']>;
 
@@ -51,11 +41,20 @@ const getSourceStatus = (sourceDiff: ByteChefAppSourceDiffType | null | undefine
 interface ByteChefAppSourceCardProps {
     appId: string;
     canManage: boolean;
+    onSourceShowFailed?: (revision: string) => void;
+    onSourceShown?: (revision: string) => void;
     previewAppInstanceId?: string;
     workspaceId: string;
 }
 
-const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspaceId}: ByteChefAppSourceCardProps) => {
+const ByteChefAppSourceCard = ({
+    appId,
+    canManage,
+    onSourceShowFailed,
+    onSourceShown,
+    previewAppInstanceId,
+    workspaceId,
+}: ByteChefAppSourceCardProps) => {
     const [replacementAssetFileId, setReplacementAssetFileId] = useState<string | undefined>();
 
     const queryClient = useQueryClient();
@@ -73,8 +72,7 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
 
     const setByteChefAppSourceDraftMutation = useSetByteChefAppSourceDraftMutation({
         onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
-            void queryClient.invalidateQueries({queryKey: ['appDraft']});
+            void invalidateAppDraftQueries(queryClient);
 
             setReplacementAssetFileId(undefined);
         },
@@ -84,19 +82,11 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
 
     const accepted = !!sourceDiff?.accepted;
 
+    const differenceRevision = sourceDiff ? toSourceDifferenceRevision(sourceDiff) : '';
+
     const assetFileItems = useMemo(
         () => (assetFilesData?.assetFiles ?? []).map((assetFile) => ({label: assetFile.name, value: assetFile.id})),
         [assetFilesData?.assetFiles]
-    );
-
-    const visibleCurrentSource = useMemo(
-        () => toVisibleSource(sourceDiff?.currentSource ?? ''),
-        [sourceDiff?.currentSource]
-    );
-
-    const visibleAcceptedSource = useMemo(
-        () => toVisibleSource(sourceDiff?.acceptedSourceAvailable ? (sourceDiff.acceptedSource ?? '') : ''),
-        [sourceDiff?.acceptedSource, sourceDiff?.acceptedSourceAvailable]
     );
 
     const assetFileNames = useMemo(
@@ -106,8 +96,6 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
 
     const currentAssetFileName = assetFileNames.get(sourceDiff?.assetFileId ?? '') || 'the current file';
     const replacementAssetFileName = assetFileNames.get(replacementAssetFileId ?? '') || 'the chosen file';
-
-    const hiddenCharacterWarning = describeHiddenCharacters(visibleCurrentSource.hiddenCharacterCount);
 
     if (!canManage) {
         return (
@@ -168,23 +156,13 @@ const ByteChefAppSourceCard = ({appId, canManage, previewAppInstanceId, workspac
                     <p className="text-sm text-content-neutral-secondary">{getSourceStatus(sourceDiff)}</p>
 
                     {sourceDiff && !accepted && (
-                        <>
-                            {hiddenCharacterWarning && (
-                                <p className="text-sm text-content-warning-primary">{hiddenCharacterWarning}</p>
-                            )}
-
-                            <div className="h-96 overflow-hidden rounded-md border">
-                                <Suspense fallback={<MonacoEditorLoader />}>
-                                    <MonacoDiffEditorWrapper
-                                        className="size-full"
-                                        language="typescript"
-                                        modified={visibleCurrentSource.text}
-                                        options={REVIEW_DIFF_OPTIONS}
-                                        original={visibleAcceptedSource.text}
-                                    />
-                                </Suspense>
-                            </div>
-                        </>
+                        <ByteChefAppSourceDifference
+                            currentSource={sourceDiff.currentSource}
+                            key={differenceRevision}
+                            onShowFailed={() => onSourceShowFailed?.(differenceRevision)}
+                            onShown={() => onSourceShown?.(differenceRevision)}
+                            previousSource={sourceDiff.acceptedSourceAvailable ? sourceDiff.acceptedSource : undefined}
+                        />
                     )}
                 </div>
             </PageLoader>

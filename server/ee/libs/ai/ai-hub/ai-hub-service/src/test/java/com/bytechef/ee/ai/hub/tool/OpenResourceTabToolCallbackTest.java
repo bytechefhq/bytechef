@@ -38,6 +38,9 @@ import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecu
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
@@ -53,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -75,27 +79,13 @@ final class OpenResourceTabToolCallbackTest {
     private static final long ENVIRONMENT_ID = 2L;
     private static final long WORKSPACE_ID = 7L;
 
-    private static final ToolContext TOOL_CONTEXT = new ToolContext(
-        AgentToolInvocationContext.builder()
-            .workspaceId(WORKSPACE_ID)
-            .userId(42L)
-            .environmentId(ENVIRONMENT_ID)
-            .conversationId("thread-9")
-            .build()
-            .toToolContext());
-
-    private static final ToolContext DEVELOPMENT_TOOL_CONTEXT = new ToolContext(
-        AgentToolInvocationContext.builder()
-            .workspaceId(WORKSPACE_ID)
-            .userId(42L)
-            .environmentId(0L)
-            .conversationId("thread-9")
-            .build()
-            .toToolContext());
+    private static final ToolContext TOOL_CONTEXT = toolContext(ENVIRONMENT_ID);
+    private static final ToolContext DEVELOPMENT_TOOL_CONTEXT = toolContext(0L);
 
     private final A2aServerFacade a2aServerFacade = mock(A2aServerFacade.class);
     private final ApiCollectionFacade apiCollectionFacade = mock(ApiCollectionFacade.class);
     private final ApiConnectorFacade apiConnectorFacade = mock(ApiConnectorFacade.class);
+    private final AppFacade appFacade = mock(AppFacade.class);
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     private final AssetFileFacade assetFileFacade = mock(AssetFileFacade.class);
     private final ComponentRuleFacade componentRuleFacade = mock(ComponentRuleFacade.class);
@@ -113,6 +103,7 @@ final class OpenResourceTabToolCallbackTest {
             provider(A2aServerFacade.class, a2aServerFacade),
             provider(ApiCollectionFacade.class, apiCollectionFacade),
             provider(ApiConnectorFacade.class, apiConnectorFacade),
+            provider(AppFacade.class, appFacade),
             provider(AssetFileFacade.class, assetFileFacade),
             provider(ComponentRuleFacade.class, componentRuleFacade),
             provider(DataSyncFacade.class, dataSyncFacade),
@@ -279,6 +270,69 @@ final class OpenResourceTabToolCallbackTest {
     }
 
     @Test
+    void testCallOpensAnAppInDevelopment() {
+        mockWorkspaceApps();
+
+        JsonNode resultJsonNode = callInDevelopment("openByteChefAppTab", "{\"appId\":\"12\",\"name\":\"Orders\"}");
+
+        assertThat(resultJsonNode.get("opened")
+            .asBoolean()).isTrue();
+        assertThat(resultJsonNode.get("appId")
+            .asString()).isEqualTo("12");
+        assertThat(resultJsonNode.get("name")
+            .asString()).isEqualTo("Orders");
+
+        verify(artifactRecorder).recordReference("thread-9", 42L, "APP", "12", "Orders");
+    }
+
+    @Test
+    void testCallAnswersTheSameForAStandaloneAForeignAndAnUnknownApp() {
+        mockWorkspaceApps();
+
+        for (long appId : List.of(13L, 14L, 15L)) {
+            JsonNode resultJsonNode = callInDevelopment(
+                "openByteChefAppTab", "{\"appId\":\"%s\",\"name\":\"Orders\"}".formatted(appId));
+
+            assertThat(resultJsonNode.has("opened")).isFalse();
+            assertThat(resultJsonNode.get("error")
+                .asString()).isEqualTo("App %s was not found. Check the id.".formatted(appId));
+        }
+
+        verifyNoInteractions(artifactRecorder);
+    }
+
+    @Test
+    void testCallRefusesAnAppTheUserMayNotSee() {
+        when(appFacade.getApps(WORKSPACE_ID)).thenThrow(new AccessDeniedException("denied"));
+
+        JsonNode resultJsonNode = callInDevelopment("openByteChefAppTab", "{\"appId\":\"12\",\"name\":\"Orders\"}");
+
+        assertThat(resultJsonNode.get("error")
+            .asString()).isEqualTo("App 12 was not found. Check the id.");
+
+        verifyNoInteractions(artifactRecorder);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {
+        1L, 2L
+    })
+    void testCallRefusesAnAppOutsideDevelopment(long environmentId) {
+        mockWorkspaceApps();
+
+        ToolCallback toolCallback = toolCallback("openByteChefAppTab", artifactRecorder);
+
+        JsonNode resultJsonNode = jsonMapper.readTree(
+            toolCallback.call("{\"appId\":\"12\",\"name\":\"Orders\"}", toolContext(environmentId)));
+
+        assertThat(resultJsonNode.has("opened")).isFalse();
+        assertThat(resultJsonNode.get("error")
+            .asString()).contains("Apps can be opened only in the Development environment");
+
+        verifyNoInteractions(appFacade, artifactRecorder);
+    }
+
+    @Test
     void testCallDoesNotReportAnInternalFailureAsNotFound() {
         when(projectDeploymentFacade.getProjectDeployment(15L)).thenThrow(new IllegalArgumentException("broken"));
 
@@ -332,8 +386,9 @@ final class OpenResourceTabToolCallbackTest {
     void testToolsAreOfferedOnlyForAvailableFacades() {
         OpenResourceTabToolCallbacksFactory onlyDeploymentsFactory = new OpenResourceTabToolCallbacksFactory(
             provider(A2aServerFacade.class, null), provider(ApiCollectionFacade.class, null),
-            provider(ApiConnectorFacade.class, null), provider(AssetFileFacade.class, null),
-            provider(ComponentRuleFacade.class, null), provider(DataSyncFacade.class, null),
+            provider(ApiConnectorFacade.class, null), provider(AppFacade.class, null),
+            provider(AssetFileFacade.class, null), provider(ComponentRuleFacade.class, null),
+            provider(DataSyncFacade.class, null),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
             provider(ProjectFacade.class, null), provider(ProjectWorkflowExecutionFacade.class, null),
             provider(WorkspaceKnowledgeBaseFacade.class, null), provider(WorkspaceMcpServerFacade.class, null));
@@ -341,6 +396,15 @@ final class OpenResourceTabToolCallbackTest {
         assertThat(onlyDeploymentsFactory.getToolCallbacks(null))
             .extracting(OpenResourceTabToolCallbackTest::toolName)
             .containsExactly("openProjectDeploymentTab");
+    }
+
+    private static AppDTO app(long appId, AppKind kind) {
+        AppDTO app = mock(AppDTO.class);
+
+        when(app.id()).thenReturn(appId);
+        when(app.kind()).thenReturn(kind);
+
+        return app;
     }
 
     private static ApiCollectionDTO apiCollection(long workspaceId) {
@@ -376,6 +440,21 @@ final class OpenResourceTabToolCallbackTest {
         return jsonMapper.readTree(toolCallback.call(toolInput, TOOL_CONTEXT));
     }
 
+    private JsonNode callInDevelopment(String toolName, String toolInput) {
+        ToolCallback toolCallback = toolCallback(toolName, artifactRecorder);
+
+        return jsonMapper.readTree(toolCallback.call(toolInput, DEVELOPMENT_TOOL_CONTEXT));
+    }
+
+    private void mockWorkspaceApps() {
+        AppDTO byteChefApp = app(12L, AppKind.BYTECHEF);
+        AppDTO standaloneApp = app(13L, AppKind.STANDALONE);
+        AppDTO otherWorkspaceApp = app(14L, AppKind.BYTECHEF);
+
+        when(appFacade.getApps(WORKSPACE_ID)).thenReturn(List.of(byteChefApp, standaloneApp));
+        when(appFacade.getApps(8L)).thenReturn(List.of(otherWorkspaceApp));
+    }
+
     private void mockWorkspaceProject(long projectId) {
         ProjectDTO projectDTO = mock(ProjectDTO.class);
 
@@ -409,6 +488,17 @@ final class OpenResourceTabToolCallbackTest {
         }
 
         return beanFactory.getBeanProvider(beanClass);
+    }
+
+    private static ToolContext toolContext(long environmentId) {
+        return new ToolContext(
+            AgentToolInvocationContext.builder()
+                .workspaceId(WORKSPACE_ID)
+                .userId(42L)
+                .environmentId(environmentId)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
     }
 
     private ToolCallback toolCallback(String toolName, ToolArtifactRecorder toolArtifactRecorder) {

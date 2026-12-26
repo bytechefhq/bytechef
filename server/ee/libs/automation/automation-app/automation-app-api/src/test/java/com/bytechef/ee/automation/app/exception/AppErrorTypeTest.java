@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(79);
+        assertThat(constantCount).isEqualTo(82);
     }
 
     @Test
@@ -190,6 +190,27 @@ class AppErrorTypeTest {
         assertThat(AppErrorStatuses.toHttpStatus(186)).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(AppErrorStatuses.toHttpStatus(187)).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(AppErrorStatuses.toHttpStatus(188)).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void testPlanErrorContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_PLAN_INVALID.getErrorKey()).isEqualTo(190);
+        assertThat(AppErrorType.nameOf(190)).isEqualTo("APP_PLAN_INVALID");
+        assertThat(AppErrorStatuses.toHttpStatus(190)).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void testSourceUnreadContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_SOURCE_UNREAD.getErrorKey()).isEqualTo(191);
+        assertThat(AppErrorType.nameOf(191)).isEqualTo("APP_SOURCE_UNREAD");
+        assertThat(AppErrorStatuses.toHttpStatus(191)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testPlanChangedContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_PLAN_CHANGED.getErrorKey()).isEqualTo(192);
+        assertThat(AppErrorType.nameOf(192)).isEqualTo("APP_PLAN_CHANGED");
+        assertThat(AppErrorStatuses.toHttpStatus(192)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test

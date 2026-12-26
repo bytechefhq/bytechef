@@ -47,6 +47,18 @@ final class ByteChefAppSourceDraftReader {
         }
     }
 
+    AssetFileFacade getAssetFileFacade() {
+        AssetFileFacade assetFileFacade = assetFileFacadeProvider.getIfAvailable();
+
+        if (assetFileFacade == null) {
+            throw new ConfigurationException(
+                "The source of an app needs the files of the workspace, which are switched off",
+                AppErrorType.SOURCE_FILE_NOT_FOUND);
+        }
+
+        return assetFileFacade;
+    }
+
     AssetFileFacade getAssetFileFacade(long assetFileId) {
         AssetFileFacade assetFileFacade = assetFileFacadeProvider.getIfAvailable();
 

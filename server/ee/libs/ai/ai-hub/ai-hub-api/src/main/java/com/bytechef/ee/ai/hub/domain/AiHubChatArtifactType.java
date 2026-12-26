@@ -30,5 +30,6 @@ public enum AiHubChatArtifactType {
     DATA_SYNC,
     PROJECT,
     API_CONNECTOR,
-    COMPONENT_RULE
+    COMPONENT_RULE,
+    APP
 }

@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
@@ -32,16 +34,20 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -340,11 +346,169 @@ class AiHubApprovalGateToolCallbackTest {
         verify(delegate, never()).call(anyString(), any());
     }
 
+    @Test
+    void testListsAndObjectsSentAsTextAreHeldAsWhatTheSchemaDeclares() {
+        String arguments = """
+            {"projectId":"1051","description":"[1]","unreadKeys":"[\\"app:10510eac:unread:05e3\\"]","contentKeys":"[]",\
+            "plan":"{\\"name\\":\\"Greetings\\"}"}""";
+
+        assertHeldArguments(
+            arguments,
+            Map.of(
+                "projectId", "1051", "description", "[1]", "unreadKeys", List.of("app:10510eac:unread:05e3"),
+                "contentKeys", List.of(), "plan", Map.of("name", "Greetings")));
+    }
+
+    @Test
+    void testListsSentAsTextInsideOtherValuesAreHeldAsLists() {
+        assertHeldArguments(
+            "{\"groups\":[{\"names\":\"[\\\"a\\\"]\",\"title\":\"[1]\"}]}",
+            Map.of("groups", List.of(Map.of("names", List.of("a"), "title", "[1]"))));
+        assertHeldArguments(
+            "{\"groups\":\"[{\\\"names\\\":[\\\"a\\\"]}]\"}",
+            Map.of("groups", List.of(Map.of("names", List.of("a")))));
+    }
+
+    @Test
+    void testTextThatIsNotWhatTheSchemaDeclaresIsHeldAsSent() {
+        for (String text : List.of("one, two", "{}", "[1] and more", "", "\\\"a\\\"", "null", "[1")) {
+            String arguments = "{\"projectId\":1,  \"unreadKeys\":\"" + text + "\"}";
+
+            assertThat(hold(arguments).getArguments()).isEqualTo(arguments);
+        }
+
+        String unknownArgument = "{\"projectId\": 1, \"unknown\": \"[1]\", \"unreadKeys\": [\"a\"]}";
+
+        assertThat(hold(unknownArgument).getArguments()).isEqualTo(unknownArgument);
+    }
+
+    @Test
+    void testArgumentsWithAProblemAreAnsweredWithoutAnApproval() {
+        ToolArgumentCheck toolArgumentCheck = arguments -> arguments.get("unreadKeys") instanceof List<?>
+            ? null : "unreadKeys must be a JSON array";
+
+        ToolCallback wrapped = gate(Set.of("publish"), Set.of(), publishTool(), toolArgumentCheck);
+
+        assertThat(readError(wrapped.call("{\"projectId\":1,\"unreadKeys\":\"a, b\"}", toolContext())))
+            .isEqualTo("unreadKeys must be a JSON array");
+        assertThat(readError(wrapped.call(null, toolContext()))).isEqualTo("unreadKeys must be a JSON array");
+
+        for (String toolInput : List.of("not-valid-json", "[]", "null", "")) {
+            assertThat(readError(wrapped.call(toolInput, toolContext())))
+                .isEqualTo("The arguments must be a JSON object. Call the tool again.");
+        }
+
+        verify(aiHubToolApprovalService, never()).createPending(any());
+
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(wrapped.call("{\"projectId\":1,\"unreadKeys\":\"[\\\"a\\\"]\"}", toolContext()))
+            .contains("\"awaitingApproval\":true");
+    }
+
+    @Test
+    void testOnlyATypeThatIsAListOrAnObjectIsReadFromText() {
+        String schema = """
+            {"properties":{"orNull":{"type":["array","null"]},"orText":{"type":["array","string"]},\
+            "ref":{"$ref":"#/$defs/Keys"}},"$defs":{"Keys":{"type":"array"}}}""";
+
+        assertThat(
+            JsonUtils.readMap(
+                ToolArgumentNormalizer.normalize(
+                    schema, "{\"orNull\":\"[1]\",\"orText\":\"[1]\",\"ref\":\"[1]\"}")))
+                        .isEqualTo(Map.of("orNull", List.of(1), "orText", "[1]", "ref", "[1]"));
+    }
+
+    @Test
+    void testTheLastOfTwoEqualKeysCounts() {
+        assertHeldArguments(
+            "{\"unreadKeys\":\"[1]\",\"unreadKeys\":\"[\\\"a\\\"]\",\"plan\":\"{\\\"n\\\":1,\\\"n\\\":2}\"}",
+            Map.of("unreadKeys", List.of("a"), "plan", Map.of("n", 2)));
+    }
+
+    @Test
+    void testLongDecimalsKeepTheirDigits() {
+        AiHubToolApproval aiHubToolApproval = hold(
+            "{\"price\":0.12345678901234567890123,\"unreadKeys\":\"[]\",\"plan\":\"{\\\"n\\\":1.10}\"}");
+
+        assertThat(aiHubToolApproval.getArguments()).contains("0.12345678901234567890123", "1.10");
+    }
+
+    @Test
+    void testTextThatIsNestedTooDeeplyIsHeldAsSent() {
+        String arguments = "{\"unreadKeys\":\"" + "[".repeat(2000) + "]".repeat(2000) + "\"}";
+
+        assertThat(hold(arguments).getArguments()).isEqualTo(arguments);
+    }
+
+    @Test
+    void testAMethodToolReadsAListSentAsTextLikeAList() {
+        ToolCallback publishTool = publishTool();
+
+        String expectedResult = publishTool.call("{\"projectId\":1,\"unreadKeys\":[\"a\",\"b\"],\"plan\":{\"n\":1}}");
+
+        assertThat(expectedResult).contains("[a, b]", "{n=1}");
+        assertThat(
+            publishTool.call(
+                "{\"projectId\":\"1\",\"unreadKeys\":\"[\\\"a\\\",\\\"b\\\"]\",\"plan\":\"{\\\"n\\\":1}\"}"))
+                    .isEqualTo(expectedResult);
+        assertThatThrownBy(() -> publishTool.call("{\"projectId\":1,\"unreadKeys\":\"a, b\"}"))
+            .isInstanceOf(RuntimeException.class);
+    }
+
+    private void assertHeldArguments(String arguments, Map<String, Object> expectedArguments) {
+        AiHubToolApproval aiHubToolApproval = hold(arguments);
+
+        assertThat(JsonUtils.read(aiHubToolApproval.getArguments(), new TypeReference<Map<String, Object>>() {}))
+            .isEqualTo(expectedArguments);
+    }
+
+    private AiHubToolApproval hold(String arguments) {
+        List<AiHubToolApproval> aiHubToolApprovals = new ArrayList<>();
+
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            aiHubToolApprovals.add(invocation.getArgument(0));
+
+            return invocation.getArgument(0);
+        });
+
+        ToolCallback wrapped = gate(Set.of("publish"), Set.of(), publishTool());
+
+        Map<String, Object> envelope = JsonUtils.read(
+            wrapped.call(arguments, toolContext()), new TypeReference<>() {});
+
+        assertThat(aiHubToolApprovals).hasSize(1);
+
+        AiHubToolApproval aiHubToolApproval = aiHubToolApprovals.getFirst();
+
+        assertThat(envelope.get("arguments"))
+            .isEqualTo(JsonUtils.read(aiHubToolApproval.getArguments(), new TypeReference<Map<String, Object>>() {}));
+
+        return aiHubToolApproval;
+    }
+
+    private static Object readError(String result) {
+        Map<String, Object> resultMap = JsonUtils.read(result, new TypeReference<>() {});
+
+        return resultMap.get("error");
+    }
+
+    private static ToolCallback publishTool() {
+        return ToolCallbacks.from(new PublishTools())[0];
+    }
+
     private ToolCallback gate(Set<String> required, Set<String> exempt) {
         return gate(required, exempt, delegate);
     }
 
     private ToolCallback gate(Set<String> required, Set<String> exempt, ToolCallback delegateCallback) {
+        return gate(required, exempt, delegateCallback, null);
+    }
+
+    private ToolCallback gate(
+        Set<String> required, Set<String> exempt, ToolCallback delegateCallback,
+        @Nullable ToolArgumentCheck toolArgumentCheck) {
+
         AiHubChat aiHubChat = new AiHubChat(USER_ID);
 
         aiHubChat.setId(CHAT_ID);
@@ -357,6 +521,7 @@ class AiHubApprovalGateToolCallbackTest {
 
         when(aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
             .thenReturn(new AiHubToolApprovalPolicy.Decision(required, exempt));
+        when(aiHubToolApprovalPolicy.getArgumentCheck(anyString())).thenReturn(toolArgumentCheck);
 
         return new AiHubApprovalGateToolCallback(delegateCallback, aiHubToolApprovalPolicy, aiHubToolApprovalService,
             aiHubChatService);
@@ -411,5 +576,19 @@ class AiHubApprovalGateToolCallbackTest {
         when(clusterElementToolCallback.call(anyString(), any())).thenReturn("[]");
 
         return clusterElementToolCallback;
+    }
+
+    private record Group(List<String> names, String title) {
+    }
+
+    private static final class PublishTools {
+
+        @Tool(name = "publish", description = "Publishes")
+        String publish(
+            long projectId, String description, List<String> unreadKeys, List<String> contentKeys,
+            Map<String, Object> plan, List<Group> groups) {
+
+            return projectId + " " + unreadKeys + " " + plan;
+        }
     }
 }

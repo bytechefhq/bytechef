@@ -89,7 +89,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
     private static final String BROKEN_TEXT = "broken-draft-text";
-    private static final String OTHER_SOURCE = "export default function App() { return 'other'; }\n";
 
     @Autowired
     private AppProjectContentContributor appProjectContentContributor;
@@ -281,6 +280,107 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         restoreProject(1);
 
         assertThat(hasUnpublishedChanges()).isFalse();
+    }
+
+    @Test
+    void testRestoredPublishedSourceIsRead() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        publishProject();
+        saveSource(appId, OTHER_SOURCE);
+
+        assertThat(isSourceUnread(appId)).isTrue();
+
+        jdbcTemplate.update("UPDATE app_accepted_source SET source_read = FALSE WHERE app_id = ?", appId);
+
+        restoreProject(1);
+
+        assertThat(readDraft(appId)).isEqualTo(SOURCE);
+        assertThat(isSourceUnread(appId)).isFalse();
+    }
+
+    @Test
+    void testRestoredSourceNobodyReadIsUnread() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        publishProject();
+        editDraft(appId, "a person wrote this");
+        acceptDraft(appId);
+        publishProject();
+
+        jdbcTemplate.update("UPDATE app_accepted_source SET source_read = FALSE WHERE app_id = ?", appId);
+
+        assertThat(isSourceUnread(appId)).isFalse();
+
+        restoreProject(1);
+
+        assertThat(readDraft(appId)).isEqualTo(SOURCE);
+        assertThat(isSourceUnread(appId)).isTrue();
+    }
+
+    @Test
+    void testRemovedAppKeepsUnread() {
+        long appId = createAcceptedByteChefApp("Requests");
+        String uuid = getUuid(appId);
+
+        publishProject();
+        saveSource(appId, OTHER_SOURCE);
+        appFacade.deleteApp(appId);
+
+        assertThat(isSourceUnread(appId)).isTrue();
+
+        importContent(appFiles("Requests", appJson(UUID.fromString(uuid), "Requests"), OTHER_SOURCE));
+        acceptDraft(appId);
+
+        assertThat(getAcceptedSourceHash(appId)).isNotNull();
+        assertThat(isSourceUnread(appId)).isTrue();
+    }
+
+    @Test
+    void testImportOfTheAcceptedSourceKeepsUnread() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        String acceptedSourceHash = getAcceptedSourceHash(appId);
+
+        editDraft(appId, "edited");
+        importContent(appFiles("Requests", appJson(UUID.fromString(getUuid(appId)), "Requests"), OTHER_SOURCE));
+
+        AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
+
+        assertThat(appDraft.sourceAccepted()).isTrue();
+        assertThat(appDraft.acceptedSourceSha256()).isEqualTo(acceptedSourceHash);
+        assertThat(appDraft.sourceUnread()).isTrue();
+    }
+
+    @Test
+    void testDuplicateDoesNotAcceptUnreadSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        ProjectDTO duplicatedProject = projectFacade.duplicateProject(projectId);
+
+        App duplicatedApp = getDraftApp(Objects.requireNonNull(duplicatedProject.id()));
+
+        assertThat(readDraft(duplicatedApp.getId())).isEqualTo(OTHER_SOURCE);
+        assertThat(duplicatedApp.getAcceptedSourceHash()).isNull();
+        assertThat(isSourceUnread(appId)).isTrue();
+    }
+
+    @Test
+    void testSaveSourceRequiresAssetFileEdit() {
+        long appId = createAcceptedByteChefApp("Requests");
+        String acceptedSourceHash = getAcceptedSourceHash(appId);
+
+        when(permissionService.hasResourceScope(any(), anyString(), eq("ASSET_FILE_EDIT"))).thenReturn(false);
+
+        assertThatThrownBy(() -> saveSource(appId, OTHER_SOURCE)).isInstanceOf(AccessDeniedException.class);
+
+        assertThat(readDraft(appId)).isEqualTo(SOURCE);
+        assertThat(getAcceptedSourceHash(appId)).isEqualTo(acceptedSourceHash);
+        assertThat(isSourceUnread(appId)).isFalse();
     }
 
     @Test
@@ -640,6 +740,36 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         assertThat(publishedResult.published()).isTrue();
         assertThat(getDraftProjectVersion()).isEqualTo(2);
         assertThat(readSource(getAppVersion(appId, 1))).isEqualTo(OTHER_SOURCE);
+    }
+
+    @Test
+    void testPullDoesNotPublishUnreadSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        ProjectPullResultDTO projectPullResult = pull(
+            appFiles("Requests", appJson(UUID.fromString(getUuid(appId)), "Requests"), OTHER_SOURCE));
+
+        assertThat(projectPullResult.published()).isFalse();
+        assertThat(projectPullResult.publishBlockers()).singleElement()
+            .satisfies(publishBlocker -> assertThat(publishBlocker)
+                .startsWith("App 'Requests': Nobody has read the accepted source")
+                .contains("from Studio or the chat")
+                .doesNotContain("which you do not have"));
+        assertThat(appDraftFacade.getDraft(appId)
+            .accepted()).isTrue();
+        assertThat(isSourceUnread(appId)).isTrue();
+        assertThat(getDraftProjectVersion()).isEqualTo(1);
+        assertThat(appVersionService.hasAppVersions(appId)).isFalse();
+
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                eq(appId), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
+
+        assertThat(appProjectContentContributor.getProjectContentPublishBlockers(projectId)).singleElement()
+            .asString()
+            .contains("which you do not have for: 'Requests'");
     }
 
     @Test

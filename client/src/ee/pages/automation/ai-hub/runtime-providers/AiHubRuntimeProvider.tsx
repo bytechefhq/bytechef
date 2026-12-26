@@ -571,6 +571,8 @@ const EXECUTED_TOOL_APPROVAL_STATUSES = new Set<string>(['APPROVED', 'FAILED']);
 
 const CODE_RESOURCE_MUTATING_TOOL_NAMES = new Set(['buildCodeWorkflow', 'buildCustomComponent']);
 
+const TOOL_NAMES_SAVING_BEFORE_RESULT = new Set(['buildByteChefAppUi']);
+
 const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'buildWorkflow',
     'createProjectWorkflow',
@@ -632,12 +634,27 @@ const parseToolResult = (content: string): {ok: true; value: unknown} | {ok: fal
     }
 };
 
-const terminateOrphanRunningToolCalls = (chatId: string | undefined): void => {
+const getRunningToolNamesSavingBeforeResult = (chatId?: string): string[] => {
+    const runningToolNames = Object.values(aiChatToolCallStore.getState().toolCalls)
+        .filter((toolCall) => isRunningToolCall(toolCall) && (chatId == null || toolCall.chatId === chatId))
+        .map((toolCall) => toolCall.toolName);
+
+    return [...new Set(runningToolNames)].filter((toolName) => TOOL_NAMES_SAVING_BEFORE_RESULT.has(toolName));
+};
+
+const terminateOrphanRunningToolCalls = (
+    chatId: string | undefined,
+    onResourceMutated?: (toolCallName: string) => void
+): void => {
     if (chatId == null) {
         return;
     }
 
+    const interruptedToolNames = getRunningToolNamesSavingBeforeResult(chatId);
+
     aiChatToolCallStore.getState().failRunningInChat(chatId, {reason: 'Run finished with no result event'}, 'aborted');
+
+    interruptedToolNames.forEach((toolName) => onResourceMutated?.(toolName));
 };
 
 export const buildAiHubSubscriber = ({
@@ -963,7 +980,7 @@ export const buildAiHubSubscriber = ({
 
             runLifecycle?.onSettle();
 
-            terminateOrphanRunningToolCalls(subscriberChatId);
+            terminateOrphanRunningToolCalls(subscriberChatId, onResourceMutated);
 
             if (subscriberChatId != null) {
                 aiHubChatsStore.getState().clearActivityState(subscriberChatId);
@@ -974,7 +991,7 @@ export const buildAiHubSubscriber = ({
 
             runLifecycle?.onSettle();
 
-            terminateOrphanRunningToolCalls(subscriberChatId);
+            terminateOrphanRunningToolCalls(subscriberChatId, onResourceMutated);
         },
         onRunStartedEvent: () => {
             if (isStaleChat()) {
@@ -1050,6 +1067,10 @@ export const buildAiHubSubscriber = ({
 
             if (errorMessage !== null) {
                 recordToolFailure(toolCallName ?? 'unknown', errorMessage);
+
+                if (toolCallName !== undefined && TOOL_NAMES_SAVING_BEFORE_RESULT.has(toolCallName)) {
+                    onResourceMutated?.(toolCallName);
+                }
 
                 return;
             }
@@ -1478,6 +1499,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 detachRun = attachToInFlightRun({
                     onClose: (eventsReceived) => {
+                        if (!detached) {
+                            terminateOrphanRunningToolCalls(threadId, handleResourceMutated);
+                        }
+
                         if (eventsReceived) {
                             aiHubRunStateStore.getState().setChatRunning(threadId, false);
 
@@ -1857,7 +1882,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 console.error('AI Hub agent run failed:', error);
 
+                const interruptedToolNames = getRunningToolNamesSavingBeforeResult();
+
                 aiChatToolCallStore.getState().failAllRunning({error: errorMessage});
+
+                interruptedToolNames.forEach(handleResourceMutated);
 
                 if (
                     isRequestTargetStillFocused(chatId, currentWorkspaceId) &&
@@ -2186,6 +2215,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     const onCancel = () => {
         const runId = chatId != null ? aiHubRunStateStore.getState().runIdByChat[chatId] : undefined;
         const currentChatId = aiHubChatsStore.getState().currentChatId;
+        const interruptedToolNames = getRunningToolNamesSavingBeforeResult();
+
+        const refreshInterruptedTools = () => interruptedToolNames.forEach(handleResourceMutated);
 
         turnControllerRef.current?.abort();
         turnControllerRef.current = null;
@@ -2200,11 +2232,16 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         }
 
         if (currentChatId != null && currentWorkspaceId != null) {
-            cancelAiHubRunMutation.mutate({
-                id: String(currentChatId),
-                runId,
-                workspaceId: String(currentWorkspaceId),
-            });
+            cancelAiHubRunMutation.mutate(
+                {
+                    id: String(currentChatId),
+                    runId,
+                    workspaceId: String(currentWorkspaceId),
+                },
+                {onSettled: refreshInterruptedTools}
+            );
+        } else {
+            refreshInterruptedTools();
         }
 
         return Promise.resolve();

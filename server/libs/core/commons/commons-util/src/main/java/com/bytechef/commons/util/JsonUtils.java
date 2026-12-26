@@ -273,6 +273,12 @@ public class JsonUtils {
         return objectMapper.readTree(json);
     }
 
+    public static JsonNode readTreeWithExactDecimals(String json) {
+        return objectMapper.reader()
+            .with(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .readTree(json);
+    }
+
     @SuppressFBWarnings("EI")
     public static void setObjectMapper(ObjectMapper objectMapper) {
         JsonUtils.objectMapper = objectMapper;

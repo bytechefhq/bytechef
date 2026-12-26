@@ -1,0 +1,3 @@
+mutation undoByteChefAppSource($appId: ID!, $expectedSha256: String!) {
+    undoByteChefAppSource(appId: $appId, expectedSha256: $expectedSha256)
+}

@@ -24,12 +24,14 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /**
  * @author Ivica Cardic
@@ -70,7 +72,9 @@ class AssetFileAgentToolCallbackContributorConfigurationTest {
 
     @SuppressWarnings("unchecked")
     private static ObjectProvider<AssetFileToolCallbacksFactory> present() {
-        AssetFileToolCallbacksFactory factory = new AssetFileToolCallbacksFactory(mock(AssetFileFacade.class), null);
+        AssetFileToolCallbacksFactory factory = new AssetFileToolCallbacksFactory(
+            mock(AssetFileFacade.class), null,
+            new StaticListableBeanFactory().getBeanProvider(AssetFileToolChangeGuard.class));
 
         ObjectProvider<AssetFileToolCallbacksFactory> provider = mock(ObjectProvider.class);
 

@@ -1,0 +1,18 @@
+query byteChefAppPlanReview($workspaceId: ID!, $appId: ID, $plan: Map!, $expectedPlanSha256: String) {
+    byteChefAppPlanReview(
+        workspaceId: $workspaceId
+        appId: $appId
+        plan: $plan
+        expectedPlanSha256: $expectedPlanSha256
+    ) {
+        problems
+        projectName
+        tableNames
+        workflowNames
+        triggeredWorkflowNames
+        changes
+        builtWorkflowKeys
+        planPublishOpen
+        planDeploymentOpen
+    }
+}

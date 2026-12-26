@@ -23,5 +23,9 @@ public interface ByteChefAppSourceFacade {
 
     ByteChefAppSourceDTO getRunnableDraft(long appInstanceId);
 
+    String saveSource(long appId, String source, @Nullable String expectedSha256);
+
     void setDraft(long appId, long assetFileId);
+
+    String undo(long appId, String expectedSha256);
 }

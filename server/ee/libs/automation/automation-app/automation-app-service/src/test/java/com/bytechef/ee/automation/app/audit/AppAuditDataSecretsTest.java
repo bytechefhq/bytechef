@@ -128,6 +128,16 @@ class AppAuditDataSecretsTest {
             .isInstanceOf(AssertionError.class);
     }
 
+    @Test
+    void testEventsPublishedAfterTheCommitAreChecked() {
+        AppAuditPublisher appAuditPublisher = mock(AppAuditPublisher.class);
+
+        appAuditPublisher.publishAfterCommit(AppAuditEvent.APP_SOURCE_SAVED, 1L, Map.of("token", "x"));
+
+        assertThatThrownBy(() -> AppAuditDataAssertions.assertNoSecrets(appAuditPublisher))
+            .isInstanceOf(AssertionError.class);
+    }
+
     private static void assertRejected(Map<String, Object> data) {
         AppAuditPublisher appAuditPublisher = mock(AppAuditPublisher.class);
 

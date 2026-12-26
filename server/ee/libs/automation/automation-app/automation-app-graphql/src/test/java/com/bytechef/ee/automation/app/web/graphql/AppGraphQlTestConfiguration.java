@@ -46,6 +46,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
     AppInstanceGraphQlController.class, AppPortalGraphQlController.class, AppPreviewGraphQlController.class,
     AppPublishReviewGraphQlController.class,
     AppPublishReviewFacadeImpl.class, AppSharingGraphQlController.class, AppWorkflowGraphQlController.class,
+    ByteChefAppBuilderGraphQlController.class,
     ProjectDeploymentEnvironmentResolver.class, ProjectDeploymentOwnershipResolver.class,
     ProjectPermissionScopeProvider.class, WorkflowPermissionScopeProvider.class
 })

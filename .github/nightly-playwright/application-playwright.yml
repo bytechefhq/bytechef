@@ -11,6 +11,7 @@ bytechef:
     provider:
       embedding.ollama.options.model: scripted-embedding:latest
       ollama.url: http://127.0.0.1:11939
+  app.deployment.poll-cron: "*/3 * * * * *"
   audit.enabled: true
   oauth2:
     authorization-server.enabled: true

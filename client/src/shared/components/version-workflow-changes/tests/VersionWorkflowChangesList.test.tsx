@@ -49,6 +49,35 @@ describe('VersionWorkflowChangesList', () => {
         expect(screen.getByLabelText('Open changes of One')).toHaveTextContent('1 change');
     });
 
+    it('shows a name as it is, on one line, when nobody confirms it', () => {
+        const name = '\u26A0\uFE0F Done';
+
+        render(
+            <VersionWorkflowChangesList
+                changes={{...changes, workflows: [{...changes.workflows[0], label: name}]}}
+                isLoading={false}
+                onWorkflowClick={vi.fn()}
+            />
+        );
+
+        expect(screen.getByText(name)).toHaveClass('truncate', {exact: true});
+        expect(screen.getByLabelText(`Open changes of ${name}`)).toBeInTheDocument();
+    });
+
+    it('shows the whole name with its hidden characters in text to confirm', () => {
+        render(
+            <VersionWorkflowChangesList
+                changes={{...changes, workflows: [{...changes.workflows[0], label: 'Notify\u202E team'}]}}
+                isLoading={false}
+                onWorkflowClick={vi.fn()}
+                showHiddenCharacters
+            />
+        );
+
+        expect(screen.getByText('Notify<U+202E> team')).not.toHaveClass('truncate');
+        expect(screen.getByLabelText('Open changes of Notify<U+202E> team')).toBeInTheDocument();
+    });
+
     it('renders the error state', () => {
         render(<VersionWorkflowChangesList isError isLoading={false} onWorkflowClick={vi.fn()} />);
 

@@ -443,7 +443,9 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   exactly those apps. A changed app is published as it was last accepted: the changes made since are left out. Without
   them such an app stops the publish with a conflict. `project deploy` takes `--allow-outdated-content` too, with
   `--project-id` naming the project when the CLI cannot find it by its name. An app that was never accepted does not stop
-  the publish: it is left out of the version, and the command names it.
+  the publish: it is left out of the version, and the command names it. An app whose source the AI Hub assistant wrote and
+  nobody has read (`SOURCE_UNREAD`) stops every publish, and no option acknowledges it: a person reads the source and
+  publishes the project in ByteChef.
 - `project pull` never accepts a draft. When an app stops the publish, the pulled files are saved, nothing is published,
   the command names the app and exits with code 2.
 - `status` lists the app's deployed instances with their sign-in modes, then what one instance may call: the linked one,

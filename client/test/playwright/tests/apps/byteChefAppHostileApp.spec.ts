@@ -3,6 +3,7 @@ import {type Page, expect} from '@playwright/test';
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
 import {byteChefAppTest, createCompileBombSource, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -79,7 +80,9 @@ test.describe('Hostile apps run by ByteChef', () => {
 
         await openViewer(authenticatedPage, app.instanceId, true);
 
-        await authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'}).click();
+        await clickWhenPointerArrives(
+            authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'})
+        );
 
         await expect(authenticatedPage.locator('iframe')).toHaveCount(0, {timeout: 2000});
 
@@ -104,7 +107,9 @@ test.describe('Hostile apps run by ByteChef', () => {
 
         await openViewer(authenticatedPage, app.instanceId, true);
 
-        await authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'}).click();
+        await clickWhenPointerArrives(
+            authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'})
+        );
 
         await expect(authenticatedPage.locator('iframe')).toHaveCount(0, {timeout: 2000});
 

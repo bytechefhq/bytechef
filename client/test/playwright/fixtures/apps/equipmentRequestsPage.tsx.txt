@@ -1,0 +1,148 @@
+import {useMemo, useState} from 'react';
+import {Alert, Badge, Button, Card, Form, Input, Page, Select, Spinner, Stack, Table, Textarea, useTable} from '@bytechef/app';
+
+const KNOWN_STATUSES = ['Pending', 'Approved', 'Rejected', 'Fulfilled'];
+
+const STATUS_TONES: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = {
+    Approved: 'success',
+    Fulfilled: 'info',
+    Pending: 'warning',
+    Rejected: 'error',
+};
+
+function formatDate(value?: string | null) {
+    if (!value) {
+        return '';
+    }
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+        ? value
+        : date.toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+}
+
+function toMessage(error: unknown) {
+    return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+export default function App() {
+    const [item, setItem] = useState('');
+    const [reason, setReason] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    const [status, setStatus] = useState('');
+
+    const {error, insert, isLoading, reload, rows} = useTable('equipment_requests', {
+        limit: 200,
+        sort: {column: 'created_at', direction: 'desc'},
+    });
+
+    const statusOptions = useMemo(() => {
+        const statuses = new Set([...KNOWN_STATUSES, ...rows.map((row: any) => row.status).filter(Boolean)]);
+
+        return [{label: 'All', value: ''}, ...[...statuses].map((value) => ({label: value, value}))];
+    }, [rows]);
+
+    const visibleRows = status ? rows.filter((row: any) => row.status === status) : rows;
+
+    const handleSubmit = async () => {
+        setSubmitting(true);
+        setSubmitError(null);
+
+        try {
+            await insert({item: item.trim(), reason: reason.trim()});
+
+            setItem('');
+            setReason('');
+        } catch (submitFailure) {
+            setSubmitError(toMessage(submitFailure));
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <Page title="Equipment requests" description="Request equipment and follow the status of your requests.">
+            <Stack gap={24}>
+                <Card title="New request">
+                    <Form onSubmit={handleSubmit}>
+                        <Stack gap={12}>
+                            <Input
+                                label="Item"
+                                value={item}
+                                onChange={(event: any) => setItem(event.target.value)}
+                                placeholder="e.g. 27-inch monitor"
+                                required
+                            />
+                            <Textarea
+                                label="Reason"
+                                value={reason}
+                                onChange={(event: any) => setReason(event.target.value)}
+                                placeholder="Why do you need it?"
+                                required
+                            />
+                            {submitError && (
+                                <Alert tone="error" title="Your request wasn't submitted">
+                                    {submitError}
+                                </Alert>
+                            )}
+                            <div>
+                                <Button type="submit" disabled={submitting}>
+                                    {submitting ? 'Submitting…' : 'Submit request'}
+                                </Button>
+                            </div>
+                        </Stack>
+                    </Form>
+                </Card>
+
+                <Card title="Your requests">
+                    <Stack gap={12}>
+                        <Select
+                            label="Status"
+                            options={statusOptions}
+                            value={status}
+                            onChange={(event: any) => setStatus(event.target.value)}
+                        />
+                        {error ? (
+                            <Alert tone="error" title="Your requests couldn't be loaded">
+                                <Stack gap={8}>
+                                    <span>{error.message}</span>
+                                    <div>
+                                        <Button variant="secondary" onClick={() => reload()}>
+                                            Try again
+                                        </Button>
+                                    </div>
+                                </Stack>
+                            </Alert>
+                        ) : isLoading ? (
+                            <Spinner label="Loading your requests" />
+                        ) : (
+                            <Table
+                                columns={[
+                                    {key: 'item', title: 'Item'},
+                                    {key: 'reason', title: 'Reason'},
+                                    {
+                                        key: 'status',
+                                        render: (row: any) => (
+                                            <Badge tone={STATUS_TONES[row.status] ?? 'neutral'}>{row.status}</Badge>
+                                        ),
+                                        title: 'Status',
+                                    },
+                                    {
+                                        key: 'created_at',
+                                        render: (row: any) => formatDate(row.created_at),
+                                        title: 'Date',
+                                    },
+                                ]}
+                                rows={visibleRows}
+                                rowKey="id"
+                                empty={status ? `You have no requests with the status ${status}.` : 'You have no requests yet.'}
+                            />
+                        )}
+                    </Stack>
+                </Card>
+            </Stack>
+        </Page>
+    );
+}

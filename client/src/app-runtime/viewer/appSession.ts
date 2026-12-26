@@ -1,10 +1,11 @@
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
+import {CallError} from './callSender';
 import {isRecord, toCallRequest} from './frameCalls';
 import {createHeartbeat} from './heartbeat';
 
 import type {BudgetType, ViewerMessageType} from '../frame/frameProtocol';
-import type {CallRequestI} from '../worker/protocol';
+import type {CallRequestI, ErrorPlaceType} from '../worker/protocol';
 
 export type AppEndType = 'budget' | 'overflow' | 'start' | 'unresponsive';
 
@@ -17,12 +18,15 @@ export interface AppReportI {
     kind: 'error' | 'renderError';
     line?: number;
     message: string;
+    where?: ErrorPlaceType;
 }
 
 export interface AppSessionOptionsI {
     container: HTMLElement;
     frameDocument: string;
+    onCallError: (error: Error) => void;
     onEnd: (end: AppEndI) => void;
+    onRendered: () => void;
     onReport: (report: AppReportI) => void;
     sendCall: (call: CallRequestI, signal: AbortSignal) => Promise<unknown>;
     title: string;
@@ -46,13 +50,16 @@ const BUDGETS: BudgetType[] = [
     'work',
 ];
 
+const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
 const MAXIMUM_REPORT_LENGTH = 500;
 const START_TIME = 15_000;
 
 export function startAppSession({
     container,
     frameDocument,
+    onCallError,
     onEnd,
+    onRendered,
     onReport,
     sendCall,
     title,
@@ -65,6 +72,7 @@ export function startAppSession({
     frame.setAttribute('title', title);
 
     let isEnded = false;
+    let isRendered = false;
     let isStarted = false;
 
     const stop = () => {
@@ -114,36 +122,70 @@ export function startAppSession({
 
         const result = {id: id as number, kind: 'result' as const, version: PROTOCOL_VERSION};
 
+        const refuse = (error: Error) => {
+            if (!isEnded) {
+                send({...result, error: error.message});
+
+                onCallError(error);
+            }
+        };
+
         const call = toCallRequest(message);
 
         if (!call) {
-            send({...result, error: 'The viewer does not accept this call.'});
+            refuse(new Error('The viewer does not accept this call.'));
 
             return;
         }
 
         try {
-            send({...result, value: await queue.enqueue(call)});
+            const value = await queue.enqueue(call);
+
+            send({...result, value});
+
+            if (!isEnded && isFailedRun(call, value)) {
+                onCallError(new CallError(getFailedRunMessage(value), 'WORKFLOW_FAILED'));
+            }
         } catch (error) {
-            send({...result, error: error instanceof Error ? error.message : 'The call failed.'});
+            refuse(error instanceof Error ? error : new Error('The call failed.'));
         }
     };
 
-    const receiveReport = (kind: AppReportI['kind'], {line, message}: Record<string, unknown>) => {
+    const receiveReport = (kind: AppReportI['kind'], {line, message, where}: Record<string, unknown>) => {
         if (typeof message !== 'string') {
             return;
         }
 
-        const report: AppReportI = {
-            kind,
-            message: message.length > MAXIMUM_REPORT_LENGTH ? `${message.slice(0, MAXIMUM_REPORT_LENGTH)}...` : message,
-        };
+        const shortMessage =
+            message.length > MAXIMUM_REPORT_LENGTH ? `${message.slice(0, MAXIMUM_REPORT_LENGTH)}...` : message;
+
+        if (kind === 'error' && where === 'call') {
+            onCallError(new CallError(shortMessage));
+
+            return;
+        }
+
+        const report: AppReportI = {kind, message: shortMessage};
 
         if (Number.isSafeInteger(line) && (line as number) > 0) {
             report.line = line as number;
         }
 
+        const errorPlace = ERROR_PLACES.find((place) => place === where);
+
+        if (kind === 'error' && errorPlace) {
+            report.where = errorPlace;
+        }
+
         onReport(report);
+    };
+
+    const receiveRendered = (message: Record<string, unknown>) => {
+        if (!isRendered && Object.keys(message).length === 2) {
+            isRendered = true;
+
+            onRendered();
+        }
     };
 
     const receiveReady = () => {
@@ -177,6 +219,8 @@ export function startAppSession({
             void receiveCall(data);
         } else if (data.kind === 'error' || data.kind === 'renderError') {
             receiveReport(data.kind, data);
+        } else if (data.kind === 'rendered') {
+            receiveRendered(data);
         } else if (data.kind === 'pong') {
             heartbeat.receive(data.sequence);
         } else if (data.kind === 'budgetExceeded') {
@@ -195,4 +239,12 @@ export function startAppSession({
     const startTimeoutId = setTimeout(() => end({type: 'start'}), START_TIME);
 
     return {stop};
+}
+
+function getFailedRunMessage({errorMessage}: Record<string, unknown>) {
+    return typeof errorMessage === 'string' && errorMessage ? errorMessage : 'The workflow failed.';
+}
+
+function isFailedRun({method}: CallRequestI, value: unknown): value is Record<string, unknown> {
+    return (method === 'getRun' || method === 'runWorkflow') && isRecord(value) && value.status === 'FAILED';
 }

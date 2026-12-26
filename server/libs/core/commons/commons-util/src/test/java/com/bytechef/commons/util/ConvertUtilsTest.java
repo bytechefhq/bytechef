@@ -19,8 +19,14 @@ package com.bytechef.commons.util;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Igor Beslic
@@ -99,4 +105,60 @@ public class ConvertUtilsTest {
             .isNull();
     }
 
+    @Test
+    public void testConvertKnownValueRefusesUnknownProperties() {
+        ConvertUtils.setObjectMapper(
+            JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build());
+
+        Assertions.assertThat(ConvertUtils.convertKnownValue(Map.of("name", "one"), Item.class))
+            .isEqualTo(new Item("one"));
+        Assertions.assertThat(ConvertUtils.convertValue(Map.of("nam", "one"), Item.class))
+            .isEqualTo(new Item(null));
+        Assertions.assertThatThrownBy(() -> ConvertUtils.convertKnownValue(Map.of("nam", "one"), Item.class))
+            .isInstanceOf(UnrecognizedPropertyException.class);
+    }
+
+    @Test
+    public void testConvertKnownValueRefusesValuesItWouldChange() {
+        ConvertUtils.setObjectMapper(
+            JsonMapper.builder()
+                .build());
+
+        for (Object count : List.of("", " ", "null", 40.7, "40.7", true)) {
+            assertRefused(Map.of("count", count));
+        }
+
+        for (Object unit : List.of("", " ", "null", "3", 3)) {
+            assertRefused(Map.of("unit", unit));
+            assertRefused(Map.of("units", List.of(unit)));
+        }
+    }
+
+    @Test
+    public void testConvertKnownValueAcceptsNumbersAsTextAndTextsAsNumber() {
+        ConvertUtils.setObjectMapper(
+            JsonMapper.builder()
+                .build());
+
+        Assertions.assertThat(
+            ConvertUtils.convertKnownValue(
+                Map.of("count", "40", "name", 7, "unit", "DAYS", "units", List.of("HOURS")), Quantity.class))
+            .isEqualTo(new Quantity(40L, "7", TimeUnit.DAYS, List.of(TimeUnit.HOURS)));
+        Assertions.assertThat(ConvertUtils.convertKnownValue(Map.of("name", ""), Quantity.class))
+            .isEqualTo(new Quantity(null, "", null, null));
+    }
+
+    private static void assertRefused(Map<String, Object> value) {
+        Assertions.assertThatThrownBy(() -> ConvertUtils.convertKnownValue(value, Quantity.class))
+            .as(value.toString())
+            .isInstanceOf(JacksonException.class);
+    }
+
+    private record Item(String name) {
+    }
+
+    private record Quantity(Long count, String name, TimeUnit unit, List<TimeUnit> units) {
+    }
 }

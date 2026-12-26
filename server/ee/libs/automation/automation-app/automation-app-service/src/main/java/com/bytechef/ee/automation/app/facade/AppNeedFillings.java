@@ -562,10 +562,11 @@ public class AppNeedFillings {
         }
     }
 
-    private void checkWorkflow(App app, AppInstance appInstance, WorkflowNeed need, long projectDeploymentId) {
+    void checkWorkflow(App app, AppInstance appInstance, WorkflowNeed need, long projectDeploymentId) {
         ConfigurationException notBindableException = new ConfigurationException(
-            "Deployment %s cannot fill the workflow %s of app instance %s".formatted(
-                projectDeploymentId, need.workflowUuid(), appInstance.getId()),
+            ("Deployment %s cannot run the workflow %s for the app: it must be a switched-on %s deployment, in the "
+                + "app's workspace, of a project the caller can see, and must run that workflow").formatted(
+                    projectDeploymentId, need.workflowUuid(), appInstance.getEnvironment()),
             AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
 
         Optional<ProjectDeployment> projectDeployment = projectDeploymentService.fetchProjectDeployment(

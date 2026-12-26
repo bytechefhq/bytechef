@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -33,6 +34,7 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -42,6 +44,8 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -374,6 +378,28 @@ class ProjectToolsTest {
 
         assertThat(newTools().publishProject(7L, "v1", toolContext)
             .publishedVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void testPublishProjectNamesTheToolThatPublishesAppsWhenAppsRefuse() {
+        when(projectFacade.publishProject(7L, "v1", false)).thenThrow(
+            new ConflictException(
+                "Nobody has read the accepted source of these apps yet: 'Requests'", ProjectErrorType.PUBLISH_PROJECT));
+
+        assertThatThrownBy(() -> newTools().publishProject(7L, "v1", toolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageStartingWith("Nobody has read the accepted source of these apps yet: 'Requests'. ")
+            .hasMessageContaining(
+                "call getProjectPublishReview and then publishProjectWithApps with the publishArguments it answers");
+    }
+
+    @Test
+    void testPublishProjectLeavesOtherRefusalsUnchanged() {
+        when(projectFacade.publishProject(7L, "v1", false)).thenThrow(
+            new ConfigurationException("The project has no workflows", ProjectErrorType.PUBLISH_PROJECT));
+
+        assertThatThrownBy(() -> newTools().publishProject(7L, "v1", toolContext))
+            .hasMessage("The project has no workflows");
     }
 
     @Nested

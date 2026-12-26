@@ -733,6 +733,7 @@ export type WorkspaceChatAgentsQuery = { workspaceChatAgents: Array<{ agentName:
 export type AcceptAppDraftMutationVariables = Exact<{
   appId: string | number;
   sourceSha256?: string | null | undefined;
+  acceptedSourceSha256?: string | null | undefined;
   needsSha256: string;
 }>;
 
@@ -876,12 +877,43 @@ export type AppsLeavingDraftCountQueryVariables = Exact<{
 
 export type AppsLeavingDraftCountQuery = { appsLeavingDraftCount: number };
 
+export type ByteChefAppBuilderStateQueryVariables = Exact<{
+  appId: string | number;
+}>;
+
+
+export type ByteChefAppBuilderStateQuery = { byteChefAppBuilderState: { appId: string, previewInstanceId: string, projectId: string, name: string, plan: any, planSha256: string, pendingWorkflowKeys: Array<string>, missingNeeds: Array<string>, draftAccepted: boolean, needsAccepted: boolean, acceptedSourceSha256: string | null, sourceUnread: boolean, sourceUndoable: boolean, workflowsDeployed: boolean | null, planPublishOpen: boolean, planDeploymentOpen: boolean, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }> }>, workflows: Array<{ key: string, name: string | null, inputSchema: string | null, outputSchema: string | null }> } };
+
+export type ByteChefAppPlanReviewQueryVariables = Exact<{
+  workspaceId: string | number;
+  appId?: string | number | null | undefined;
+  plan: any;
+  expectedPlanSha256?: string | null | undefined;
+}>;
+
+
+export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string>, planPublishOpen: boolean, planDeploymentOpen: boolean } };
+
+export type ByteChefAppPublishSourceQueryVariables = Exact<{
+  appId: string | number;
+}>;
+
+
+export type ByteChefAppPublishSourceQuery = { byteChefAppPublishSource: { appId: string, appName: string, publishedProjectVersion: number | null, publishedSource: string | null, publishedSourceMissing: boolean, acceptedSource: string, acceptedSha256: string, contentKey: string | null, publishedNeeds: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null, acceptedNeeds: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } } };
+
 export type ByteChefAppSourceDiffQueryVariables = Exact<{
   appId: string | number;
 }>;
 
 
 export type ByteChefAppSourceDiffQuery = { byteChefAppSourceDiff: { assetFileId: string, currentSource: string, currentSha256: string, accepted: boolean, acceptedSha256: string | null, acceptedSource: string | null, acceptedSourceAvailable: boolean } | null };
+
+export type ByteChefAppsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type ByteChefAppsQuery = { byteChefApps: Array<{ appId: string, projectId: string, name: string, pendingWorkflowKeys: Array<string> }> };
 
 export type CancelAppReleaseMutationVariables = Exact<{
   appInstanceId: string | number;
@@ -1048,6 +1080,14 @@ export type SetByteChefAppSourceDraftMutationVariables = Exact<{
 
 
 export type SetByteChefAppSourceDraftMutation = { setByteChefAppSourceDraft: boolean };
+
+export type UndoByteChefAppSourceMutationVariables = Exact<{
+  appId: string | number;
+  expectedSha256: string;
+}>;
+
+
+export type UndoByteChefAppSourceMutation = { undoByteChefAppSource: string };
 
 export type UpdateAppMutationVariables = Exact<{
   id: string | number;
@@ -7329,10 +7369,11 @@ export const useWorkspaceChatAgentsQuery = <
     )};
 
 export const AcceptAppDraftDocument = new TypedDocumentString(`
-    mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $needsSha256: String!) {
+    mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $acceptedSourceSha256: String, $needsSha256: String!) {
   acceptAppDraft(
     appId: $appId
     sourceSha256: $sourceSha256
+    acceptedSourceSha256: $acceptedSourceSha256
     needsSha256: $needsSha256
   ) {
     appId
@@ -8041,6 +8082,175 @@ export const useAppsLeavingDraftCountQuery = <
   }
     )};
 
+export const ByteChefAppBuilderStateDocument = new TypedDocumentString(`
+    query byteChefAppBuilderState($appId: ID!) {
+  byteChefAppBuilderState(appId: $appId) {
+    appId
+    previewInstanceId
+    projectId
+    name
+    plan
+    planSha256
+    pendingWorkflowKeys
+    tables {
+      key
+      tableName
+      columns {
+        name
+        type
+      }
+      operations
+      ownerColumn
+      writableColumns
+      serverSetColumns
+    }
+    workflows {
+      key
+      name
+      inputSchema
+      outputSchema
+    }
+    missingNeeds
+    draftAccepted
+    needsAccepted
+    acceptedSourceSha256
+    sourceUnread
+    sourceUndoable
+    workflowsDeployed
+    planPublishOpen
+    planDeploymentOpen
+  }
+}
+    `);
+
+export const useByteChefAppBuilderStateQuery = <
+      TData = ByteChefAppBuilderStateQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppBuilderStateQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppBuilderStateQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppBuilderStateQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppBuilderStateQuery, TError, TData>(
+      {
+    queryKey: ['byteChefAppBuilderState', variables],
+    queryFn: fetcher<ByteChefAppBuilderStateQuery, ByteChefAppBuilderStateQueryVariables>(ByteChefAppBuilderStateDocument, variables),
+    ...options
+  }
+    )};
+
+export const ByteChefAppPlanReviewDocument = new TypedDocumentString(`
+    query byteChefAppPlanReview($workspaceId: ID!, $appId: ID, $plan: Map!, $expectedPlanSha256: String) {
+  byteChefAppPlanReview(
+    workspaceId: $workspaceId
+    appId: $appId
+    plan: $plan
+    expectedPlanSha256: $expectedPlanSha256
+  ) {
+    problems
+    projectName
+    tableNames
+    workflowNames
+    triggeredWorkflowNames
+    changes
+    builtWorkflowKeys
+    planPublishOpen
+    planDeploymentOpen
+  }
+}
+    `);
+
+export const useByteChefAppPlanReviewQuery = <
+      TData = ByteChefAppPlanReviewQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppPlanReviewQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppPlanReviewQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppPlanReviewQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppPlanReviewQuery, TError, TData>(
+      {
+    queryKey: ['byteChefAppPlanReview', variables],
+    queryFn: fetcher<ByteChefAppPlanReviewQuery, ByteChefAppPlanReviewQueryVariables>(ByteChefAppPlanReviewDocument, variables),
+    ...options
+  }
+    )};
+
+export const ByteChefAppPublishSourceDocument = new TypedDocumentString(`
+    query byteChefAppPublishSource($appId: ID!) {
+  byteChefAppPublishSource(appId: $appId) {
+    appId
+    appName
+    publishedProjectVersion
+    publishedSource
+    publishedSourceMissing
+    acceptedSource
+    acceptedSha256
+    publishedNeeds {
+      ...AppNeedsFields
+    }
+    acceptedNeeds {
+      ...AppNeedsFields
+    }
+    contentKey
+  }
+}
+    fragment AppNeedsFields on AppNeeds {
+  workflows {
+    key
+    projectUuid
+    workflowUuid
+    inputSchema
+    outputSchema
+  }
+  tables {
+    key
+    tableName
+    columns {
+      name
+      type
+    }
+    operations
+    ownerColumn
+    writableColumns
+    serverSetValues {
+      column
+      type
+      value
+    }
+  }
+  connections {
+    key
+    componentName
+    connectionVersion
+    actionNames
+    toolNames
+    proxyEnabled
+    proxyAllowedMethods
+  }
+  apiCollections {
+    key
+    name
+    endpoints
+  }
+}`);
+
+export const useByteChefAppPublishSourceQuery = <
+      TData = ByteChefAppPublishSourceQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppPublishSourceQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppPublishSourceQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppPublishSourceQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppPublishSourceQuery, TError, TData>(
+      {
+    queryKey: ['byteChefAppPublishSource', variables],
+    queryFn: fetcher<ByteChefAppPublishSourceQuery, ByteChefAppPublishSourceQueryVariables>(ByteChefAppPublishSourceDocument, variables),
+    ...options
+  }
+    )};
+
 export const ByteChefAppSourceDiffDocument = new TypedDocumentString(`
     query byteChefAppSourceDiff($appId: ID!) {
   byteChefAppSourceDiff(appId: $appId) {
@@ -8067,6 +8277,33 @@ export const useByteChefAppSourceDiffQuery = <
       {
     queryKey: ['byteChefAppSourceDiff', variables],
     queryFn: fetcher<ByteChefAppSourceDiffQuery, ByteChefAppSourceDiffQueryVariables>(ByteChefAppSourceDiffDocument, variables),
+    ...options
+  }
+    )};
+
+export const ByteChefAppsDocument = new TypedDocumentString(`
+    query byteChefApps($workspaceId: ID!) {
+  byteChefApps(workspaceId: $workspaceId) {
+    appId
+    projectId
+    name
+    pendingWorkflowKeys
+  }
+}
+    `);
+
+export const useByteChefAppsQuery = <
+      TData = ByteChefAppsQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppsQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppsQuery, TError, TData>(
+      {
+    queryKey: ['byteChefApps', variables],
+    queryFn: fetcher<ByteChefAppsQuery, ByteChefAppsQueryVariables>(ByteChefAppsDocument, variables),
     ...options
   }
     )};
@@ -8696,6 +8933,25 @@ export const useSetByteChefAppSourceDraftMutation = <
       {
     mutationKey: ['setByteChefAppSourceDraft'],
     mutationFn: (variables?: SetByteChefAppSourceDraftMutationVariables) => fetcher<SetByteChefAppSourceDraftMutation, SetByteChefAppSourceDraftMutationVariables>(SetByteChefAppSourceDraftDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UndoByteChefAppSourceDocument = new TypedDocumentString(`
+    mutation undoByteChefAppSource($appId: ID!, $expectedSha256: String!) {
+  undoByteChefAppSource(appId: $appId, expectedSha256: $expectedSha256)
+}
+    `);
+
+export const useUndoByteChefAppSourceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UndoByteChefAppSourceMutation, TError, UndoByteChefAppSourceMutationVariables, TContext>) => {
+    
+    return useMutation<UndoByteChefAppSourceMutation, TError, UndoByteChefAppSourceMutationVariables, TContext>(
+      {
+    mutationKey: ['undoByteChefAppSource'],
+    mutationFn: (variables?: UndoByteChefAppSourceMutationVariables) => fetcher<UndoByteChefAppSourceMutation, UndoByteChefAppSourceMutationVariables>(UndoByteChefAppSourceDocument, variables)(),
     ...options
   }
     )};

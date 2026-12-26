@@ -20,17 +20,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AssetFileToolCallbacksFactoryTest {
 
-    private final AssetFileToolCallbacksFactory factory =
-        new AssetFileToolCallbacksFactory(mock(AssetFileFacade.class), null);
+    private AssetFileToolCallbacksFactory factory;
+
+    @BeforeEach
+    void beforeEach() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        factory = new AssetFileToolCallbacksFactory(
+            mock(AssetFileFacade.class), null, beanFactory.getBeanProvider(AssetFileToolChangeGuard.class));
+    }
 
     @Test
     void testReadToolCallbacks() {

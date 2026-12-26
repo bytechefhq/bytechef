@@ -21,6 +21,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 const hoisted = vi.hoisted(() => ({
     appPublishReview: {
         acknowledgedContentKeys: [] as string[],
+        acknowledgedUnreadKeys: [] as string[],
         blocked: false,
         handlePublishError: vi.fn(),
         reviews: [] as Array<Record<string, unknown>>,
@@ -199,6 +200,7 @@ beforeEach(() => {
     applicationInfoStore.setState({application: {edition: EditionType.CE}});
     hoisted.appPublishReview = {
         acknowledgedContentKeys: [],
+        acknowledgedUnreadKeys: [],
         blocked: false,
         handlePublishError: vi.fn(),
         reviews: [],
@@ -253,14 +255,22 @@ it('lists the apps the editor publish would refuse and keeps Publish off until e
 });
 
 it('publishes from the editor with the acknowledged app keys and hands a refusal to the app review', () => {
-    hoisted.appPublishReview = {...hoisted.appPublishReview, acknowledgedContentKeys: ['app:u5:outdated']};
+    hoisted.appPublishReview = {
+        ...hoisted.appPublishReview,
+        acknowledgedContentKeys: ['app:u5:outdated'],
+        acknowledgedUnreadKeys: ['app:u6:unread:1'],
+    };
 
     renderProjectHeader();
 
     fireEvent.click(screen.getByRole('button', {name: 'Submit publish'}));
 
     expect(hoisted.handlePublishProjectSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({acknowledgedContentKeys: ['app:u5:outdated'], description: 'Release'})
+        expect.objectContaining({
+            acknowledgedContentKeys: ['app:u5:outdated'],
+            acknowledgedUnreadKeys: ['app:u6:unread:1'],
+            description: 'Release',
+        })
     );
 
     const [{onError}] = hoisted.handlePublishProjectSubmit.mock.calls[0];

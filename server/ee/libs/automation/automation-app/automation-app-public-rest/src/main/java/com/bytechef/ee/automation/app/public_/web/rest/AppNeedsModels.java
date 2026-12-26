@@ -155,7 +155,7 @@ final class AppNeedsModels {
             .state(AppPublishReviewStateModel.valueOf(state.name()))
             .details(appPublishReview.details())
             .needsAcceptedAfterSource(appPublishReview.needsAcceptedAfterSource())
-            .contentKey(appPublishReview.contentKey());
+            .contentKey(state == AppPublishReviewDTO.State.SOURCE_UNREAD ? null : appPublishReview.contentKey());
     }
 
     private static AppConfirmedNeedModel toModel(ConfirmedNeedDTO confirmedNeed) {

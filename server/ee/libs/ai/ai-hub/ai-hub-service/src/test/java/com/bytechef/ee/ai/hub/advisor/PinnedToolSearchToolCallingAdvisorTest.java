@@ -135,6 +135,12 @@ class PinnedToolSearchToolCallingAdvisorTest {
         ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
 
         assertThat(toolNames(afterBeforeCall)).contains("searchProjects");
+
+        ToolCallingChatOptions options = (ToolCallingChatOptions) Objects.requireNonNull(
+            afterBeforeCall.prompt()
+                .getOptions());
+
+        assertThat(options.getToolCallbacks()).contains(catalogTool);
     }
 
     @Test

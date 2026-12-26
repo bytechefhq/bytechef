@@ -32,6 +32,7 @@ import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectPublishInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectVersionInfo;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.category.domain.Category;
@@ -57,6 +58,10 @@ import org.springframework.stereotype.Component;
 public class ProjectTools {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectTools.class);
+
+    private static final String PUBLISH_WITH_APPS_HINT =
+        "If you have the tool publishProjectWithApps, call getProjectPublishReview and then publishProjectWithApps " +
+            "with the publishArguments it answers; it shows the person what they confirm. Without it, ask the person to publish the project in Studio.";
 
     private final ProjectCategoryFacade projectCategoryFacade;
     private final ProjectDeploymentFacade projectDeploymentFacade;
@@ -305,6 +310,13 @@ public class ProjectTools {
             return new ProjectPublishInfo(
                 updatedProjectDTO.id(), updatedProjectDTO.name(), publishedVersion, description,
                 updatedProjectDTO.lastPublishedDate());
+        } catch (ConflictException conflictException) {
+            log.debug("publishProject({}): The apps of the project refused to be published", projectId,
+                conflictException);
+
+            throw new ExecutionException(
+                conflictException.getMessage() + ". " + PUBLISH_WITH_APPS_HINT, conflictException,
+                ProjectErrorType.PUBLISH_PROJECT);
         } catch (Exception e) {
             log.error("publishProject({}, {}): Failed to publish project {}", projectId, description, projectId, e);
 

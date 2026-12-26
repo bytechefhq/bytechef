@@ -42,6 +42,7 @@ import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -243,7 +244,8 @@ class AppFacadeIntTest {
 
         FileEntry acceptedSourceFile = new FileEntry("accepted.jsx", "base64:///app_sources/accepted.jsx");
 
-        appService.acceptSource(appId, acceptedSourceFile, "a".repeat(64), "b".repeat(64));
+        appService.acceptSource(
+            appId, acceptedSourceFile, "a".repeat(64), "b".repeat(64), SourceAcceptance.REVIEWED);
 
         createAppVersion(appId, new FileEntry("app.jsx", "base64:///app_sources/app.jsx"));
         insertAppInstance(appId);

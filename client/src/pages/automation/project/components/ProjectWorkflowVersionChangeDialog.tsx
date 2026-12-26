@@ -7,6 +7,7 @@ interface ProjectWorkflowVersionChangeDialogProps {
     onClose: () => void;
     projectId: number;
     projectVersion: number;
+    showHiddenCharacters?: boolean;
     workflowUuid: string;
 }
 
@@ -15,6 +16,7 @@ const ProjectWorkflowVersionChangeDialog = ({
     onClose,
     projectId,
     projectVersion,
+    showHiddenCharacters,
     workflowUuid,
 }: ProjectWorkflowVersionChangeDialogProps) => {
     const {data, isError, isLoading} = useProjectVersionWorkflowChangeQuery({
@@ -33,6 +35,7 @@ const ProjectWorkflowVersionChangeDialog = ({
             isLoading={isLoading}
             onClose={onClose}
             open
+            showHiddenCharacters={showHiddenCharacters}
             versionLabel={formatVersionLabel(change?.version ?? projectVersion, draft)}
         />
     );

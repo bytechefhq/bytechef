@@ -26,6 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -113,6 +114,9 @@ class AppProjectAccessIntTest {
     private AppSharingFacade appSharingFacade;
 
     @Autowired
+    private AssetFileToolChangeGuard assetFileToolChangeGuard;
+
+    @Autowired
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @Autowired
@@ -183,7 +187,7 @@ class AppProjectAccessIntTest {
             () -> byteChefAppSourceFacade.setDraft(PRIVATE_APP, 1L),
             () -> byteChefAppSourceFacade.getDraftDiff(PRIVATE_APP), () -> appDraftFacade.getDraft(PRIVATE_APP),
             () -> appDraftFacade.updateNeeds(PRIVATE_APP, AppNeeds.empty()),
-            () -> appDraftFacade.accept(PRIVATE_APP, "hash", "hash"),
+            () -> appDraftFacade.accept(PRIVATE_APP, "hash", "hash", "hash"),
             () -> appDraftFacade.setCommit(PRIVATE_APP, "main", "a".repeat(40)),
             () -> appPreviewFacade.getPreview(PRIVATE_APP), () -> appPreviewFacade.rotateKey(PRIVATE_APP),
             () -> appPreviewFacade.setChoices(PRIVATE_APP, AppNeedChoices.empty(), null),
@@ -227,6 +231,21 @@ class AppProjectAccessIntTest {
         verify(appInstanceService, never()).updateVisibility(anyLong(), any());
         verify(appService, never()).create(any());
         verify(appService, never()).delete(anyLong());
+    }
+
+    @Test
+    void testAssetFileToolsNameTheAppOnlyToThoseWhoCanSeeIt() {
+        when(appService.fetchSourceAppId(5L)).thenReturn(Optional.of(PRIVATE_APP));
+
+        authenticate(TWO_WORKSPACE_ADMIN);
+
+        assertThat(assetFileToolChangeGuard.fetchRefusal(5L))
+            .hasValue("Asset file 5 is the source of an app, and this tool never changes it.");
+
+        authenticate(WORKSPACE_ADMIN);
+
+        assertThat(assetFileToolChangeGuard.fetchRefusal(5L)
+            .orElseThrow()).contains("buildByteChefAppUi with appId " + PRIVATE_APP);
     }
 
     @Test

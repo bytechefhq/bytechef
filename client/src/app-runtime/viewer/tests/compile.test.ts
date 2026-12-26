@@ -1,20 +1,22 @@
+import {once} from 'node:events';
 import {Script} from 'node:vm';
-import {describe, expect, it} from 'vitest';
+import {Worker as NodeWorker} from 'node:worker_threads';
+import {describe, expect, it, vi} from 'vitest';
 
 import {type CompileWorkerI, compileInWorker} from '../compile';
 import {createNodeCompileWorker} from './nodeCompileWorker';
 
 import type {CompiledI} from '../compileSource';
 
-const createSlowSource = () => {
-    let source = '';
+const ENDLESS_WORKER_SCRIPT = `
+    const {parentPort} = require('node:worker_threads');
 
-    for (let index = 0; source.length < 32_000; index++) {
-        source += `const v${index} = () => { return a${'<a'.repeat(1000)}>(1); };\n`;
-    }
+    parentPort.once('message', () => {
+        parentPort.postMessage('busy');
 
-    return `${source}export default function App(){ return null; }`;
-};
+        for (;;) {}
+    });
+`;
 
 describe('compileInWorker', () => {
     it('compiles an app to a script without JSX, types and imports', async () => {
@@ -126,13 +128,41 @@ describe('compileInWorker', () => {
         expect(code.split('\n')).toHaveLength(source.split('\n').length);
     });
 
-    it('ends a compile that takes too long', async () => {
-        const startedAt = performance.now();
+    it('ends a compile that takes too long, also while its worker is busy', async () => {
+        const nodeWorker = new NodeWorker(ENDLESS_WORKER_SCRIPT, {eval: true});
 
-        const result = await compileInWorker(createSlowSource(), 2000, createNodeCompileWorker);
+        const busy = once(nodeWorker, 'message');
+        const exited = once(nodeWorker, 'exit');
+        const finish = vi.fn();
 
-        expect(result).toEqual({error: 'The source took longer than 2 seconds to compile.'});
-        expect(performance.now() - startedAt).toBeLessThan(2500);
+        vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
+
+        try {
+            const compiled = compileInWorker('1', 2000, () => ({
+                onerror: null,
+                onmessage: null,
+                postMessage: (source) => nodeWorker.postMessage(source),
+                terminate: () => void nodeWorker.terminate(),
+            }));
+
+            void compiled.then(finish);
+
+            expect(await busy).toEqual(['busy']);
+
+            await vi.advanceTimersByTimeAsync(1999);
+
+            expect(finish).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(finish).toHaveBeenCalledWith({error: 'The source took longer than 2 seconds to compile.'});
+
+            await exited;
+        } finally {
+            vi.useRealTimers();
+
+            await nodeWorker.terminate();
+        }
     });
 
     it('terminates the worker when the compile is done or fails', async () => {

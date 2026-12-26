@@ -117,7 +117,7 @@ class AppDraftFacadeAuthorizationIntTest {
         assertThatThrownBy(
             () -> appDraftFacade.updateNeeds(APP, AppNeeds.empty(), NeedsAcceptance.LEAVE_UNACCEPTED))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appDraftFacade.accept(APP, SHA256, SHA256))
+        assertThatThrownBy(() -> appDraftFacade.accept(APP, SHA256, SHA256, SHA256))
             .isInstanceOf(AccessDeniedException.class);
 
         verify(appService, never()).updateNeeds(anyLong(), any());
@@ -137,7 +137,7 @@ class AppDraftFacadeAuthorizationIntTest {
 
         assertThatCode(() -> appDraftFacade.getDraft(APP)).doesNotThrowAnyException();
         assertThatCode(() -> appDraftFacade.updateNeeds(APP, AppNeeds.empty())).doesNotThrowAnyException();
-        assertThatCode(() -> appDraftFacade.accept(APP, null, AppNeedRules.hash(AppNeeds.empty())))
+        assertThatCode(() -> appDraftFacade.accept(APP, null, null, AppNeedRules.hash(AppNeeds.empty())))
             .doesNotThrowAnyException();
     }
 
@@ -175,7 +175,7 @@ class AppDraftFacadeAuthorizationIntTest {
         assertErrorType(
             () -> appDraftFacade.updateNeeds(APP, AppNeeds.empty(), NeedsAcceptance.LEAVE_UNACCEPTED),
             AppErrorType.APP_NOT_FOUND);
-        assertErrorType(() -> appDraftFacade.accept(APP, SHA256, SHA256), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> appDraftFacade.accept(APP, SHA256, SHA256, SHA256), AppErrorType.APP_NOT_FOUND);
         assertErrorType(() -> appDraftFacade.setCommit(APP, "main", COMMIT), AppErrorType.APP_NOT_FOUND);
     }
 

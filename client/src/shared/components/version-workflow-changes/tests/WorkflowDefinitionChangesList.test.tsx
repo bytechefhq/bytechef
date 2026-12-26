@@ -50,6 +50,88 @@ describe('WorkflowDefinitionChangesList', () => {
         expect(screen.getByText('"y" → —')).toBeInTheDocument();
     });
 
+    it('shows the text as it is when nobody confirms it', () => {
+        const ordinaryText =
+            '\u26A0\uFE0F Done \u0645\u06CC\u200C\u0631\u0648\u0645 \u0915\u094D\u200D\u0937 10\u00A0km';
+
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[0],
+                        label: ordinaryText,
+                        parentPath: `parent ${ordinaryText}`,
+                        type: `type ${ordinaryText}`,
+                        valueChanges: [
+                            {newValue: ordinaryText, oldValue: null, path: `path ${ordinaryText}`},
+                            {newValue: ordinaryText.repeat(10), oldValue: null, path: 'long'},
+                        ],
+                    },
+                ]}
+            />
+        );
+
+        const getTexts = (selector: string) =>
+            [...document.querySelectorAll(selector)].map((element) => element.textContent);
+
+        expect(getTexts('section > div > span')).toEqual([
+            ordinaryText,
+            `type ${ordinaryText}`,
+            `in parent ${ordinaryText}`,
+        ]);
+        expect(getTexts('dt')).toEqual([`path ${ordinaryText}`, 'long']);
+        expect(getTexts('dd')[0]).toBe(`\u2014 \u2192 ${ordinaryText}`);
+        expect(document.body).not.toHaveTextContent('<U+');
+        expect(document.querySelector('dd')).not.toHaveClass('whitespace-pre-wrap');
+    });
+
+    it('shows hidden characters of names, paths and values and keeps line breaks in text to confirm', () => {
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[0],
+                        label: 'Send\u202E email',
+                        parentPath: 'loop\u200B_1',
+                        type: 'gmail\u2066/v1',
+                        valueChanges: [{newValue: 'b\u202E\nc', oldValue: 'a\u200B', path: 'parameters.\u2067to'}],
+                    },
+                    {...changes[1], name: 'http\u202E_1', valueChanges: []},
+                ]}
+                showHiddenCharacters
+            />
+        );
+
+        expect(screen.getByText('Send<U+202E> email')).toBeInTheDocument();
+        expect(screen.getByText('in loop<U+200B>_1')).toBeInTheDocument();
+        expect(screen.getByText('gmail<U+2066>/v1')).toBeInTheDocument();
+        expect(screen.getByText('parameters.<U+2067>to')).toBeInTheDocument();
+        expect(screen.getByText('http<U+202E>_1')).toBeInTheDocument();
+
+        const value = screen.getByText(/^a<U\+200B> → b<U\+202E>/);
+
+        expect(value.textContent).toBe('a<U+200B> → b<U+202E>\nc');
+        expect(value).toHaveClass('whitespace-pre-wrap');
+    });
+
+    it('never cuts the marker of a hidden character in a collapsed value', () => {
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[1],
+                        valueChanges: [
+                            {newValue: `${'a'.repeat(155)}\u202E${'b'.repeat(50)}`, oldValue: null, path: 'metadata'},
+                        ],
+                    },
+                ]}
+                showHiddenCharacters
+            />
+        );
+
+        expect(screen.getByText(/^— → a+<U\+202E>…$/)).toBeInTheDocument();
+    });
+
     it('collapses a long value and expands it on demand', async () => {
         const longValue = `"${'a'.repeat(300)}"`;
 

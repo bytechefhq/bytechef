@@ -62,7 +62,8 @@ vi.mock('@/pages/automation/project/hooks/useProjectOfItem', () => ({
     default: () => ({id: 4, name: 'Orders'}),
 }));
 
-vi.mock('@/shared/queries/automation/projects.queries', () => ({
+vi.mock('@/shared/queries/automation/projects.queries', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useGetWorkspaceProjectsQuery: hoisted.useGetWorkspaceProjectsQuery,
 }));
 

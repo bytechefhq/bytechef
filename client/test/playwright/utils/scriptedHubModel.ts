@@ -46,7 +46,7 @@ interface ChatMessageI {
     role: string;
 }
 
-interface ChatRequestI {
+export interface ChatRequestI {
     messages: ChatMessageI[];
     stream?: boolean;
     tools?: Array<{function: {name: string}}>;
@@ -83,7 +83,9 @@ export interface ScriptedHubModelI {
 const toRequestContent = (chatRequest: ChatRequestI) =>
     chatRequest.messages.map((message) => message.content ?? '').join('\n');
 
-export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
+export async function startScriptedHubModel(
+    answerAgent?: (chatRequest: ChatRequestI) => ScriptedToolCallI[] | string
+): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
     const heldAnswers = new Map<string, Promise<void>>();
     const pendingAnswers: PendingAnswerI[] = [];
@@ -119,8 +121,13 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             plainRequests.push(requestContent);
         }
 
-        const toolCalls = agentRequest ? pendingToolCalls.shift() : undefined;
-        const answerText = (agentRequest ? undefined : takeAnswer(requestContent)) ?? 'Done.';
+        const agentAnswer = agentRequest ? (answerAgent?.(chatRequest) ?? pendingToolCalls.shift()) : undefined;
+
+        const toolCalls = typeof agentAnswer === 'string' ? undefined : agentAnswer;
+        const answerText =
+            (typeof agentAnswer === 'string' ? agentAnswer : undefined) ??
+            (agentRequest ? undefined : takeAnswer(requestContent)) ??
+            'Done.';
 
         const answer = {
             created_at: new Date().toISOString(),
@@ -197,6 +204,8 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             serverResponse.end();
         });
     });
+
+    server.keepAliveTimeout = 0;
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 

@@ -515,13 +515,21 @@ describe('useProjectHeader', () => {
 
         result.current.handlePublishProjectSubmit({
             acknowledgedContentKeys: ['app:u5:outdated'],
+            acknowledgedUnreadKeys: ['app:u5:unread:1'],
             description: 'Release',
             onError,
             onSuccess,
         });
 
         expect(hoisted.publishMutate).toHaveBeenLastCalledWith(
-            {id: 42, publishProjectRequest: {acknowledgedContentKeys: ['app:u5:outdated'], description: 'Release'}},
+            {
+                id: 42,
+                publishProjectRequest: {
+                    acknowledgedContentKeys: ['app:u5:outdated'],
+                    acknowledgedUnreadKeys: ['app:u5:unread:1'],
+                    description: 'Release',
+                },
+            },
             {onError, onSuccess}
         );
     });

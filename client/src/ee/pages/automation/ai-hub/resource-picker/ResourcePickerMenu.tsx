@@ -208,7 +208,7 @@ const ResourcePickerMenu = ({
         open && selectedProjectId != null
     );
 
-    const availableKinds = useAvailablePickerKinds();
+    const availableKinds = useAvailablePickerKinds(workspaceId);
 
     const isRootSearch = menuPath.length === 0 && debouncedSearch !== '';
 

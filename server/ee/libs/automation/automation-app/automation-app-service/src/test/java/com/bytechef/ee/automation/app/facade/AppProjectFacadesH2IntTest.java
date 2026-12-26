@@ -42,8 +42,10 @@ import com.bytechef.ee.automation.app.repository.AppWorkflowRunRepository;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -330,6 +332,30 @@ class AppProjectFacadesH2IntTest {
         appRepository.clearSourceAssetFile(ASSET_FILE_ID);
 
         assertThat(appRepository.existsBySourceAssetFileId(ASSET_FILE_ID)).isFalse();
+    }
+
+    @Test
+    void testAcceptedSourceQueries() {
+        long appId = createApp();
+        FileEntry sourceFile = new FileEntry("app.tsx", "base64:///app_sources/app.tsx");
+        String firstHash = "a".repeat(64);
+        String secondHash = "b".repeat(64);
+
+        appService.acceptSource(appId, sourceFile, firstHash, "revision", SourceAcceptance.UNREVIEWED);
+
+        App app = appService.acceptSource(appId, sourceFile, secondHash, "revision", SourceAcceptance.UNREVIEWED);
+
+        assertThat(app.isSourceUnread()).isTrue();
+        assertThat(appService.fetchPreviousAcceptedSourceHash(appId)).contains(firstHash);
+
+        app = appService.acknowledgeSource(appId, secondHash);
+
+        assertThat(app.isSourceUnread()).isFalse();
+
+        app = appService.acceptSource(appId, sourceFile, firstHash, "revision", SourceAcceptance.UNREVIEWED);
+
+        assertThat(app.isSourceUnread()).isTrue();
+        assertThat(appService.fetchPreviousAcceptedSourceHash(appId)).isEmpty();
     }
 
     @Test

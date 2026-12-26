@@ -16,6 +16,8 @@ import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.listener.AuditApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Publishes audit events for app-lifecycle mutations.
@@ -46,6 +48,43 @@ public class AppAuditPublisherImpl implements AppAuditPublisher {
 
     @Override
     public void publish(AppAuditEvent eventType, long appId, Map<String, Object> additionalData) {
+        applicationEventPublisher.publishEvent(toAuditApplicationEvent(eventType, appId, additionalData));
+    }
+
+    @Override
+    public void publishAfterCommit(AppAuditEvent eventType, long appId, Map<String, Object> additionalData) {
+        AuditApplicationEvent auditApplicationEvent = toAuditApplicationEvent(eventType, appId, additionalData);
+
+        if (!TransactionSynchronizationManager.isActualTransactionActive() ||
+            !TransactionSynchronizationManager.isSynchronizationActive()) {
+
+            publishSafely(auditApplicationEvent, appId);
+
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+                publishSafely(auditApplicationEvent, appId);
+            }
+        });
+    }
+
+    private void publishSafely(AuditApplicationEvent auditApplicationEvent, long appId) {
+        try {
+            applicationEventPublisher.publishEvent(auditApplicationEvent);
+        } catch (RuntimeException exception) {
+            AuditEvent auditEvent = auditApplicationEvent.getAuditEvent();
+
+            log.error("Could not publish audit event {} on app id={}", auditEvent.getType(), appId, exception);
+        }
+    }
+
+    private static AuditApplicationEvent toAuditApplicationEvent(
+        AppAuditEvent eventType, long appId, Map<String, Object> additionalData) {
+
         String principal;
 
         try {
@@ -67,8 +106,6 @@ public class AppAuditPublisherImpl implements AppAuditPublisher {
 
         data.putIfAbsent("appId", String.valueOf(appId));
 
-        AuditEvent auditEvent = new AuditEvent(principal, eventType.name(), data);
-
-        applicationEventPublisher.publishEvent(new AuditApplicationEvent(auditEvent));
+        return new AuditApplicationEvent(new AuditEvent(principal, eventType.name(), data));
     }
 }

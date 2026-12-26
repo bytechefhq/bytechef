@@ -19,9 +19,11 @@ package com.bytechef.component.assetfile;
 import static com.bytechef.component.assetfile.constant.AssetFileConstants.ASSET_FILE_ID;
 import static com.bytechef.component.assetfile.constant.AssetFileConstants.NEW_NAME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -135,7 +137,26 @@ class AssetFileComponentActionAuthorizationTest {
         verify(assetFileSystemFacade).renameInWorkspace(ASSET_FILE, WORKSPACE_ID, ENVIRONMENT, "renamed.csv");
     }
 
+    @Test
+    void testActionsThatWriteReachNoFileWithoutAWorkflow() {
+        ActionContext actionContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class));
+
+        for (String actionName : List.of("deleteAssetFile", "renameAssetFile", "updateAssetFileContent")) {
+            assertThatThrownBy(() -> perform(actionName, Map.of(ASSET_FILE_ID, ASSET_FILE), actionContext))
+                .hasMessageContaining("require a workflow execution context");
+        }
+
+        verifyNoInteractions(assetFileSystemFacade);
+    }
+
     private Object perform(String actionName, Map<String, Object> inputParameters) throws Exception {
+        return perform(actionName, inputParameters, actionContext());
+    }
+
+    private Object perform(
+        String actionName, Map<String, Object> inputParameters, ActionContext actionContext) throws Exception {
+
         List<? extends ActionDefinition> actionDefinitions = componentDefinition.getActions();
 
         ActionDefinition actionDefinition = actionDefinitions.stream()
@@ -148,7 +169,7 @@ class AssetFileComponentActionAuthorizationTest {
 
         Parameters parameters = MockParametersFactory.create(inputParameters);
 
-        return performFunction.apply(parameters, MockParametersFactory.create(Map.of()), actionContext());
+        return performFunction.apply(parameters, MockParametersFactory.create(Map.of()), actionContext);
     }
 
     private ActionContext actionContext() {

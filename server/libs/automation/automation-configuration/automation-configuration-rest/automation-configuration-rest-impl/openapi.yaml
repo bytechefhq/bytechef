@@ -641,6 +641,11 @@ paths:
                   type: "array"
                   items:
                     type: "string"
+                acknowledgedUnreadKeys:
+                  description: "The keys of the content whose source the publisher has read: source that was accepted without anyone reading it."
+                  type: "array"
+                  items:
+                    type: "string"
                 description:
                   description: The description of a project version.
                   type: "string"

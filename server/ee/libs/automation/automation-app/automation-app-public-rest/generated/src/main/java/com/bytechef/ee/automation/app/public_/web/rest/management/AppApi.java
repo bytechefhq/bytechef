@@ -41,7 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-23T02:42:40.323155+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app", description = "The Automation App Management Public API")
 public interface AppApi {
@@ -549,7 +549,7 @@ public interface AppApi {
     String PATH_GET_PROJECT_APP_PUBLISH_REVIEW = "/projects/{id}/app-publish-review";
     /**
      * GET /projects/{id}/app-publish-review : Review the apps of a project before publishing it
-     * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted), SOURCE_UNREAD (nobody has read the accepted source yet) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. A SOURCE_UNREAD entry carries no contentKey and stops every publish over the API with 409: publish the project from Studio or the chat, where a person reads the source and confirms it. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
      *
      * @param id The id of a project. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -564,7 +564,7 @@ public interface AppApi {
     @Operation(
         operationId = "getProjectAppPublishReview",
         summary = "Review the apps of a project before publishing it",
-        description = "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted), SOURCE_UNREAD (nobody has read the accepted source yet) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. A SOURCE_UNREAD entry carries no contentKey and stops every publish over the API with 409: publish the project from Studio or the chat, where a person reads the source and confirms it. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
         tags = { "app" },
         responses = {
             @ApiResponse(responseCode = "200", description = "One entry per app and problem.", content = {

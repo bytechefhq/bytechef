@@ -1091,6 +1091,7 @@ export enum AppPublishReviewState {
   Changed = 'CHANGED',
   LeftOut = 'LEFT_OUT',
   Published = 'PUBLISHED',
+  SourceUnread = 'SOURCE_UNREAD',
   WorkflowMissing = 'WORKFLOW_MISSING'
 }
 
@@ -1620,6 +1621,74 @@ export type BulkReassignResult = {
   updated: Scalars['Int']['output'];
 };
 
+export type ByteChefAppBuilderState = {
+  __typename?: 'ByteChefAppBuilderState';
+  acceptedSourceSha256?: Maybe<Scalars['String']['output']>;
+  appId: Scalars['ID']['output'];
+  draftAccepted: Scalars['Boolean']['output'];
+  missingNeeds: Array<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  needsAccepted: Scalars['Boolean']['output'];
+  pendingWorkflowKeys: Array<Scalars['String']['output']>;
+  plan: Scalars['Map']['output'];
+  planDeploymentOpen: Scalars['Boolean']['output'];
+  planPublishOpen: Scalars['Boolean']['output'];
+  planSha256: Scalars['String']['output'];
+  previewInstanceId: Scalars['ID']['output'];
+  projectId: Scalars['ID']['output'];
+  sourceUndoable: Scalars['Boolean']['output'];
+  sourceUnread: Scalars['Boolean']['output'];
+  tables: Array<ByteChefAppNeededTable>;
+  workflows: Array<ByteChefAppNeededWorkflow>;
+  workflowsDeployed?: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type ByteChefAppNeededTable = {
+  __typename?: 'ByteChefAppNeededTable';
+  columns: Array<AppDataTableNeedColumn>;
+  key: Scalars['String']['output'];
+  operations: Array<AppDataTableOperation>;
+  ownerColumn?: Maybe<Scalars['String']['output']>;
+  serverSetColumns: Array<Scalars['String']['output']>;
+  tableName: Scalars['String']['output'];
+  writableColumns: Array<Scalars['String']['output']>;
+};
+
+export type ByteChefAppNeededWorkflow = {
+  __typename?: 'ByteChefAppNeededWorkflow';
+  inputSchema?: Maybe<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  name?: Maybe<Scalars['String']['output']>;
+  outputSchema?: Maybe<Scalars['String']['output']>;
+};
+
+export type ByteChefAppPlanReview = {
+  __typename?: 'ByteChefAppPlanReview';
+  builtWorkflowKeys: Array<Scalars['String']['output']>;
+  changes: Array<Scalars['String']['output']>;
+  planDeploymentOpen: Scalars['Boolean']['output'];
+  planPublishOpen: Scalars['Boolean']['output'];
+  problems: Array<Scalars['String']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  tableNames: Scalars['Map']['output'];
+  triggeredWorkflowNames: Scalars['Map']['output'];
+  workflowNames: Scalars['Map']['output'];
+};
+
+export type ByteChefAppPublishSource = {
+  __typename?: 'ByteChefAppPublishSource';
+  acceptedNeeds: AppNeeds;
+  acceptedSha256: Scalars['String']['output'];
+  acceptedSource: Scalars['String']['output'];
+  appId: Scalars['ID']['output'];
+  appName: Scalars['String']['output'];
+  contentKey?: Maybe<Scalars['String']['output']>;
+  publishedNeeds?: Maybe<AppNeeds>;
+  publishedProjectVersion?: Maybe<Scalars['Int']['output']>;
+  publishedSource?: Maybe<Scalars['String']['output']>;
+  publishedSourceMissing: Scalars['Boolean']['output'];
+};
+
 export type ByteChefAppSourceDiff = {
   __typename?: 'ByteChefAppSourceDiff';
   accepted: Scalars['Boolean']['output'];
@@ -1629,6 +1698,14 @@ export type ByteChefAppSourceDiff = {
   assetFileId: Scalars['ID']['output'];
   currentSha256: Scalars['String']['output'];
   currentSource: Scalars['String']['output'];
+};
+
+export type ByteChefAppSummary = {
+  __typename?: 'ByteChefAppSummary';
+  appId: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  pendingWorkflowKeys: Array<Scalars['String']['output']>;
+  projectId: Scalars['ID']['output'];
 };
 
 export type Category = {
@@ -3911,6 +3988,7 @@ export type Mutation = {
    * anything is deleted.
    */
   truncateAiHubChatMessages?: Maybe<Scalars['Int']['output']>;
+  undoByteChefAppSource: Scalars['String']['output'];
   updateA2aProject?: Maybe<A2aProject>;
   updateA2aProjectWorkflowEnabled?: Maybe<A2aProjectWorkflow>;
   updateA2aProjectWorkflowParameters?: Maybe<A2aProjectWorkflow>;
@@ -4048,6 +4126,7 @@ export type Mutation = {
 
 
 export type MutationAcceptAppDraftArgs = {
+  acceptedSourceSha256?: InputMaybe<Scalars['String']['input']>;
   appId: Scalars['ID']['input'];
   needsSha256: Scalars['String']['input'];
   sourceSha256?: InputMaybe<Scalars['String']['input']>;
@@ -5371,6 +5450,12 @@ export type MutationTruncateAiHubChatMessagesArgs = {
 };
 
 
+export type MutationUndoByteChefAppSourceArgs = {
+  appId: Scalars['ID']['input'];
+  expectedSha256: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateA2aProjectArgs = {
   id: Scalars['ID']['input'];
   input: UpdateA2aProjectInput;
@@ -6606,7 +6691,11 @@ export type Query = {
    * with, identical for every tenant.
    */
   builtInRoles: Array<BuiltInRole>;
+  byteChefAppBuilderState: ByteChefAppBuilderState;
+  byteChefAppPlanReview: ByteChefAppPlanReview;
+  byteChefAppPublishSource: ByteChefAppPublishSource;
   byteChefAppSourceDiff?: Maybe<ByteChefAppSourceDiff>;
+  byteChefApps: Array<ByteChefAppSummary>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -7372,8 +7461,31 @@ export type QueryAutomationSearchArgs = {
 };
 
 
+export type QueryByteChefAppBuilderStateArgs = {
+  appId: Scalars['ID']['input'];
+};
+
+
+export type QueryByteChefAppPlanReviewArgs = {
+  appId?: InputMaybe<Scalars['ID']['input']>;
+  expectedPlanSha256?: InputMaybe<Scalars['String']['input']>;
+  plan: Scalars['Map']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryByteChefAppPublishSourceArgs = {
+  appId: Scalars['ID']['input'];
+};
+
+
 export type QueryByteChefAppSourceDiffArgs = {
   appId: Scalars['ID']['input'];
+};
+
+
+export type QueryByteChefAppsArgs = {
+  workspaceId: Scalars['ID']['input'];
 };
 
 

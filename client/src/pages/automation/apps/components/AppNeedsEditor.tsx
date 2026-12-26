@@ -24,6 +24,7 @@ import {
     toAppNeedsInput,
     validateAppNeeds,
 } from '@/pages/automation/apps/utils/appNeeds';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     AppKind,
@@ -489,9 +490,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         onSuccess: () => {
             setEditedNeeds(undefined);
 
-            void queryClient.invalidateQueries({queryKey: ['appDraft']});
-            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
-            void queryClient.invalidateQueries({queryKey: ['appPreview']});
+            void invalidateAppDraftQueries(queryClient);
         },
     });
 
@@ -501,9 +500,11 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
 
     const needs = editedNeeds ?? draftNeeds ?? EMPTY_APP_NEEDS;
 
+    const savable = !!editedNeeds || data?.appDraft.needsAccepted === false;
+
     const savedChanges = useMemo(
-        () => (editedNeeds ? diffAppNeeds(acceptedNeeds, editedNeeds, {workflowLabel}) : []),
-        [acceptedNeeds, editedNeeds, workflowLabel]
+        () => (savable ? diffAppNeeds(acceptedNeeds, needs, {workflowLabel}) : []),
+        [acceptedNeeds, needs, savable, workflowLabel]
     );
 
     const allowedGroups = getAllowedNeedGroups(app.kind);
@@ -624,7 +625,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     </ul>
                 )}
 
-                {editedNeeds && (
+                {savable && (
                     <section aria-label="What saving accepts" className="space-y-2">
                         <h2 className="text-sm font-semibold">What saving accepts</h2>
 
@@ -632,7 +633,9 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             <AppNeedChangeList changes={savedChanges} />
                         ) : (
                             <p className="text-sm text-content-neutral-secondary">
-                                The edited needs are the ones accepted now.
+                                {acceptedNeeds
+                                    ? 'The edited needs are the ones accepted now.'
+                                    : 'The app needs nothing from ByteChef.'}
                             </p>
                         )}
                     </section>
@@ -651,7 +654,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     )}
 
                     <Button
-                        disabled={!editedNeeds || updateAppNeedsMutation.isPending}
+                        disabled={!savable || updateAppNeedsMutation.isPending}
                         label="Save and accept needs"
                         onClick={saveNeeds}
                     />

@@ -103,6 +103,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
+| `automation-app-tool` | the app tools of AI Hub (`ByteChefAppReadTools`, `ByteChefAppTools`) with their `AgentToolCallbackContributor`, and the specialist behind `buildByteChefAppUi` (see **Building apps in AI Hub**) |
 
 Touched outside the module:
 
@@ -604,7 +605,10 @@ or accept either.
   need: with a filling, except for a workflow of the app's own project, which needs a row without one. So both take the
   uuid of the app's project.
 - **Accepting** is one act. For an app run by ByteChef both hashes must match what is stored now, for a `STANDALONE` app
-  the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. `accept` hashes the bytes it
+  the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. The caller also sends
+  `acceptedSourceSha256`, the accepted source the draft was compared with (`acceptedSha256` of the diff, null when nothing was
+  accepted yet). It must still be the accepted one: whoever saw only the difference to another text did not read the whole
+  change, and accepting must not make it count as read. `accept` hashes the bytes it
   reads itself and stores a copy of them (`accepted_source_file`), which survives deleting or replacing the draft
   file. The replaced copy is deleted after the commit, the new one on a rollback.
 - **Saving needs** (`updateNeeds`) accepts them, never the source. A caller whose user may not have seen them (import, Git,
@@ -713,15 +717,42 @@ accepting a draft**).
 - `getDraftDiff` takes the accepted text from the stored copy. It runs without a transaction, because a failed read would
   roll back the whole query. `acceptedSourceAvailable` is false when the copy cannot be read.
 - `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
-  `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
-  same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409
-  `SOURCE_NOT_ACCEPTED`.
+  `no-store`, hashes and returns the same read. A missing scope and another hosting target answer the same 403 as the call
+  endpoint. An unknown instance, or one in a project the person cannot see, is 404 `APP_INSTANCE_NOT_FOUND`. Outside
+  Development, without an acceptance or after an edit it is 409 `SOURCE_NOT_ACCEPTED`.
 - `AssetFilePublicLinkGuard` (asset file API, CE) is asked by `AssetFileFacadeImpl.enablePublicLink`, the only place that
   creates a link token. `ByteChefAppSourcePublicLinkGuard` refuses the draft of an app. The guard, `setDraft` and the
   deletion listener take the same lock per file (`AppService.lockSourceAssetFile`: an advisory lock on PostgreSQL, the row of
   the file on H2), so a link and a draft cannot be set at the same time.
 - `ByteChefAppAssetFileDeletedListener` clears the draft when the file is deleted. The accepted source stays.
   A workspace cannot be deleted while it has projects, so it never has apps then.
+
+### Reports of the preview
+
+`POST /api/automation/internal/bytechef-app-instances/{id}/preview-reports` takes `{sha256, state, errors}` from the viewer
+page in preview mode and answers 204. `ByteChefAppPreviewReportFacade` keeps the newest report per tenant, person and app in
+memory for one hour, at most 1000 in all, on the node that took it. `getReport(appId, sha256)` answers only for the same
+person, app and source.
+
+- `report` needs `APP_MANAGE` and takes preview instances of ByteChef apps only; others get the same 403 as on the call
+  endpoint. An unknown instance, or one in a project the person cannot see, is 404 `APP_INSTANCE_NOT_FOUND`. The body may
+  have 65,536 bytes. A report does not count as a call of the app.
+- The text of an error comes from the app, so it is untrusted. The server keeps at most 10 errors, removes line breaks and
+  control characters and cuts `detail` to 200 characters. A code, line or column it cannot use is left out.
+- `RUNNING` is sent once the frame has drawn something (its `rendered` message, which carries no data), never in a run
+  that already failed. "Start again" begins a new run, whose reports replace those of the run before. An app that draws
+  nothing has no report, which means "not seen running", not "failed".
+- `FAILED` with the place `CALL` is also sent when the app handles the failed call. It covers calls refused by the frame
+  (its error message with `where: 'call'`, which the app itself cannot send), by the viewer or by the server, and answers of
+  `runWorkflow` and `getRun` with the status `FAILED`, which carry the code `WORKFLOW_FAILED`. An ended session, an
+  unreachable server and a call that the worker cannot even post, such as one with a function in it, are not reported.
+- `ENDED` means ByteChef stopped the app because of a limit, named in the `BUDGET` error. Nothing is sent when the person
+  stops it.
+- `ASKING` means that the tab waits for the person, who has to press "Start anyway" for an app that did not end normally
+  the last time. It has no errors and never replaces the errors reported for the same source. The viewer page sends it, never the
+  code of the app. A server that does not know the state refuses the report with 400, and the viewer goes on.
+- The viewer writes a refused report to the console of the browser, with the status only.
+- A report that fails for a network error, a timeout or a 5xx is sent once more, unless a newer one took its place.
 
 ### The published source
 
@@ -735,11 +766,120 @@ an instance is empty.
   or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
   match `source_hash`, or a missing hash, 409 `SOURCE_CHANGED`. Denials are the same 403 as on the call endpoint.
 
+## Building apps in AI Hub
+
+The assistant plans an app, builds its workflows and has a specialist write its source, in Development only. The
+facades check the rights: `APP_MANAGE` in Development, except that opening the tab needs `APP_VIEW`, and the publish
+review and the publish `PROJECT_PUBLISH`.
+
+- **Plan.** `ByteChefAppBuilderFacade` reviews a plan (`reviewNewPlan`, `reviewChangedPlan`), creates the project, the
+  new tables and the app from it (`createApp`), changes it (`updatePlan`) and gives the app the workflows built for it
+  (`deployWorkflows`). The plan in the state is always the app as it is now, also for an app made by hand
+  (`ByteChefAppCurrentPlan`): name and description of the app, tables and workflows of the accepted needs with the
+  choices of the preview. Only screens, purposes and the workflows still to be built come from the stored plan. So
+  `updatePlan` replaces everything, and sending the plan back unchanged changes nothing. What a plan can't show, a table
+  or a workflow of another project that nothing is chosen for in the preview, stays in the needs, and a plan that uses
+  its key is refused. The state holds `planSha256`, a hash of that plan. `updatePlan` and `reviewChangedPlan` need it as
+  `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
+  and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
+  `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
+  restriction removed or loosened, a newly read column, a changed column type, a cleared description. Rights count per
+  key, so an entry that keeps its key and table is compared with itself, and any other entry with the closest current
+  one of its table; an owner limit that is added is not listed. An unchanged workflow keeps its need even when its
+  deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
+  keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
+  in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
+  rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
+  `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
+  preview's deployment is on and runs every needed workflow of the project, each switched on and with the definition of
+  the draft. After a change of a needed workflow it is false until the project is deployed again;
+  `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
+  `planPublishOpen` and `planDeploymentOpen` in the state and in the review of a changed plan say which of the two steps
+  can still go without another card, and the card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps`
+  decides both with the reasons that `deploy` uses, so add a new reason there and nowhere else. The open choices of a
+  workflow (a connection, a required input, a trigger of its own) are the exception: `deploy` asks because of them, but
+  they close neither flag, because the assistant can edit them away and then deploy without a card. The card says that
+  the deployment asks again if a workflow still needs a connection or a value. Neither read looks at connections, so an
+  unknown component cannot fail them. The card of `updateByteChefAppPlan` reads the review, which looks at the
+  changed plan; the card of `requestByteChefAppChange` reads the state.
+  `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
+  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first. The outcome is
+  `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
+- **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
+  `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
+  The tools return columns and schemas, never table rows or the source.
+- **Saving.** Of the tools only the specialist's write the source, through `ByteChefAppSourceFacade.saveSource`. The save
+  names the hash it started from (`SOURCE_CHANGED` when that is no longer the accepted one), needs accepted needs, and
+  accepts the text at once, so the preview runs it. `buildByteChefAppUi` answers `saved`, `sourceSha256` and `summary`;
+  the first two come from the server, the last from the model, with notes the server adds. Without a changed source the
+  summary starts with the server's sentence: nothing was saved, or the last save holds the same source as before. The
+  reason of the last failed save is quoted as the specialist's, without the hints for its own tools; what the calling
+  assistant can do next follows "Your next step:". When a save ended in an unexpected way and the accepted source
+  cannot tell whether it was stored, the summary says that this is not known and names the hash to compare. A last save
+  that failed after a good one is named too. A save whose draft file was deleted meanwhile is refused with
+  `SOURCE_FILE_NOT_FOUND`: a person has to choose a source file first.
+- **Other writers.** `updateAssetFileContent` is the only asset file tool that changes an existing file. It asks every
+  `AssetFileToolChangeGuard` (asset file API, CE) after it found the file and before it writes, and
+  `ByteChefAppSourceToolChangeGuard` refuses the source of an app in the draft, also in a chat that may change the app,
+  and names `buildByteChefAppUi`. Somebody who cannot see the app reads only that the file is the source of an app. A
+  lookup that fails refuses too. The refusal holds wherever the tool is offered: AI
+  Hub, the Files assistant and the Management MCP server. The facades have no such check, so a person edits the file in
+  Files as before. The actions of the Asset File component need a workflow, so a chat cannot run them directly; a
+  workflow run can still change the file, and its text then needs an acceptance.
+- **Undo.** `ByteChefAppSourceFacade.undo` puts the source accepted before the current one back, as a new version of the
+  draft file. It fails with `SOURCE_FILE_NOT_FOUND` when there is none or its file version is no longer stored.
+  `sourceUndoable` in the state is true when the draft is accepted and an earlier accepted source is recorded; it does not
+  check whether the file version is still stored.
+- **Accepting in the app tab.** The tab beside the chat runs the preview only while the source (`draftAccepted`) and the
+  needs (`needsAccepted`) are both accepted. Otherwise it shows the draft with **Accept**, or, for an app that never had
+  a source, the needs with **Save and accept needs**. The refusals of the tools name these buttons.
+- **First change of an app in a chat.** `buildByteChefAppUi` and `deployByteChefAppWorkflows` change an app only in a chat
+  that may change it; otherwise they refuse before a model runs or anything is written, and name the two ways on:
+  `createByteChefApp` for a new app, `requestByteChefAppChange` for this one. The approved `requestByteChefAppChange`
+  changes nothing in the app, it only allows the change. `createByteChefApp` and `updateByteChefAppPlan` allow it too,
+  since a person approved their card; when that cannot be stored they still succeed, and answer `changeAllowed` false with
+  a `nextStep` that names `requestByteChefAppChange`. The consent belongs to
+  one chat and one app and is deleted with the chat (`ai_hub_chat_change_consent`). Opening, listing or reading an app,
+  and picking it in the chat, allow nothing. It is no permission: the rights are checked first and stay the same. The
+  tools use `ToolChangeConsents` (`ai-tool-api`); AI Hub implements it, and without AI Hub `NoOpToolChangeConsents`
+  allows nothing. A missing thread, user or chat, or a failed lookup, counts as not allowed. Chats that made an app
+  before this table existed ask once.
+- **Unread mark.** Saving marks the source unread (`App.sourceUnread`) unless that exact text was read before or is the
+  latest published one. Accepting the draft does not clear the mark. A publish that names the unread key does, for a
+  caller with `APP_MANAGE` on the app in Development, and so does going back to a text that was read (see **Unread
+  source** below).
+- **Preview.** `getByteChefAppPreviewErrors` waits up to 30 seconds for a report of the given source (section **Reports of
+  the preview**; with several nodes see **Known limits**). Stopping the chat interrupts the wait, which is answered as
+  `INTERRUPTED`. `WAITING_FOR_PERSON` is the report `ASKING`. `NOT_OPENED` means that no report came: the tab may be
+  closed, may show an error or may wait for the person.
+- **Approval.** `createByteChefApp`, `updateByteChefAppPlan`, `requestByteChefAppChange` and `publishProjectWithApps`
+  always show an approval card. The contributor marks them with `ContributedToolCallback.withApprovalNotExemptible`;
+  `AiHubToolApprovalPolicy` ignores an `EXEMPT` rule for them and `createRule` refuses one. The approved tool runs with the
+  rights of the person who started the chat, so approving `publishProjectWithApps` without `APP_MANAGE` publishes nothing while a source is unread.
+  A model sometimes sends a list or an object as JSON text. Before the card is raised, `ToolArgumentNormalizer` replaces
+  such a text by its value where the input schema of the tool declares exactly that type, so the card, the stored call and
+  the execution use the same arguments. Any other text stays as sent.
+  The contributor also attaches a `ToolArgumentCheck` to these four tools (`ByteChefAppToolArgumentChecks`). The gate runs
+  it on the normalized arguments: what the card could not read is answered to the model with the place and the expected
+  form, and no approval is stored. The check and the schemas of the card (`toolApprovalArguments.ts`) must agree; both
+  are tested with `toolApprovalArguments.json`, so change all three together. Only an id the tool cannot read as a number
+  (too large, or `7.0` in a plan) is refused by the server alone.
+  `publishProjectWithApps` needs both lists, also when they are empty, and they must be the keys of the current
+  `AppPublishReviewFacade.review` (`ByteChefAppTools.findPublishProblem`); otherwise the answer names
+  `getProjectPublishReview`, which answers them ready to use as `publishArguments`. The card compares them again, for
+  changes made while it is open.
+- **Arguments of catalog tools.** AI Hub offers a tool that `toolSearchTool` found only in the next request to the model.
+  After another tool call its schema is gone, and `RunCatalogToolCallingManager` runs a catalog tool also when its schema
+  was never sent. So the prompt or the answer that names a catalog tool must name its arguments too.
+- **Exempting.** A rule can exempt `publishProject`, which passes no keys. Without a card it then publishes only accepted
+  and read source with accepted needs, leaves out apps that were never accepted, and deploys nothing.
+
 ## Publishing apps with their project
 
 Publishing the project is the only way to get an app version. `AppProjectPublishPreListener` (the CE
 `ProjectPublishPreListener`) calls `AppProjectPublisher` inside the transaction of the publish, so a refusal leaves the
-project unpublished. `PROJECT_PUBLISH` is enough; no `APP_*` scope is asked.
+project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has read yet: confirming it also needs
+`APP_MANAGE` on that app in Development.
 
 - **What a version holds.** One `app_version` row per accepted app, with the number of the project version that becomes
   published: the accepted needs, the accepted commit and, for an app run by ByteChef, its own copy of the accepted source
@@ -749,17 +889,38 @@ project unpublished. `PROJECT_PUBLISH` is enough; no `APP_*` scope is asked.
   new file therefore counts a draft edited back to the accepted text as changed until somebody accepts it or sets the file
   again. `AppDraftDTO.sourceAccepted` and the `accepted` flag of the diff use the same rule.
 - **Review.** `AppPublishReviews` gives one row per app, or more when an app has several problems: `PUBLISHED`,
-  `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`) and
-  `WORKFLOW_MISSING` (key `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone
-  or cannot be called). `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither
-  source nor needs. It is served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over
-  GraphQL. The hash in a key is that of the accepted content, so an acknowledgement does not cover content accepted
-  later. `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit
-  together.
+  `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`),
+  `SOURCE_UNREAD` (key `app:<uuid>:unread:<sha256>`, see **Unread source**) and `WORKFLOW_MISSING` (key
+  `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone or cannot be called).
+  `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither source nor needs. It is
+  served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over GraphQL. The hash in a
+  key is that of the accepted content, so an acknowledgement does not cover content accepted later.
+  `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit together.
 - **Acknowledging.** A publish with a problem is refused, 409 `APP_DRAFT_NOT_ACCEPTED` or `APP_WORKFLOW_UNAVAILABLE`,
   unless `ProjectPublishOptions.acknowledgedContentKeys` names the key of every problem. The keys travel through
   `ProjectFacade.publishProject`, `publishProjectWithDraftWorkflows`, `ProjectCodeWorkflowFacade.save` and the REST
   inputs `acknowledgedContentKeys`. An acknowledged `CHANGED` app is published with its last accepted copy.
+- **Unread source.** Text the assistant saved is accepted for the preview and marked with `App.sourceUnread`.
+  `AppProjectPublisher`, the only place that creates an app version, refuses it with 409 `APP_SOURCE_UNREAD` on every
+  path that publishes a project. Only `ProjectPublishOptions.acknowledgedUnreadKeys` gets past it, and only for a caller
+  with `APP_MANAGE` on the app in Development. The internal REST API of Studio and the AI Hub tool
+  `publishProjectWithApps`, after its approval, fill that set, never the public API, the CLI, Git or `ProjectTools`; an
+  unread key among the `acknowledgedContentKeys` does not count, and the public review shows the state without a key. An
+  app that is both `CHANGED` and `SOURCE_UNREAD` needs both keys. The hash in the unread key also covers the schemas of
+  the workflow needs (`AppNeedRules.hashWithSchemas`), because the person confirms those too; the other keys leave them
+  out.
+- **Refusing unread source.** The error names the apps. For an app the caller cannot manage it says that this permission
+  is missing, whether a key was sent or not. A caller who cannot access the project, such as a connected user, reads "an
+  app you cannot access".
+- **Embedded user tokens.** The API keys do not reach `/api/automation/internal`, but the token of a connected user
+  does, and connected users may publish their own project. The `APP_MANAGE` check stops them from confirming a source
+  there: `ConnectedUserAccessDeciderImpl` denies every scope on `App`.
+- **Reading for the confirmation.** `ByteChefAppPublishFacade.getPublishSource` (`APP_MANAGE`) returns the accepted
+  source and needs, those of the latest published version and the key. When the published source cannot be read,
+  `publishedSource` is null and `publishedSourceMissing` true, so the whole accepted source is shown as new.
+- **Confirming.** The publisher locks the project and its apps, compares the keys, calls `AppService.acknowledgeSource`,
+  publishes `APP_SOURCE_ACKNOWLEDGED` per app and creates the versions in one transaction, so a publish that fails
+  leaves the source unread.
 - **Deleting a project version** (`AppProjectVersionDeleteEventListener`, `AppRemover`) deletes its app versions and their
   files. It is refused with 409 `APP_VERSION_IN_USE` while an instance has one of them current or a deployment of one is
   `QUEUED` or `BUILDING`. An app that is out of the draft goes with its last version when it has no instance.
@@ -796,10 +957,11 @@ duplicate, export, import, Git push and pull, and restore.
 - **Restore** (`WORKFLOW_EDIT`) brings back what the published version holds, accepted, because it was accepted when it was
   published (`APP_DRAFT_RESTORED`). An app the version does not have leaves the draft; without a version and an instance it
   is deleted.
-- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED` or `WORKFLOW_MISSING` row and
-  true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the next publish would differ;
-  it also compares the schemas of workflow needs, which the hash leaves out. A project without workflows can be published
-  and deployed when a content contributor has something to publish, such as an accepted app.
+- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED`, `SOURCE_UNREAD` or
+  `WORKFLOW_MISSING` row and true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the
+  next publish would differ; it also compares the schemas of workflow needs, which the hash leaves out. A project
+  without workflows can be published and deployed when a content contributor has something to publish, such as an
+  accepted app.
 - **Pull.** `ProjectPullResult` carries `publishBlockers`: a pull that an app stops from publishing saves the files,
   publishes nothing and names the app.
 - **Git.** The push runs inside the publish and exports the rows of the version just written. A never accepted app has no
@@ -1316,9 +1478,11 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (33 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (37 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`APP_PLAN_SAVED`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE` and `APP_SOURCE_ACKNOWLEDGED` are recorded only after
+the commit (`publishAfterCommit`, never called from an `afterCommit` callback).
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
+`AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl`, `ByteChefAppBuilderFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
@@ -1328,7 +1492,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
 | Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
-| Draft | `APP_SOURCE_DRAFT_SET`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
+| Draft | `APP_PLAN_SAVED`, `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_SOURCE_ACKNOWLEDGED`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
 | Member removal | `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1342,16 +1506,22 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` adds
   `projectVersion`). `APP_NEED_WITHDRAWN` carries `kind`, `key` and `needHash`.
   Versions have no event of their own: the publish of the project is recorded.
-- **Draft events.** `APP_SOURCE_DRAFT_SET` carries `assetFileId` and `sha256` of the source, never its text;
+- **Plan event.** `APP_PLAN_SAVED` is published when `ByteChefAppBuilderFacade` stores a plan (`createApp`, `updatePlan`). It
+  carries `projectId`, `sha256` of the stored plan text and `pendingWorkflowKeys`, the keys of the workflows still to be built,
+  never a screen, a purpose or other text of the plan.
+- **Draft events.** `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED` and `APP_SOURCE_UNDONE` carry `assetFileId` and
+  `sha256` of the source, never its text;
   `APP_DRAFT_ACCEPTED` the same and `needsSha256`, for a `STANDALONE` app only the latter; `APP_DRAFT_NEEDS_UPDATED` `needsSha256`
   and `accepted`; `APP_DRAFT_COMMIT_SET` `gitCommitSha` and, when there is one, `gitRef`;
-  `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_RETURNED` carries `name` and `projectId`.
+  `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_SOURCE_ACKNOWLEDGED`, published once per app whose unread
+  source a publish confirms, carries `projectId` and `sha256` of that source. `APP_RETURNED` carries `name` and
+  `projectId`.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
-  walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose
-  name contains `secret`, `hash`, `hint`, `token`, `password`, `credential`, `authorization`, `parameters`, `settings`
-  or `configuration`, on a value containing a forbidden string the test supplied, and on any string shaped like an app
-  key, a SHA-256 hash or a JWT. It runs in `@AfterEach` of `AppFacadeTest`, `AppInstanceFacadeTest`,
+  walks every `publish` and `publishAfterCommit` call recorded on the mocked publisher, recursively, and fails on a key
+  whose name contains `secret`, `hash`, `hint`, `token`, `password`, `credential`, `authorization`, `parameters`,
+  `settings` or `configuration`, on a value containing a forbidden string the test supplied, and on any string shaped
+  like an app key, a SHA-256 hash or a JWT. It runs in `@AfterEach` of `AppFacadeTest`, `AppInstanceFacadeTest`,
   `AppDeploymentFacadeTest` and `AppDeploymentStatusJobTest`, so every operation those classes drive is checked;
   `AppAuditDataSecretsTest` proves the helper itself rejects each case. A new event or payload key needs no change to
   pass it, but a new secret-bearing value does.
@@ -2096,6 +2266,13 @@ Everything below is still true. Add a limit here, not in the section it came fro
   connection picker lists connections the caller does not own; choosing one is refused by the server (toast).
 - REST and CLI settings are string maps: a non-string value set over GraphQL reads back but cannot be written by the
   CLI.
+
+### Building apps in AI Hub
+
+- The preview reports are kept in the memory of the one server process that took them. With several nodes, the request of
+  the app tab and the turn of the chat can run on different ones: `getByteChefAppPreviewErrors` then answers `NOT_OPENED`
+  although the tab is open, so the assistant asks the person to open it and does not see the errors of the app. A restart
+  loses the reports too. Sticky sessions help only when both requests reach the same node.
 
 ### Portal
 

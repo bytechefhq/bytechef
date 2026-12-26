@@ -22,8 +22,12 @@ import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.message.BaseMessage;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
@@ -31,13 +35,16 @@ import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
+import com.bytechef.ee.ai.hub.consent.AiHubToolChangeConsentsImpl;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubDisabledTool;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.repository.AiHubChatChangeConsentRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
+import com.bytechef.ee.ai.hub.service.AiHubChatChangeConsentServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
@@ -47,6 +54,12 @@ import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.tool.ByteChefAppTools;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
@@ -76,6 +89,7 @@ import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
@@ -103,6 +117,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(PostgreSQLContainerConfiguration.class)
 public class AiHubToolApprovalFacadeIntTest {
 
+    private static final String APP_CHANGE_ARGUMENTS = "{\"appId\":5,\"request\":\"Add a form\"}";
     private static final String ARGUMENTS = "{\"projectDeploymentId\":5}";
     private static final long CHAT_OWNER_ID = 3L;
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
@@ -118,6 +133,9 @@ public class AiHubToolApprovalFacadeIntTest {
 
     @Autowired
     private AiHubToolApprovalRepository aiHubToolApprovalRepository;
+
+    @Autowired
+    private AiHubChatChangeConsentRepository aiHubChatChangeConsentRepository;
 
     @Autowired
     private AiHubChatRepository aiHubChatRepository;
@@ -406,6 +424,45 @@ public class AiHubToolApprovalFacadeIntTest {
 
         verify(askTool).call(anyString(), any());
         verify(gatedDelegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    public void testApprovingTheChangeOfAnAppAllowsItInTheChatOfTheApproval() {
+        ToolChangeConsents toolChangeConsents = offerByteChefAppTools();
+
+        AiHubChat otherChat = buildChat();
+
+        otherChat.setThreadId("thread-2");
+
+        aiHubChatRepository.save(otherChat);
+
+        AiHubToolApproval aiHubToolApproval = pendingApproval(
+            "requestByteChefAppChange", "BUILD", APP_CHANGE_ARGUMENTS);
+
+        AiHubToolApprovalFacade.Resolution resolution = aiHubToolApprovalFacade.resolve(
+            WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        AiHubToolApproval resolvedApproval = resolution.approval();
+
+        assertThat(resolvedApproval.getExecutionError()).isNull();
+        assertThat(resolvedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(toolChangeConsents.isChangeAllowed(THREAD_ID, CHAT_OWNER_ID, "APP", "5")).isTrue();
+        assertThat(toolChangeConsents.isChangeAllowed("thread-2", CHAT_OWNER_ID, "APP", "5")).isFalse();
+        assertThat(aiHubChatChangeConsentRepository.findAll()).singleElement()
+            .satisfies(consent -> assertThat(consent.getChatId()).isEqualTo(aiHubChat.getId()));
+    }
+
+    @Test
+    public void testRejectingTheChangeOfAnAppAllowsNothing() {
+        ToolChangeConsents toolChangeConsents = offerByteChefAppTools();
+
+        AiHubToolApproval aiHubToolApproval = pendingApproval(
+            "requestByteChefAppChange", "BUILD", APP_CHANGE_ARGUMENTS);
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), false, null);
+
+        assertThat(toolChangeConsents.isChangeAllowed(THREAD_ID, CHAT_OWNER_ID, "APP", "5")).isFalse();
+        assertThat(aiHubChatChangeConsentRepository.findAll()).isEmpty();
     }
 
     @Test
@@ -763,12 +820,46 @@ public class AiHubToolApprovalFacadeIntTest {
         return objectProvider;
     }
 
+    private static ByteChefAppTools newByteChefAppTools(ToolChangeConsents toolChangeConsents) {
+        ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
+        ByteChefAppBuilderStateDTO state = mock(ByteChefAppBuilderStateDTO.class);
+
+        when(state.name()).thenReturn("Requests");
+        when(byteChefAppBuilderFacade.getApps(WORKSPACE_ID)).thenReturn(
+            List.of(new ByteChefAppSummaryDTO(5, 9, "Requests", List.of())));
+        when(byteChefAppBuilderFacade.getState(5)).thenReturn(state);
+
+        return new ByteChefAppTools(
+            mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, mock(ByteChefAppPreviewReportFacade.class),
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ToolArtifactRecorder.class),
+            toolChangeConsents);
+    }
+
+    private ToolChangeConsents offerByteChefAppTools() {
+        ToolChangeConsents toolChangeConsents = new AiHubToolChangeConsentsImpl(
+            new AiHubChatChangeConsentServiceImpl(aiHubChatChangeConsentRepository), aiHubChatService);
+
+        List<ToolCallback> toolCallbacks = List.of(ToolCallbacks.from(newByteChefAppTools(toolChangeConsents)));
+
+        when(buildAgent.getUnwrappedToolCallbacks()).thenReturn(toolCallbacks);
+
+        return toolChangeConsents;
+    }
+
     private AiHubToolApproval pendingApproval(String toolName, String mode) {
-        AiHubToolApproval aiHubToolApproval = aiHubToolApprovalRepository.save(buildPendingApproval(toolName, mode));
+        return pendingApproval(toolName, mode, ARGUMENTS);
+    }
 
-        appendToolCall(toolName, ARGUMENTS);
+    private AiHubToolApproval pendingApproval(String toolName, String mode, String arguments) {
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(toolName, mode);
 
-        return aiHubToolApproval;
+        aiHubToolApproval.setArguments(arguments);
+
+        AiHubToolApproval savedApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(toolName, arguments);
+
+        return savedApproval;
     }
 
     private static AiHubChat buildChat() {

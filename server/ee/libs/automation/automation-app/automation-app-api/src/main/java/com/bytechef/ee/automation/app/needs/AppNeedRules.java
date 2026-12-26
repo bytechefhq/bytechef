@@ -51,6 +51,15 @@ public final class AppNeedRules {
         return toSha256(toCanonicalForm(needs));
     }
 
+    public static String hashWithSchemas(AppNeeds needs) {
+        Map<String, Object> canonicalForm = new TreeMap<>();
+
+        canonicalForm.put("needs", toCanonicalForm(needs));
+        canonicalForm.put("schemas", toCanonicalMap(needs.workflows(), AppNeedRules::toCanonicalSchemas));
+
+        return toSha256(canonicalForm);
+    }
+
     public static String hash(ApiCollectionNeed need) {
         return toSha256(toCanonicalForm(need));
     }
@@ -294,6 +303,44 @@ public final class AppNeedRules {
 
             return canonicalValue;
         });
+    }
+
+    private static @Nullable Object toCanonicalSchema(@Nullable Object schema) {
+        if (schema instanceof Map<?, ?> map) {
+            Map<String, @Nullable Object> canonicalSchema = new TreeMap<>();
+
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                canonicalSchema.put(String.valueOf(entry.getKey()), toCanonicalSchema(entry.getValue()));
+            }
+
+            return canonicalSchema;
+        }
+
+        if (schema instanceof List<?> list) {
+            return list.stream()
+                .map(AppNeedRules::toCanonicalSchema)
+                .toList();
+        }
+
+        return schema;
+    }
+
+    private static Map<String, Object> toCanonicalSchemas(WorkflowNeed need) {
+        Map<String, Object> canonicalForm = new TreeMap<>();
+
+        Object inputSchema = toCanonicalSchema(need.inputSchema());
+
+        if (inputSchema != null) {
+            canonicalForm.put("inputSchema", inputSchema);
+        }
+
+        Object outputSchema = toCanonicalSchema(need.outputSchema());
+
+        if (outputSchema != null) {
+            canonicalForm.put("outputSchema", outputSchema);
+        }
+
+        return canonicalForm;
     }
 
     private static Object toCanonicalValue(Object value) {

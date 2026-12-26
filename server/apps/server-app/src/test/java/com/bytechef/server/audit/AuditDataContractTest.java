@@ -109,6 +109,7 @@ class AuditDataContractTest {
     private static final String JOB_STATUS = "job status change recorded by the job status listener";
     private static final String PORTAL_BOOKKEEPING =
         "per-user App Portal bookkeeping, not a change to a governed resource";
+    private static final String PREVIEW_REPORT = "in-memory result of an app preview, nothing is saved";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
@@ -210,7 +211,15 @@ class AuditDataContractTest {
         Map.entry("AutomationProjectCodeWorkflowFacadeImpl.updateCodeWorkflowSource", DEFINITION_EDIT),
         Map.entry("AutomationProjectConfigurationFacadeImpl.updateConfigurationWorkflow", WORKFLOW_INPUTS),
         Map.entry("AutomationProjectConfigurationFacadeImpl.validateVersionChange", VALIDATION),
+        Map.entry("ByteChefAppBuilderFacadeImpl.createApp", APP_AUDIT_PUBLISHER),
+        Map.entry("ByteChefAppBuilderFacadeImpl.deployWorkflows", DELEGATES),
+        Map.entry("ByteChefAppBuilderFacadeImpl.reviewChangedPlan", VALIDATION),
+        Map.entry("ByteChefAppBuilderFacadeImpl.reviewNewPlan", VALIDATION),
+        Map.entry("ByteChefAppBuilderFacadeImpl.updatePlan", APP_AUDIT_PUBLISHER),
+        Map.entry("ByteChefAppPreviewReportFacadeImpl.report", PREVIEW_REPORT),
+        Map.entry("ByteChefAppSourceFacadeImpl.saveSource", APP_AUDIT_PUBLISHER),
         Map.entry("ByteChefAppSourceFacadeImpl.setDraft", APP_AUDIT_PUBLISHER),
+        Map.entry("ByteChefAppSourceFacadeImpl.undo", APP_AUDIT_PUBLISHER),
         Map.entry("ConnectedUserConnectionFacadeImpl.updateConnectedUserConnectionTags", TAGS),
         Map.entry("ConnectedUserConnectionFacadeImpl.updateIntegrationInstanceConnectionCredentials",
             RECORDED_BY_CALLER),
