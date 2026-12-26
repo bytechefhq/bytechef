@@ -16,7 +16,17 @@
 
 package com.bytechef.platform.data.table.file;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -24,4 +34,48 @@ import org.springframework.context.annotation.Import;
  */
 @Import(PostgreSQLContainerConfiguration.class)
 class DataTableFileStoreIntTest extends AbstractDataTableFileStoreIntTest {
+
+    @Test
+    void testExpiryWhileTwoUploadsAreSaved() {
+        String lowerUploadId = storeExpiredUpload();
+        String higherUploadId = storeExpiredUpload();
+
+        assertThat(getIdByUploadId(lowerUploadId)).isLessThan(getIdByUploadId(higherUploadId));
+
+        Instant now = Instant.now();
+
+        Instant createdBefore = now.minus(Duration.ofHours(24));
+
+        assertRefused(
+            () -> transactionTemplate.executeWithoutResult(status -> {
+                claimUpload(higherUploadId, "photo");
+
+                assertThat(
+                    CompletableFuture.runAsync(() -> dataTableFileService.markExpiredUploadsDeleted(createdBefore)))
+                        .succeedsWithin(Duration.ofSeconds(10));
+
+                claimUpload(lowerUploadId, "photo");
+            }),
+            DataTableErrorType.FILE_UPLOAD_NOT_FOUND, "The file is no longer there. Please choose it again.");
+
+        assertThat(getState(lowerUploadId)).isEqualTo(DataTableFileState.DELETED);
+        assertThat(getState(higherUploadId)).isEqualTo(DataTableFileState.WAITING);
+    }
+
+    private DataTableFileState getState(String uploadId) {
+        DataTableFile dataTableFile = getFile(getIdByUploadId(uploadId));
+
+        return dataTableFile.getState();
+    }
+
+    private String storeExpiredUpload() {
+        DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
+
+        String uploadId = dataTableStoredUpload.uploadId();
+        Instant now = Instant.now();
+
+        setCreatedDate(getIdByUploadId(uploadId), now.minus(Duration.ofHours(25)));
+
+        return uploadId;
+    }
 }

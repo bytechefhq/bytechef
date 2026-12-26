@@ -105,7 +105,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     private DataTableFileRepository dataTableFileRepository;
 
     @Autowired
-    private DataTableFileService dataTableFileService;
+    DataTableFileService dataTableFileService;
 
     @Autowired
     private DataTableService dataTableService;
@@ -122,7 +122,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     private long dataTableId;
     private long maxSizeBytes;
     private long maxTotalSizeBytes;
-    private TransactionTemplate transactionTemplate;
+    TransactionTemplate transactionTemplate;
 
     @BeforeEach
     void beforeEach() {
@@ -691,6 +691,17 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(getStoredNames()).hasSize(2);
     }
 
+    @Test
+    void testExpiryMarksMoreThanOneChunk() {
+        saveFiles(1001, DataTableFileState.WAITING);
+
+        dataTableFileService.markExpiredUploadsDeleted(Instant.now()
+            .plus(Duration.ofHours(1)));
+
+        assertThat(countLiveFiles()).isZero();
+        assertThat(dataTableFileRepository.count()).isEqualTo(1001);
+    }
+
     private void assertClaimRefused(
         DataTableFileUpload dataTableFileUpload, long dataTableId, long environmentId, String columnName) {
 
@@ -706,7 +717,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(getStoredNames()).isEmpty();
     }
 
-    private static void assertRefused(
+    static void assertRefused(
         ThrowingCallable throwingCallable, DataTableErrorType dataTableErrorType, String message) {
 
         assertThatThrownBy(throwingCallable)
@@ -722,7 +733,7 @@ abstract class AbstractDataTableFileStoreIntTest {
             DataTableErrorType.FILE_SPACE_EXCEEDED, "The space for files is used up");
     }
 
-    private long claimUpload(String uploadId, String columnName) {
+    long claimUpload(String uploadId, String columnName) {
         Long fileId = transactionTemplate.execute(status -> dataTableFileService.claimUpload(
             new DataTableFileUpload(uploadId, UPLOADED_BY, APP_INSTANCE_ID), dataTableId, ENVIRONMENT_ID, columnName));
 
@@ -772,7 +783,7 @@ abstract class AbstractDataTableFileStoreIntTest {
             .deleteFile(anyString(), argThat(fileEntry -> hasName(fileEntry, storageName)));
     }
 
-    private DataTableFile getFile(long id) {
+    DataTableFile getFile(long id) {
         return dataTableFileRepository.findById(id)
             .orElseThrow();
     }
@@ -791,7 +802,7 @@ abstract class AbstractDataTableFileStoreIntTest {
             .toList();
     }
 
-    private long getIdByUploadId(String uploadId) {
+    long getIdByUploadId(String uploadId) {
         return dataTableFileRepository.findIdByUploadId(uploadId);
     }
 
@@ -854,7 +865,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         return fileIds;
     }
 
-    private void setCreatedDate(long fileId, Instant createdDate) {
+    void setCreatedDate(long fileId, Instant createdDate) {
         jdbcTemplate.update(
             "UPDATE data_table_file SET created_date = ? WHERE id = ?", Timestamp.from(createdDate), fileId);
     }
@@ -865,7 +876,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         return claimUpload(dataTableStoredUpload.uploadId(), "photo");
     }
 
-    private DataTableStoredUpload storeUpload(String columnName) {
+    DataTableStoredUpload storeUpload(String columnName) {
         return storeUpload(dataTableId, ENVIRONMENT_ID, columnName, CONTENT);
     }
 

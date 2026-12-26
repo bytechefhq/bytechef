@@ -178,7 +178,11 @@ public class DataTableFileServiceImpl implements DataTableFileService {
 
     @Override
     public void markExpiredUploadsDeleted(Instant createdBefore) {
-        dataTableFileRepository.updateStateByCreatedDateBefore(createdBefore, WAITING, DELETED);
+        List<Long> ids = dataTableFileRepository.lockUnlockedIdsByCreatedDateBefore(createdBefore, WAITING);
+
+        for (List<Long> chunk : toSortedChunks(ids)) {
+            dataTableFileRepository.updateStateByState(chunk, WAITING, DELETED);
+        }
     }
 
     @Override

@@ -118,6 +118,15 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
     long sumSizeBytesWithoutWorkspace(
         @Param("environmentId") long environmentId, @Param("states") Collection<Integer> states);
 
+    @Query("""
+        SELECT id FROM data_table_file
+        WHERE state = :state AND created_date < :createdBefore
+        ORDER BY id
+        FOR UPDATE SKIP LOCKED
+        """)
+    List<Long> lockUnlockedIdsByCreatedDateBefore(
+        @Param("createdBefore") Instant createdBefore, @Param("state") int state);
+
     @Modifying
     @Query("""
         UPDATE data_table_file SET column_name = :toColumnName
@@ -132,13 +141,9 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
     int updateState(@Param("ids") Collection<Long> ids, @Param("state") int state);
 
     @Modifying
-    @Query("""
-        UPDATE data_table_file SET state = :toState
-        WHERE state = :fromState AND created_date < :createdBefore
-        """)
-    int updateStateByCreatedDateBefore(
-        @Param("createdBefore") Instant createdBefore, @Param("fromState") int fromState,
-        @Param("toState") int toState);
+    @Query("UPDATE data_table_file SET state = :toState WHERE id IN (:ids) AND state = :fromState")
+    int updateStateByState(
+        @Param("ids") Collection<Long> ids, @Param("fromState") int fromState, @Param("toState") int toState);
 
     @Modifying
     @Query("UPDATE data_table_file SET storage_url = :storageUrl WHERE id = :id AND state = :state")
