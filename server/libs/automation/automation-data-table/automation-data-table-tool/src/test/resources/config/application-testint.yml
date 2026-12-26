@@ -1,3 +1,7 @@
+bytechef:
+  data-table:
+    file:
+      removal-concurrency-limit: 4
 spring:
   liquibase:
     contexts: configuration,connection,execution

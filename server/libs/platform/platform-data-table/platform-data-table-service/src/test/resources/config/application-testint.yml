@@ -1,3 +1,11 @@
+bytechef:
+  data-table:
+    file:
+      max-size-bytes: 10485760
+      max-total-size-bytes: 1073741824
+      removal-concurrency-limit: 4
+  file-storage:
+    provider: FILESYSTEM
 spring:
   liquibase:
     contexts: configuration,connection,execution

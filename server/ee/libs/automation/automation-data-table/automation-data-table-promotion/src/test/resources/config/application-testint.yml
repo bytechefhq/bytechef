@@ -3,6 +3,9 @@ spring:
     contexts: configuration, connection, execution
 
 bytechef:
+  data-table:
+    file:
+      removal-concurrency-limit: 4
   edition: ee
   workflow:
     repository:

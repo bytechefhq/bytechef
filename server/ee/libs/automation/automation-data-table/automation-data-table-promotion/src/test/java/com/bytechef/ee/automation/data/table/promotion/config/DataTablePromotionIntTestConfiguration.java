@@ -12,7 +12,9 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestConfiguration;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.tenant.service.TenantService;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -46,8 +48,18 @@ import org.springframework.context.annotation.Import;
 public class DataTablePromotionIntTestConfiguration {
 
     @Bean
+    DataTableFileStorage dataTableFileStorage() {
+        return mock(DataTableFileStorage.class);
+    }
+
+    @Bean
     JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry() {
         return mock(JobPrincipalAccessorRegistry.class);
+    }
+
+    @Bean
+    TenantService tenantService() {
+        return mock(TenantService.class);
     }
 
     @Bean

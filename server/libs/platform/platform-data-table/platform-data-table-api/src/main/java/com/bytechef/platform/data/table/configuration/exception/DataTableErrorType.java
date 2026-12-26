@@ -44,6 +44,11 @@ public class DataTableErrorType extends AbstractErrorType {
     public static final DataTableErrorType LINK_DISPLAY_COLUMN_INVALID = new DataTableErrorType(118);
     public static final DataTableErrorType LINKED_ROW_NOT_FOUND = new DataTableErrorType(119);
     public static final DataTableErrorType ROW_STILL_LINKED = new DataTableErrorType(120);
+    public static final DataTableErrorType FILE_UPLOAD_NOT_FOUND = new DataTableErrorType(121);
+    public static final DataTableErrorType FILE_TOO_LARGE = new DataTableErrorType(122);
+    public static final DataTableErrorType FILE_SPACE_EXCEEDED = new DataTableErrorType(123);
+    public static final DataTableErrorType FILE_EMPTY = new DataTableErrorType(124);
+    public static final DataTableErrorType FILE_NOT_STORED = new DataTableErrorType(125);
 
     private DataTableErrorType(int errorKey) {
         super(DataTableErrorType.class, errorKey);

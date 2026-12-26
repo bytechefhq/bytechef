@@ -42,6 +42,11 @@ class DataTableErrorTypeTest {
         assertThat(DataTableErrorType.BATCH_TOO_LARGE.getErrorKey()).isEqualTo(114);
         assertThat(DataTableErrorType.CSV_INVALID.getErrorKey()).isEqualTo(115);
         assertThat(DataTableErrorType.STORAGE_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(116);
+        assertThat(DataTableErrorType.FILE_UPLOAD_NOT_FOUND.getErrorKey()).isEqualTo(121);
+        assertThat(DataTableErrorType.FILE_TOO_LARGE.getErrorKey()).isEqualTo(122);
+        assertThat(DataTableErrorType.FILE_SPACE_EXCEEDED.getErrorKey()).isEqualTo(123);
+        assertThat(DataTableErrorType.FILE_EMPTY.getErrorKey()).isEqualTo(124);
+        assertThat(DataTableErrorType.FILE_NOT_STORED.getErrorKey()).isEqualTo(125);
     }
 
     @Test
