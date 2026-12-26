@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -318,7 +319,7 @@ final class AppContentFiles {
     }
 
     private static boolean isColumnType(Object value) {
-        for (ColumnType columnType : ColumnType.availableTypes()) {
+        for (ColumnType columnType : AppColumnTypes.TYPES) {
             String columnTypeName = columnType.name();
 
             if (columnTypeName.equals(value)) {

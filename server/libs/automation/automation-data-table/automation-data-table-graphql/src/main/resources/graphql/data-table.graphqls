@@ -59,6 +59,7 @@ enum ColumnType {
     DATE_TIME
     BOOLEAN
     LINK
+    FILE
 }
 
 enum LinkDeleteRule {

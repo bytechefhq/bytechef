@@ -132,7 +132,7 @@ abstract class AbstractDataTableFileColumnIntTest {
 
         dataTableId = createTable("products", ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
     }
 
     @AfterEach
@@ -144,7 +144,7 @@ abstract class AbstractDataTableFileColumnIntTest {
     void testFileColumnIsReported() {
         long secondDataTableId = createTable("orders", ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, secondDataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(secondDataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         createTable("products", OTHER_ENVIRONMENT_ID);
         createTable("products", THIRD_ENVIRONMENT_ID);
@@ -203,7 +203,7 @@ abstract class AbstractDataTableFileColumnIntTest {
         "Photo", "PHOTO"
     })
     void testRenameKeepsFiles(String columnName) {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         long photoFileId = storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
         long manualFileId = storeAttachedFile(dataTableId, ENVIRONMENT_ID, "manual");
@@ -235,7 +235,7 @@ abstract class AbstractDataTableFileColumnIntTest {
         "photo", "Photo"
     })
     void testRemoveColumnDeletesItsFiles(String columnName) {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
         storeUpload(dataTableId, ENVIRONMENT_ID, "photo");
@@ -250,14 +250,14 @@ abstract class AbstractDataTableFileColumnIntTest {
         assertThat(getColumnTypes(dataTableId, ENVIRONMENT_ID)).containsOnlyKeys("title", "amount", "manual");
         assertThat(getFileColumnNames(dataTableId, ENVIRONMENT_ID)).containsExactly("manual");
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
 
         assertAttached(storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo"), "photo");
     }
 
     @Test
     void testRemoveRenamedColumnDeletesItsFiles() {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
 
@@ -265,7 +265,7 @@ abstract class AbstractDataTableFileColumnIntTest {
 
         dataTableService.renameColumn(dataTableId, "Photo", "Picture", ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
 
         long secondPhotoFileId = storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
 
@@ -284,7 +284,7 @@ abstract class AbstractDataTableFileColumnIntTest {
     void testDropTableDeletesFilesOfThatEnvironment() {
         createTable("products", OTHER_ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, OTHER_ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), OTHER_ENVIRONMENT_ID);
 
         storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
         storeUpload(dataTableId, ENVIRONMENT_ID, "photo");

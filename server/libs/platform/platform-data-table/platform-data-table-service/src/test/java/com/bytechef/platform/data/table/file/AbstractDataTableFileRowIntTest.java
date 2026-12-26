@@ -184,8 +184,8 @@ abstract class AbstractDataTableFileRowIntTest {
 
         productsId = createTable("products");
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, productsId, ENVIRONMENT_ID, "photo");
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, productsId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(productsId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
+        dataTableService.addColumn(productsId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         ordersId = createTable("orders");
 
@@ -194,7 +194,7 @@ abstract class AbstractDataTableFileRowIntTest {
             new ColumnSpec("product", ColumnType.LINK, new LinkSpec(productsId, LinkDeleteRule.CLEAR, "title")),
             ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, ordersId, ENVIRONMENT_ID, "receipt");
+        dataTableService.addColumn(ordersId, new ColumnSpec("receipt", ColumnType.FILE), ENVIRONMENT_ID);
     }
 
     @AfterEach

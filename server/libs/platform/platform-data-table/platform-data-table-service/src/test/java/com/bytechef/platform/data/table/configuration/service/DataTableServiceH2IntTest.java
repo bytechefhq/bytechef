@@ -21,40 +21,70 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
+import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = DataTableIntTestConfiguration.class)
 @Import(H2DataSourceConfiguration.class)
+@SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
 class DataTableServiceH2IntTest {
 
     private static final long DEV_ENVIRONMENT_ID = 0;
     private static final long STAGE_ENVIRONMENT_ID = 1;
     private static final long WORKSPACE_ID = 1L;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private DataTableFileColumnRepository dataTableFileColumnRepository;
+
+    @Autowired
+    private DataTableFileService dataTableFileService;
+
+    @Autowired
+    private DataTableLinkColumnRepository dataTableLinkColumnRepository;
+
+    @Autowired
+    private DataTableRepository dataTableRepository;
 
     @Autowired
     private DataTableService dataTableService;
@@ -64,6 +94,9 @@ class DataTableServiceH2IntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void beforeEach() {
@@ -293,8 +326,112 @@ class DataTableServiceH2IntTest {
             .getName());
     }
 
+    @Test
+    void testAddFileColumn() {
+        long tableId = createTable("products");
+
+        long firstRowId = insertRow(tableId, "first");
+        long secondRowId = insertRow(tableId, "second");
+
+        dataTableService.addColumn(tableId, new ColumnSpec("photo", ColumnType.FILE), DEV_ENVIRONMENT_ID);
+
+        long thirdRowId = insertRow(tableId, "third");
+
+        assertThat(getColumnSpecs(tableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+        assertThat(selectFileIds(tableId)).containsExactly(null, null, null);
+
+        setFileId(tableId, firstRowId, 5L);
+
+        assertThatThrownBy(() -> setFileId(tableId, secondRowId, 5L)).isInstanceOf(DuplicateKeyException.class);
+
+        setFileId(tableId, thirdRowId, 6L);
+
+        assertThat(selectFileIds(tableId)).containsExactly(5L, null, 6L);
+    }
+
+    @Test
+    void testAddFileColumnFailureLeavesNoMarker() {
+        long tableId = createTable("products");
+        String tableName = getQuotedPhysicalName(tableId);
+        JdbcTemplate failingJdbcTemplate = spy(new JdbcTemplate(dataSource));
+
+        doAnswer(invocation -> {
+            jdbcTemplate.execute("ALTER TABLE " + tableName + " ADD COLUMN \"title\" BIGINT");
+
+            return null;
+        }).when(failingJdbcTemplate)
+            .execute(startsWith("ALTER TABLE"));
+
+        DataTableService failingDataTableService = new DataTableServiceImpl(
+            dataTableFileColumnRepository, dataTableFileService, dataTableLinkColumnRepository, dataTableRepository,
+            failingJdbcTemplate);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        ColumnSpec columnSpec = new ColumnSpec("photo", ColumnType.FILE);
+
+        assertThatThrownBy(
+            () -> transactionTemplate.executeWithoutResult(
+                status -> failingDataTableService.addColumn(tableId, columnSpec, DEV_ENVIRONMENT_ID)))
+                    .isInstanceOf(BadSqlGrammarException.class);
+
+        assertThat(dataTableFileColumnRepository.count()).isZero();
+        assertThat(getColumnSpecs(tableId)).containsExactly(new ColumnSpec("title", ColumnType.STRING));
+
+        dataTableService.addColumn(tableId, columnSpec, DEV_ENVIRONMENT_ID);
+
+        assertThat(getColumnSpecs(tableId)).contains(columnSpec);
+    }
+
+    @Test
+    void testCreateTableWithFileColumn() {
+        List<ColumnSpec> columnSpecs = List.of(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+
+        long tableId = dataTableService.createTable(
+            WORKSPACE_ID, "products", null, columnSpecs, DEV_ENVIRONMENT_ID);
+
+        assertThat(getColumnSpecs(tableId)).containsExactlyElementsOf(columnSpecs);
+
+        long firstRowId = insertRow(tableId, "first");
+        long secondRowId = insertRow(tableId, "second");
+
+        assertThat(selectFileIds(tableId)).containsExactly(null, null);
+
+        setFileId(tableId, firstRowId, 5L);
+
+        assertThatThrownBy(() -> setFileId(tableId, secondRowId, 5L)).isInstanceOf(DuplicateKeyException.class);
+    }
+
     private long createTable(String name) {
         return dataTableService.createTable(
             WORKSPACE_ID, name, null, List.of(new ColumnSpec("title", ColumnType.STRING)), DEV_ENVIRONMENT_ID);
+    }
+
+    private List<ColumnSpec> getColumnSpecs(long dataTableId) {
+        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(dataTableId, DEV_ENVIRONMENT_ID)
+            .orElseThrow();
+
+        return dataTableInfo.columns();
+    }
+
+    private static String getQuotedPhysicalName(long dataTableId) {
+        return '"' + DataTablePhysicalNameUtils.getPhysicalName(DEV_ENVIRONMENT_ID, dataTableId) + '"';
+    }
+
+    private long insertRow(long dataTableId, String title) {
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            dataTableId, Map.of("title", title), DEV_ENVIRONMENT_ID);
+
+        return dataTableRow.id();
+    }
+
+    private List<Long> selectFileIds(long dataTableId) {
+        return jdbcTemplate.queryForList(
+            "SELECT \"photo\" FROM " + getQuotedPhysicalName(dataTableId) + " ORDER BY \"id\"", Long.class);
+    }
+
+    private void setFileId(long dataTableId, long rowId, long fileId) {
+        jdbcTemplate.update(
+            "UPDATE " + getQuotedPhysicalName(dataTableId) + " SET \"photo\" = ? WHERE \"id\" = ?", fileId, rowId);
     }
 }

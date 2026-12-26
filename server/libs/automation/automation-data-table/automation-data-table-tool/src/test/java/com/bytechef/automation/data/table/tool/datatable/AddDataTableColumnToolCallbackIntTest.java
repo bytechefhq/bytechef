@@ -52,4 +52,22 @@ class AddDataTableColumnToolCallbackIntTest extends AbstractDataTableToolIntTest
         assertThat(dataTableInfo.columns()).containsExactly(
             new ColumnSpec("age", ColumnType.INTEGER), new ColumnSpec("firstname", ColumnType.STRING));
     }
+
+    @Test
+    void testAddsAFileColumn() {
+        long dataTableId = createTable("products", List.of(new ColumnSpec("title", ColumnType.STRING)));
+
+        AddDataTableColumnToolCallback toolCallback = new AddDataTableColumnToolCallback(workspaceDataTableFacade);
+
+        toolCallback.call(
+            """
+                {"dataTableId": "%d", "columnName": "photo", "columnType": "FILE"}"""
+                .formatted(dataTableId),
+            toolContext());
+
+        DataTableInfo dataTableInfo = workspaceDataTableFacade.getTable(dataTableId, ENVIRONMENT_ID);
+
+        assertThat(dataTableInfo.columns()).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+    }
 }

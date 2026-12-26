@@ -27,6 +27,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -143,9 +144,8 @@ public class DataTableTools {
             .strip()
             .toUpperCase(Locale.ROOT);
 
-        ColumnType columnType = ColumnType.availableTypes()
-            .stream()
-            .filter(availableType -> columnTypeName.equals(availableType.name()))
+        ColumnType columnType = Arrays.stream(ColumnType.values())
+            .filter(knownType -> columnTypeName.equals(knownType.name()))
             .findFirst()
             .orElseThrow(() -> new ExecutionException(
                 "Unknown column type '" + dataTableColumn.type() + "'. Use STRING, NUMBER, INTEGER, DATE, DATE_TIME " +

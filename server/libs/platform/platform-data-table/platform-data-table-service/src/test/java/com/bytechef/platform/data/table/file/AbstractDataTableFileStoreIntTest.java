@@ -476,7 +476,7 @@ abstract class AbstractDataTableFileStoreIntTest {
 
     @Test
     void testMarkColumnDeletedAndRenameColumnFollowTheColumn() {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         DataTableStoredUpload photoUpload = storeUpload("photo");
         DataTableStoredUpload manualUpload = storeUpload("manual");
@@ -759,7 +759,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         long id = dataTableService.createTable(
             workspaceId, name, null, List.of(new ColumnSpec("title", ColumnType.STRING)), environmentId);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, id, environmentId, "photo");
+        dataTableService.addColumn(id, new ColumnSpec("photo", ColumnType.FILE), environmentId);
 
         return id;
     }

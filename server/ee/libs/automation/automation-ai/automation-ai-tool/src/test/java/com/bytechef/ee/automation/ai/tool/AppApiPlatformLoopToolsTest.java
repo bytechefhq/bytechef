@@ -478,17 +478,27 @@ class AppApiPlatformLoopToolsTest {
             Environment.DEVELOPMENT.ordinal());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "FILE", "money"
-    })
-    void testCreateAppDataTableRefusesUnknownColumnType(String columnType) {
+    @Test
+    void testCreateAppDataTableAcceptsFileColumn() {
         DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
-            "orders", List.of(new DataTableColumnInput("total", columnType)), null,
+            "products", List.of(new DataTableColumnInput("photo", "file")), null,
+            toolContext(Environment.DEVELOPMENT));
+
+        assertThat(dataTableResult.status()).isEqualTo(AppApiPlatformLoopTools.STATUS_CREATED);
+
+        verify(workspaceDataTableFacade).createTable(
+            "products", "", List.of(new ColumnSpec("photo", ColumnType.FILE)), WORKSPACE_ID,
+            Environment.DEVELOPMENT.ordinal());
+    }
+
+    @Test
+    void testCreateAppDataTableRefusesUnknownColumnType() {
+        DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
+            "orders", List.of(new DataTableColumnInput("total", "money")), null,
             toolContext(Environment.DEVELOPMENT));
 
         assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
-        assertThat(dataTableResult.message()).contains(columnType, "STRING");
+        assertThat(dataTableResult.message()).contains("money", "STRING", "FILE");
 
         verifyNoInteractions(workspaceDataTableFacade);
     }

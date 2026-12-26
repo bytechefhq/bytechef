@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -176,6 +177,26 @@ class ByteChefAppPlanReviewerTest {
             new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, List.of(), List.of(), List.of()));
 
         assertThat(review.problems()).containsExactly("Project 6 cannot have apps");
+    }
+
+    @Test
+    void testReviewRefusesAFileColumn() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DATA_TABLE_CREATE")).thenReturn(true);
+        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+
+        PlannedTable table = new PlannedTable(
+            "requests", null, "requests", List.of(new PlannedColumn("photo", ColumnType.FILE)), null,
+            Set.of(AppDataTableOperation.READ), null, null, null);
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
+            new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()));
+
+        assertThat(review.problems()).anySatisfy(
+            problem -> assertThat(problem).contains(
+                "Column 'photo' needs a type that an app can use, one of " +
+                    "[STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK]"));
     }
 
     private static ByteChefAppPlanDTO newPlan() {

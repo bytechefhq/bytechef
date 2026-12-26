@@ -77,12 +77,15 @@ class DataTableToolsTest {
             " Invoices ",
             List.of(
                 new DataTableTools.DataTableColumn("subject", null),
-                new DataTableTools.DataTableColumn("amount", "number")),
+                new DataTableTools.DataTableColumn("amount", "number"),
+                new DataTableTools.DataTableColumn("scan", "file")),
             "Invoice attachments", null, toolContext);
 
         verify(workspaceDataTableFacade).createTable(
             "Invoices", "Invoice attachments",
-            List.of(new ColumnSpec("subject", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER)),
+            List.of(
+                new ColumnSpec("subject", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER),
+                new ColumnSpec("scan", ColumnType.FILE)),
             WORKSPACE_ID, ENVIRONMENT_ID);
 
         assertThat(dataTableSummary.name()).isEqualTo("Invoices");
@@ -105,12 +108,6 @@ class DataTableToolsTest {
         assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", badColumns, null, null, toolContext))
             .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("Unknown column type 'MONEY'");
-
-        List<DataTableTools.DataTableColumn> fileColumns = List.of(new DataTableTools.DataTableColumn("a", "FILE"));
-
-        assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", fileColumns, null, null, toolContext))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("Unknown column type 'FILE'");
 
         verify(workspaceDataTableFacade, never()).createTable(anyString(), anyString(), anyList(), anyLong(),
             anyLong());

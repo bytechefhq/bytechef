@@ -87,7 +87,7 @@ abstract class AbstractDataTableFileDatabaseStorageIntTest {
         long dataTableId = dataTableService.createTable(
             1L, "products", null, List.of(new ColumnSpec("title", ColumnType.STRING)), ENVIRONMENT_ID);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
 
         byte[] content = new byte[MAX_SIZE_BYTES];
 

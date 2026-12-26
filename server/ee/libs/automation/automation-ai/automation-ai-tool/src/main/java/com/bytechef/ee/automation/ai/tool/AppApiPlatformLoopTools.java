@@ -81,8 +81,7 @@ public class AppApiPlatformLoopTools {
     private static final String API_PLATFORM_COMPONENT_NAME = "apiPlatform";
     private static final String API_PLATFORM_TRIGGER_TYPE = "apiPlatform/v1/newApiRequest";
     private static final String APP_API_URL_PREFIX = "/api/app/v1/api/v";
-    private static final String COLUMN_TYPES = ColumnType.availableTypes()
-        .stream()
+    private static final String COLUMN_TYPES = Arrays.stream(ColumnType.values())
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
     private static final String CREATE_API_COLLECTION_PERMISSIONS =
@@ -527,8 +526,7 @@ public class AppApiPlatformLoopTools {
     private static @Nullable ColumnType findColumnType(@Nullable String type) {
         String normalizedType = StringUtils.upperCase(StringUtils.trimToEmpty(type), Locale.ROOT);
 
-        return ColumnType.availableTypes()
-            .stream()
+        return Arrays.stream(ColumnType.values())
             .filter(columnType -> Objects.equals(columnType.name(), normalizedType))
             .findFirst()
             .orElse(null);

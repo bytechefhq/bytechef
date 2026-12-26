@@ -77,7 +77,7 @@ class DataTableFileMigrationIntTest {
 
     @Test
     void testDeletingATableRemovesItsFileColumnsAndKeepsItsFiles() {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("photo", ColumnType.FILE), ENVIRONMENT_ID);
 
         DataTableFile dataTableFile = dataTableFileRepository.save(createDataTableFile("upload-1", "storage-1"));
 

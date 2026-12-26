@@ -89,7 +89,6 @@ public class DataTableServiceImpl implements DataTableService {
         Assert.notNull(columnSpec, "column must not be null");
 
         validateColumnName(columnSpec.name());
-        validateColumnTypeAvailable(columnSpec);
 
         DataTable dataTable = getDataTable(dataTableId);
 
@@ -123,6 +122,10 @@ public class DataTableServiceImpl implements DataTableService {
 
         if (dataTableLinkColumn != null) {
             addLinkConstraints(physicalName, dataTableLinkColumn);
+        }
+
+        if (columnSpec.type() == ColumnType.FILE) {
+            addFileIndex(physicalName, saveFileColumn(dataTableId, environmentId, columnSpec.name()));
         }
     }
 
@@ -235,7 +238,6 @@ public class DataTableServiceImpl implements DataTableService {
 
         for (ColumnSpec columnSpec : columnSpecs) {
             validateColumnName(columnSpec.name());
-            validateColumnTypeAvailable(columnSpec);
         }
 
         DataTable dataTable = fetchDataTable(workspaceId, normalizedName)
@@ -1112,13 +1114,6 @@ public class DataTableServiceImpl implements DataTableService {
         if (ReservedColumns.isReserved(columnName)) {
             throw new DataTableException(
                 "Column name '" + columnName + "' is reserved", DataTableErrorType.COLUMN_NAME_INVALID);
-        }
-    }
-
-    private static void validateColumnTypeAvailable(ColumnSpec columnSpec) {
-        if (columnSpec.type() == ColumnType.FILE) {
-            throw new IllegalArgumentException(
-                "Column '" + columnSpec.name() + "': file columns are not available yet");
         }
     }
 }
