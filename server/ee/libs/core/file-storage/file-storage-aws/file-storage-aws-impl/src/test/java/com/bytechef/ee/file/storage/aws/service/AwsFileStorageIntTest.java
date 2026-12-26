@@ -408,6 +408,30 @@ class AwsFileStorageIntTest {
     }
 
     @Test
+    void isStoredInKeepsTheTemporaryDirectoriesApart() {
+        FileEntry temporaryFileEntry = storageService.storeFileContent("temp", KEY, DATA, true);
+        FileEntry editorTemporaryFileEntry = storageService.storeFileContent("editor/temp", KEY, DATA, true);
+        FileEntry tenantEditorTemporaryFileEntry = new FileEntry(
+            KEY, "s3://" + BUCKET_NAME + "/tenant1/editor/temp/" + KEY);
+
+        assertThat(storageService.isStoredIn("temp", temporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("editor/temp", temporaryFileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("editor/temp", editorTemporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("temp", editorTemporaryFileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("editor/temp", tenantEditorTemporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("temp", tenantEditorTemporaryFileEntry)).isFalse();
+    }
+
+    @Test
+    void generatedFilenameLeavesOutThePathOfTheFilename() {
+        FileEntry fileEntry = storageService.storeFileContent("temp", "a./../b", DATA, true);
+
+        assertThat(fileEntry.getUrl()).matches("s3://" + BUCKET_NAME + "/" + TENANT_ID + "/temp/[0-9a-f-]{36}");
+        assertThat(storageService.isStoredIn("temp", fileEntry)).isTrue();
+        assertThat(storageService.readFileToString("temp", fileEntry)).isEqualTo(DATA);
+    }
+
+    @Test
     void deletingPreviousVersionDoesNotDeleteReplacementWithGeneratedFilename() {
         FileEntry oldFileEntry = storageService.storeFileContent(DIR_PATH, KEY, DATA, true);
         FileEntry newFileEntry = storageService.storeFileContent(DIR_PATH, KEY, "Updated content", true);

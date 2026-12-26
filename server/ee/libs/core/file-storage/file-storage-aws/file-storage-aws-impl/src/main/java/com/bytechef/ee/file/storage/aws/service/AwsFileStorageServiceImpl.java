@@ -325,10 +325,11 @@ public class AwsFileStorageServiceImpl implements AwsFileStorageService {
     }
 
     private static String generateUniqueFilename(String filename) {
-        int dotIndex = filename.lastIndexOf('.');
+        String name = filename.substring(filename.lastIndexOf('/') + 1);
+        int dotIndex = name.lastIndexOf('.');
         UUID uuid = UUID.randomUUID();
 
-        return dotIndex > 0 ? uuid + filename.substring(dotIndex) : uuid.toString();
+        return dotIndex > 0 ? uuid + name.substring(dotIndex) : uuid.toString();
     }
 
     private Optional<S3Resource> findObject(String directoryPath, String filename) {
