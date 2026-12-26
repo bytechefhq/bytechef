@@ -322,6 +322,9 @@ describe('useDeleteDataTableAlertDialog', () => {
             expect(hoisted.mockInvalidateQueries).toHaveBeenCalledWith({
                 queryKey: ['DataTableStorageUsage'],
             });
+            expect(hoisted.mockInvalidateQueries).toHaveBeenCalledWith({
+                queryKey: ['DataTableFileStorageUsage'],
+            });
             expect(hoisted.mockClearTableToDelete).toHaveBeenCalled();
         });
     });

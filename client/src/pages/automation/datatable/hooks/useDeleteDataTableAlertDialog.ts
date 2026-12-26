@@ -40,6 +40,7 @@ export default function useDeleteDataTableAlertDialog(): UseDeleteDataTableAlert
             void queryClient.invalidateQueries({queryKey: ['dataTables']});
             void queryClient.invalidateQueries({queryKey: ['dataTableTagsByTable']});
             void queryClient.invalidateQueries({queryKey: ['DataTableStorageUsage']});
+            void queryClient.invalidateQueries({queryKey: ['DataTableFileStorageUsage']});
 
             clearTableToDelete();
 
