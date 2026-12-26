@@ -21,6 +21,8 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.ai.copilot.config.CopilotConfiguration;
@@ -70,6 +72,7 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagServi
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.oauth2.authorizationserver.config.Oauth2AuthorizationServerConfiguration;
 import com.bytechef.platform.scheduler.SingleCoordinatorCheck;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -110,10 +113,16 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
@@ -352,12 +361,10 @@ class ServerApplicationIntTest {
 
     @Test
     void testFileOfADataTableRowNeedsASignedInPerson() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) applicationContext)
-            .addFilters(applicationContext.getBean("springSecurityFilterChain", Filter.class))
-            .build();
+        MockMvc mockMvc = createMockMvc(applicationContext);
 
         MockHttpServletRequest mockHttpServletRequest = new MockHttpServletRequest(
-            "GET", "/api/automation/internal/data-tables/1/rows/1/files/photo");
+            "GET", "/api/automation/internal/data-tables/1/rows/1/files/photo/content");
 
         ServletRequestPathUtils.parseAndCache(mockHttpServletRequest);
 
@@ -369,9 +376,15 @@ class ServerApplicationIntTest {
         assertThat(((HandlerMethod) handlerExecutionChain.getHandler()).getBeanType())
             .isEqualTo(DataTableFileApiController.class);
 
-        mockMvc.perform(get("/api/automation/internal/data-tables/1/rows/1/files/photo?environmentId=0"))
+        mockMvc.perform(get("/api/automation/internal/data-tables/1/rows/1/files/photo/content?environmentId=0"))
             .andExpect(status().isUnauthorized())
             .andExpect(content().string(""));
+    }
+
+    private static MockMvc createMockMvc(ApplicationContext applicationContext) {
+        return MockMvcBuilders.webAppContextSetup((WebApplicationContext) applicationContext)
+            .addFilters(applicationContext.getBean("springSecurityFilterChain", Filter.class))
+            .build();
     }
 
     private static long createApprovalTask(ApprovalTaskService approvalTaskService, ApprovalTask.Status status) {
@@ -415,6 +428,26 @@ class ServerApplicationIntTest {
         void testContextLoadsWithAuthorizationServerEnabled() {
             assertThat(applicationContext.getBeanNamesForType(Oauth2AuthorizationServerConfiguration.class))
                 .isNotEmpty();
+        }
+
+        @Test
+        void testFileColumnNamedLikeTheMcpEndpointReachesTheFileOfTheDataTableRow() throws Exception {
+            SecurityContext securityContext = new SecurityContextImpl(
+                UsernamePasswordAuthenticationToken.authenticated(
+                    "admin", null, List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
+
+            MockHttpSession mockHttpSession = new MockHttpSession();
+
+            mockHttpSession.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, securityContext);
+
+            createMockMvc(applicationContext)
+                .perform(
+                    get("/api/automation/internal/data-tables/1/rows/1/files/mcp/content?environmentId=0")
+                        .session(mockHttpSession))
+                .andExpect(header().doesNotExist("WWW-Authenticate"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The file does not exist"));
         }
     }
 

@@ -61,7 +61,7 @@ class DataTableFileApiControllerIntTest {
     private static final byte[] CONTENT = {
         0, 1, -1
     };
-    private static final String URL = "/api/automation/internal/data-tables/5/rows/8/files/photo?environmentId=2";
+    private static final String URL = "/api/automation/internal/data-tables/5/rows/8/files/photo/content?environmentId=2";
 
     @Autowired
     private MockMvc mockMvc;

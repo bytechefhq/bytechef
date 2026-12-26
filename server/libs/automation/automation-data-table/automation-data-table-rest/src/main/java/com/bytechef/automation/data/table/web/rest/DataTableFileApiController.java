@@ -57,7 +57,7 @@ public class DataTableFileApiController {
         this.workspaceDataTableFacade = workspaceDataTableFacade;
     }
 
-    @GetMapping("/{id}/rows/{rowId}/files/{columnName}")
+    @GetMapping("/{id}/rows/{rowId}/files/{columnName}/content")
     public ResponseEntity<byte[]> getFile(
         @PathVariable long id, @PathVariable long rowId, @PathVariable String columnName,
         @RequestParam long environmentId) {
