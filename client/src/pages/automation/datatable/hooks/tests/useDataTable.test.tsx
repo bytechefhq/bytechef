@@ -55,6 +55,7 @@ const hoisted = vi.hoisted(() => {
             isLoading: false,
         },
         updateRowMutate: vi.fn(),
+        updateRowMutationSpy: vi.fn(),
     };
 });
 
@@ -79,7 +80,11 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
         ...actual,
         useDataTablesQuery: () => hoisted.tablesQueryResult,
         useInsertDataTableRowMutation: () => ({mutate: hoisted.insertRowMutate}),
-        useUpdateDataTableRowMutation: () => ({mutate: hoisted.updateRowMutate}),
+        useUpdateDataTableRowMutation: (options: unknown) => {
+            hoisted.updateRowMutationSpy(options);
+
+            return {mutate: hoisted.updateRowMutate};
+        },
     };
 });
 
@@ -236,6 +241,21 @@ describe('useDataTable', () => {
             expect(hoisted.updateRowMutate).toHaveBeenCalledWith({
                 input: {environmentId: '0', id: 'row-1', tableId: 'table-1', values: {title: 'edited'}},
             });
+        });
+    });
+
+    describe('row update', () => {
+        it('should read the rows again after an update', () => {
+            renderUseDataTable();
+
+            const [options] = hoisted.updateRowMutationSpy.mock.lastCall as [{onSuccess: () => void}];
+
+            expect(hoisted.invalidateQueries).not.toHaveBeenCalled();
+
+            options.onSuccess();
+
+            expect(hoisted.invalidateQueries).toHaveBeenCalledTimes(1);
+            expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['dataTableRowsPage']});
         });
     });
 
