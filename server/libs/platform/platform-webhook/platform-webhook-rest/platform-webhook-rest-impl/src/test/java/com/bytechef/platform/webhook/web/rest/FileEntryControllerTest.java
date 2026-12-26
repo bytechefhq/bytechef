@@ -84,6 +84,14 @@ class FileEntryControllerTest {
             .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }
 
+    @Test
+    void testDropsTheParametersOfAPdfMimeType() throws Exception {
+        mockMvc.perform(get("/file-entries/{id}/content", getId("pdf", "application/pdf;x=\"a\",text/html,\"b\"")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "application/pdf"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
     private static String getId(String extension, String mimeType) {
         FileEntry fileEntry = new FileEntry("file", extension, mimeType, "file:/temp/file");
 

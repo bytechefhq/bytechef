@@ -52,11 +52,13 @@ public class FileEntryController {
             ? MediaType.APPLICATION_OCTET_STREAM
             : MediaType.asMediaType(MimeType.valueOf(fileEntry.getMimeType()));
 
+        boolean pdf = mediaType.equalsTypeAndSubtype(MediaType.APPLICATION_PDF);
+
         ResponseEntity.BodyBuilder bodyBuilder = ResponseEntity.ok()
-            .contentType(mediaType)
+            .contentType(pdf ? MediaType.APPLICATION_PDF : mediaType)
             .header(X_CONTENT_TYPE_OPTIONS, "nosniff");
 
-        if (!mediaType.equalsTypeAndSubtype(MediaType.APPLICATION_PDF)) {
+        if (!pdf) {
             bodyBuilder.header(CONTENT_SECURITY_POLICY, "sandbox");
         }
 
