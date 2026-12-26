@@ -295,6 +295,11 @@ abstract class AbstractDataTableFileStoreIntTest {
             .isEqualTo(new DataTableStorageUsage(20, 40, 50.0, false));
         assertThat(dataTableFileService.getUsage(2, ENVIRONMENT_ID))
             .isEqualTo(new DataTableStorageUsage(30, 40, 75.0, false));
+
+        fileProperties.setMaxTotalSizeBytes(8);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(10, 8, 125.0, false));
     }
 
     @Test
