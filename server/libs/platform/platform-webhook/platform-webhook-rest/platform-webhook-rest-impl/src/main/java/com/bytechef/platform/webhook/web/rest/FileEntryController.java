@@ -35,6 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnWebhook
 public class FileEntryController {
 
+    private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+
     private final TempFileStorage tempFileStorage;
 
     public FileEntryController(TempFileStorage tempFileStorage) {
@@ -45,12 +48,18 @@ public class FileEntryController {
     @ResponseBody
     public ResponseEntity<InputStreamResource> getFileEntryContent(@PathVariable("id") String id) {
         FileEntry fileEntry = FileEntry.parse(id);
+        MediaType mediaType = fileEntry.getMimeType() == null
+            ? MediaType.APPLICATION_OCTET_STREAM
+            : MediaType.asMediaType(MimeType.valueOf(fileEntry.getMimeType()));
 
-        return ResponseEntity.ok()
-            .contentType(
-                fileEntry.getMimeType() == null
-                    ? MediaType.APPLICATION_OCTET_STREAM
-                    : MediaType.asMediaType(MimeType.valueOf(fileEntry.getMimeType())))
-            .body(new InputStreamResource(tempFileStorage.getInputStream(fileEntry)));
+        ResponseEntity.BodyBuilder bodyBuilder = ResponseEntity.ok()
+            .contentType(mediaType)
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff");
+
+        if (!mediaType.equalsTypeAndSubtype(MediaType.APPLICATION_PDF)) {
+            bodyBuilder.header(CONTENT_SECURITY_POLICY, "sandbox");
+        }
+
+        return bodyBuilder.body(new InputStreamResource(tempFileStorage.getInputStream(fileEntry)));
     }
 }
