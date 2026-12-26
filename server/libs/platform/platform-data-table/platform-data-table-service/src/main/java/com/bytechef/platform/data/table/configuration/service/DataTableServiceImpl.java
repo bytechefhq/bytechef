@@ -378,16 +378,16 @@ public class DataTableServiceImpl implements DataTableService {
             return List.of();
         }
 
+        Map<String, List<ColumnSpec>> columnSpecsMap = listTableColumns(
+            dataTableIds.stream()
+                .map(dataTableId -> DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId))
+                .toList());
         Map<Long, List<DataTableFileColumn>> fileColumnsMap =
             dataTableFileColumnRepository.findAllByDataTableIdInAndEnvironmentId(dataTableIds, environmentId)
                 .stream()
                 .collect(Collectors.groupingBy(DataTableFileColumn::getDataTableId));
         Map<Long, List<DataTableLinkColumn>> linkColumnsMap = getLinkColumns(dataTableIds, environmentId).stream()
             .collect(Collectors.groupingBy(DataTableLinkColumn::getDataTableId));
-        Map<String, List<ColumnSpec>> columnSpecsMap = listTableColumns(
-            dataTableIds.stream()
-                .map(dataTableId -> DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId))
-                .toList());
 
         String sql = "SELECT id, name, workspace_id, description, last_modified_date FROM data_table WHERE id IN (" +
             getPlaceholders(dataTableIds) + ")";

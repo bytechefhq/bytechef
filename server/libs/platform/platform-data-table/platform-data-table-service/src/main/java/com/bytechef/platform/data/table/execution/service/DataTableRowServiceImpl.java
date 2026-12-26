@@ -1857,11 +1857,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     private DataTableSummaryQuery.LinkedTable getLinkedTable(LinkSpec linkSpec, long environmentId) {
-        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(
-            environmentId, linkSpec.targetDataTableId());
+        long targetDataTableId = linkSpec.targetDataTableId();
+
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, targetDataTableId);
 
         return new DataTableSummaryQuery.LinkedTable(
-            escapeIdentifier(physicalName), listPhysicalColumns(physicalName));
+            escapeIdentifier(physicalName), listColumns(targetDataTableId, physicalName, environmentId));
     }
 
     private void checkHasId(long dataTableId, String physicalName) {
