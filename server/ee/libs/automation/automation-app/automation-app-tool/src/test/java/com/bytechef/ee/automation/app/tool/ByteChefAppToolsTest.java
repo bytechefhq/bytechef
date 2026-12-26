@@ -357,6 +357,8 @@ class ByteChefAppToolsTest {
             assertThat(inputSchema).contains(String.valueOf(value));
         }
 
+        assertThat(inputSchema).doesNotContain(String.valueOf(ColumnType.FILE));
+
         for (Class<?> type : List.of(
             ByteChefAppPlanDTO.class, PlannedTable.class, ByteChefAppPlanDTO.PlannedColumn.class,
             ByteChefAppPlanDTO.PlannedLink.class, ByteChefAppPlanDTO.PlannedLinkTarget.class,
