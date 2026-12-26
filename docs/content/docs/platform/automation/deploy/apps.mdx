@@ -300,7 +300,8 @@ The needs of the app's draft, one per key:
   be called, and a need without endpoints allows none.
 - A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
   and the row's `id`. For a column that links to another table, the need also names the columns of that table the app
-  may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows.
+  may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows. An
+  app can't use [File columns](/platform/automation/data/data-tables#file-columns) yet.
 - A **workflow** need names the Call-workflow workflow the app starts.
 
 **Save and accept needs** saves the needs and accepts them in one step.

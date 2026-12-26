@@ -251,7 +251,7 @@ bytechef automation data-table row export --name orders --file ./export.csv
 ```
 
 - `--column` on `create` and `column add` is `name:TYPE` (`STRING`, `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`,
-  `BOOLEAN`). A malformed value or an unknown type fails locally before any request is sent.
+  `BOOLEAN`, `FILE`). A malformed value or an unknown type fails locally before any request is sent.
 - `--filter` and `--sort` on `row list`, and `--column` and `--tag` on `create` and `update`, are repeatable. Filters
   and sorts are forwarded to the API as given: a filter is `column:OPERATOR:value` (`EQ`, `NEQ`, `IN`, `CONTAINS`,
   `STARTS_WITH`, `GT`, `GTE`, `LT`, `LTE`, `BETWEEN`) and a sort is `column:ASC` or `column:DESC`.

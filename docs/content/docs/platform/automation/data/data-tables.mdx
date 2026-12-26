@@ -34,6 +34,7 @@ Every table has an automatic `id` column that uniquely identifies each row. `id`
 | `DATE_TIME` | A date and time |
 | `BOOLEAN` | `true` or `false` |
 | `LINK` | A link to one row of another table - see [Link columns](#link-columns) |
+| `FILE` | One file per row - see [File columns](#file-columns) |
 
 Values written from a workflow or imported from CSV are converted to the column's type. A `LINK` column can't be added when you create a table; add it to an existing table with **Add column**.
 
@@ -57,7 +58,7 @@ The table opens in a spreadsheet-like grid where you can:
 - **Edit a cell** - Click the cell and type. Changes are saved when you leave the cell. Each cell uses an editor for its column type (text, number, checkbox, date, or date-time picker).
 - **Delete rows** - Select rows with the row checkboxes, click **Delete (n)** in the header, and confirm.
 - **Import a CSV** - In the **⋮** actions menu, click **Import CSV** and select a file whose header row matches the column names. Header columns that the table does not have are skipped. A header that matches no column (for example, a file that uses semicolons instead of commas) stops the import. A cell that does not fit its column type also stops the import, and no row is imported; the error names the CSV line to fix.
-- **Export a CSV** - In the same menu, click **Export CSV** to download the current rows.
+- **Export a CSV** - In the same menu, click **Export CSV** to download the current rows. [Link](#csv) and [File](#files-in-csv-and-copies) columns have rules of their own in a CSV.
 
 The actions menu also has **Rename Table** and **Delete Table**.
 
@@ -78,7 +79,7 @@ A **Link** column points each row at one row of another table, for example an *O
 When you add a Link column you choose:
 
 - **Target table** - the table whose rows can be linked.
-- **Display column** (optional) - the target column whose value is shown for each link in the grid. It must be a column of the target table and can't be another Link column. Without one, the grid shows `#<id>` for each link.
+- **Display column** (optional) - the target column whose value is shown for each link in the grid. It must be a column of the target table and can't be a Link or File column. Without one, the grid shows `#<id>` for each link.
 - **When a linked row is deleted** - what happens to links when the row they point at is deleted:
   - **Prevent deleting linked rows** (the default) - the delete is refused and nothing is deleted. The error names the table, the column and the number of rows that still link to it.
   - **Clear the link** - the delete goes ahead and the links become empty. The rows that lost a link are reported as updated, so **Record Updated** triggers run for them.
@@ -119,6 +120,49 @@ A row with no link returns `null`. The GraphQL row queries and the public REST r
 ### CSV
 
 An export writes two columns for each Link column: `<column>` with the target `id`, and `<column>.externalId`. An import uses `<column>.externalId` when it is present, and an empty cell there means an empty link. A file with only the id column is still imported, with a warning, because row ids differ between environments; use external ids to move data between them.
+
+---
+
+## File columns
+
+A **File** column holds one file per row, for example a photo or a signed contract. You can add it when you create a table or later with **Add column**.
+
+**Files can't be added yet; apps will add them.** Until then the cells of a File column stay empty.
+
+A cell with a file shows its name and size. Click it, or press Enter when it has the focus, to:
+
+- **Save** - download the file to your computer. When [audit events](/platform/settings/audit-events) are recorded, the download is one of them.
+- **Remove** - delete the file after you confirm. This can't be undone.
+
+A file belongs to one cell. Deleting the row, the column or the table deletes its files too. Renaming the column keeps them. The type of an existing column can't be changed to or from `FILE`.
+
+### Files in workflows and the API
+
+In a row, a File column is `null` or an object that describes the file. It doesn't contain the content of the file:
+
+```json
+{
+  "photo": {
+    "id": 31,
+    "name": "cat.png",
+    "size": 2048,
+    "type": "image/png",
+    "isPicture": true
+  }
+}
+```
+
+- **Create Record(s)** and **Update Records** have no field for a File column.
+- **Update Record** has a yes/no field for it, such as **Remove the file from photo**. Only `true` removes the file. Any empty value or `false` leaves it as it is.
+- In the public REST API, set the column to `null` when you update one row to remove its file.
+
+In conditions, a File column supports only the **Empty** and **Not Empty** operations. The filters of the public REST API can't use it. Rows can't be sorted or grouped by it.
+
+### Files in CSV and copies
+
+An export writes only the name of each file. An import refuses a CSV with a File column, even when its cells are empty, so remove the File columns from an exported CSV before you import it.
+
+When you duplicate a table, the copy has the File columns, but their cells are empty.
 
 ---
 
@@ -242,6 +286,8 @@ The total size of all data tables in a tenant is limited to **50 MB** by default
 {/* TODO screenshot: Data Tables page with the storage-usage warning alert visible (usage approaching the cap) */}
 
 Self-hosted administrators can change or remove the cap with the [`BYTECHEF_DATA_TABLE_MAX_SIZE_BYTES`](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration) environment variable (`0` = unlimited).
+
+Files in [File columns](#file-columns) have limits of their own. By default, one file can have up to **10 MB**, and all files of a workspace can use up to **1 GB** in each environment. When a workspace has files, the Data Tables page shows the space they use, for example `Files: 12.4 MB of 1 GB used`. Self-hosted administrators can change both limits with the [file settings](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
 
 ---
 
