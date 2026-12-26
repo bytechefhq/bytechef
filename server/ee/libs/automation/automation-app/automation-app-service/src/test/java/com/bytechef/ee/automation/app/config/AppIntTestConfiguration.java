@@ -98,6 +98,7 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -159,8 +160,9 @@ public class AppIntTestConfiguration {
         workflow.setDefaultWait(Duration.ofSeconds(30));
         workflow.setMaxWait(Duration.ofSeconds(60));
 
-        ApplicationProperties.DataTable.File dataTableFile = applicationProperties.getDataTable()
-            .getFile();
+        ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
+
+        ApplicationProperties.DataTable.File dataTableFile = dataTable.getFile();
 
         dataTableFile.setMaxSizeBytes(MAX_DATA_TABLE_FILE_SIZE_BYTES);
 
@@ -283,10 +285,8 @@ public class AppIntTestConfiguration {
     }
 
     @Bean
-    FilesystemFileStorageService filesystemFileStorageService() throws IOException {
-        Path tempDirectoryPath = Files.createTempDirectory("app-data-table-files");
-
-        return Mockito.spy(new FilesystemFileStorageService(tempDirectoryPath.toString()));
+    FilesystemFileStorageService filesystemFileStorageService(TemporaryFolder temporaryFolder) {
+        return Mockito.spy(new FilesystemFileStorageService(String.valueOf(temporaryFolder.path())));
     }
 
     @Bean
@@ -327,6 +327,11 @@ public class AppIntTestConfiguration {
     @Bean
     TempFileStorage tempFileStorage() {
         return Mockito.mock(TempFileStorage.class);
+    }
+
+    @Bean
+    TemporaryFolder temporaryFolder() throws IOException {
+        return new TemporaryFolder(Files.createTempDirectory("app-data-table-files"));
     }
 
     @Bean
@@ -446,6 +451,14 @@ public class AppIntTestConfiguration {
             return List.of(
                 new FileEntryToStringConverter(objectMapper), new MapWrapperToStringConverter(objectMapper),
                 new StringToFileEntryConverter(objectMapper), new StringToMapWrapperConverter(objectMapper));
+        }
+    }
+
+    record TemporaryFolder(Path path) implements AutoCloseable {
+
+        @Override
+        public void close() throws IOException {
+            FileSystemUtils.deleteRecursively(path);
         }
     }
 }

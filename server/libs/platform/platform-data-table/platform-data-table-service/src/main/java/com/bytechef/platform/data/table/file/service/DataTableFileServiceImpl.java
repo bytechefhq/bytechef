@@ -32,6 +32,7 @@ import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.event.DataTableFilesDeletedEvent;
+import com.bytechef.platform.data.table.file.util.DataTableFileSizes;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -57,7 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataTableFileServiceImpl implements DataTableFileService {
 
     private static final int ATTACHED = DataTableFileState.ATTACHED.ordinal();
-    private static final long BYTES_PER_MEGABYTE = 1024 * 1024;
     private static final int CHUNK_SIZE = 1000;
     private static final int DELETED = DataTableFileState.DELETED.ordinal();
     private static final int MAX_EVENT_FILE_IDS = 100;
@@ -312,7 +312,7 @@ public class DataTableFileServiceImpl implements DataTableFileService {
 
         if (sizeBytes > maxSizeBytes) {
             throw new DataTableException(
-                "The file is larger than " + formatSize(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
+                DataTableFileSizes.getTooLargeMessage(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
         }
     }
 
@@ -406,14 +406,6 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     private static DataTableException createUploadNotFoundException() {
         return new DataTableException(
             "The file is no longer there. Please choose it again.", DataTableErrorType.FILE_UPLOAD_NOT_FOUND);
-    }
-
-    private static String formatSize(long sizeBytes) {
-        if (sizeBytes > 0 && sizeBytes % BYTES_PER_MEGABYTE == 0) {
-            return sizeBytes / BYTES_PER_MEGABYTE + " MB";
-        }
-
-        return sizeBytes + " bytes";
     }
 
     private static String normalizeColumnName(String columnName) {

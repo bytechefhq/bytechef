@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.data.table.file.util.DataTableFileSizes;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -29,7 +30,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 class AppFileBodyReader {
 
-    private static final long BYTES_PER_MEGABYTE = 1024 * 1024;
     private static final int DEFAULT_BUFFER_SIZE = 8192;
     private static final int MAX_ARRAY_LENGTH = Integer.MAX_VALUE - 8;
     private static final Duration MAX_DURATION = Duration.ofMinutes(2);
@@ -47,10 +47,8 @@ class AppFileBodyReader {
     }
 
     static ConfigurationException newTooLargeException(long maxBytes) {
-        String size = maxBytes > 0 && maxBytes % BYTES_PER_MEGABYTE == 0
-            ? maxBytes / BYTES_PER_MEGABYTE + " MB" : maxBytes + " bytes";
-
-        return new ConfigurationException("The file is larger than " + size, AppErrorType.APP_FILE_TOO_LARGE);
+        return new ConfigurationException(
+            DataTableFileSizes.getTooLargeMessage(maxBytes), AppErrorType.APP_FILE_TOO_LARGE);
     }
 
     byte[] read(InputStream inputStream, long announcedLength, long maxBytes) {

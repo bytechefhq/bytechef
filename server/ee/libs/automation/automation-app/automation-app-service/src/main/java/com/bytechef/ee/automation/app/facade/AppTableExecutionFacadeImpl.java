@@ -117,6 +117,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static final Duration DEFAULT_SUMMARY_TIMEOUT = Duration.ofSeconds(10);
     private static final String DELETE_NOT_ALLOWED_MESSAGE =
         "Rows of this table cannot be deleted here, because other data would change.";
+    private static final String FILE_NAME_MISSING_MESSAGE = "The name of the file is missing or not valid";
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final int MAX_OPTIONS_LIMIT = 50;
@@ -1357,7 +1358,11 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     }
 
     private AppFileUploadDTO storeUpload(
-        TableCall tableCall, String column, String name, long announcedLength, InputStream inputStream) {
+        TableCall tableCall, String column, @Nullable String name, long announcedLength, InputStream inputStream) {
+
+        if (name == null) {
+            throw newFileRefusal(tableCall, FILE_NAME_MISSING_MESSAGE, AppErrorType.APP_FILE_NAME_INVALID);
+        }
 
         AppInstance appInstance = tableCall.appInstance();
         TableReach tableReach = tableCall.tableReach();

@@ -1206,6 +1206,30 @@ class AppTableExecutionFacadeTest {
     }
 
     @Test
+    void testUploadIsRefusedWithoutAColumn() {
+        reachPhotoUpload();
+
+        assertRefused(
+            () -> appTableExecutionFacade.uploadFile("requests", null, null, "photo.png", OptionalLong.of(3),
+                UNREADABLE),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column is missing");
+
+        verifyNoInteractions(dataTableFileFacade);
+    }
+
+    @Test
+    void testUploadIsRefusedWithoutAName() {
+        reachPhotoUpload();
+
+        assertRefused(
+            () -> appTableExecutionFacade.uploadFile("requests", null, "photo", null, OptionalLong.of(3), UNREADABLE),
+            AppErrorType.APP_FILE_NAME_INVALID, "The name of the file is missing or not valid");
+
+        assertRecordedMessage("The name of the file is missing or not valid");
+        verifyNoInteractions(dataTableFileFacade);
+    }
+
+    @Test
     void testUploadIsRefusedWhenTheColumnStopsHoldingFilesMeanwhile() {
         reachPhotoUpload();
 
