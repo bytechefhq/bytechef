@@ -119,6 +119,18 @@ const UPDATE_EMBEDDED_MCP_SERVER = `mutation updateEmbeddedMcpServer($id: ID!, $
     updateEmbeddedMcpServer(id: $id, input: $input) { id }
 }`;
 
+const ADD_WORKSPACE_USER = `mutation addWorkspaceUser($workspaceId: ID!, $userId: ID!, $role: WorkspaceRole) {
+    addWorkspaceUser(workspaceId: $workspaceId, userId: $userId, role: $role) { userId }
+}`;
+
+const REMOVE_WORKSPACE_USER = `mutation removeWorkspaceUser($workspaceId: ID!, $userId: ID!) {
+    removeWorkspaceUser(workspaceId: $workspaceId, userId: $userId)
+}`;
+
+const WORKSPACE_USERS = `query workspaceUsers($workspaceId: ID!) {
+    workspaceUsers(workspaceId: $workspaceId) { inherited userId }
+}`;
+
 const CREATE_WORKSPACE_API_KEY = `mutation createWorkspaceApiKey($workspaceId: ID!, $name: String!, $environmentId: ID!) {
     createWorkspaceApiKey(workspaceId: $workspaceId, name: $name, environmentId: $environmentId)
 }`;
@@ -162,6 +174,31 @@ async function createWorkspace(adminSession: BackendSession, name: string): Prom
     });
 
     return String(workspace.id);
+}
+
+async function ensureAdminIsWorkspaceMember(
+    adminSession: BackendSession,
+    cleanupSteps: CleanupStepI[],
+    workspaceId: string
+): Promise<void> {
+    const {id} = await adminSession.restJson<{id: number}>('GET', '/api/account');
+
+    const userId = String(id);
+
+    const {workspaceUsers} = await adminSession.graphQlData<{
+        workspaceUsers: {inherited: boolean; userId: string}[];
+    }>(WORKSPACE_USERS, {workspaceId});
+
+    if (workspaceUsers.some((workspaceUser) => workspaceUser.userId === userId && !workspaceUser.inherited)) {
+        return;
+    }
+
+    await adminSession.graphQlData(ADD_WORKSPACE_USER, {role: 'EDITOR', userId, workspaceId});
+
+    cleanupSteps.push({
+        description: `remove the admin from workspace ${workspaceId}`,
+        run: () => adminSession.graphQlData(REMOVE_WORKSPACE_USER, {userId, workspaceId}),
+    });
 }
 
 async function createWorkspaceMcpServer(
@@ -348,12 +385,16 @@ async function createMcpAuthenticationEnvironment(
         firstWorkspaceId = createdWorkspaceId;
     }
 
+    await ensureAdminIsWorkspaceMember(adminSession, cleanupSteps, firstWorkspaceId);
+
     const secondWorkspaceId = await createWorkspace(adminSession, `${namePrefix}-w2`);
 
     cleanupSteps.push({
         description: `delete workspace ${secondWorkspaceId}`,
         run: () => expectOk(adminSession.rest('DELETE', `/api/automation/internal/workspaces/${secondWorkspaceId}`)),
     });
+
+    await ensureAdminIsWorkspaceMember(adminSession, cleanupSteps, secondWorkspaceId);
 
     const trackWorkspaceMcpServer = (server: ServerEndpointI): ServerEndpointI => {
         cleanupSteps.push({

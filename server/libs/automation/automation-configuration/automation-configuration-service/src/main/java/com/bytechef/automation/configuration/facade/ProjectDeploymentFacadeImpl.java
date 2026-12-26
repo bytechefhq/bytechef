@@ -590,6 +590,19 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<Environment> fetchProjectDeploymentEnvironment(long workspaceId, long projectDeploymentId) {
+        List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
+            false, null, null, null, workspaceId);
+
+        return projectDeployments.stream()
+            .filter(projectDeployment -> Objects.equals(projectDeployment.getId(), projectDeploymentId))
+            .map(ProjectDeployment::getEnvironment)
+            .findFirst();
+    }
+
+    @Override
     @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_VIEW', #environment)")
     @Transactional(readOnly = true)
     public List<ProjectDeployment> getProjectDeployments(

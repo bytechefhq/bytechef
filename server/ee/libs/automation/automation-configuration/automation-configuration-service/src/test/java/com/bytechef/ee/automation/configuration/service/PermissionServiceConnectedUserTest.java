@@ -24,8 +24,10 @@ import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider
 import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -259,6 +261,29 @@ class PermissionServiceConnectedUserTest {
         SecurityContextHolder.getContext()
             .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 "admin", null, List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
+    }
+
+    @Test
+    void testGovernedPrincipalIsNoWorkspaceMemberEvenWithTheLoginOfAMember() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "member", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
+
+        when(currentUserResolver.fetchCurrentUserId()).thenReturn(OptionalLong.of(USER_ID));
+        when(workspaceUserRepository.findAllByUserIdAndWorkspaceId(USER_ID, 1L))
+            .thenReturn(List.of(WorkspaceUser.forRole(USER_ID, 1L, WorkspaceRole.ADMIN)));
+        when(decider.decideWorkspace(anyLong(), anyString())).thenReturn(Decision.NOT_GOVERNED);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(1L)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceMembership(1L)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(1L, Environment.PRODUCTION)).isTrue();
+
+        givenGovernedPrincipal();
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(1L)).isFalse();
+        assertThat(permissionService.hasOwnWorkspaceMembership(1L)).isFalse();
+        assertThat(permissionService.hasOwnWorkspaceRole(1L, Environment.PRODUCTION)).isFalse();
     }
 
     private void givenGovernedPrincipal() {

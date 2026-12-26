@@ -138,6 +138,21 @@ public class RemotePermissionServiceClient implements PermissionService {
     }
 
     @Override
+    public boolean hasOwnWorkspaceMembership(long workspaceId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean hasOwnWorkspaceRole(long workspaceId, Environment environment) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void evictWorkspaceScopeCache(long userId, long workspaceId) {
         throw new UnsupportedOperationException();
     }

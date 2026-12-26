@@ -35,6 +35,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -154,6 +155,64 @@ class DeploymentMcpContributorConfigurationTest {
     }
 
     @Test
+    void anApiKeyWhoseRoleCoversOnlyItsEnvironmentCanChangeADeployment() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, 42L));
+
+        String result = getToolCallback(projectDeploymentFacade, "toggleProjectDeployment").call(
+            "{\"projectDeploymentId\": \"7\", \"enabled\": false}");
+
+        assertThat(result).doesNotContain("\"error\"");
+
+        verify(projectDeploymentFacade).enableProjectDeployment(7L, false);
+        verify(projectDeploymentFacade, never()).getWorkspaceProjectDeployments(42L, null, null, null, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "getProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment", "rollbackProjectDeployment",
+            "toggleProjectDeployment", "updateProjectDeploymentWorkflow"
+        })
+    void anApiKeyIsToldThatADeploymentBelongsToAnotherEnvironment(String toolName) {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.DEVELOPMENT);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, 42L));
+
+        String result = getToolCallback(projectDeploymentFacade, toolName).call("{\"projectDeploymentId\": 7}");
+
+        assertThat(result).contains(
+            "This project deployment belongs to the DEVELOPMENT environment, not to PRODUCTION.");
+
+        verify(projectDeploymentFacade, never()).getWorkspaceProjectDeployments(42L, null, null, null, false);
+        verify(projectDeploymentFacade, never()).getProjectDeployment(anyLong());
+    }
+
+    @Test
+    void anApiKeyIsToldThatAnUnknownDeploymentIsNotInTheWorkspace() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, 42L));
+
+        String result = getToolCallback(projectDeploymentFacade, "deleteProjectDeployment").call(
+            "{\"projectDeploymentId\": 8}");
+
+        assertThat(result).contains("Project deployment 8 not found in the current workspace");
+
+        verify(projectDeploymentFacade, never()).deleteProjectDeployment(anyLong());
+    }
+
+    @Test
     void aCallWithoutAnEnvironmentAsksForIt() {
         ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
 
@@ -202,6 +261,10 @@ class DeploymentMcpContributorConfigurationTest {
 
         when(projectDeploymentFacade.getWorkspaceProjectDeployments(42L, null, null, null, false)).thenReturn(
             List.of(projectDeploymentDTO));
+        when(
+            projectDeploymentFacade.getWorkspaceProjectDeployments(
+                42L, (long) environment.ordinal(), null, null, false)).thenReturn(List.of(projectDeploymentDTO));
+        when(projectDeploymentFacade.fetchProjectDeploymentEnvironment(42L, 7L)).thenReturn(Optional.of(environment));
         when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(projectDeploymentDTO);
 
         return projectDeploymentFacade;

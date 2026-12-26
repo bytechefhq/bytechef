@@ -103,7 +103,7 @@ public class AutomationApiKeyAuthenticationProvider implements AuthenticationPro
             new ApiKeyBoundPrincipal(environment, workspaceId));
 
         boolean workspaceMember = SecurityUtils.runAs(
-            authenticatedToken, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            authenticatedToken, () -> permissionService.isCurrentUserWorkspaceMember(workspaceId));
 
         if (!workspaceMember) {
             log.debug(

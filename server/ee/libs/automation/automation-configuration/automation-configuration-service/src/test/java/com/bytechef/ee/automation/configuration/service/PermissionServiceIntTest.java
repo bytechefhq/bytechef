@@ -41,6 +41,7 @@ import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
+import com.bytechef.automation.configuration.security.WorkspaceOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -80,6 +81,9 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -529,6 +533,236 @@ class PermissionServiceIntTest {
             resolver("Connection", ResourceOwner.ofWorkspace(workspaceId)));
 
         assertThat(resourcePermissionService.hasResourceRole(1L, "Connection", "ADMIN")).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForEveryBuiltInRole() {
+        WorkspaceUser workspaceUser = addMember(WorkspaceRole.VIEWER);
+
+        for (WorkspaceRole workspaceRole : WorkspaceRole.values()) {
+            changeRole(workspaceUser, workspaceRole);
+
+            assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId))
+                .as(workspaceRole.name())
+                .isTrue();
+        }
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForACustomRoleWhoseBuiltInRoleIsNull() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForNonMember() {
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForAMemberOfAnotherWorkspace() {
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("Other " + UUID.randomUUID()));
+
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(otherWorkspace.getId())).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForARemovedMember() {
+        WorkspaceUser workspaceUser = addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        workspaceUserRepository.deleteById(workspaceUser.getId());
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseWithoutAPlatformUser() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        authenticate("ghost", AuthorityConstants.USER);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new AnonymousAuthenticationToken(
+                    "key", LOGIN, List.of(new SimpleGrantedAuthority(AuthorityConstants.ANONYMOUS))));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+
+        SecurityContextHolder.clearContext();
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForTenantAdmin() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipTrueForABuiltInRoleAndForACustomRole() {
+        WorkspaceUser workspaceUser = addMember(WorkspaceRole.VIEWER);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+
+        workspaceUserRepository.deleteById(workspaceUser.getId());
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipOfATenantAdminNeedsAWorkspaceUser() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+
+        addMember(WorkspaceRole.VIEWER);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addMember(WorkspaceRole.EDITOR);
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceMembershipTrueForARoleInOneEnvironmentOnly() {
+        addMember(WorkspaceRole.VIEWER, Environment.STAGING);
+
+        assertThat(permissionService.hasOwnWorkspaceMembership(workspaceId)).isTrue();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfAWorkspaceWideRoleAppliesInEveryEnvironment() {
+        addMember(WorkspaceRole.VIEWER);
+
+        assertThat(Environment.values())
+            .allMatch(environment -> permissionService.hasOwnWorkspaceRole(workspaceId, environment));
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfAnEnvironmentRoleAppliesInThatEnvironmentOnly() {
+        createCustomRole(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        addMember(WorkspaceRole.ADMIN);
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+        workspaceUserRepository.save(
+            WorkspaceUser.forCustomRole(
+                USER_ID, workspaceId, WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID, Environment.STAGING));
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.STAGING)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.PRODUCTION)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleOfATenantAdminNeedsAWorkspaceUser() {
+        authenticate(LOGIN, AuthorityConstants.ADMIN);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isTrue();
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.PRODUCTION)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleFalseOnInvalidRoleOrdinal() {
+        corruptRoleOrdinal(addMember(WorkspaceRole.EDITOR));
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+    }
+
+    @Test
+    void testHasOwnWorkspaceRoleFalseForAnApiKeyBoundToAnotherWorkspace() {
+        addMember(WorkspaceRole.EDITOR);
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasOwnWorkspaceRole(workspaceId, Environment.DEVELOPMENT)).isFalse();
+    }
+
+    @Test
+    void testCustomRoleMemberHoldsExactlyTheScopesOfTheRole() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        assertThat(getGrantedScopeNames())
+            .containsExactly(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_SCOPE);
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, WorkspaceRole.VIEWER.name())).isFalse();
+    }
+
+    @Test
+    void testCustomRoleMemberWithoutScopesIsAMemberWhoMayDoNothing() {
+        addCustomRoleMember(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID + 1);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(getGrantedScopeNames()).isEmpty();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForARoleInOneEnvironmentOnly() {
+        addMember(WorkspaceRole.VIEWER, Environment.STAGING);
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+    }
+
+    @Test
+    void testIsCurrentUserWorkspaceMemberTrueForSeveralRoles() {
+        createCustomRole(WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID);
+
+        addMember(WorkspaceRole.VIEWER);
+        addMember(WorkspaceRole.EDITOR, Environment.DEVELOPMENT);
+        workspaceUserRepository.save(
+            WorkspaceUser.forCustomRole(
+                USER_ID, workspaceId, WorkspacePermissionIntTestConfiguration.CUSTOM_ROLE_ID,
+                Environment.PRODUCTION));
+
+        assertThat(permissionService.isCurrentUserWorkspaceMember(workspaceId)).isTrue();
     }
 
     @Test
@@ -1711,11 +1945,256 @@ class PermissionServiceIntTest {
         assertThat(granted).isTrue();
     }
 
+    @Test
+    void testApiKeyHoldsOnlyTheScopesOfTheRoleInItsEnvironment() {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        Project project = createProject();
+
+        String workflowId = "wf-" + UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflowId, UUID.randomUUID()));
+
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Project", ResourceOwner.ofWorkspace(workspaceId)));
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER));
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW)).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT")).isFalse();
+        assertThat(permissionService.hasWorkspaceScopeForProject(project.getId(), "WORKFLOW_EDIT")).isFalse();
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_EDIT")).isFalse();
+        assertThat(resourcePermissionService.hasResourceScope(project.getId(), "Project", "WORKFLOW_EDIT")).isFalse();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.ADMIN));
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT")).isTrue();
+        assertThat(resourcePermissionService.hasResourceScope(project.getId(), "Project", "WORKFLOW_EDIT")).isTrue();
+    }
+
+    @Test
+    void testApiKeyOfAnEnvironmentWithoutARoleHoldsNoScopes() {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).isEmpty();
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId, Environment.DEVELOPMENT)).isEmpty();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW)).isFalse();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW, Environment.PRODUCTION)).isFalse();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW, Environment.DEVELOPMENT)).isFalse();
+    }
+
+    @Test
+    void testApiKeyOfAWorkspaceWideRoleKeepsTheWorkflowScopesOfDevelopment() {
+        addMember(WorkspaceRole.EDITOR);
+
+        String workflowId = createProjectWorkflow();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_EDIT", Environment.DEVELOPMENT)).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT")).isTrue();
+    }
+
+    @Test
+    void testApiKeyIsDeniedForAResourceOfALaterEnvironment() {
+        addMember(WorkspaceRole.ADMIN);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            List.of(resolver("Connection", ResourceOwner.ofWorkspace(workspaceId))),
+            List.of(environmentResolver("Connection", Optional.of(Environment.PRODUCTION))),
+            mock(EmbeddedScopeCacheService.class));
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isFalse();
+    }
+
+    @Test
+    void testApiKeyReachesAResourceOfAnEarlierEnvironmentWithTheScopeInBoth() {
+        addMember(WorkspaceRole.ADMIN);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            List.of(resolver("Connection", ResourceOwner.ofWorkspace(workspaceId))),
+            List.of(environmentResolver("Connection", Optional.of(Environment.STAGING))),
+            mock(EmbeddedScopeCacheService.class));
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isTrue();
+    }
+
+    @Test
+    void testApiKeyReachesAResourceOfAnEarlierEnvironmentOnlyWithTheScopesOfBothRoles() {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            List.of(resolver("Connection", ResourceOwner.ofWorkspace(workspaceId))),
+            List.of(environmentResolver("Connection", Optional.of(Environment.DEVELOPMENT))),
+            mock(EmbeddedScopeCacheService.class));
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", CONNECTION_VIEW)).isTrue();
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "CONNECTION_EDIT")).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PRODUCTION, DEVELOPMENT", "DEVELOPMENT, PRODUCTION"
+    })
+    void testApiKeyHoldsOnlyTheScopesOfBothRolesInAnotherEnvironment(
+        Environment apiKeyEnvironment, Environment namedEnvironment) {
+
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        String workflowId = createProjectWorkflow();
+
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Project", ResourceOwner.ofWorkspace(workspaceId)));
+
+        authenticateApiKeyBoundTo(workspaceId, apiKeyEnvironment);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId, namedEnvironment))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER));
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW, namedEnvironment)).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT", namedEnvironment)).isFalse();
+        assertThat(permissionService.hasWorkflowScope(workflowId, WORKFLOW_VIEW, namedEnvironment)).isTrue();
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_EDIT", namedEnvironment)).isFalse();
+        assertThat(
+            resourcePermissionService.hasResourceScopeInEnvironment(1L, "Project", WORKFLOW_VIEW, namedEnvironment))
+                .isTrue();
+        assertThat(
+            resourcePermissionService.hasResourceScopeInEnvironment(1L, "Project", "WORKFLOW_EDIT", namedEnvironment))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Environment.class)
+    void testApiKeyHoldsAScopeInEveryEnvironmentOnlyWhenEveryRoleGrantsIt(Environment apiKeyEnvironment) {
+        addMember(WorkspaceRole.ADMIN, Environment.DEVELOPMENT);
+        addMember(WorkspaceRole.EDITOR, Environment.STAGING);
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        authenticateApiKeyBoundTo(workspaceId, apiKeyEnvironment);
+
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, WORKFLOW_VIEW)).isTrue();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_EDIT")).isFalse();
+    }
+
+    @Test
+    void testApiKeyUsesAConnectionOfAnotherEnvironmentOnlyWithTheScopeInBoth() {
+        String workflowId = createProjectWorkflow();
+
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        PermissionService connectionPermissionService = createConnectionPermissionService(
+            workspaceId, Environment.DEVELOPMENT);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isFalse();
+
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        permissionService.evictWorkspaceScopeCache(USER_ID, workspaceId);
+
+        assertThat(connectionPermissionService.canUseConnectionInWorkspace(1L, workspaceId, Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(connectionPermissionService.canUseConnectionInWorkflow(1L, workflowId, Environment.DEVELOPMENT))
+            .isTrue();
+    }
+
+    @Test
+    void testApiKeyIgnoresAWorkspaceWideRoleBesideEnvironmentRoles() {
+        addMember(WorkspaceRole.ADMIN);
+        addMember(WorkspaceRole.VIEWER, Environment.DEVELOPMENT);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId))
+            .containsExactlyInAnyOrderElementsOf(permissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER));
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testApiKeyIsToldTheEnvironmentOfADeploymentOfItsWorkspaceOnly() {
+        long developmentDeploymentId = saveDeployment(createProject(), Environment.DEVELOPMENT);
+
+        addMember(WorkspaceRole.VIEWER, Environment.PRODUCTION);
+
+        authenticateApiKeyBoundTo(workspaceId, Environment.PRODUCTION);
+
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(workspaceId, developmentDeploymentId))
+            .contains(Environment.DEVELOPMENT);
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(workspaceId, Long.MAX_VALUE)).isEmpty();
+
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("Other " + UUID.randomUUID()));
+
+        long otherWorkspaceId = otherWorkspace.getId();
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.fetchProjectDeploymentEnvironment(otherWorkspaceId, developmentDeploymentId))
+                .isInstanceOf(AccessDeniedException.class);
+
+        workspaceUserRepository.save(WorkspaceUser.forRole(USER_ID, otherWorkspaceId, WorkspaceRole.VIEWER));
+
+        authenticateApiKeyBoundTo(otherWorkspaceId, Environment.PRODUCTION);
+
+        assertThat(projectDeploymentFacade.fetchProjectDeploymentEnvironment(otherWorkspaceId, developmentDeploymentId))
+            .isEmpty();
+    }
+
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
+        authenticateApiKeyBoundTo(boundWorkspaceId, Environment.DEVELOPMENT);
+    }
+
+    private static void authenticateApiKeyBoundTo(long boundWorkspaceId, Environment environment) {
         SecurityContextHolder.getContext()
             .setAuthentication(
-                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(
-                    Environment.DEVELOPMENT, boundWorkspaceId));
+                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, boundWorkspaceId));
+    }
+
+    private WorkspaceUser addCustomRoleMember(long customRoleId) {
+        createCustomRole(customRoleId);
+
+        return workspaceUserRepository.save(WorkspaceUser.forCustomRole(USER_ID, workspaceId, customRoleId));
+    }
+
+    private List<String> getGrantedScopeNames() {
+        return permissionScopeRegistry.getScopeNames(WorkspaceRole.ADMIN)
+            .stream()
+            .filter(scopeName -> permissionService.hasWorkspaceScope(workspaceId, scopeName))
+            .toList();
     }
 
     private WorkspaceUser addMember(WorkspaceRole workspaceRole) {
@@ -2054,7 +2533,8 @@ class PermissionServiceIntTest {
     @TestConfiguration
     @Import({
         AuthorityServiceImpl.class, ProjectDeploymentEnvironmentResolver.class,
-        ProjectDeploymentOwnershipResolver.class, ProjectDeploymentServiceImpl.class, ProjectOwnershipResolver.class
+        ProjectDeploymentOwnershipResolver.class, ProjectDeploymentServiceImpl.class, ProjectOwnershipResolver.class,
+        WorkspaceOwnershipResolver.class
     })
     static class ProjectDeploymentConfiguration {
 

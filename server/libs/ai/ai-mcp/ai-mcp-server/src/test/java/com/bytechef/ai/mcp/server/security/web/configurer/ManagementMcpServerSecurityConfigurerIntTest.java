@@ -611,7 +611,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
-                when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+                when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(true);
 
                 return permissionService;
             }
@@ -952,7 +952,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
-                when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+                when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(true);
 
                 return permissionService;
             }

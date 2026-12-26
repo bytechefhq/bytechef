@@ -57,6 +57,6 @@ public class AutomationMcpApiKeyWorkspaceResolver implements McpApiKeyWorkspaceR
     public boolean isCurrentUserWorkspaceMember(long workspaceId) {
         PermissionService permissionService = permissionServiceProvider.getIfAvailable();
 
-        return permissionService != null && permissionService.getMyWorkspaceRole(workspaceId) != null;
+        return permissionService != null && permissionService.isCurrentUserWorkspaceMember(workspaceId);
     }
 }

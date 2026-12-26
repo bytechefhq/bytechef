@@ -175,8 +175,10 @@ The secret key in the URL identifies the server and the tenant that owns it. On 
 
 - **Require authentication on** (default): every request, including the agent card request, must present a ByteChef
   workspace **API key** as a `Bearer` token in the `Authorization` header. The key must be an Automation key of the
-  server's workspace whose environment matches the server's environment, and its user must be active. Other requests
-  are rejected with `401`.
+  server's workspace whose environment matches the server's environment, and its user must be active. In Enterprise Edition
+  the owner of the key also needs a role that may view A2A servers in the server's environment, or must be a tenant
+  administrator. All built-in roles may; a custom role needs the `A2A_VIEW` scope. Other requests are rejected with
+  `401`.
 - **Require authentication off**: the secret-key URL is sufficient and no API key is needed; an API key that is sent
   is ignored. Use this only for low-risk agents or short-lived testing.
 

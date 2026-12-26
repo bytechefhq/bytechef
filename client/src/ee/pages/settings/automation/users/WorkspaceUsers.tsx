@@ -113,7 +113,11 @@ const WorkspaceUsers = () => {
     const {data: tenantUsersData} = useUsersQuery({pageNumber: 0, pageSize: 100}, {enabled: isTenantAdmin});
 
     const addableUsers = useMemo(() => {
-        const memberUserIds = new Set(workspaceUsers.map((workspaceUser) => String(workspaceUser.userId)));
+        const memberUserIds = new Set(
+            workspaceUsers
+                .filter((workspaceUser) => !workspaceUser.inherited)
+                .map((workspaceUser) => String(workspaceUser.userId))
+        );
 
         return (tenantUsersData?.users?.content ?? [])
             .filter((user) => user?.id != null && !memberUserIds.has(String(user.id)))

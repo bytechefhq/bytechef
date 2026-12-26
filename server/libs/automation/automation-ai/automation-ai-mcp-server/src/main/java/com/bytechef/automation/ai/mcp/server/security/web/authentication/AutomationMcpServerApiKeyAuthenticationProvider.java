@@ -36,6 +36,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -47,7 +49,10 @@ import org.springframework.security.core.AuthenticationException;
  */
 public class AutomationMcpServerApiKeyAuthenticationProvider implements AuthenticationProvider {
 
+    private static final Logger log = LoggerFactory.getLogger(AutomationMcpServerApiKeyAuthenticationProvider.class);
+
     private static final String ANONYMOUS_PRINCIPAL_PREFIX = "mcp-anonymous:automation:";
+    private static final String MCP_VIEW_SCOPE = "MCP_VIEW";
 
     private final ApiKeyService apiKeyService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
@@ -118,7 +123,7 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
         Authentication apiKeyAuthentication = ApiKeyAuthenticationToken.authenticated(
             mcpApiKeyEntity, mcpApiKeyEntity.getAuthorities());
 
-        if (!isWorkspaceMember(apiKeyAuthentication, workspaceId)) {
+        if (!hasWorkspaceAccess(apiKeyAuthentication, workspaceId, mcpServer)) {
             throw new BadCredentialsException("Invalid API key");
         }
 
@@ -152,9 +157,24 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
         return apiKeyWorkspaceId;
     }
 
-    private boolean isWorkspaceMember(Authentication apiKeyAuthentication, long workspaceId) {
-        return SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+    private boolean hasWorkspaceAccess(Authentication apiKeyAuthentication, long workspaceId, McpServer mcpServer) {
+        return SecurityUtils.runAs(apiKeyAuthentication, () -> hasWorkspaceViewScope(workspaceId, mcpServer));
+    }
+
+    private boolean hasWorkspaceViewScope(long workspaceId, McpServer mcpServer) {
+        if (!permissionService.isCurrentUserWorkspaceMember(workspaceId)) {
+            return false;
+        }
+
+        if (!permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, mcpServer.getEnvironment())) {
+            log.info(
+                "Denied a member access to MCP server id={}: the role in workspace id={} does not grant {}",
+                mcpServer.getId(), workspaceId, MCP_VIEW_SCOPE);
+
+            return false;
+        }
+
+        return true;
     }
 
     private McpServer getMcpServer(@Nullable String mcpServerSecretKey) {

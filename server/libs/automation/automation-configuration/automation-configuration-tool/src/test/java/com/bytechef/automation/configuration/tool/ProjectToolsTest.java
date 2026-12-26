@@ -42,11 +42,14 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -57,11 +60,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 class ProjectToolsTest {
 
     private static final long WORKSPACE_ID = 1L;
@@ -206,6 +214,98 @@ class ProjectToolsTest {
                 assertThat(deployment.environment()).isEqualTo("PRODUCTION");
                 assertThat(deployment.enabled()).isTrue();
             });
+    }
+
+    @Test
+    void testGetProjectListsTheDeploymentsOfTheApiKeyEnvironmentAndSaysSo() {
+        when(projectFacade.getProject(7L)).thenReturn(
+            ProjectDTO.builder()
+                .id(7L)
+                .name("Alpha")
+                .projectVersions(List.of())
+                .workspaceId(WORKSPACE_ID)
+                .build());
+
+        ProjectDeploymentDTO projectDeploymentDTO = ProjectDeploymentDTO.builder()
+            .environment(Environment.PRODUCTION)
+            .id(9L)
+            .projectId(7L)
+            .projectVersion(2)
+            .build();
+
+        when(
+            projectDeploymentFacade.getWorkspaceProjectDeployments(
+                WORKSPACE_ID, (long) Environment.PRODUCTION.ordinal(), 7L, null, false))
+                    .thenReturn(List.of(projectDeploymentDTO));
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.PRODUCTION, WORKSPACE_ID));
+
+        try {
+            ProjectDetailInfo projectDetailInfo = newTools().getProject(7L, toolContext);
+
+            assertThat(projectDetailInfo.deployments()).singleElement()
+                .satisfies(deployment -> assertThat(deployment.id()).isEqualTo(9L));
+            assertThat(projectDetailInfo.deploymentsNote()).isEqualTo(
+                "Only the deployments of the PRODUCTION environment are listed, because this API key belongs to it.");
+
+            verify(projectDeploymentFacade, never()).getWorkspaceProjectDeployments(
+                WORKSPACE_ID, null, 7L, null, false);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void testGetProjectListsTheDeploymentsOfEveryEnvironmentForAnEmbeddedApiKey() {
+        givenAProjectWithADeployment();
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.PRODUCTION));
+
+        try {
+            ProjectDetailInfo projectDetailInfo = newTools().getProject(7L, toolContext);
+
+            assertThat(projectDetailInfo.deployments()).hasSize(1);
+            assertThat(projectDetailInfo.deploymentsNote()).isNull();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void testGetProjectWithoutAnApiKeySaysNothingAboutTheEnvironment() {
+        givenAProjectWithADeployment();
+
+        ProjectDetailInfo projectDetailInfo = newTools().getProject(7L, toolContext);
+
+        assertThat(projectDetailInfo.deployments()).hasSize(1);
+        assertThat(projectDetailInfo.deploymentsNote()).isNull();
+        assertThat(JsonUtils.write(projectDetailInfo)).doesNotContain("deployments_note");
+    }
+
+    @Test
+    void testGetProjectWithoutAnApiKeyIsRefusedWithoutTheScopeInEveryEnvironment() {
+        when(projectFacade.getProject(7L)).thenReturn(
+            ProjectDTO.builder()
+                .id(7L)
+                .name("Alpha")
+                .projectVersions(List.of())
+                .workspaceId(WORKSPACE_ID)
+                .build());
+        when(projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, 7L, null, false))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        ProjectTools projectTools = newTools();
+
+        assertThatCode(() -> projectTools.getProject(7L, toolContext)).isInstanceOf(ExecutionException.class);
+
+        verify(projectDeploymentFacade, never()).getWorkspaceProjectDeployments(
+            WORKSPACE_ID, (long) Environment.PRODUCTION.ordinal(), 7L, null, false);
     }
 
     @Test
@@ -472,6 +572,26 @@ class ProjectToolsTest {
     private void mockWorkspaceProjects(ProjectDTO... projectDTOs) {
         when(projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID))
             .thenReturn(List.of(projectDTOs));
+    }
+
+    private void givenAProjectWithADeployment() {
+        when(projectFacade.getProject(7L)).thenReturn(
+            ProjectDTO.builder()
+                .id(7L)
+                .name("Alpha")
+                .projectVersions(List.of())
+                .workspaceId(WORKSPACE_ID)
+                .build());
+
+        ProjectDeploymentDTO projectDeploymentDTO = ProjectDeploymentDTO.builder()
+            .environment(Environment.DEVELOPMENT)
+            .id(9L)
+            .projectId(7L)
+            .projectVersion(2)
+            .build();
+
+        when(projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, 7L, null, false))
+            .thenReturn(List.of(projectDeploymentDTO));
     }
 
     private ProjectTools newTools() {

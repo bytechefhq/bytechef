@@ -102,6 +102,21 @@ public class RecordingPermissionService implements PermissionService {
     }
 
     @Override
+    public boolean hasOwnWorkspaceMembership(long workspaceId) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasOwnWorkspaceRole(long workspaceId, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean isCurrentUserWorkspaceMember(long workspaceId) {
+        return granted;
+    }
+
+    @Override
     public boolean isResourceOwner(String resourceType, long id) {
         return granted;
     }

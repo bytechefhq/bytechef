@@ -7,13 +7,16 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
@@ -129,5 +132,25 @@ class UserWorkspaceFacadeTest {
         verify(permissionService).isTenantAdmin();
         verify(permissionService).isCurrentUser(USER_ID);
         verifyNoMoreInteractions(permissionService);
+    }
+
+    @Test
+    void testGetMyWorkspacesListsTheWorkspacesOfWhichTheUserIsAMemberWithAnyRole() {
+        Workspace memberWorkspace = workspace(1L);
+        Workspace otherWorkspace = workspace(2L);
+
+        doReturn(List.of(memberWorkspace, otherWorkspace)).when(workspaceService)
+            .getWorkspaces();
+        when(permissionService.isCurrentUserWorkspaceMember(1L)).thenReturn(true);
+
+        assertThat(workspaceFacade.getMyWorkspaces()).containsExactly(memberWorkspace);
+    }
+
+    private static Workspace workspace(long id) {
+        Workspace workspace = new Workspace("Workspace " + id);
+
+        workspace.setId(id);
+
+        return workspace;
     }
 }
