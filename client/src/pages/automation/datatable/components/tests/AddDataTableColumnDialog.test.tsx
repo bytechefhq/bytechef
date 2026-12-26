@@ -3,7 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AddDataTableColumnDialog from '../AddDataTableColumnDialog';
 
-const FILE_COLUMN_HINT = 'Files are added by apps. Here you can save and remove them.';
+const FILE_COLUMN_HINT = "Files can't be added yet; apps will add them. Here you can save and remove them.";
 
 const hoisted = vi.hoisted(() => {
     return {

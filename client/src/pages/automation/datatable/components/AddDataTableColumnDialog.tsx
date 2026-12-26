@@ -128,7 +128,8 @@ const AddDataTableColumnDialog = () => {
 
                                 {columnType === ColumnType.File && (
                                     <p className="text-sm text-muted-foreground">
-                                        Files are added by apps. Here you can save and remove them.
+                                        Files can&apos;t be added yet; apps will add them. Here you can save and remove
+                                        them.
                                     </p>
                                 )}
                             </div>
