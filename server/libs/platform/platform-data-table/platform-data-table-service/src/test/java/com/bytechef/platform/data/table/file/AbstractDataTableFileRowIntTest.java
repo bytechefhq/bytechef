@@ -692,10 +692,6 @@ abstract class AbstractDataTableFileRowIntTest {
         assertThatThrownBy(
             () -> dataTableRowService.insertRows(productsId, List.of(Map.of("photo", fileId)), ENVIRONMENT_ID))
                 .hasMessage("Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted");
-        assertThatThrownBy(
-            () -> dataTableRowService.importCsv(
-                productsId, "title,photo\nKiwi,\nFig," + fileId + "\n", ENVIRONMENT_ID))
-                    .hasMessage("CSV line 3: " + REFUSED_VALUE_MESSAGE + "; no row was imported");
 
         List<DataTableRow> dataTableRows = dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
 

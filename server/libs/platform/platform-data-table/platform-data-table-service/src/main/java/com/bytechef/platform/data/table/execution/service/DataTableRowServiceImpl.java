@@ -412,10 +412,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        List<String> columnNames = columnSpecs.stream()
-            .map(ColumnSpec::name)
-            .toList();
-
         CsvReader.CsvReaderBuilder csvReaderBuilder = CsvReader.builder();
 
         List<DataTableRow> insertedDataTableRows = new ArrayList<>();
@@ -450,11 +446,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                             continue;
                         }
 
-                        String columnName = columnNames.stream()
-                            .filter(curColumnName -> curColumnName.equalsIgnoreCase(header))
-                            .findFirst()
-                            .orElse(null);
-
+                        String columnName = getCsvColumnName(columnSpecs, header);
                         boolean externalIdHeader = false;
 
                         if (columnName == null && header.toLowerCase(Locale.ROOT)
@@ -1338,6 +1330,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             LocalDateTime localDateTime = LocalDateTime.ofInstant(timestamp.toInstant(), ZoneOffset.UTC);
 
             return localDateTime.toString();
+        }
+
+        if (value instanceof Map<?, ?> fileValue) {
+            return String.valueOf(fileValue.get("name"));
         }
 
         return String.valueOf(value);
@@ -2246,6 +2242,24 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             return Map.of();
         }
+    }
+
+    private static @Nullable String getCsvColumnName(List<ColumnSpec> columnSpecs, String header) {
+        ColumnSpec columnSpec = findColumnSpec(columnSpecs, header).orElse(null);
+
+        if (columnSpec == null) {
+            return null;
+        }
+
+        String columnName = columnSpec.name();
+
+        if (isFileColumn(columnSpec)) {
+            throw new DataTableColumnException(
+                columnName,
+                "Column '%s' holds files and cannot be imported. Remove it from the CSV".formatted(columnName));
+        }
+
+        return columnName;
     }
 
     private static @Nullable DataTableFileInfo getFile(
