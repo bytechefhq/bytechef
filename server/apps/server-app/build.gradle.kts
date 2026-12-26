@@ -171,6 +171,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-tool"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-component:platform-component-tool"))
+    implementation(project(":server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-impl"))
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-graphql"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-service"))

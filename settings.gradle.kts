@@ -263,6 +263,8 @@ include("server:libs:platform:platform-data-storage:platform-data-storage-file-s
 include("server:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-api")
 include("server:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-service")
 include("server:libs:platform:platform-data-table:platform-data-table-api")
+include("server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-api")
+include("server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-impl")
 include("server:libs:platform:platform-data-table:platform-data-table-service")
 include("server:libs:platform:platform-external-invocation:platform-external-invocation-api")
 include("server:libs:platform:platform-external-invocation:platform-external-invocation-service")
