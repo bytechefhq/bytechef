@@ -19,19 +19,25 @@ package com.bytechef.platform.data.table.file;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
+import com.bytechef.platform.data.table.config.RecordingMessageBroker;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileColumn;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
@@ -39,6 +45,7 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableFileCo
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
@@ -56,6 +63,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
@@ -65,15 +73,24 @@ import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImp
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -82,6 +99,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -140,16 +158,27 @@ abstract class AbstractDataTableFileRowIntTest {
     private DataTableService dataTableService;
 
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private DataTableWebhookService dataTableWebhookService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
 
+    @Autowired
+    private RecordingMessageBroker recordingMessageBroker;
+
     private long ordersId;
     private long productsId;
+    private TransactionTemplate transactionTemplate;
+
+    abstract Integer countBlockedSessions();
 
     @BeforeEach
     void beforeEach() {
+        transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
         DataTableIntTestUtils.dropAll(jdbcTemplate);
 
         productsId = createTable("products");
@@ -538,8 +567,6 @@ abstract class AbstractDataTableFileRowIntTest {
             assertColumnRefused(
                 () -> dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
             assertColumnRefused(
-                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
-            assertColumnRefused(
                 () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
         }
 
@@ -552,21 +579,587 @@ abstract class AbstractDataTableFileRowIntTest {
             () -> dataTableRowService.insertRows(productsId, List.of(Map.of("photo", fileId)), ENVIRONMENT_ID))
                 .hasMessage("Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted");
         assertThatThrownBy(
-            () -> dataTableRowService.importCsv(productsId, "title,photo\nFig," + fileId + "\n", ENVIRONMENT_ID))
-                .hasMessage("CSV line 2: " + REFUSED_VALUE_MESSAGE + "; no row was imported");
+            () -> dataTableRowService.importCsv(
+                productsId, "title,photo\nKiwi,\nFig," + fileId + "\n", ENVIRONMENT_ID))
+                    .hasMessage("CSV line 3: " + REFUSED_VALUE_MESSAGE + "; no row was imported");
 
         List<DataTableRow> dataTableRows = dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
 
         assertThat(dataTableRows).hasSize(1);
         assertRow(dataTableRows.getFirst(), "Plum", toFileValue(fileId, "cat.png", "image/png", true), null);
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
 
         Map<String, Object> emptyValues = Collections.singletonMap("photo", null);
 
-        assertRow(
-            dataTableRowService.updateRow(productsId, rowId, emptyValues, ENVIRONMENT_ID), "Plum", null, null);
         assertThat(
             dataTableRowService.insertRow(productsId, emptyValues, ENVIRONMENT_ID)
                 .values()).containsEntry("photo", null);
+        assertThat(
+            dataTableRowService.insertRows(productsId, List.of(emptyValues), ENVIRONMENT_ID)
+                .getFirst()
+                .values()).containsEntry("photo", null);
+    }
+
+    @Test
+    void testInsertReplaceAndClearFile() {
+        Map<String, Object> values = Map.of(
+            "title", "Plum", "Photo", storeUpload(productsId, "photo"), "manual", storeUpload(productsId, "manual"));
+
+        DataTableRow insertedRow = dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID);
+
+        long photoFileId = getFileId(insertedRow, "photo");
+        long manualFileId = getFileId(insertedRow, "manual");
+
+        Map<String, Object> photo = toFileValue(photoFileId, "cat.png", "image/png", true);
+        Map<String, Object> manual = toFileValue(manualFileId, "cat.png", "image/png", true);
+
+        assertRow(insertedRow, "Plum", photo, manual);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_CREATED), "Plum", photo, manual);
+        assertRow(dataTableRowService.getRow(productsId, insertedRow.id(), ENVIRONMENT_ID), "Plum", photo, manual);
+        assertThat(getFileState(photoFileId)).isEqualTo(DataTableFileState.ATTACHED);
+        assertThat(getFileState(manualFileId)).isEqualTo(DataTableFileState.ATTACHED);
+
+        DataTableRow replacedRow = dataTableRowService.updateRow(
+            productsId, insertedRow.id(), Map.of("photo", storeUpload(productsId, "photo")), ENVIRONMENT_ID);
+
+        long secondPhotoFileId = getFileId(replacedRow, "photo");
+
+        Map<String, Object> secondPhoto = toFileValue(secondPhotoFileId, "cat.png", "image/png", true);
+
+        assertThat(secondPhotoFileId).isNotEqualTo(photoFileId);
+        assertRow(replacedRow, "Plum", secondPhoto, manual);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_UPDATED), "Plum", secondPhoto, manual);
+
+        awaitFilesGone(photoFileId);
+
+        assertThat(getFileState(secondPhotoFileId)).isEqualTo(DataTableFileState.ATTACHED);
+
+        DataTableRow clearedRow = dataTableRowService.updateRow(
+            productsId, insertedRow.id(), Collections.singletonMap("PHOTO", null), ENVIRONMENT_ID);
+
+        assertRow(clearedRow, "Plum", null, manual);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_UPDATED), "Plum", null, manual);
+
+        awaitFilesGone(secondPhotoFileId);
+
+        assertRow(dataTableRowService.getRow(productsId, insertedRow.id(), ENVIRONMENT_ID), "Plum", null, manual);
+        assertThat(getFileState(manualFileId)).isEqualTo(DataTableFileState.ATTACHED);
+    }
+
+    @Test
+    void testUploadsAreClaimedInTheOrderOfTheColumns() {
+        DataTableFileService recordingDataTableFileService = mock(
+            DataTableFileService.class, delegatesTo(dataTableFileService));
+
+        DataTableRowService recordingDataTableRowService = createDataTableRowService(
+            dataTableFileColumnRepository, recordingDataTableFileService);
+
+        Map<String, Object> insertedValues = createManualAndPhotoUploads();
+        Map<String, Object> updatedValues = createManualAndPhotoUploads();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            DataTableRow dataTableRow = recordingDataTableRowService.insertRow(
+                productsId, insertedValues, ENVIRONMENT_ID);
+
+            recordingDataTableRowService.updateRow(productsId, dataTableRow.id(), updatedValues, ENVIRONMENT_ID);
+        });
+
+        InOrder inOrder = inOrder(recordingDataTableFileService);
+
+        for (Map<String, Object> values : List.of(insertedValues, updatedValues)) {
+            for (String columnName : List.of("photo", "manual")) {
+                inOrder.verify(recordingDataTableFileService)
+                    .claimUpload(
+                        (DataTableFileUpload) values.get(columnName), productsId, ENVIRONMENT_ID, columnName);
+            }
+        }
+
+        inOrder.verify(recordingDataTableFileService)
+            .markFilesDeleted(eq(productsId), eq(ENVIRONMENT_ID), argThat(ids -> ids.size() == 2));
+    }
+
+    @Test
+    void testUpdateKeepsFile() {
+        long rowId = insertRow(productsId, "Plum", null);
+        long fileId = attachPhoto(rowId);
+
+        Map<String, Object> photo = toFileValue(fileId, "cat.png", "image/png", true);
+
+        Map<String, Object> photoWithTextId = new HashMap<>(photo);
+
+        photoWithTextId.put("id", String.valueOf(fileId));
+
+        List<Object> keptValues = List.of(
+            fileId, Math.toIntExact(fileId), BigDecimal.valueOf(fileId), String.valueOf(fileId), photo,
+            photoWithTextId);
+
+        for (Object keptValue : keptValues) {
+            assertRow(
+                dataTableRowService.updateRow(
+                    productsId, rowId, Map.of("title", "Pear", "Photo", keptValue), ENVIRONMENT_ID),
+                "Pear", photo, null);
+            assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+        }
+
+        assertRow(
+            dataTableRowService.updateRow(productsId, rowId, Map.of("title", "Fig"), ENVIRONMENT_ID), "Fig", photo,
+            null);
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+    }
+
+    @Test
+    void testUpdateWithAnotherFileIsRefused() {
+        long rowId = insertRow(productsId, "Plum", null);
+        long emptyRowId = insertRow(productsId, "Pear", null);
+        long fileId = attachPhoto(rowId);
+        long manualFileId = attachFile(productsId, rowId, "manual", "manual.pdf", "application/pdf", false);
+        long otherFileId = attachPhoto(insertRow(productsId, "Fig", null));
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+        long waitingFileId = getUploadedFileId(dataTableFileUpload);
+
+        applicationEvents.clear();
+
+        List<Object> refusedValues = List.of(
+            otherFileId, String.valueOf(otherFileId), toFileValue(otherFileId, "cat.png", "image/png", true),
+            manualFileId, waitingFileId, Long.MAX_VALUE, fileId + 0.5, "", " ", "abc", true, List.of(fileId),
+            Map.of("name", "cat.png"), dataTableFileUpload.uploadId());
+
+        for (Object refusedValue : refusedValues) {
+            Map<String, Object> values = Map.of("title", "changed", "photo", refusedValue);
+
+            assertColumnRefused(
+                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+            assertColumnRefused(
+                () -> dataTableRowService.updateRow(productsId, emptyRowId, values, ENVIRONMENT_ID),
+                REFUSED_VALUE_MESSAGE);
+        }
+
+        assertThatThrownBy(
+            () -> dataTableRowService.updateRow(
+                productsId, Long.MAX_VALUE, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID))
+                    .isExactlyInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Row not found: id=" + Long.MAX_VALUE);
+
+        assertThat(applicationEvents.stream(DataTableWebhookEvent.class)).isEmpty();
+        assertRow(
+            dataTableRowService.getRow(productsId, rowId, ENVIRONMENT_ID), "Plum",
+            toFileValue(fileId, "cat.png", "image/png", true),
+            toFileValue(manualFileId, "manual.pdf", "application/pdf", false));
+        assertRow(dataTableRowService.getRow(productsId, emptyRowId, ENVIRONMENT_ID), "Pear", null, null);
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+        assertThat(getFileState(otherFileId)).isEqualTo(DataTableFileState.ATTACHED);
+        assertThat(getFileState(waitingFileId)).isEqualTo(DataTableFileState.WAITING);
+    }
+
+    @Test
+    void testUploadUsedInTwoTransactions() {
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+        List<CompletableFuture<DataTableRow>> completableFutures = new ArrayList<>();
+
+        for (String title : List.of("Plum", "Pear")) {
+            completableFutures.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    cyclicBarrier.await(30, TimeUnit.SECONDS);
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+
+                return dataTableRowService.insertRow(
+                    productsId, Map.of("title", title, "photo", dataTableFileUpload), ENVIRONMENT_ID);
+            }));
+        }
+
+        List<Throwable> throwables = new ArrayList<>();
+        List<DataTableRow> insertedRows = new ArrayList<>();
+
+        for (CompletableFuture<DataTableRow> completableFuture : completableFutures) {
+            try {
+                insertedRows.add(completableFuture.join());
+            } catch (CompletionException completionException) {
+                throwables.add(completionException.getCause());
+            }
+        }
+
+        assertThat(throwables).singleElement()
+            .satisfies(AbstractDataTableFileRowIntTest::assertUploadNotFound);
+        assertThat(insertedRows).hasSize(1);
+        assertThat(dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID)).isEqualTo(insertedRows);
+        assertThat(getFileState(getFileId(insertedRows.getFirst(), "photo"))).isEqualTo(DataTableFileState.ATTACHED);
+    }
+
+    @Test
+    void testFailedSaveGivesTheUploadBack() {
+        long rowId = insertRow(productsId, "Plum", "e1");
+        long otherRowId = insertRow(productsId, "Pear", "e2");
+        long fileId = attachPhoto(rowId);
+
+        DataTableFileUpload photoUpload = storeUpload(productsId, "photo");
+        DataTableFileUpload receiptUpload = storeUpload(ordersId, "receipt");
+
+        Map<String, Object> photoValues = Map.of("photo", photoUpload);
+
+        assertErrorType(
+            () -> dataTableRowService.insertRow(productsId, photoValues, "e1", ENVIRONMENT_ID),
+            DataTableErrorType.ROW_EXTERNAL_ID_CONFLICT);
+        assertErrorType(
+            () -> dataTableRowService.updateRow(
+                productsId, rowId, photoValues, new ExternalIdPatch("e2"), ENVIRONMENT_ID),
+            DataTableErrorType.ROW_EXTERNAL_ID_CONFLICT);
+        assertErrorType(
+            () -> dataTableRowService.insertRow(
+                ordersId, Map.of("receipt", receiptUpload, "product", Long.MAX_VALUE), ENVIRONMENT_ID),
+            DataTableErrorType.LINKED_ROW_NOT_FOUND);
+
+        assertThat(getFileState(getUploadedFileId(photoUpload))).isEqualTo(DataTableFileState.WAITING);
+        assertThat(getFileState(getUploadedFileId(receiptUpload))).isEqualTo(DataTableFileState.WAITING);
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+        assertThat(dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID))
+            .extracting(DataTableRow::id)
+            .containsExactly(rowId, otherRowId);
+        assertThat(dataTableRowService.listRows(ordersId, 10, 0, ENVIRONMENT_ID)).isEmpty();
+
+        DataTableRow productRow = dataTableRowService.insertRow(productsId, photoValues, "e3", ENVIRONMENT_ID);
+        DataTableRow orderRow = dataTableRowService.insertRow(
+            ordersId, Map.of("receipt", receiptUpload, "product", rowId), ENVIRONMENT_ID);
+
+        assertThat(getFileId(productRow, "photo")).isEqualTo(getUploadedFileId(photoUpload));
+        assertThat(getFileId(orderRow, "receipt")).isEqualTo(getUploadedFileId(receiptUpload));
+    }
+
+    @Test
+    void testUploadInOtherWritesIsRefused() {
+        long rowId = insertRow(productsId, "Plum", "e1");
+        long fileId = attachPhoto(rowId);
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        Map<String, Object> values = Map.of("title", "changed", "photo", dataTableFileUpload);
+
+        assertColumnRefused(
+            () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+        assertColumnRefused(
+            () -> dataTableRowService.upsertRow(productsId, "e2", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+        assertColumnRefused(
+            () -> dataTableRowService.updateRows(
+                productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")), values,
+                ENVIRONMENT_ID),
+            REFUSED_VALUE_MESSAGE);
+
+        String recordMessage = "Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted";
+
+        assertThatThrownBy(() -> dataTableRowService.insertRows(productsId, List.of(values), ENVIRONMENT_ID))
+            .hasMessage(recordMessage);
+
+        for (CreateStrategy createStrategy : CreateStrategy.values()) {
+            assertThatThrownBy(
+                () -> dataTableRowService.insertRows(
+                    productsId, List.of(new NewRow(values, "e1")), createStrategy, ENVIRONMENT_ID))
+                        .hasMessage(recordMessage);
+        }
+
+        assertThat(dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID)).singleElement()
+            .satisfies(
+                dataTableRow -> assertRow(
+                    dataTableRow, "Plum", toFileValue(fileId, "cat.png", "image/png", true), null));
+        assertThat(getFileState(getUploadedFileId(dataTableFileUpload))).isEqualTo(DataTableFileState.WAITING);
+    }
+
+    @Test
+    void testUpsertClearsOrKeepsFile() {
+        long rowId = insertRow(productsId, "Plum", "e1");
+        long photoFileId = attachPhoto(rowId);
+        long manualFileId = attachFile(productsId, rowId, "manual", "manual.pdf", "application/pdf", false);
+
+        Map<String, Object> photo = toFileValue(photoFileId, "cat.png", "image/png", true);
+        Map<String, Object> manual = toFileValue(manualFileId, "manual.pdf", "application/pdf", false);
+
+        applicationEvents.clear();
+
+        assertRow(
+            dataTableRowService.upsertRow(productsId, "e1", Map.of("title", "Pear"), ENVIRONMENT_ID)
+                .row(),
+            "Pear", photo, manual);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_UPDATED), "Pear", photo, manual);
+
+        Map<String, Object> emptyPhotoValues = Collections.singletonMap("Photo", null);
+
+        UpsertResult clearedUpsertResult = dataTableRowService.upsertRow(
+            productsId, "e1", emptyPhotoValues, ENVIRONMENT_ID);
+
+        assertThat(clearedUpsertResult.created()).isFalse();
+        assertRow(clearedUpsertResult.row(), "Pear", null, manual);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_UPDATED), "Pear", null, manual);
+        assertRow(dataTableRowService.getRow(productsId, rowId, ENVIRONMENT_ID), "Pear", null, manual);
+
+        awaitFilesGone(photoFileId);
+
+        assertThat(getFileState(manualFileId)).isEqualTo(DataTableFileState.ATTACHED);
+
+        UpsertResult createdUpsertResult = dataTableRowService.upsertRow(
+            productsId, "e2", toValues("Fig", null, null), ENVIRONMENT_ID);
+
+        assertThat(createdUpsertResult.created()).isTrue();
+        assertRow(createdUpsertResult.row(), "Fig", null, null);
+        assertRow(getEventRow(DataTableWebhookType.RECORD_CREATED), "Fig", null, null);
+    }
+
+    @Test
+    void testUpsertOfManyRowsClearsFilesAtOnce() {
+        List<Long> rowIds = new ArrayList<>();
+        List<Long> photoFileIds = new ArrayList<>();
+        List<Long> manualFileIds = new ArrayList<>();
+
+        for (int index = 1; index <= 3; index++) {
+            long rowId = insertRow(productsId, "row " + index, "e" + index);
+
+            rowIds.add(rowId);
+            photoFileIds.add(attachPhoto(rowId));
+            manualFileIds.add(attachFile(productsId, rowId, "manual", "manual.pdf", "application/pdf", false));
+        }
+
+        applicationEvents.clear();
+
+        DataTableFileService recordingDataTableFileService = mock(
+            DataTableFileService.class, delegatesTo(dataTableFileService));
+
+        DataTableRowService recordingDataTableRowService = createDataTableRowService(
+            dataTableFileColumnRepository, recordingDataTableFileService);
+
+        Map<String, Object> emptyPhotoValues = Collections.singletonMap("photo", null);
+
+        List<NewRow> newRows = List.of(
+            new NewRow(emptyPhotoValues, "e1"), new NewRow(Collections.singletonMap("manual", null), "e2"),
+            new NewRow(Map.of("title", "changed"), "e3"), new NewRow(toValues("new", null, null), "e4"),
+            new NewRow(Map.of("title", "last"), "e1"));
+
+        List<DataTableRow> dataTableRows = transactionTemplate.execute(
+            status -> recordingDataTableRowService.insertRows(
+                productsId, newRows, CreateStrategy.UPSERT, ENVIRONMENT_ID));
+
+        List<Map<String, Object>> photos = photoFileIds.stream()
+            .map(fileId -> toFileValue(fileId, "cat.png", "image/png", true))
+            .toList();
+        List<Map<String, Object>> manuals = manualFileIds.stream()
+            .map(fileId -> toFileValue(fileId, "manual.pdf", "application/pdf", false))
+            .toList();
+
+        assertThat(dataTableRows).hasSize(5);
+        assertRow(dataTableRows.getFirst(), "row 1", null, manuals.getFirst());
+        assertRow(dataTableRows.get(1), "row 2", photos.get(1), null);
+        assertRow(dataTableRows.get(2), "changed", photos.getLast(), manuals.getLast());
+        assertRow(dataTableRows.get(3), "new", null, null);
+        assertRow(dataTableRows.getLast(), "last", null, manuals.getFirst());
+
+        List<Long> clearedFileIds = List.of(photoFileIds.getFirst(), manualFileIds.get(1));
+
+        verify(recordingDataTableFileService).markFilesDeleted(
+            eq(productsId), eq(ENVIRONMENT_ID),
+            argThat(ids -> ids.size() == 2 && ids.containsAll(clearedFileIds)));
+
+        List<DataTableWebhookEvent> dataTableWebhookEvents = applicationEvents.stream(DataTableWebhookEvent.class)
+            .toList();
+
+        assertThat(dataTableWebhookEvents)
+            .extracting(DataTableWebhookEvent::getType)
+            .containsExactly(DataTableWebhookType.RECORD_CREATED, DataTableWebhookType.RECORD_UPDATED);
+        assertThat(dataTableWebhookEvents)
+            .flatExtracting(DataTableWebhookEvent::getRows)
+            .extracting(DataTableRow::id, DataTableRow::values)
+            .containsExactlyElementsOf(
+                Stream.of(3, 0, 1, 2, 4)
+                    .map(dataTableRows::get)
+                    .map(dataTableRow -> tuple(dataTableRow.id(), dataTableRow.values()))
+                    .toList());
+
+        awaitFilesGone(photoFileIds.getFirst(), manualFileIds.get(1));
+
+        assertThat(getAttachedFileIds()).containsExactlyInAnyOrder(
+            photoFileIds.get(1), photoFileIds.getLast(), manualFileIds.getFirst(), manualFileIds.getLast());
+        assertRow(
+            dataTableRowService.getRow(productsId, rowIds.getFirst(), ENVIRONMENT_ID), "last", null,
+            manuals.getFirst());
+        assertRow(
+            dataTableRowService.getRow(productsId, rowIds.get(1), ENVIRONMENT_ID), "row 2", photos.get(1), null);
+    }
+
+    @Test
+    void testUpdateRowsKeepsFiles() {
+        long rowId = insertRow(productsId, "Plum", null);
+        long fileId = attachPhoto(rowId);
+
+        DataTableRowConditions conditions = toConditions(
+            new DataTableRowFilter("title", Operation.STARTS_WITH, "P"));
+
+        for (String emptyValue : Arrays.asList(null, "", " ")) {
+            assertThatThrownBy(
+                () -> dataTableRowService.updateRows(
+                    productsId, conditions, Collections.singletonMap("photo", emptyValue), ENVIRONMENT_ID))
+                        .isExactlyInstanceOf(IllegalArgumentException.class)
+                        .hasMessage(
+                            "Value for column 'photo' is empty; updating rows by conditions does not clear columns, " +
+                                "use Update Record to clear a column of a single record");
+        }
+
+        for (Object value : List.of(fileId, "abc", toFileValue(fileId, "cat.png", "image/png", true))) {
+            assertColumnRefused(
+                () -> dataTableRowService.updateRows(productsId, conditions, Map.of("photo", value), ENVIRONMENT_ID),
+                REFUSED_VALUE_MESSAGE);
+        }
+
+        List<DataTableRow> updatedRows = dataTableRowService.updateRows(
+            productsId, conditions, Map.of("title", "Pear"), ENVIRONMENT_ID);
+
+        assertThat(updatedRows).hasSize(1);
+        assertRow(updatedRows.getFirst(), "Pear", toFileValue(fileId, "cat.png", "image/png", true), null);
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+    }
+
+    @Test
+    void testDeletesRemoveFiles() {
+        long rowId = insertRow(productsId, "Plum", null);
+        long photoFileId = attachPhoto(rowId);
+        long manualFileId = attachFile(productsId, rowId, "manual", "manual.pdf", "application/pdf", false);
+        long firstFigFileId = attachPhoto(insertRow(productsId, "Fig", null));
+        long secondFigFileId = attachPhoto(insertRow(productsId, "Fig", null));
+        long lastFileId = attachPhoto(insertRow(productsId, "Pear", null));
+
+        assertThat(dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID)).isTrue();
+
+        awaitFilesGone(photoFileId, manualFileId);
+
+        assertThat(getAttachedFileIds()).containsExactlyInAnyOrder(firstFigFileId, secondFigFileId, lastFileId);
+        assertThat(dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID)).isFalse();
+
+        dataTableRowService.deleteRows(
+            productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Fig")), ENVIRONMENT_ID);
+
+        awaitFilesGone(firstFigFileId, secondFigFileId);
+
+        assertThat(getAttachedFileIds()).containsExactly(lastFileId);
+
+        dataTableRowService.deleteAllRows(productsId, ENVIRONMENT_ID);
+
+        awaitFilesGone(lastFileId);
+    }
+
+    @Test
+    void testDeleteMarksItsFilesAtOnce() {
+        List<Long> fileIds = new ArrayList<>();
+
+        for (int index = 0; index < 3; index++) {
+            fileIds.add(attachPhoto(insertRow(productsId, "row " + index, null)));
+        }
+
+        DataTableFileService recordingDataTableFileService = mock(
+            DataTableFileService.class, delegatesTo(dataTableFileService));
+
+        DataTableRowService recordingDataTableRowService = createDataTableRowService(
+            dataTableFileColumnRepository, recordingDataTableFileService);
+
+        transactionTemplate.executeWithoutResult(
+            status -> recordingDataTableRowService.deleteAllRows(productsId, ENVIRONMENT_ID));
+
+        verify(recordingDataTableFileService).markFilesDeleted(
+            eq(productsId), eq(ENVIRONMENT_ID), argThat(ids -> ids.size() == 3 && ids.containsAll(fileIds)));
+    }
+
+    @Test
+    void testBlockedDeleteKeepsFile() {
+        dataTableService.changeLinkColumn(
+            ordersId, "product", new LinkSpec(productsId, LinkDeleteRule.BLOCK, "title"), ENVIRONMENT_ID);
+
+        long rowId = insertRow(productsId, "Plum", null);
+        long fileId = attachPhoto(rowId);
+
+        dataTableRowService.insertRow(ordersId, Map.of("product", rowId), ENVIRONMENT_ID);
+
+        assertErrorType(
+            () -> dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID),
+            DataTableErrorType.ROW_STILL_LINKED);
+        assertErrorType(
+            () -> dataTableRowService.deleteAllRows(productsId, ENVIRONMENT_ID), DataTableErrorType.ROW_STILL_LINKED);
+
+        assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+        assertRow(
+            dataTableRowService.getRow(productsId, rowId, ENVIRONMENT_ID), "Plum",
+            toFileValue(fileId, "cat.png", "image/png", true), null);
+    }
+
+    @Test
+    void testRolledBackWritesChangeNoFile() {
+        long rowId = insertRow(productsId, "Plum", "e1");
+        long fileId = attachPhoto(rowId);
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        List<Runnable> writes = List.of(
+            () -> dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID),
+            () -> dataTableRowService.deleteAllRows(productsId, ENVIRONMENT_ID),
+            () -> dataTableRowService.updateRow(
+                productsId, rowId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID),
+            () -> dataTableRowService.upsertRow(
+                productsId, "e1", Collections.singletonMap("photo", null), ENVIRONMENT_ID));
+
+        for (Runnable write : writes) {
+            transactionTemplate.executeWithoutResult(status -> {
+                write.run();
+
+                assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.DELETED);
+
+                status.setRollbackOnly();
+            });
+
+            assertRow(
+                dataTableRowService.getRow(productsId, rowId, ENVIRONMENT_ID), "Plum",
+                toFileValue(fileId, "cat.png", "image/png", true), null);
+            assertThat(getFileState(fileId)).isEqualTo(DataTableFileState.ATTACHED);
+            assertThat(getFileState(getUploadedFileId(dataTableFileUpload))).isEqualTo(DataTableFileState.WAITING);
+        }
+    }
+
+    @Test
+    void testFileSavedWhileItsRowIsDeletedIsRemoved() {
+        long rowId = insertRow(productsId, "Plum", null);
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+        long fileId = getUploadedFileId(dataTableFileUpload);
+
+        CompletableFuture<Boolean> deletion = transactionTemplate.execute(status -> {
+            dataTableRowService.updateRow(productsId, rowId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID);
+
+            CompletableFuture<Boolean> completableFuture = CompletableFuture.supplyAsync(
+                () -> dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID));
+
+            await().pollInterval(Duration.ofMillis(20))
+                .untilAsserted(() -> assertThat(countBlockedSessions()).isPositive());
+
+            return completableFuture;
+        });
+
+        assertThat(deletion).succeedsWithin(Duration.ofSeconds(30))
+            .isEqualTo(true);
+
+        awaitFilesGone(fileId);
+    }
+
+    @Test
+    void testWebhooksLeaveAfterTheCommit() {
+        String workflowExecutionId = String.valueOf(
+            WorkflowExecutionId.of(PlatformType.AUTOMATION, 1, "workflow-uuid", "trigger"));
+
+        dataTableWebhookService.addWebhook(
+            productsId, workflowExecutionId, "http://localhost:9555/webhooks/" + workflowExecutionId,
+            DataTableWebhookType.RECORD_CREATED, ENVIRONMENT_ID);
+
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        recordingMessageBroker.clear();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            dataTableRowService.insertRow(productsId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID);
+
+            assertThat(recordingMessageBroker.messages()).isEmpty();
+        });
+
+        assertThat(recordingMessageBroker.messages()).hasSize(1);
     }
 
     @Test
@@ -599,12 +1192,26 @@ abstract class AbstractDataTableFileRowIntTest {
             .hasMessage(message);
     }
 
+    private static void assertErrorType(ThrowingCallable throwingCallable, DataTableErrorType dataTableErrorType) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(DataTableException.class)
+            .extracting(throwable -> ((DataTableException) throwable).getErrorType())
+            .isEqualTo(dataTableErrorType);
+    }
+
     private static void assertRow(
         @Nullable DataTableRow dataTableRow, String title, @Nullable Map<String, Object> photo,
         @Nullable Map<String, Object> manual) {
 
         assertThat(dataTableRow).isNotNull();
         assertThat(dataTableRow.values()).containsExactlyInAnyOrderEntriesOf(toValues(title, photo, manual));
+    }
+
+    private static void assertUploadNotFound(Throwable throwable) {
+        assertThat(throwable).isInstanceOf(DataTableException.class)
+            .hasMessage("The file is no longer there. Please choose it again.");
+        assertThat(((DataTableException) throwable).getErrorType())
+            .isEqualTo(DataTableErrorType.FILE_UPLOAD_NOT_FOUND);
     }
 
     private long attachDefaultFile(String columnName) {
@@ -633,22 +1240,29 @@ abstract class AbstractDataTableFileRowIntTest {
         return attachFile(productsId, rowId, "photo", "cat.png", "image/png", true);
     }
 
-    private long claimFile(long dataTableId, String columnName, String name, String mimeType, boolean picture) {
-        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
-            new NewDataTableFile(
-                dataTableId, ENVIRONMENT_ID, columnName, name, mimeType, picture, UPLOADED_BY, APP_INSTANCE_ID),
-            CONTENT);
+    private void awaitFilesGone(Long... fileIds) {
+        await()
+            .untilAsserted(() -> assertThat(fileIds).allSatisfy(fileId -> assertThat(getFileState(fileId)).isNull()));
+    }
 
-        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+    private long claimFile(long dataTableId, String columnName, String name, String mimeType, boolean picture) {
+        DataTableFileUpload dataTableFileUpload = storeUpload(dataTableId, columnName, name, mimeType, picture);
 
         Long fileId = transactionTemplate.execute(
-            status -> dataTableFileService.claimUpload(
-                new DataTableFileUpload(dataTableStoredUpload.uploadId(), UPLOADED_BY, APP_INSTANCE_ID), dataTableId,
-                ENVIRONMENT_ID, columnName));
+            status -> dataTableFileService.claimUpload(dataTableFileUpload, dataTableId, ENVIRONMENT_ID, columnName));
 
         assertThat(fileId).isNotNull();
 
         return fileId;
+    }
+
+    private Map<String, Object> createManualAndPhotoUploads() {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("manual", storeUpload(productsId, "manual"));
+        values.put("photo", storeUpload(productsId, "photo"));
+
+        return values;
     }
 
     private DataTableRowService createDataTableRowService(
@@ -694,6 +1308,37 @@ abstract class AbstractDataTableFileRowIntTest {
             .getFirst();
     }
 
+    private List<Long> getAttachedFileIds() {
+        return jdbcTemplate.queryForList(
+            "SELECT id FROM data_table_file WHERE state = " + DataTableFileState.ATTACHED.ordinal(), Long.class);
+    }
+
+    private static long getFileId(DataTableRow dataTableRow, String columnName) {
+        Map<String, Object> values = dataTableRow.values();
+
+        assertThat(values.get(columnName)).isInstanceOf(Map.class);
+
+        Map<?, ?> fileValue = (Map<?, ?>) values.get(columnName);
+
+        return (long) fileValue.get("id");
+    }
+
+    private @Nullable DataTableFileState getFileState(long fileId) {
+        List<Integer> states = jdbcTemplate.queryForList(
+            "SELECT state FROM data_table_file WHERE id = ?", Integer.class, fileId);
+
+        return states.isEmpty() ? null : DataTableFileState.values()[states.getFirst()];
+    }
+
+    private long getUploadedFileId(DataTableFileUpload dataTableFileUpload) {
+        Long fileId = jdbcTemplate.queryForObject(
+            "SELECT id FROM data_table_file WHERE upload_id = ?", Long.class, dataTableFileUpload.uploadId());
+
+        assertThat(fileId).isNotNull();
+
+        return fileId;
+    }
+
     private static String getQuotedPhysicalName(long dataTableId) {
         return "\"" + DataTablePhysicalNameUtils.getPhysicalName(ENVIRONMENT_ID, dataTableId) + "\"";
     }
@@ -703,6 +1348,21 @@ abstract class AbstractDataTableFileRowIntTest {
             dataTableId, Map.of("title", title), externalId, ENVIRONMENT_ID);
 
         return dataTableRow.id();
+    }
+
+    private DataTableFileUpload storeUpload(long dataTableId, String columnName) {
+        return storeUpload(dataTableId, columnName, "cat.png", "image/png", true);
+    }
+
+    private DataTableFileUpload storeUpload(
+        long dataTableId, String columnName, String name, String mimeType, boolean picture) {
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(
+                dataTableId, ENVIRONMENT_ID, columnName, name, mimeType, picture, UPLOADED_BY, APP_INSTANCE_ID),
+            CONTENT);
+
+        return new DataTableFileUpload(dataTableStoredUpload.uploadId(), UPLOADED_BY, APP_INSTANCE_ID);
     }
 
     private void summarize(List<GroupColumn> groupColumns, Measure measure) {

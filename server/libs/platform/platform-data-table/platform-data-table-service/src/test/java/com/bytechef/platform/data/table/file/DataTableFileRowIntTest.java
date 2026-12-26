@@ -24,4 +24,10 @@ import org.springframework.context.annotation.Import;
  */
 @Import(PostgreSQLContainerConfiguration.class)
 class DataTableFileRowIntTest extends AbstractDataTableFileRowIntTest {
+
+    @Override
+    Integer countBlockedSessions() {
+        return jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Integer.class);
+    }
 }

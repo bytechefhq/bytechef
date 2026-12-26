@@ -42,6 +42,7 @@ import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.config.DisabledWorkflowJobPrincipalAccessor;
 import com.bytechef.platform.data.table.config.RecordingMessageBroker;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhook;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.repository.DataTableWebhookRepository;
@@ -49,9 +50,13 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
+import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent;
 import com.bytechef.platform.workflow.coordinator.message.route.TriggerCoordinatorMessageRoute;
@@ -59,6 +64,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +77,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.jdbc.JdbcTestUtils;
@@ -97,6 +105,9 @@ class DataTableWebhookEventListenerIntTest {
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
+    private DataTableFileFacade dataTableFileFacade;
+
+    @Autowired
     private DataTableRowService dataTableRowService;
 
     @MockitoSpyBean
@@ -119,6 +130,9 @@ class DataTableWebhookEventListenerIntTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @MockitoSpyBean(name = "webhookDeliveryExecutor")
+    private AsyncTaskExecutor webhookDeliveryExecutor;
 
     @Autowired
     private WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade;
@@ -435,6 +449,39 @@ class DataTableWebhookEventListenerIntTest {
             DEV_ENVIRONMENT_ID);
 
         assertThat(triggerEvents()).hasSize(300);
+    }
+
+    @Test
+    void testRefusedFileRemovalStopsNeitherTheDeleteNorItsWebhook(CapturedOutput capturedOutput) {
+        DataTableIntTestUtils.addFileColumn(jdbcTemplate, ordersId, DEV_ENVIRONMENT_ID, "photo");
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(
+                ordersId, DEV_ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, 7, 9),
+            new byte[] {
+                1
+            });
+
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            ordersId, Map.of("photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
+            DEV_ENVIRONMENT_ID);
+
+        register(ordersId, DELETED_ID, RECORD_DELETED, DEV_ENVIRONMENT_ID);
+
+        doThrow(new TaskRejectedException("executor is full")).when(webhookDeliveryExecutor)
+            .submit(any(Callable.class));
+
+        assertThat(dataTableRowService.deleteRow(ordersId, dataTableRow.id(), DEV_ENVIRONMENT_ID)).isTrue();
+
+        verify(webhookDeliveryExecutor).submit(any(Callable.class));
+
+        assertThat(triggerEvents()).singleElement()
+            .satisfies(event -> assertThat(event.getWorkflowExecutionId()
+                .toString()).isEqualTo(DELETED_ID));
+        assertThat(JdbcTestUtils.countRowsInTable(jdbcTemplate, "dt_0_" + ordersId)).isZero();
+        assertThat(jdbcTemplate.queryForList("SELECT state FROM data_table_file", Integer.class))
+            .containsExactly(DataTableFileState.DELETED.ordinal());
+        assertThat(capturedOutput).contains("TransactionSynchronization.afterCompletion threw exception");
     }
 
     private long register(

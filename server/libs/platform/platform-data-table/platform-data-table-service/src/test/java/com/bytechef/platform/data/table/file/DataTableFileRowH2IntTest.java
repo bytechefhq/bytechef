@@ -24,4 +24,10 @@ import org.springframework.context.annotation.Import;
  */
 @Import(H2DataSourceConfiguration.class)
 class DataTableFileRowH2IntTest extends AbstractDataTableFileRowIntTest {
+
+    @Override
+    Integer countBlockedSessions() {
+        return jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class);
+    }
 }

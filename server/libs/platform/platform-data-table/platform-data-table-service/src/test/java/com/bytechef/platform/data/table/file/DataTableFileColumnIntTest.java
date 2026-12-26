@@ -18,27 +18,39 @@ package com.bytechef.platform.data.table.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 
 /**
  * @author Ivica Cardic
  */
 @Import(PostgreSQLContainerConfiguration.class)
 class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
+
+    @Autowired
+    private DataTableRowService dataTableRowService;
 
     @MockitoSpyBean
     private DataTableFileService spiedDataTableFileService;
@@ -110,6 +122,68 @@ class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
         await().untilAsserted(this::assertNothingLeft);
     }
 
+    @Test
+    void testColumnRenamedWhileRowIsInsertedWaits() {
+        DataTableFileUpload dataTableFileUpload = toUpload(storeUpload(dataTableId, ENVIRONMENT_ID, "photo"));
+        AtomicReference<CompletableFuture<Void>> renameReference = new AtomicReference<>();
+        DataTableFileService targetDataTableFileService = AopTestUtils.getTargetObject(spiedDataTableFileService);
+
+        doAnswer(invocation -> {
+            Object fileId = invocation.callRealMethod();
+
+            renameReference.set(
+                runUntilItWaits(
+                    () -> dataTableService.renameColumn(dataTableId, "photo", "picture", ENVIRONMENT_ID)));
+
+            return fileId;
+        }).when(targetDataTableFileService)
+            .claimUpload(any(), anyLong(), anyLong(), anyString());
+
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            dataTableId, Map.of("title", "row", "photo", dataTableFileUpload), ENVIRONMENT_ID);
+
+        assertThat(renameReference.get()).succeedsWithin(Duration.ofSeconds(30));
+
+        DataTableRow renamedDataTableRow = dataTableRowService.getRow(
+            dataTableId, dataTableRow.id(), ENVIRONMENT_ID);
+
+        assertThat(renamedDataTableRow).isNotNull();
+
+        Object fileValue = renamedDataTableRow.values()
+            .get("picture");
+
+        assertThat(fileValue).isInstanceOf(Map.class)
+            .isEqualTo(
+                dataTableRow.values()
+                    .get("photo"));
+        assertAttached((long) ((Map<?, ?>) fileValue).get("id"), "picture");
+    }
+
+    @Test
+    void testColumnRemovedWhileRowIsDeletedWaits() {
+        storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
+
+        List<DataTableRow> dataTableRows = dataTableRowService.listRows(dataTableId, 10, 0, ENVIRONMENT_ID);
+
+        DataTableRow dataTableRow = dataTableRows.getFirst();
+        AtomicReference<CompletableFuture<Void>> removalReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            removalReference.set(
+                runUntilItWaits(() -> dataTableService.removeColumn(dataTableId, "photo", ENVIRONMENT_ID)));
+
+            return invocation.callRealMethod();
+        }).when(spiedDataTableFileService)
+            .markFilesDeleted(anyLong(), anyLong(), anyCollection());
+
+        assertThat(dataTableRowService.deleteRow(dataTableId, dataTableRow.id(), ENVIRONMENT_ID)).isTrue();
+
+        assertThat(removalReference.get()).succeedsWithin(Duration.ofSeconds(30));
+        assertThat(countRows(dataTableId, ENVIRONMENT_ID)).isZero();
+
+        await().untilAsserted(this::assertNothingLeft);
+    }
+
     private void assertSaveFailed(CompletableFuture<Long> saveCompletableFuture, String message) {
         assertThat(saveCompletableFuture).failsWithin(Duration.ofSeconds(30))
             .withThrowableOfType(ExecutionException.class)
@@ -152,5 +226,15 @@ class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
         assertThat(saveCompletableFuture).isNotDone();
 
         return invocation.callRealMethod();
+    }
+
+    private CompletableFuture<Void> runUntilItWaits(Runnable runnable) {
+        CompletableFuture<Void> completableFuture = CompletableFuture.runAsync(runnable);
+
+        await().untilAsserted(() -> assertThat(countWaitingLocks()).isPositive());
+
+        assertThat(completableFuture).isNotDone();
+
+        return completableFuture;
     }
 }

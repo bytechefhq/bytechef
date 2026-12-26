@@ -29,6 +29,7 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableLinkCo
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
 import com.bytechef.platform.data.table.domain.DateColumnValues;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
@@ -171,6 +172,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     @Override
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    @Transactional
     public boolean deleteRow(long dataTableId, long id, long environmentId) {
         String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
 
@@ -203,6 +205,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         if (deletedDataTableRow == null) {
             return false;
         }
+
+        markFilesDeleted(
+            dataTableId, getFileIds(getFileColumnNames(columnSpecs), List.of(deletedDataTableRow)), environmentId);
 
         publishWebhookEvent(
             dataTableId, DataTableWebhookType.RECORD_DELETED,
@@ -279,6 +284,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             throw toRowStillLinked(dataTableId, null, blockingLinks, dataIntegrityViolationException);
         }
+
+        markFilesDeleted(
+            dataTableId, getFileIds(getFileColumnNames(columnSpecs), deletedDataTableRows), environmentId);
 
         List<DataTableRow> sortedDataTableRows = toRowsWithFiles(
             dataTableId, columnSpecs, sortById(deletedDataTableRows), environmentId);
@@ -531,7 +539,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                     dataTableId, columnSpecs,
                     insertCsvRows(
                         dataTableId, physicalName, columnSpecs, resolvedValues, parsedExternalIds,
-                        parsedLineNumbers),
+                        parsedLineNumbers, environmentId),
                     environmentId));
         } catch (IOException exception) {
             throw new RuntimeException("Failed to import CSV", exception);
@@ -544,11 +552,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     @Override
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    @Transactional
     public DataTableRow insertRow(long dataTableId, Map<String, Object> values, long environmentId) {
         return insertRow(dataTableId, values, null, environmentId);
     }
 
     @Override
+    @Transactional
     public DataTableRow insertRow(
         long dataTableId, Map<String, Object> values, @Nullable String externalId, long environmentId) {
 
@@ -562,7 +572,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         DataTableRow insertedDataTableRow = insertRowWithoutEvent(
             dataTableId, physicalName, columnSpecs, resolveLinkValues(columnSpecs, values, environmentId),
-            externalId, ignoredColumnNames);
+            externalId, ValuePolicy.SINGLE_INSERT, ignoredColumnNames, environmentId);
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
 
@@ -594,7 +604,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 insertedDataTableRows.add(
                     insertRowWithoutEvent(
                         dataTableId, physicalName, columnSpecs, resolvedRowValues.get(index), null,
-                        ignoredColumnNames));
+                        ValuePolicy.WITHOUT_FILES, ignoredColumnNames, environmentId));
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
                     "Record %d: %s; no record was inserted".formatted(index + 1, dataTableException.getMessage()),
@@ -642,7 +652,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         checkHasId(dataTableId, physicalName);
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
-        List<UpsertResult> upsertResults = new ArrayList<>();
+        List<UpsertResult> writtenUpsertResults = new ArrayList<>();
         Set<String> ignoredColumnNames = new LinkedHashSet<>();
 
         List<Map<String, Object>> resolvedRowValues = resolveLinkValues(
@@ -657,16 +667,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             try {
                 if (createStrategy == CreateStrategy.UPSERT) {
-                    upsertResults.add(
+                    writtenUpsertResults.add(
                         upsertRowWithoutEvent(
                             dataTableId, physicalName, columnSpecs, newRow.externalId(), resolvedValues,
-                            ignoredColumnNames));
+                            ignoredColumnNames, environmentId));
                 } else {
                     DataTableRow dataTableRow = insertRowWithoutEvent(
                         dataTableId, physicalName, columnSpecs, resolvedValues, newRow.externalId(),
-                        ignoredColumnNames);
+                        ValuePolicy.WITHOUT_FILES, ignoredColumnNames, environmentId);
 
-                    upsertResults.add(new UpsertResult(dataTableRow, true));
+                    writtenUpsertResults.add(new UpsertResult(dataTableRow, true));
                 }
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
@@ -686,6 +696,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
+
+        List<UpsertResult> upsertResults = clearFiles(
+            dataTableId, physicalName, columnSpecs, writtenUpsertResults, resolvedRowValues, environmentId);
 
         List<DataTableRow> dataTableRows = toRowsWithFiles(
             dataTableId, columnSpecs, upsertResults.stream()
@@ -741,16 +754,22 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private DataTableRow insertRowWithoutEvent(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, Map<String, Object> values,
-        @Nullable String externalId, Set<String> ignoredColumnNames) {
+        @Nullable String externalId, ValuePolicy valuePolicy, Set<String> ignoredColumnNames, long environmentId) {
 
         List<String> allColumnNames = getColumnNames(columnSpecs);
 
-        List<ColumnValue> columnValues = new ArrayList<>(
-            getColumnValues(columnSpecs, values, ValuePolicy.SINGLE_ROW, ignoredColumnNames));
+        List<ColumnValue> givenColumnValues = new ArrayList<>(
+            getColumnValues(columnSpecs, values, valuePolicy, ignoredColumnNames));
 
         if (externalId != null) {
-            columnValues.add(toExternalIdColumnValue(dataTableId, columnSpecs, externalId));
+            givenColumnValues.add(toExternalIdColumnValue(dataTableId, columnSpecs, externalId));
         }
+
+        if (hasUpload(givenColumnValues)) {
+            lockTable(physicalName);
+        }
+
+        List<ColumnValue> columnValues = claimUploads(dataTableId, columnSpecs, givenColumnValues, environmentId);
 
         String columnsClause = columnValues.stream()
             .map(columnValue -> {
@@ -902,12 +921,14 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     @Override
+    @Transactional
     public DataTableRow updateRow(long dataTableId, long id, Map<String, Object> values, long environmentId) {
         return updateRow(dataTableId, id, values, null, environmentId);
     }
 
     @Override
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    @Transactional
     public DataTableRow updateRow(
         long dataTableId, long id, Map<String, Object> values, @Nullable ExternalIdPatch externalIdPatch,
         long environmentId) {
@@ -924,16 +945,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         Map<String, Object> resolvedValues = resolveLinkValues(columnSpecs, values, environmentId);
 
-        List<ColumnValue> columnValues = new ArrayList<>(
-            getColumnValues(columnSpecs, resolvedValues, ValuePolicy.SINGLE_ROW, ignoredColumnNames));
+        List<ColumnValue> givenColumnValues = new ArrayList<>(
+            getColumnValues(columnSpecs, resolvedValues, ValuePolicy.SINGLE_UPDATE, ignoredColumnNames));
 
         if (externalIdPatch != null) {
-            columnValues.add(toExternalIdColumnValue(dataTableId, columnSpecs, externalIdPatch.externalId()));
+            givenColumnValues.add(toExternalIdColumnValue(dataTableId, columnSpecs, externalIdPatch.externalId()));
         }
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
 
-        if (columnValues.isEmpty()) {
+        if (givenColumnValues.isEmpty()) {
             DataTableRow dataTableRow = selectRow(physicalName, getNonIdColumnNames(columnSpecs), id);
 
             if (dataTableRow == null) {
@@ -945,6 +966,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             return unchangedDataTableRows.getFirst();
         }
+
+        Map<String, Object> currentFileIds = lockFileCells(physicalName, givenColumnValues, id);
+
+        checkKeptFiles(givenColumnValues, currentFileIds);
+
+        List<ColumnValue> columnValues = claimUploads(dataTableId, columnSpecs, givenColumnValues, environmentId);
 
         String setClause = buildSetClause(columnValues);
 
@@ -975,6 +1002,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             throw new IllegalArgumentException("Row not found: id=" + id);
         }
 
+        markFilesDeleted(dataTableId, getReplacedFileIds(columnValues, currentFileIds), environmentId);
+
         List<DataTableRow> updatedDataTableRows = toRowsWithFiles(
             dataTableId, columnSpecs, List.of(updatedDataTableRow), environmentId);
 
@@ -996,11 +1025,18 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        UpsertResult upsertResult = upsertRowWithoutEvent(
-            dataTableId, physicalName, columnSpecs, externalId, resolveLinkValues(columnSpecs, values, environmentId),
-            ignoredColumnNames);
+        Map<String, Object> resolvedValues = resolveLinkValues(columnSpecs, values, environmentId);
+
+        UpsertResult writtenUpsertResult = upsertRowWithoutEvent(
+            dataTableId, physicalName, columnSpecs, externalId, resolvedValues, ignoredColumnNames, environmentId);
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
+
+        List<UpsertResult> upsertResults = clearFiles(
+            dataTableId, physicalName, columnSpecs, List.of(writtenUpsertResult), List.of(resolvedValues),
+            environmentId);
+
+        UpsertResult upsertResult = upsertResults.getFirst();
 
         List<DataTableRow> dataTableRows = toRowsWithFiles(
             dataTableId, columnSpecs, List.of(upsertResult.row()), environmentId);
@@ -1015,11 +1051,11 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private UpsertResult upsertRowWithoutEvent(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, @Nullable String externalId,
-        Map<String, Object> values, Set<String> ignoredColumnNames) {
+        Map<String, Object> values, Set<String> ignoredColumnNames, long environmentId) {
 
         try {
             return upsertRowStatement(
-                dataTableId, physicalName, columnSpecs, externalId, values, ignoredColumnNames);
+                dataTableId, physicalName, columnSpecs, externalId, values, ignoredColumnNames, environmentId);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             throw toLinkedRowNotFound(dataTableId, columnSpecs, values, dataIntegrityViolationException);
         }
@@ -1028,7 +1064,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private UpsertResult upsertRowStatement(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, @Nullable String externalId,
-        Map<String, Object> values, Set<String> ignoredColumnNames) {
+        Map<String, Object> values, Set<String> ignoredColumnNames, long environmentId) {
 
         if (externalId == null || externalId.isBlank()) {
             throw new DataTableException(
@@ -1037,8 +1073,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         ColumnValue externalIdColumnValue = toExternalIdColumnValue(dataTableId, columnSpecs, externalId);
 
-        List<ColumnValue> columnValues = getColumnValues(
-            columnSpecs, values, ValuePolicy.SINGLE_ROW, ignoredColumnNames);
+        List<ColumnValue> givenColumnValues = getColumnValues(
+            columnSpecs, values, ValuePolicy.WITHOUT_FILES, ignoredColumnNames);
+
+        List<ColumnValue> columnValues = givenColumnValues.stream()
+            .filter(columnValue -> !isFileColumn(columnValue.columnSpec()))
+            .toList();
 
         List<String> columnNames = getNonIdColumnNames(columnSpecs);
 
@@ -1050,7 +1090,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             if (existingDataTableRow.isEmpty()) {
                 return new UpsertResult(
                     insertRowWithoutEvent(
-                        dataTableId, physicalName, columnSpecs, values, externalId, ignoredColumnNames),
+                        dataTableId, physicalName, columnSpecs, values, externalId, ValuePolicy.WITHOUT_FILES,
+                        ignoredColumnNames, environmentId),
                     true);
             }
 
@@ -1204,7 +1245,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private List<DataTableRow> insertCsvRows(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, List<Map<String, Object>> rowValues,
-        List<@Nullable String> externalIds, List<Long> lineNumbers) {
+        List<@Nullable String> externalIds, List<Long> lineNumbers, long environmentId) {
 
         List<DataTableRow> insertedDataTableRows = new ArrayList<>();
 
@@ -1215,7 +1256,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 insertedDataTableRows.add(
                     insertRowWithoutEvent(
                         dataTableId, physicalName, columnSpecs, rowValues.get(index), externalIds.get(index),
-                        new HashSet<>()));
+                        ValuePolicy.WITHOUT_FILES, new HashSet<>(), environmentId));
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
                     "CSV line %d: %s; no row was imported".formatted(lineNumber, dataTableException.getMessage()),
@@ -1375,7 +1416,11 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                             "Column '%s' is given more than once".formatted(columnSpec.name()));
                     }
 
-                    columnValues.add(new ColumnValue(columnSpec, coerceValueStrictly(columnSpec, value, true)));
+                    Object columnValue = isFileColumn(columnSpec)
+                        ? toFileCellValue(columnSpec, value, valuePolicy)
+                        : coerceValueStrictly(columnSpec, value, true);
+
+                    columnValues.add(new ColumnValue(columnSpec, columnValue));
                 },
                 () -> unknownColumnNames.add(columnName));
         }
@@ -1496,6 +1541,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             .anyMatch(Objects::nonNull);
     }
 
+    private @Nullable DataTableRow selectRowForUpdate(String physicalName, List<String> columnNames, long id) {
+        List<DataTableRow> dataTableRows = selectRowsForUpdate(
+            escapeIdentifier(physicalName), columnNames, buildIdsWhereClause(List.of(id)));
+
+        return dataTableRows.isEmpty() ? null : dataTableRows.getFirst();
+    }
+
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private List<DataTableRow> selectRowsForUpdate(
         String tableName, List<String> columnNames, WhereClause whereClause) {
@@ -1561,6 +1613,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         for (List<Long> chunk : partition(ids)) {
             setArrayParam(preparedStatement, parameterIndex++, ColumnType.INTEGER, chunk.toArray());
         }
+    }
+
+    private static WhereClause buildIdsWhereClause(List<Long> ids) {
+        List<FilterParameter> filterParameters = new ArrayList<>();
+
+        for (List<Long> chunk : partition(ids)) {
+            filterParameters.add(new FilterParameter(ColumnType.INTEGER, chunk.toArray()));
+        }
+
+        return new WhereClause(" WHERE " + buildAnyCondition("\"id\"", ids.size()), filterParameters);
     }
 
     private static String buildAnyCondition(String column, int valueCount) {
@@ -1752,13 +1814,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         ColumnType columnType = columnSpec.type();
 
-        if (columnType == ColumnType.FILE) {
-            throw new DataTableColumnException(
-                columnSpec.name(),
-                "Column '%s' accepts only an uploaded file, the file it already has, or nothing".formatted(
-                    columnSpec.name()));
-        }
-
         if (rawValue instanceof String string && string.isBlank()) {
             return columnType == ColumnType.STRING ? "" : null;
         }
@@ -1916,26 +1971,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private List<DataTableRow> toRowsWithFiles(
         long dataTableId, List<ColumnSpec> columnSpecs, List<DataTableRow> dataTableRows, long environmentId) {
 
-        List<String> fileColumnNames = columnSpecs.stream()
-            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
-            .map(ColumnSpec::name)
-            .toList();
+        List<String> fileColumnNames = getFileColumnNames(columnSpecs);
 
         if (fileColumnNames.isEmpty()) {
             return dataTableRows;
         }
 
-        Set<Long> fileIds = new LinkedHashSet<>();
-
-        for (DataTableRow dataTableRow : dataTableRows) {
-            Map<String, Object> values = dataTableRow.values();
-
-            for (String fileColumnName : fileColumnNames) {
-                if (values.get(fileColumnName) instanceof Number number) {
-                    fileIds.add(number.longValue());
-                }
-            }
-        }
+        Set<Long> fileIds = getFileIds(fileColumnNames, dataTableRows);
 
         if (fileIds.isEmpty()) {
             return dataTableRows;
@@ -1971,6 +2013,267 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 dataTableId, environmentId, missingFileCount));
 
         return dataTableRowsWithFiles;
+    }
+
+    private static void checkKeptFiles(List<ColumnValue> columnValues, Map<String, Object> currentFileIds) {
+        for (ColumnValue columnValue : columnValues) {
+            ColumnSpec columnSpec = columnValue.columnSpec();
+
+            if (isFileColumn(columnSpec) && columnValue.value() instanceof Long fileId
+                && !fileId.equals(currentFileIds.get(columnSpec.name()))) {
+
+                throw createFileValueRefusedException(columnSpec);
+            }
+        }
+    }
+
+    private List<ColumnValue> claimUploads(
+        long dataTableId, List<ColumnSpec> columnSpecs, List<ColumnValue> columnValues, long environmentId) {
+
+        if (!hasUpload(columnValues)) {
+            return columnValues;
+        }
+
+        List<ColumnValue> sortedColumnValues = columnValues.stream()
+            .sorted(Comparator.comparingInt(columnValue -> columnSpecs.indexOf(columnValue.columnSpec())))
+            .toList();
+
+        List<ColumnValue> claimedColumnValues = new ArrayList<>(sortedColumnValues.size());
+
+        for (ColumnValue columnValue : sortedColumnValues) {
+            if (columnValue.value() instanceof DataTableFileUpload dataTableFileUpload) {
+                ColumnSpec columnSpec = columnValue.columnSpec();
+
+                long fileId = dataTableFileService.claimUpload(
+                    dataTableFileUpload, dataTableId, environmentId, columnSpec.name());
+
+                claimedColumnValues.add(new ColumnValue(columnSpec, fileId));
+            } else {
+                claimedColumnValues.add(columnValue);
+            }
+        }
+
+        return claimedColumnValues;
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<UpsertResult> clearFiles(
+        long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, List<UpsertResult> upsertResults,
+        List<Map<String, Object>> rowValues, long environmentId) {
+
+        List<String> fileColumnNames = getFileColumnNames(columnSpecs);
+
+        if (fileColumnNames.isEmpty()) {
+            return upsertResults;
+        }
+
+        Map<String, Set<Long>> rowIdsByColumnName = getClearedRowIds(fileColumnNames, upsertResults, rowValues);
+
+        if (rowIdsByColumnName.isEmpty()) {
+            return upsertResults;
+        }
+
+        List<Long> rowIds = rowIdsByColumnName.values()
+            .stream()
+            .flatMap(Set::stream)
+            .distinct()
+            .toList();
+
+        String tableName = escapeIdentifier(physicalName);
+
+        List<DataTableRow> lockedDataTableRows = selectRowsForUpdate(
+            tableName, List.copyOf(rowIdsByColumnName.keySet()), buildIdsWhereClause(rowIds));
+
+        Set<Long> fileIds = new LinkedHashSet<>();
+
+        for (Map.Entry<String, Set<Long>> entry : rowIdsByColumnName.entrySet()) {
+            Set<Long> clearedRowIds = entry.getValue();
+
+            List<DataTableRow> clearedDataTableRows = lockedDataTableRows.stream()
+                .filter(dataTableRow -> clearedRowIds.contains(dataTableRow.id()))
+                .toList();
+
+            fileIds.addAll(getFileIds(List.of(entry.getKey()), clearedDataTableRows));
+        }
+
+        if (!fileIds.isEmpty()) {
+            for (Map.Entry<String, Set<Long>> entry : rowIdsByColumnName.entrySet()) {
+                WhereClause whereClause = buildIdsWhereClause(List.copyOf(entry.getValue()));
+
+                jdbcTemplate.update(
+                    "UPDATE " + tableName + " SET " + escapeIdentifier(entry.getKey()) + " = NULL" + whereClause.sql(),
+                    preparedStatement -> setFilterParameters(
+                        preparedStatement, 1, whereClause.filterParameters()));
+            }
+
+            markFilesDeleted(dataTableId, fileIds, environmentId);
+        }
+
+        List<UpsertResult> clearedUpsertResults = new ArrayList<>(upsertResults.size());
+
+        for (UpsertResult upsertResult : upsertResults) {
+            DataTableRow dataTableRow = upsertResult.row();
+
+            Map<String, Object> values = new HashMap<>(dataTableRow.values());
+
+            for (Map.Entry<String, Set<Long>> entry : rowIdsByColumnName.entrySet()) {
+                Set<Long> clearedRowIds = entry.getValue();
+
+                if (clearedRowIds.contains(dataTableRow.id())) {
+                    values.put(entry.getKey(), null);
+                }
+            }
+
+            clearedUpsertResults.add(
+                new UpsertResult(
+                    new DataTableRow(dataTableRow.id(), dataTableRow.externalId(), values), upsertResult.created()));
+        }
+
+        return clearedUpsertResults;
+    }
+
+    private static DataTableColumnException createFileValueRefusedException(ColumnSpec columnSpec) {
+        return new DataTableColumnException(
+            columnSpec.name(),
+            "Column '%s' accepts only an uploaded file, the file it already has, or nothing".formatted(
+                columnSpec.name()));
+    }
+
+    private static Map<String, Set<Long>> getClearedRowIds(
+        List<String> fileColumnNames, List<UpsertResult> upsertResults, List<Map<String, Object>> rowValues) {
+
+        Map<String, Set<Long>> rowIdsByColumnName = new LinkedHashMap<>();
+
+        for (int index = 0; index < upsertResults.size(); index++) {
+            UpsertResult upsertResult = upsertResults.get(index);
+
+            if (upsertResult.created()) {
+                continue;
+            }
+
+            DataTableRow dataTableRow = upsertResult.row();
+            Map<String, Object> values = rowValues.get(index);
+
+            Set<String> givenColumnNames = values.keySet();
+
+            for (String fileColumnName : fileColumnNames) {
+                if (givenColumnNames.stream()
+                    .anyMatch(fileColumnName::equalsIgnoreCase)) {
+
+                    Set<Long> rowIds = rowIdsByColumnName.computeIfAbsent(fileColumnName, key -> new TreeSet<>());
+
+                    rowIds.add(dataTableRow.id());
+                }
+            }
+        }
+
+        return rowIdsByColumnName;
+    }
+
+    private static List<String> getFileColumnNames(List<ColumnSpec> columnSpecs) {
+        return columnSpecs.stream()
+            .filter(DataTableRowServiceImpl::isFileColumn)
+            .map(ColumnSpec::name)
+            .toList();
+    }
+
+    private static Set<Long> getFileIds(List<String> fileColumnNames, List<DataTableRow> dataTableRows) {
+        Set<Long> fileIds = new LinkedHashSet<>();
+
+        for (DataTableRow dataTableRow : dataTableRows) {
+            Map<String, Object> values = dataTableRow.values();
+
+            for (String fileColumnName : fileColumnNames) {
+                if (values.get(fileColumnName) instanceof Number number) {
+                    fileIds.add(number.longValue());
+                }
+            }
+        }
+
+        return fileIds;
+    }
+
+    private static Set<Long> getReplacedFileIds(List<ColumnValue> columnValues, Map<String, Object> currentFileIds) {
+        Set<Long> fileIds = new LinkedHashSet<>();
+
+        for (ColumnValue columnValue : columnValues) {
+            ColumnSpec columnSpec = columnValue.columnSpec();
+
+            if (isFileColumn(columnSpec) && currentFileIds.get(columnSpec.name()) instanceof Long currentFileId
+                && !currentFileId.equals(columnValue.value())) {
+
+                fileIds.add(currentFileId);
+            }
+        }
+
+        return fileIds;
+    }
+
+    private static boolean hasUpload(List<ColumnValue> columnValues) {
+        return columnValues.stream()
+            .anyMatch(columnValue -> columnValue.value() instanceof DataTableFileUpload);
+    }
+
+    private static boolean isFileColumn(ColumnSpec columnSpec) {
+        return columnSpec.type() == ColumnType.FILE;
+    }
+
+    private Map<String, Object> lockFileCells(String physicalName, List<ColumnValue> columnValues, long id) {
+        List<String> fileColumnNames = getFileColumnNames(
+            columnValues.stream()
+                .map(ColumnValue::columnSpec)
+                .toList());
+
+        if (fileColumnNames.isEmpty()) {
+            return Map.of();
+        }
+
+        DataTableRow dataTableRow = selectRowForUpdate(physicalName, fileColumnNames, id);
+
+        if (dataTableRow == null) {
+            throw new IllegalArgumentException("Row not found: id=" + id);
+        }
+
+        return dataTableRow.values();
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private void lockTable(String physicalName) {
+        jdbcTemplate.queryForList("SELECT 1 FROM " + escapeIdentifier(physicalName) + " WHERE 1 = 0", Integer.class);
+    }
+
+    private void markFilesDeleted(long dataTableId, Set<Long> fileIds, long environmentId) {
+        if (!fileIds.isEmpty()) {
+            dataTableFileService.markFilesDeleted(dataTableId, environmentId, fileIds);
+        }
+    }
+
+    private static @Nullable Object toFileCellValue(
+        ColumnSpec columnSpec, @Nullable Object rawValue, ValuePolicy valuePolicy) {
+
+        if (rawValue == null) {
+            return null;
+        }
+
+        if (rawValue instanceof DataTableFileUpload
+            && (valuePolicy == ValuePolicy.SINGLE_INSERT || valuePolicy == ValuePolicy.SINGLE_UPDATE)) {
+
+            return rawValue;
+        }
+
+        Long fileId = valuePolicy == ValuePolicy.SINGLE_UPDATE ? toFileId(rawValue) : null;
+
+        if (fileId == null) {
+            throw createFileValueRefusedException(columnSpec);
+        }
+
+        return fileId;
+    }
+
+    private static @Nullable Long toFileId(Object rawValue) {
+        Object id = rawValue instanceof Map<?, ?> fileValue ? fileValue.get("id") : rawValue;
+
+        return id instanceof Number || id instanceof String ? NumberColumnValues.toLong(id) : null;
     }
 
     private static Map<String, Object> toFileValue(DataTableFileInfo dataTableFileInfo) {
@@ -2737,7 +3040,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private DataTableRow deleteRowAfterReadingValues(String physicalName, List<String> columnNames, long id) {
-        DataTableRow dataTableRow = selectRow(physicalName, columnNames, id);
+        DataTableRow dataTableRow = selectRowForUpdate(physicalName, columnNames, id);
 
         if (dataTableRow == null) {
             return null;
@@ -3038,8 +3341,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private enum ValuePolicy {
 
-        SINGLE_ROW,
-        BULK_UPDATE
+        BULK_UPDATE,
+        SINGLE_INSERT,
+        SINGLE_UPDATE,
+        WITHOUT_FILES
     }
 
     private record WhereClause(String sql, List<FilterParameter> filterParameters) {
