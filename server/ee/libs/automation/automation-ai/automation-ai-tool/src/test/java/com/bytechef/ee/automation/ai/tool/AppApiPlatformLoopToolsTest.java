@@ -71,6 +71,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -480,21 +481,25 @@ class AppApiPlatformLoopToolsTest {
             Environment.DEVELOPMENT.ordinal());
     }
 
-    @Test
-    void testCreateAppDataTableAcceptsFileColumn() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "file", "FILE", "link", "money"
+    })
+    void testCreateAppDataTableRefusesATypeThatIsNotSupported(String type) {
         DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
-            "products", List.of(new DataTableColumnInput("photo", "file")), null,
+            "products", List.of(new DataTableColumnInput("photo", type)), null,
             toolContext(Environment.DEVELOPMENT));
 
-        assertThat(dataTableResult.status()).isEqualTo(AppApiPlatformLoopTools.STATUS_CREATED);
+        assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
+        assertThat(dataTableResult.message()).isEqualTo(
+            "Column photo has unsupported type %s; supported types: ".formatted(type) +
+                "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
 
-        verify(workspaceDataTableFacade).createTable(
-            "products", "", List.of(new ColumnSpec("photo", ColumnType.FILE)), WORKSPACE_ID,
-            Environment.DEVELOPMENT.ordinal());
+        verifyNoInteractions(workspaceDataTableFacade);
     }
 
     @Test
-    void testCreateAppDataTableDescribesFileColumnsAsClosedToApps() {
+    void testCreateAppDataTableDescribesOnlyTheSupportedTypes() throws Exception {
         String description = Arrays.stream(AppApiPlatformLoopTools.class.getMethods())
             .filter(method -> "createAppDataTable".equals(method.getName()))
             .map(method -> method.getAnnotation(Tool.class))
@@ -503,25 +508,18 @@ class AppApiPlatformLoopToolsTest {
             .orElseThrow();
 
         String[] columnTypes = Arrays.stream(ColumnType.values())
-            .filter(columnType -> columnType != ColumnType.LINK)
+            .filter(columnType -> columnType != ColumnType.FILE && columnType != ColumnType.LINK)
             .map(ColumnType::name)
             .toArray(String[]::new);
 
+        ToolParam typeToolParam = DataTableColumnInput.class.getDeclaredConstructor(String.class, String.class)
+            .getParameters()[1]
+                .getAnnotation(ToolParam.class);
+
         assertThat(description).contains(columnTypes)
-            .contains("A FILE column holds one uploaded file per row", "An app cannot use FILE columns yet");
-    }
-
-    @Test
-    void testCreateAppDataTableRefusesUnknownColumnType() {
-        DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
-            "orders", List.of(new DataTableColumnInput("total", "money")), null,
-            toolContext(Environment.DEVELOPMENT));
-
-        assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
-        assertThat(dataTableResult.message()).contains("money", "STRING")
             .doesNotContain("FILE", "LINK");
-
-        verifyNoInteractions(workspaceDataTableFacade);
+        assertThat(typeToolParam.description()).contains(columnTypes)
+            .doesNotContain("FILE", "LINK");
     }
 
     @ParameterizedTest
