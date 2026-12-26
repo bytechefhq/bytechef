@@ -476,7 +476,7 @@ abstract class AbstractDataTableFileColumnIntTest {
             ENVIRONMENT_ID);
     }
 
-    private void assertAttached(long fileId, String columnName) {
+    void assertAttached(long fileId, String columnName) {
         DataTableFile dataTableFile = getFile(fileId);
 
         assertThat(dataTableFile.getColumnName()).isEqualTo(columnName);
@@ -601,7 +601,7 @@ abstract class AbstractDataTableFileColumnIntTest {
         return columnTypes;
     }
 
-    private static DataTableFileUpload toUpload(DataTableStoredUpload dataTableStoredUpload) {
+    static DataTableFileUpload toUpload(DataTableStoredUpload dataTableStoredUpload) {
         return new DataTableFileUpload(dataTableStoredUpload.uploadId(), UPLOADED_BY, APP_INSTANCE_ID);
     }
 }
