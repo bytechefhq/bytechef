@@ -160,7 +160,9 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
             }
 
             try {
-                dataTableFileStorage.deleteFile(dataTableFile.getStorageName());
+                if (!dataTableFileStorage.deleteFile(dataTableFile.getStorageName())) {
+                    log.warn("File {} had no content in the storage", dataTableFile.getId());
+                }
 
                 dataTableFileService.deleteFile(dataTableFile.getId());
 

@@ -163,13 +163,13 @@ class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
 
         assertThat(renamedDataTableRow).isNotNull();
 
-        Object fileValue = renamedDataTableRow.values()
-            .get("picture");
+        Map<String, Object> values = dataTableRow.values();
+        Map<String, Object> renamedValues = renamedDataTableRow.values();
+
+        Object fileValue = renamedValues.get("picture");
 
         assertThat(fileValue).isInstanceOf(Map.class)
-            .isEqualTo(
-                dataTableRow.values()
-                    .get("photo"));
+            .isEqualTo(values.get("photo"));
         assertAttached((long) ((Map<?, ?>) fileValue).get("id"), "picture");
     }
 

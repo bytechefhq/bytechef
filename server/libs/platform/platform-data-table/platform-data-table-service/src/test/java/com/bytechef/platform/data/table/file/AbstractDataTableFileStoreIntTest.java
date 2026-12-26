@@ -661,11 +661,15 @@ abstract class AbstractDataTableFileStoreIntTest {
     }
 
     @Test
-    void testCleanUpFilesRemovesTheRowOfAMissingFile() {
+    void testCleanUpFilesRemovesTheRowOfAMissingFile(CapturedOutput capturedOutput) {
         saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.DELETED, 3);
+
+        DataTableFile dataTableFile = getOnlyFile();
 
         assertThat(cleanUpFiles()).isEqualTo(1);
         assertNothingLeft();
+        assertThat(capturedOutput).contains("File " + dataTableFile.getId() + " had no content in the storage")
+            .doesNotContain(dataTableFile.getStorageName());
     }
 
     @Test

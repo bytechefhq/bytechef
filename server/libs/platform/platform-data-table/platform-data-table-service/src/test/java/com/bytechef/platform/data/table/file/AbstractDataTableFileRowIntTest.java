@@ -91,6 +91,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -443,8 +444,8 @@ abstract class AbstractDataTableFileRowIntTest {
         verifyNoInteractions(countingDataTableFileService);
 
         assertThat(countingDataTableRowService.listRows(productsId, 100, 0, ENVIRONMENT_ID)).hasSize(50)
-            .allSatisfy(dataTableRow -> assertThat(dataTableRow.values()
-                .get("photo")).isInstanceOf(Map.class));
+            .extracting(DataTableRow::values)
+            .allSatisfy(values -> assertThat(values.get("photo")).isInstanceOf(Map.class));
 
         verify(countingDataTableFileService).getFiles(
             eq(productsId), eq(ENVIRONMENT_ID), argThat(ids -> ids.size() == 50 && ids.containsAll(fileIds)));
@@ -591,13 +592,14 @@ abstract class AbstractDataTableFileRowIntTest {
 
         Map<String, Object> emptyValues = Collections.singletonMap("photo", null);
 
-        assertThat(
-            dataTableRowService.insertRow(productsId, emptyValues, ENVIRONMENT_ID)
-                .values()).containsEntry("photo", null);
-        assertThat(
-            dataTableRowService.insertRows(productsId, List.of(emptyValues), ENVIRONMENT_ID)
-                .getFirst()
-                .values()).containsEntry("photo", null);
+        DataTableRow insertedDataTableRow = dataTableRowService.insertRow(productsId, emptyValues, ENVIRONMENT_ID);
+
+        assertThat(insertedDataTableRow.values()).containsEntry("photo", null);
+
+        assertThat(dataTableRowService.insertRows(productsId, List.of(emptyValues), ENVIRONMENT_ID))
+            .singleElement()
+            .extracting(DataTableRow::values, InstanceOfAssertFactories.map(String.class, Object.class))
+            .containsEntry("photo", null);
     }
 
     @Test
@@ -1381,12 +1383,14 @@ abstract class AbstractDataTableFileRowIntTest {
         DataTableWebhookEvent dataTableWebhookEvent = dataTableWebhookEvents.getFirst();
 
         assertThat(dataTableWebhookEvent.getType()).isEqualTo(dataTableWebhookType);
-        assertThat(dataTableWebhookEvent.getRows()).hasSize(1);
+
+        List<DataTableRow> dataTableRows = dataTableWebhookEvent.getRows();
+
+        assertThat(dataTableRows).hasSize(1);
 
         applicationEvents.clear();
 
-        return dataTableWebhookEvent.getRows()
-            .getFirst();
+        return dataTableRows.getFirst();
     }
 
     private List<Long> getAttachedFileIds() {

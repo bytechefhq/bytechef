@@ -37,13 +37,13 @@ public class DataTableFileStorageImpl implements DataTableFileStorage {
     }
 
     @Override
-    public void deleteFile(String filename) {
+    public boolean deleteFile(String filename) {
         if (Objects.equals(fileStorageService.getType(), Provider.JDBC.name())) {
-            return;
+            return true;
         }
 
         if (!fileStorageService.fileExists(DATA_TABLE_FILES_DIR, filename)) {
-            return;
+            return false;
         }
 
         try {
@@ -55,6 +55,8 @@ public class DataTableFileStorageImpl implements DataTableFileStorage {
                 throw runtimeException;
             }
         }
+
+        return true;
     }
 
     @Override

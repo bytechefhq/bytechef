@@ -2240,10 +2240,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         return entries.stream()
             .filter(entry -> entry.getValue() instanceof Map<?, ?>)
-            .anyMatch(entry -> columnSpecs.stream()
+            .map(Map.Entry::getKey)
+            .anyMatch(name -> columnSpecs.stream()
                 .anyMatch(columnSpec -> columnSpec.type() == ColumnType.LINK
-                    && columnSpec.name()
-                        .equalsIgnoreCase(entry.getKey())));
+                    && name.equalsIgnoreCase(columnSpec.name())));
     }
 
     private static boolean hasUpload(List<ColumnValue> columnValues) {
