@@ -247,6 +247,20 @@ describe('chooseDataTable', () => {
         expect(chooseDataTable(peopleNeed, people, [people])).toMatchObject({...expected, writableColumns: ['name']});
     });
 
+    it('leaves no column of a table that has only file columns', () => {
+        const albums = toDataTable('46', 'albums', [
+            {name: 'photo', type: 'FILE'},
+            {name: 'contract', type: 'FILE'},
+        ]);
+
+        const chosenNeed = chooseDataTable(need, albums, [albums]);
+
+        expect(chosenNeed.tableName).toBe('albums');
+        expect(chosenNeed.columns).toEqual([]);
+        expect(chosenNeed.links).toEqual([]);
+        expect(chosenNeed.writableColumns).toEqual([]);
+    });
+
     it('starts again for another table', () => {
         expect(chooseDataTable(need, customers, allTables)).toMatchObject({
             links: [],

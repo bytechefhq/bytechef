@@ -569,6 +569,21 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('opens the login page without a toast when a data table file answers 401', () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                status: 401,
+                url: 'http://localhost/api/automation/internal/data-tables/7/rows/12/files/photo/content?environmentId=2',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            expect(hoisted.clearAuthentication).toHaveBeenCalled();
+            expect(hoisted.navigate).toHaveBeenCalledWith('/login');
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips toast for a failed AI Hub presence heartbeat', async () => {
             renderHook(() => useFetchInterceptor());
 

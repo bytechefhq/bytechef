@@ -6,6 +6,8 @@ import DataTableFileUsage from '../DataTableFileUsage';
 
 const fetchMock = vi.fn();
 
+const hoisted = vi.hoisted(() => ({currentEnvironmentId: 2}));
+
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: {currentWorkspaceId: number}) => number) =>
         selector({currentWorkspaceId: 1049}),
@@ -13,7 +15,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
     useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => number) =>
-        selector({currentEnvironmentId: 2}),
+        selector({currentEnvironmentId: hoisted.currentEnvironmentId}),
 }));
 
 const mockUsage = (usage: {limitBytes: number; unlimited: boolean; usedBytes: number | string}) =>
@@ -22,6 +24,8 @@ const mockUsage = (usage: {limitBytes: number; unlimited: boolean; usedBytes: nu
     );
 
 beforeEach(() => {
+    hoisted.currentEnvironmentId = 2;
+
     vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -37,6 +41,7 @@ describe('DataTableFileUsage', () => {
         [{limitBytes: 0, unlimited: true, usedBytes: 13_002_342}, 'Files: 12.4 MB used'],
         [{limitBytes: 1_610_612_736, unlimited: false, usedBytes: '500'}, 'Files: 500 B of 1.5 GB used'],
         [{limitBytes: 1_073_741_824, unlimited: false, usedBytes: 1_048_575}, 'Files: 1 MB of 1 GB used'],
+        [{limitBytes: 1_073_741_824, unlimited: false, usedBytes: 1_610_612_736}, 'Files: 1.5 GB of 1 GB used'],
     ])('tells the space used by files', async (usage, text) => {
         mockUsage(usage);
 
@@ -64,6 +69,27 @@ describe('DataTableFileUsage', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/^Files:/)).not.toBeInTheDocument();
+    });
+
+    it('shows the usage of the environment after a switch', async () => {
+        mockUsage({limitBytes: 0, unlimited: true, usedBytes: 2_048});
+
+        const {rerender} = render(<DataTableFileUsage />);
+
+        expect(await screen.findByText('Files: 2 KB used')).toBeInTheDocument();
+
+        mockUsage({limitBytes: 0, unlimited: true, usedBytes: 3_072});
+
+        hoisted.currentEnvironmentId = 3;
+
+        rerender(<DataTableFileUsage />);
+
+        expect(screen.queryByText('Files: 2 KB used')).not.toBeInTheDocument();
+        expect(await screen.findByText('Files: 3 KB used')).toBeInTheDocument();
+
+        const requestBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+
+        expect(requestBody.variables).toEqual({environmentId: '3', workspaceId: '1049'});
     });
 
     it('loads the usage anew whenever the page opens', async () => {

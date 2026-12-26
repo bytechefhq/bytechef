@@ -382,4 +382,84 @@ describe('DataTableGrid with a file column', () => {
 
         expect(screen.queryByRole('button', {name: /holiday\.png/})).not.toBeInTheDocument();
     });
+
+    it('keeps the file on screen when it could not be removed', async () => {
+        hoisted.updateRowMutate.mockRejectedValue(new Error('refused'));
+
+        render(<DataTableGrid tableId="7" />);
+
+        await openFile();
+        await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+
+        expect(hoisted.updateRowMutate).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(getFileButton()).toBeInTheDocument();
+    });
+
+    describe('with files in several rows and columns', () => {
+        beforeEach(() => {
+            hoisted.tablesQueryResult = {
+                data: {
+                    dataTables: [
+                        {
+                            baseName: 'albums',
+                            columns: [
+                                {id: 'column-1', name: 'photo', type: ColumnType.File},
+                                {id: 'column-2', name: 'contract', type: ColumnType.File},
+                            ],
+                            id: '7',
+                        },
+                    ],
+                },
+                error: null,
+                isLoading: false,
+            };
+
+            const items = ['row-1', 'row-2'].map((rowId) => ({
+                id: rowId,
+                values: {
+                    contract: {...PHOTO, id: `${rowId}-contract`, name: `${rowId}-contract.pdf`},
+                    photo: {...PHOTO, id: `${rowId}-photo`, name: `${rowId}-photo.png`},
+                },
+            }));
+
+            hoisted.rowsQueryResult = {
+                ...createRowsQueryResult(null),
+                data: {pages: [{dataTableRowsPage: {items}}]},
+            };
+        });
+
+        it('saves the file of the chosen row and column', async () => {
+            render(<DataTableGrid tableId="7" />);
+
+            await userEvent.click(screen.getByRole('button', {name: /row-2-contract\.pdf/}));
+            await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+            expect(hoisted.downloadDataTableFile).toHaveBeenCalledTimes(1);
+            expect(hoisted.downloadDataTableFile).toHaveBeenCalledWith({
+                columnName: 'contract',
+                dataTableId: '7',
+                environmentId: '2',
+                fileName: 'row-2-contract.pdf',
+                rowId: 'row-2',
+            });
+        });
+
+        it('removes the file of the chosen row and column only', async () => {
+            render(<DataTableGrid tableId="7" />);
+
+            await userEvent.click(screen.getByRole('button', {name: /row-2-contract\.pdf/}));
+            await userEvent.click(await screen.findByRole('button', {name: 'Remove'}));
+
+            expect(screen.getByRole('alertdialog')).toHaveTextContent('row-2-contract.pdf');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+
+            expect(hoisted.updateRowMutate).toHaveBeenCalledTimes(1);
+            expect(hoisted.updateRowMutate).toHaveBeenCalledWith({
+                input: {environmentId: '2', id: 'row-2', tableId: '7', values: {contract: null}},
+            });
+        });
+    });
 });
