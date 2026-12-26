@@ -37,7 +37,9 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.Strings;
@@ -83,6 +85,8 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.header.writers.frameoptions.XFrameOptionsHeaderWriter;
 import org.springframework.security.web.header.writers.frameoptions.XFrameOptionsHeaderWriter.XFrameOptionsMode;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -332,6 +336,40 @@ public class SecurityConfiguration {
         List<SpaWebFilterContributor> spaWebFilterContributors) throws Exception {
 
         List<RequestMatcher> frameableRequestMatchers = new ArrayList<>();
+        List<HeaderWriter> contentSecurityPolicyHeaderWriters = new ArrayList<>();
+        List<RequestMatcher> contentSecurityPolicyRequestMatchers = new ArrayList<>();
+        Map<String, String> contentSecurityPolicyContributorNames = new HashMap<>();
+
+        for (AuthorizeHttpRequestContributor authorizeHttpRequestContributor : authorizeHttpRequestContributors) {
+            Map<String, String> contributedContentSecurityPolicies =
+                authorizeHttpRequestContributor.getContentSecurityPolicies();
+
+            for (Map.Entry<String, String> entry : contributedContentSecurityPolicies.entrySet()) {
+                Class<?> contributorClass = authorizeHttpRequestContributor.getClass();
+
+                String previousContributorName = contentSecurityPolicyContributorNames.put(
+                    entry.getKey(), contributorClass.getName());
+
+                if (previousContributorName != null) {
+                    throw new IllegalStateException(
+                        "Content-Security-Policy for the path %s is contributed by both %s and %s".formatted(
+                            entry.getKey(), previousContributorName, contributorClass.getName()));
+                }
+
+                RequestMatcher contentSecurityPolicyRequestMatcher = mvc.matcher(entry.getKey());
+
+                contentSecurityPolicyRequestMatchers.add(contentSecurityPolicyRequestMatcher);
+                contentSecurityPolicyHeaderWriters.add(
+                    new DelegatingRequestMatcherHeaderWriter(
+                        contentSecurityPolicyRequestMatcher,
+                        new StaticHeadersWriter("Content-Security-Policy", entry.getValue())));
+            }
+        }
+
+        RequestMatcher withoutContentSecurityPolicyRequestMatcher = contentSecurityPolicyRequestMatchers.isEmpty()
+            ? AnyRequestMatcher.INSTANCE
+            : new NegatedRequestMatcher(new OrRequestMatcher(contentSecurityPolicyRequestMatchers));
+
         List<HeaderWriter> frameAncestorsHeaderWriters = new ArrayList<>();
 
         for (AuthorizeHttpRequestContributor authorizeHttpRequestContributor : authorizeHttpRequestContributors) {
@@ -348,10 +386,20 @@ public class SecurityConfiguration {
             if (!contributorFrameableRequestMatchers.isEmpty() && !frameAncestors.isEmpty()) {
                 frameAncestorsHeaderWriters.add(
                     new DelegatingRequestMatcherHeaderWriter(
-                        new OrRequestMatcher(contributorFrameableRequestMatchers),
+                        new AndRequestMatcher(
+                            new OrRequestMatcher(contributorFrameableRequestMatchers),
+                            withoutContentSecurityPolicyRequestMatcher),
                         new StaticHeadersWriter(
                             "Content-Security-Policy", "frame-ancestors " + String.join(" ", frameAncestors))));
             }
+        }
+
+        if (!contentSecurityPolicyHeaderWriters.isEmpty()) {
+            http.headers(headers -> {
+                for (HeaderWriter contentSecurityPolicyHeaderWriter : contentSecurityPolicyHeaderWriters) {
+                    headers.addHeaderWriter(contentSecurityPolicyHeaderWriter);
+                }
+            });
         }
 
         if (!frameableRequestMatchers.isEmpty()) {

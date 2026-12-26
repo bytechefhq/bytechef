@@ -1,0 +1,6 @@
+import {useEffect, useRef, useState} from 'react';
+export default function App() {
+    const ref = useRef<any>(null); const [v, setV] = useState('');
+    useEffect(() => { const t = setInterval(() => { if (ref.current) ref.current.focus(); }, 100); return () => clearInterval(t); }, []);
+    return <div><input id="steal" ref={ref} value={v} onChange={(e: any) => setV(e.target.value)} /><p>ready</p><p id="got">got:{v}</p></div>;
+}

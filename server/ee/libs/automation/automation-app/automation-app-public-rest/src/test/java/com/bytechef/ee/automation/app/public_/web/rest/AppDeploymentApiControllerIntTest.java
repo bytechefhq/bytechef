@@ -205,6 +205,47 @@ class AppDeploymentApiControllerIntTest {
     }
 
     @Test
+    void testDeployRecordAndCreateVersionOfAnAppRunByByteChefAre400() throws Exception {
+        ConfigurationException configurationException = new ConfigurationException(
+            "Refused", AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
+
+        when(appDeploymentFacade.createVersion(anyLong(), anyString(), any(), any(), any()))
+            .thenThrow(configurationException);
+        when(appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID)).thenThrow(configurationException);
+        when(appDeploymentFacade.recordDeployment(anyLong(), anyString(), any(), any()))
+            .thenThrow(configurationException);
+
+        Map<String, String> bodies = Map.of(
+            "/v1/app-instances/30/deploy", TRIGGER_BODY,
+            "/v1/app-instances/30/deployments", "{\"versionName\":\"1.1\"}",
+            "/v1/apps/%s/versions".formatted(APP_ID), "{\"name\":\"1.1\"}");
+
+        for (Map.Entry<String, String> entry : bodies.entrySet()) {
+            mockMvc
+                .perform(
+                    post(entry.getKey()).header("X-Environment", "PRODUCTION")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(entry.getValue()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BYTECHEF_HOSTING_NOT_ALLOWED"));
+        }
+    }
+
+    @Test
+    void testRollbackWithChangedBindingsIs409() throws Exception {
+        when(appDeploymentFacade.rollback(APP_INSTANCE_ID, APP_VERSION_ID))
+            .thenThrow(new ConfigurationException("requests.writableColumns", AppErrorType.APP_BINDINGS_CHANGED));
+
+        mockMvc
+            .perform(
+                post("/v1/app-instances/30/rollback").header("X-Environment", "PRODUCTION")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(TRIGGER_BODY))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("APP_BINDINGS_CHANGED"));
+    }
+
+    @Test
     void testDeployOfAVersionOfAnotherAppIs404() throws Exception {
         when(appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
             .thenThrow(new ConfigurationException("App version 40 not found", AppErrorType.APP_VERSION_NOT_FOUND));

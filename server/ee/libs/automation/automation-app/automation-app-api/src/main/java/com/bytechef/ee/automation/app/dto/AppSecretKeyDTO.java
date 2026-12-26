@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.dto;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An app instance together with its plaintext secret key, returned once at create and rotate and never again.
@@ -17,7 +18,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record AppSecretKeyDTO(AppInstanceDTO appInstance, String secretKey) {
+public record AppSecretKeyDTO(AppInstanceDTO appInstance, @Nullable String secretKey) {
 
     @Override
     public String toString() {

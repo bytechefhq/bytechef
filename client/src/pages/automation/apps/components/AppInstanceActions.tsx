@@ -14,6 +14,7 @@ import AppInstanceDialog from '@/pages/automation/apps/components/AppInstanceDia
 import AppInstanceShareDialog from '@/pages/automation/apps/components/AppInstanceShareDialog';
 import AppRotateKeyDialog from '@/pages/automation/apps/components/AppRotateKeyDialog';
 import {
+    AppHostingTarget,
     AppInstance,
     AppInstanceStatus,
     useDeleteAppInstanceMutation,
@@ -78,6 +79,8 @@ const AppInstanceActions = ({appId, appInstance, canPromote = false}: AppInstanc
         },
     });
 
+    const runByByteChef = appInstance.hostingTarget === AppHostingTarget.Bytechef;
+
     const terminated = appInstance.status === AppInstanceStatus.Terminated;
 
     const closeDialog = (nextOpen: boolean) => {
@@ -139,12 +142,14 @@ const AppInstanceActions = ({appId, appInstance, canPromote = false}: AppInstanc
                                 <Settings2Icon /> Configure
                             </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                className="dropdown-menu-item"
-                                onClick={() => setOpenDialog('deployment')}
-                            >
-                                <CloudUploadIcon /> Deployment settings
-                            </DropdownMenuItem>
+                            {!runByByteChef && (
+                                <DropdownMenuItem
+                                    className="dropdown-menu-item"
+                                    onClick={() => setOpenDialog('deployment')}
+                                >
+                                    <CloudUploadIcon /> Deployment settings
+                                </DropdownMenuItem>
+                            )}
 
                             {canPromote && (
                                 <DropdownMenuItem
@@ -159,9 +164,14 @@ const AppInstanceActions = ({appId, appInstance, canPromote = false}: AppInstanc
                                 <UsersIcon /> Share
                             </DropdownMenuItem>
 
-                            <DropdownMenuItem className="dropdown-menu-item" onClick={() => setOpenDialog('rotate')}>
-                                <KeyRoundIcon /> Rotate key
-                            </DropdownMenuItem>
+                            {!runByByteChef && (
+                                <DropdownMenuItem
+                                    className="dropdown-menu-item"
+                                    onClick={() => setOpenDialog('rotate')}
+                                >
+                                    <KeyRoundIcon /> Rotate key
+                                </DropdownMenuItem>
+                            )}
                         </>
                     )}
 

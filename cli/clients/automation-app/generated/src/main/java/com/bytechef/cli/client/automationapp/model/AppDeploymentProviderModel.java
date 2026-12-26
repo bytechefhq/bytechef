@@ -31,7 +31,9 @@ public enum AppDeploymentProviderModel {
   
   EXTERNAL("EXTERNAL"),
   
-  DEPLOY_HOOK("DEPLOY_HOOK");
+  DEPLOY_HOOK("DEPLOY_HOOK"),
+  
+  BYTECHEF("BYTECHEF");
 
   private String value;
 

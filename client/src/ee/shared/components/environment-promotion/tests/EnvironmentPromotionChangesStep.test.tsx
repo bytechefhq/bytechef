@@ -150,6 +150,7 @@ describe('EnvironmentPromotionChangesStep', () => {
     });
 
     it.each([
+        ['APP_DATA_TABLE', 'Data tables'],
         ['AUTOMATION_CONFIGURATION', 'Automation configurations'],
         ['INTEGRATION_INSTANCE_CONFIGURATION', 'Integration instance configurations'],
         ['PROJECT_DEPLOYMENT', 'Project deployments'],

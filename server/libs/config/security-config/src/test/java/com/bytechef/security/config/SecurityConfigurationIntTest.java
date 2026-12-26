@@ -17,6 +17,7 @@
 package com.bytechef.security.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
@@ -42,28 +43,36 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
@@ -73,6 +82,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.authentication.event.AbstractAuthenticationEvent;
 import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -311,6 +321,337 @@ class SecurityConfigurationIntTest {
                 String workflowBuilder() {
                     return "workflow-builder";
                 }
+            }
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
+            ContentSecurityPolicyPage.ContentSecurityPolicyPageConfiguration.class
+        },
+        properties = "bytechef.security.content-security-policy=default-src 'self'")
+    class ContentSecurityPolicyPage {
+
+        private static final String VIEWER_POLICY = "default-src 'none'; frame-src 'none'; "
+            + "script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; "
+            + "base-uri 'none'; frame-ancestors 'self'";
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean
+        private AuthenticationSuccessHandler authenticationSuccessHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @MockitoBean
+        private RememberMeServices rememberMeServices;
+
+        @Test
+        void testViewerHasOneCombinedPolicy() throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get("/app-viewer.html"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Frame-Options"))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+            assertThat(response.getHeader("Content-Security-Policy")).contains("frame-src 'none'")
+                .contains("frame-ancestors 'self'");
+        }
+
+        @Test
+        void testViewerPolicyIsOneHeaderEvenWhenTheViewerListsFrameAncestorsToo() throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get("/app-viewer.html"))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getHeaders("Content-Security-Policy")).hasSize(1);
+            assertThat(response.getHeader("Content-Security-Policy")).isNotEqualTo("frame-ancestors 'self'");
+        }
+
+        @Test
+        void testIndexHtmlStillHasNoPolicy() throws Exception {
+            mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @Test
+        void testSpaRouteKeepsItsHeaders() throws Exception {
+            mockMvc.perform(get("/automation/projects"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @Test
+        void testEmbeddedPageKeepsItsFrameAncestorsOnly() throws Exception {
+            mockMvc.perform(get("/automation-hub.html"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Frame-Options"))
+                .andExpect(
+                    header().stringValues("Content-Security-Policy", "frame-ancestors https://a.example"));
+        }
+
+        @Test
+        void testApiPathKeepsItsHeaders() throws Exception {
+            mockMvc.perform(get("/api/open-probe"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
+                .andExpect(header().stringValues("Content-Security-Policy", "default-src 'self'"));
+        }
+
+        @Test
+        void testUnlistedPageIsDeniedWithoutAPolicy() throws Exception {
+            mockMvc.perform(get("/other.html"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("pathVariants")
+        void testPathVariantsHaveTheirExpectedResult(String path, int status, boolean served) throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get(URI.create("http://localhost" + path)))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getStatus()).isEqualTo(status);
+
+            if (served) {
+                assertThat(response.getContentAsString()).contains("viewer stand-in");
+                assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+                assertThat(response.getHeader("X-Frame-Options")).isNull();
+
+                return;
+            }
+
+            assertThat(response.getContentAsString()).doesNotContain("viewer stand-in");
+            assertThat(response.getHeaders("Content-Security-Policy")).isEmpty();
+
+            if (status == 200) {
+                assertThat(response.getForwardedUrl()).isEqualTo("/index.html");
+            }
+        }
+
+        static Stream<Arguments> pathVariants() {
+            return Stream.of(
+                Arguments.of("/app%2Dviewer.html", 200, true), Arguments.of("/app%2dviewer.html", 200, true),
+                Arguments.of("/%61pp-viewer.html", 200, true), Arguments.of("/app-viewer.html/", 200, false),
+                Arguments.of("/app-viewer.html.", 200, false), Arguments.of("/app-viewer.html%20", 200, false),
+                Arguments.of("/app-viewer.html%3Fx", 200, false), Arguments.of("/App-Viewer.html", 403, false),
+                Arguments.of("/APP-VIEWER.HTML", 403, false), Arguments.of("/app-viewer.HTML", 403, false),
+                Arguments.of("/app-viewer.html;a=b", 400, false), Arguments.of("/app-viewer.html/;a=b", 400, false),
+                Arguments.of("/app-viewer.html%00", 400, false), Arguments.of("/app-viewer.html%2F", 400, false),
+                Arguments.of("/app-viewer.html/.", 400, false), Arguments.of("/app-viewer.html/..", 400, false),
+                Arguments.of("//app-viewer.html", 400, false), Arguments.of("/./app-viewer.html", 400, false),
+                Arguments.of("/x/../app-viewer.html", 400, false));
+        }
+
+        @Test
+        void testQueryStringKeepsThePolicy() throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get("/app-viewer.html?instance=7"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getContentAsString()).contains("viewer stand-in");
+            assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+            assertThat(response.getHeader("X-Frame-Options")).isNull();
+        }
+
+        @TestConfiguration
+        static class ContentSecurityPolicyPageConfiguration {
+
+            @Bean
+            List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
+                return List.of(
+                    new AuthorizeHttpRequestContributor() {
+
+                        @Override
+                        public Map<String, String> getContentSecurityPolicies() {
+                            return Map.of("/app-viewer.html", VIEWER_POLICY);
+                        }
+
+                        @Override
+                        public List<String> getFrameAncestors() {
+                            return List.of("'self'");
+                        }
+
+                        @Override
+                        public List<String> getFrameablePermitAllRequestMatcherPaths() {
+                            return List.of("/app-viewer.html");
+                        }
+                    },
+                    new AuthorizeHttpRequestContributor() {
+
+                        @Override
+                        public List<String> getFrameAncestors() {
+                            return List.of("https://a.example");
+                        }
+
+                        @Override
+                        public List<String> getFrameablePermitAllRequestMatcherPaths() {
+                            return List.of("/automation-hub.html");
+                        }
+                    },
+                    new AuthorizeHttpRequestContributor() {
+
+                        @Override
+                        public List<String> getApiPermitAllRequestMatcherPaths() {
+                            return List.of("/api/open-probe");
+                        }
+                    });
+            }
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+
+            @RestController
+            static class PageController {
+
+                @GetMapping("/api/open-probe")
+                String apiProbe() {
+                    return "ok";
+                }
+
+                @GetMapping("/app-viewer.html")
+                String appViewer() {
+                    return "viewer stand-in";
+                }
+
+                @GetMapping("/automation-hub.html")
+                String automationHub() {
+                    return "automation-hub";
+                }
+
+                @GetMapping("/index.html")
+                String index() {
+                    return "index";
+                }
+
+                @GetMapping("/other.html")
+                String other() {
+                    return "other";
+                }
+            }
+        }
+    }
+
+    @Nested
+    class DuplicateContentSecurityPolicy {
+
+        @Test
+        void testTwoContributorsForOnePathFailAtStartupNamingThePathAndBothContributors() {
+            new WebApplicationContextRunner()
+                .withUserConfiguration(DuplicateContentSecurityPolicyConfiguration.class, SecurityConfiguration.class)
+                .withPropertyValues(
+                    "bytechef.security.content-security-policy=default-src 'self'",
+                    "bytechef.security.remember-me.key=test")
+                .run(context -> {
+                    Throwable failure = context.getStartupFailure();
+
+                    assertThat(failure).isNotNull();
+
+                    Throwable rootCause = NestedExceptionUtils.getMostSpecificCause(failure);
+
+                    assertThat(rootCause).isInstanceOf(IllegalStateException.class);
+                    assertThat(rootCause.getMessage()).contains("/app-viewer.html")
+                        .contains(FirstPolicyContributor.class.getName())
+                        .contains(SecondPolicyContributor.class.getName());
+                });
+        }
+
+        @Configuration
+        @EnableConfigurationProperties(ApplicationProperties.class)
+        @EnableWebSecurity
+        static class DuplicateContentSecurityPolicyConfiguration {
+
+            @Bean
+            AuthenticationFailureHandler authenticationFailureHandler() {
+                return mock(AuthenticationFailureHandler.class);
+            }
+
+            @Bean
+            AuthenticationSuccessHandler authenticationSuccessHandler() {
+                return mock(AuthenticationSuccessHandler.class);
+            }
+
+            @Bean
+            List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
+                return List.of(new FirstPolicyContributor(), new SecondPolicyContributor());
+            }
+
+            @Bean
+            CorsConfigurationSource corsConfigurationSource() {
+                return mock(CorsConfigurationSource.class);
+            }
+
+            @Bean
+            PasswordEncoder passwordEncoder() {
+                return mock(PasswordEncoder.class);
+            }
+
+            @Bean
+            RememberMeKey rememberMeKey(ApplicationProperties applicationProperties) {
+                return new RememberMeKey(applicationProperties);
+            }
+
+            @Bean
+            RememberMeServices rememberMeServices() {
+                return mock(RememberMeServices.class);
+            }
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+        }
+
+        static class FirstPolicyContributor implements AuthorizeHttpRequestContributor {
+
+            @Override
+            public Map<String, String> getContentSecurityPolicies() {
+                return Map.of("/app-viewer.html", "default-src 'none'");
+            }
+        }
+
+        static class SecondPolicyContributor implements AuthorizeHttpRequestContributor {
+
+            @Override
+            public Map<String, String> getContentSecurityPolicies() {
+                return Map.of("/app-viewer.html", "default-src 'none'");
             }
         }
     }

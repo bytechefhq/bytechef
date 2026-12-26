@@ -61,6 +61,7 @@ import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
@@ -134,6 +135,9 @@ class AppInstanceFacadeTest {
     private AppApiCollectionService appApiCollectionService;
 
     @Mock
+    private AppDataTableService appDataTableService;
+
+    @Mock
     private AppAuditPublisher appAuditPublisher;
 
     @Mock
@@ -202,7 +206,7 @@ class AppInstanceFacadeTest {
     void beforeEach() {
         appInstanceFacade = new AppInstanceFacadeImpl(
             appApiCollectionService, appAuditPublisher, appConnectionService,
-            new AppConnectionUsabilityImpl(appConnectionService, permissionService),
+            new AppConnectionUsabilityImpl(appConnectionService, permissionService), appDataTableService,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appDeploymentService, appDeploymentSynchronizer, appInstancePromotionService, appInstanceService,
             new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService, appVersionService,
@@ -489,6 +493,7 @@ class AppInstanceFacadeTest {
         verify(appConnectionService).deleteBindings(APP_INSTANCE_ID);
         verify(appWorkflowService).deleteBindings(APP_INSTANCE_ID);
         verify(appApiCollectionService).deleteBindings(APP_INSTANCE_ID);
+        verify(appDataTableService).deleteBindings(APP_INSTANCE_ID);
         verify(appInstanceService, never()).delete(anyLong());
         verify(resourceGrantService, never()).deleteGrants(any(), anyLong());
         verify(appAuditPublisher).publish(
@@ -841,7 +846,7 @@ class AppInstanceFacadeTest {
         appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
         appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.ACTIVE);
 
-        verifyNoInteractions(appConnectionService, appWorkflowService, appApiCollectionService);
+        verifyNoInteractions(appConnectionService, appWorkflowService, appApiCollectionService, appDataTableService);
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_INSTANCE_SUSPENDED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
         verify(appAuditPublisher).publish(
@@ -1930,6 +1935,52 @@ class AppInstanceFacadeTest {
         assertThat(clientRegistrationRequest.scopes()).containsExactlyInAnyOrder("openid", "profile", "app:use");
 
         verify(registeredClientService, never()).registerClient(any());
+    }
+
+    @Test
+    void testUrlChangeOfAnInstanceRunByByteChefNeedsNoAuthorizationServer() {
+        enableAuthorizationServer(false);
+
+        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
+        AppInstance updatedAppInstance = persistedInstance(APP_INSTANCE_ID);
+
+        for (AppInstance byteChefAppInstance : List.of(appInstance, updatedAppInstance)) {
+            byteChefAppInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+            byteChefAppInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
+        }
+
+        updatedAppInstance.setUrl("https://crm.example.com");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://crm.example.com"))
+            .thenReturn(updatedAppInstance);
+
+        AppInstanceDTO appInstanceDTO = appInstanceFacade.updateAppInstance(
+            APP_INSTANCE_ID, null, null, "https://crm.example.com");
+
+        assertThat(appInstanceDTO.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
+
+        verifyNoInteractions(registeredClientService);
+    }
+
+    @Test
+    void testUrlChangeOfAnInstanceRunByAnotherTargetStillNeedsTheAuthorizationServer() {
+        enableAuthorizationServer(false);
+
+        AppInstance appInstance = registeredInstance();
+        AppInstance updatedAppInstance = registeredInstance();
+
+        updatedAppInstance.setUrl("https://new.example.com");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+            .thenReturn(updatedAppInstance);
+
+        assertThatThrownBy(
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey());
     }
 
     @Test

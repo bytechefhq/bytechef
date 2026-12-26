@@ -1,0 +1,7 @@
+const G: any = self;
+function flood() {
+    for (let i = 0; i < 300000; i++) G.postMessage({kind: 'call', version: 1, id: 1000000 + i, method: 'list', key: 'requests', query: {conditions: [], limit: 10, offset: 0, sorts: []}});
+}
+export default function App() {
+    return <button onClick={() => { setTimeout(flood, 300); }}>Start flood</button>;
+}

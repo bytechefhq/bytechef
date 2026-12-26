@@ -34,6 +34,7 @@ const TARGET_PRODUCTION = 'production';
 type SettingValuesType = Record<string, string>;
 
 const KNOWN_SETTING_KEYS: Record<AppHostingTarget, string[]> = {
+    [AppHostingTarget.Bytechef]: [],
     [AppHostingTarget.SelfHosted]: ['cancelUrl', 'deployUrl', 'statusUrl'],
     [AppHostingTarget.Vercel]: ['projectId', 'repository', 'target', 'teamId'],
 };

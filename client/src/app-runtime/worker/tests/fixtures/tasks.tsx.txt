@@ -1,0 +1,25 @@
+import {useMemo, useRef, useState} from 'react';
+import {Badge, Button, Card, Checkbox, Form, Input, Page, Table, useTable, useUser} from '@bytechef/app';
+interface Task {id: number; title: string; done: boolean}
+export default function App() {
+    const [title, setTitle] = useState<string>('');
+    const [upper, setUpper] = useState('');
+    const [sent, setSent] = useState(0);
+    const inputRef = useRef<any>(null);
+    const {rows, isLoading, insert, update, remove} = useTable('tasks');
+    const user = useUser();
+    const open = useMemo(() => (rows as Task[]).filter((task) => !task.done).length, [rows]);
+    return (
+        <Page title="Tasks" description={`For ${user.name}`} actions={<Badge tone="info">{open} open</Badge>}>
+            <Card>
+                <Form onSubmit={async () => { setSent((count) => count + 1); await insert({title}); setTitle(''); inputRef.current.focus(); }}>
+                    <Input label="New task" required value={title} onChange={(event) => setTitle(event.target.value)} />
+                    <Button type="submit">Add</Button>
+                </Form>
+                <input ref={inputRef} aria-label="Upper" value={upper} onChange={(event) => setUpper(event.target.value.toUpperCase().slice(0, 5))} />
+                <p>sent {sent}</p>
+                {isLoading ? <p>Loading</p> : <Table rows={rows} columns={[{key: 'done', title: 'Done', render: (task) => <Checkbox label={task.title} checked={task.done} onChange={(event) => update(task.id, {done: event.target.checked})} />}, {key: 'x', title: '', render: (task) => <Button variant="danger" onClick={() => remove(task.id)}>Delete</Button>}]} />}
+            </Card>
+        </Page>
+    );
+}

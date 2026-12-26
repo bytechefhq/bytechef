@@ -38,6 +38,7 @@ import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
@@ -101,6 +102,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppAuditPublisher appAuditPublisher;
     private final AppConnectionService appConnectionService;
     private final AppConnectionUsability appConnectionUsability;
+    private final AppDataTableService appDataTableService;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
@@ -123,7 +125,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     public AppInstanceFacadeImpl(
         AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
         AppConnectionService appConnectionService, AppConnectionUsability appConnectionUsability,
-        AppInstanceClients appInstanceClients,
+        AppDataTableService appDataTableService, AppInstanceClients appInstanceClients,
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
         AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
@@ -138,6 +140,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
         this.appConnectionUsability = appConnectionUsability;
+        this.appDataTableService = appDataTableService;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
@@ -166,10 +169,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         checkVisibilitySupported(visibility);
 
-        AppUserAuthMode resolvedUserAuthMode =
-            userAuthMode == null ? appInstanceClients.getDefaultUserAuthMode() : userAuthMode;
-
-        appInstanceClients.checkAvailable(resolvedUserAuthMode);
+        AppUserAuthMode resolvedUserAuthMode = AppInstanceByteChefRules.resolveUserAuthMode(
+            hostingTarget, userAuthMode, appInstanceClients);
 
         User user = userService.getCurrentUser();
 
@@ -446,6 +447,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
 
+        AppInstanceByteChefRules.checkNotByteChef(previousAppInstance, "a deployment connection");
+
         if (deploymentConnectionId == null) {
             if (!deploymentSettingsMap.isEmpty()) {
                 throw new ConfigurationException(
@@ -513,6 +516,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             appConnectionService.deleteBindings(id);
             appWorkflowService.deleteBindings(id);
             appApiCollectionService.deleteBindings(id);
+            appDataTableService.deleteBindings(id);
         }
 
         String registeredClientId = appInstance.getRegisteredClientId();
@@ -547,6 +551,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             throw new ConfigurationException(
                 "App instance %s is terminated".formatted(id), AppErrorType.APP_INSTANCE_TERMINATED);
         }
+
+        AppInstanceByteChefRules.checkUserAuthMode(appInstance, userAuthMode);
 
         AppUserAuthMode previousUserAuthMode = appInstance.getUserAuthMode();
 
@@ -584,6 +590,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
     public AppSecretKeyDTO rotateSecretKey(long id) {
+        AppInstanceByteChefRules.checkNotByteChef(appInstanceService.getAppInstance(id), "a secret key");
+
         AppInstanceService.RotatedKey rotatedKey = appInstanceService.rotateSecretKey(id);
 
         AppInstance appInstance = rotatedKey.appInstance();
@@ -671,6 +679,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(id);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "connection bindings");
 
         Optional<AppConnection> existingBinding = appConnectionService.fetchBinding(id, bindingKey);
 
@@ -756,6 +765,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         @Nullable Map<String, ?> configurationMap) {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
+
+        AppInstanceByteChefRules.checkHostingTargetChange(previousAppInstance, hostingTarget);
 
         EditableFields previousFields = EditableFields.of(previousAppInstance);
         Map<String, ?> previousConfiguration = new HashMap<>(previousAppInstance.getConfiguration());
@@ -859,7 +870,9 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private AppInstance synchronizeClient(AppInstance appInstance, List<String> changedFieldNames) {
         AppUserAuthMode userAuthMode = appInstance.getUserAuthMode();
 
-        if (userAuthMode == AppUserAuthMode.NONE || appInstance.getStatus() == AppInstanceStatus.TERMINATED) {
+        if (userAuthMode == AppUserAuthMode.NONE || appInstance.getStatus() == AppInstanceStatus.TERMINATED ||
+            AppInstanceAccessChecks.isByteChef(appInstance)) {
+
             return appInstance;
         }
 

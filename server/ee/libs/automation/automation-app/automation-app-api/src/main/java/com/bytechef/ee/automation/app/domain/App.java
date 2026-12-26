@@ -36,6 +36,9 @@ import org.springframework.data.relational.core.mapping.Table;
 @Table("app")
 public class App {
 
+    @Column("accepted_source_hash")
+    private @Nullable String acceptedSourceHash;
+
     @Column("category_id")
     private @Nullable Long categoryId;
 
@@ -73,6 +76,9 @@ public class App {
     @Column("portal_discoverable")
     private boolean portalDiscoverable;
 
+    @Column("source_asset_file_id")
+    private @Nullable Long sourceAssetFileId;
+
     @Column
     private int status;
 
@@ -108,6 +114,14 @@ public class App {
 
     public void setVisibility(ResourceVisibility visibility) {
         this.visibility = visibility.ordinal();
+    }
+
+    public @Nullable String getAcceptedSourceHash() {
+        return acceptedSourceHash;
+    }
+
+    public void setAcceptedSourceHash(@Nullable String acceptedSourceHash) {
+        this.acceptedSourceHash = acceptedSourceHash;
     }
 
     public @Nullable Long getCategoryId() {
@@ -196,6 +210,14 @@ public class App {
 
     public void setPortalDiscoverable(boolean portalDiscoverable) {
         this.portalDiscoverable = portalDiscoverable;
+    }
+
+    public @Nullable Long getSourceAssetFileId() {
+        return sourceAssetFileId;
+    }
+
+    public void setSourceAssetFileId(@Nullable Long sourceAssetFileId) {
+        this.sourceAssetFileId = sourceAssetFileId;
     }
 
     public List<Long> getTagIds() {

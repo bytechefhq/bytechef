@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSetsImpl;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
@@ -39,6 +40,7 @@ import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
@@ -111,8 +113,8 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
 @EnableMethodSecurity
 @Import({
     AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConnectionUsabilityImpl.class,
-    AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class, AppFacadeImpl.class,
-    AppInstanceClientAccessChecker.class,
+    AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class,
+    AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
     AppInstanceEnvironmentResolver.class,
     AppInstanceFacadeImpl.class, AppInstanceInvocationLogAccess.class, AppInstanceOwnershipResolver.class,
     AppInstanceViewability.class,
@@ -120,7 +122,8 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
     AppPortalFacadeImpl.class, AppProjectVisibilityImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class,
     AppVisibilityProvider.class,
-    AppWorkflowFacadeImpl.class,
+    AppWorkflowFacadeImpl.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployerImpl.class,
+    ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, ResourceVisibilityResolverImpl.class,
@@ -167,6 +170,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppConnectionService appConnectionService() {
         return resettingMock(AppConnectionService.class);
+    }
+
+    @Bean
+    AppDataTableService appDataTableService() {
+        return resettingMock(AppDataTableService.class);
     }
 
     @Bean

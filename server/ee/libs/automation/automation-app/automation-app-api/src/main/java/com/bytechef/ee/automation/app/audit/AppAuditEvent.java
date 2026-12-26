@@ -195,6 +195,10 @@ public enum AppAuditEvent {
      */
     APP_API_COLLECTION_UNBOUND,
 
+    APP_DATA_TABLE_BOUND,
+
+    APP_DATA_TABLE_UNBOUND,
+
     /**
      * An app's editable fields were changed. Payload: {@code changedFields}, the names of the fields whose value
      * changed among {@code name}, {@code description}, {@code icon}, {@code categoryId} and {@code portalDiscoverable};
@@ -244,5 +248,9 @@ public enum AppAuditEvent {
      * The owner of a PRIVATE instance left the instance's workspace, so only a tenant admin can manage it now. Payload:
      * {@code appInstanceId}, {@code userId}, {@code workspaceId}.
      */
-    APP_INSTANCE_OWNER_LEFT
+    APP_INSTANCE_OWNER_LEFT,
+
+    APP_SOURCE_ACCEPTED,
+
+    APP_SOURCE_DRAFT_SET
 }
