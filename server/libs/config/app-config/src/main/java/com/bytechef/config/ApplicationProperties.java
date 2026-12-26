@@ -5066,17 +5066,70 @@ public class ApplicationProperties {
      */
     public static class DataTable {
 
+        private File file = new File();
+
         /**
          * Maximum total size in bytes of all data tables in a tenant. 0 means unlimited. Default 50 MB.
          */
         private long maxSizeBytes;
 
+        public File getFile() {
+            return file;
+        }
+
         public long getMaxSizeBytes() {
             return maxSizeBytes;
         }
 
+        public void setFile(File file) {
+            this.file = file;
+        }
+
         public void setMaxSizeBytes(long maxSizeBytes) {
             this.maxSizeBytes = maxSizeBytes;
+        }
+
+        public static class File {
+
+            private String cleanupCron;
+
+            private long maxSizeBytes;
+
+            private long maxTotalSizeBytes;
+
+            private int removalConcurrencyLimit;
+
+            public String getCleanupCron() {
+                return cleanupCron;
+            }
+
+            public long getMaxSizeBytes() {
+                return maxSizeBytes;
+            }
+
+            public long getMaxTotalSizeBytes() {
+                return maxTotalSizeBytes;
+            }
+
+            public int getRemovalConcurrencyLimit() {
+                return removalConcurrencyLimit;
+            }
+
+            public void setCleanupCron(String cleanupCron) {
+                this.cleanupCron = cleanupCron;
+            }
+
+            public void setMaxSizeBytes(long maxSizeBytes) {
+                this.maxSizeBytes = maxSizeBytes;
+            }
+
+            public void setMaxTotalSizeBytes(long maxTotalSizeBytes) {
+                this.maxTotalSizeBytes = maxTotalSizeBytes;
+            }
+
+            public void setRemovalConcurrencyLimit(int removalConcurrencyLimit) {
+                this.removalConcurrencyLimit = removalConcurrencyLimit;
+            }
         }
     }
 

@@ -649,6 +649,44 @@ class ApplicationPropertiesTest {
     }
 
     @Test
+    void testDataTableFilePropertiesBind() {
+        ApplicationProperties applicationProperties = bind(
+            new MapPropertySource(
+                "test",
+                Map.of(
+                    "bytechef.data-table.file.cleanup-cron", "0 15 3 * * *",
+                    "bytechef.data-table.file.max-size-bytes", "5",
+                    "bytechef.data-table.file.max-total-size-bytes", "50",
+                    "bytechef.data-table.file.removal-concurrency-limit", "2")));
+
+        ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
+
+        ApplicationProperties.DataTable.File file = dataTable.getFile();
+
+        assertThat(file.getCleanupCron()).isEqualTo("0 15 3 * * *");
+        assertThat(file.getMaxSizeBytes()).isEqualTo(5L);
+        assertThat(file.getMaxTotalSizeBytes()).isEqualTo(50L);
+        assertThat(file.getRemovalConcurrencyLimit()).isEqualTo(2);
+    }
+
+    @Test
+    void testShippedDataTableFileProperties() {
+        YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
+
+        yamlPropertiesFactoryBean.setResources(
+            new FileSystemResource("../../../apps/server-app/src/main/resources/config/application-bytechef.yml"));
+
+        Properties properties = yamlPropertiesFactoryBean.getObject();
+
+        assertThat(properties).isNotNull();
+        assertThat(properties)
+            .containsEntry("bytechef.data-table.file.cleanup-cron", "0 50 2 * * *")
+            .containsEntry("bytechef.data-table.file.max-size-bytes", 10485760)
+            .containsEntry("bytechef.data-table.file.max-total-size-bytes", 1073741824)
+            .containsEntry("bytechef.data-table.file.removal-concurrency-limit", 4);
+    }
+
+    @Test
     void testAppDeploymentBindsWithoutUnboundElements() {
         ConfigurationPropertySource source = new MapConfigurationPropertySource(
             Map.of(

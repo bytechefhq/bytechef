@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.data.table.config;
 
+import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +30,28 @@ public final class DataTableIntTestUtils {
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    public static void addFileColumn(
+        JdbcTemplate jdbcTemplate, long dataTableId, long environmentId, String columnName) {
+
+        jdbcTemplate.update(
+            "INSERT INTO data_table_file_column (data_table_id, environment_id, column_name, created_date, created_by, "
+                + "last_modified_date, last_modified_by, version) "
+                + "VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'test', CURRENT_TIMESTAMP, 'test', 0)",
+            dataTableId, environmentId, columnName);
+
+        Long dataTableFileColumnId = jdbcTemplate.queryForObject(
+            "SELECT id FROM data_table_file_column WHERE data_table_id = ? AND environment_id = ? AND column_name = ?",
+            Long.class, dataTableId, environmentId, columnName);
+
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
+
+        jdbcTemplate.execute("ALTER TABLE \"" + physicalName + "\" ADD COLUMN \"" + columnName + "\" BIGINT");
+        jdbcTemplate.execute(
+            "CREATE UNIQUE INDEX \"uk_dt_file_" + dataTableFileColumnId + "\" ON \"" + physicalName + "\" (\""
+                + columnName + "\")");
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     public static void dropAll(JdbcTemplate jdbcTemplate) {
         List<String> tableNames = jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() "
@@ -39,6 +62,8 @@ public final class DataTableIntTestUtils {
             jdbcTemplate.execute("DROP TABLE IF EXISTS \"" + tableName + "\" CASCADE");
         }
 
+        jdbcTemplate.update("DELETE FROM data_table_file");
+        jdbcTemplate.update("DELETE FROM data_table_file_column");
         jdbcTemplate.update("DELETE FROM data_table_link_column");
         jdbcTemplate.update("DELETE FROM data_table_webhook");
         jdbcTemplate.update("DELETE FROM data_table_tag");
