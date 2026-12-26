@@ -197,6 +197,11 @@ final class DataTableSummaryQuery {
         ColumnSpec columnSpec = DataTableRowServiceImpl.getColumnSpec(columnSpecs, groupColumn.column());
         Unit unit = groupColumn.unit();
 
+        if (columnSpec.type() == ColumnType.FILE) {
+            throw new DataTableColumnException(
+                columnSpec.name(), "Column '%s' holds files and cannot be grouped".formatted(columnSpec.name()));
+        }
+
         if (unit != null) {
             checkType(columnSpec, "The unit " + unit, DATE_TYPES);
         }
