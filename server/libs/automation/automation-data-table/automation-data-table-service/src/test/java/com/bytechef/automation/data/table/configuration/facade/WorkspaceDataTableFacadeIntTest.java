@@ -22,16 +22,24 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.data.table.config.AutomationDataTableIntTestConfiguration;
 import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOption;
+import com.bytechef.automation.data.table.configuration.exception.WorkspaceDataTableErrorType;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -54,6 +62,8 @@ import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -66,6 +76,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @author Ivica Cardic
@@ -75,6 +86,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class WorkspaceDataTableFacadeIntTest {
 
     private static final long DEV_ENVIRONMENT_ID = 0;
+    private static final byte[] FILE_CONTENT = {
+        1, 2, 3
+    };
     private static final long STAGE_ENVIRONMENT_ID = 1;
     private static final long WORKSPACE_ID = 9001;
     private static final long SECOND_WORKSPACE_ID = 9002;
@@ -97,6 +111,9 @@ class WorkspaceDataTableFacadeIntTest {
 
     @Autowired
     private DataTableStorageService dataTableStorageService;
+
+    @Autowired
+    private HikariDataSource hikariDataSource;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -589,6 +606,102 @@ class WorkspaceDataTableFacadeIntTest {
 
         assertThat(workspaceDataTableFacade.listRows(dataTableId, 10, 0, DEV_ENVIRONMENT_ID))
             .containsExactly(dataTableRow);
+    }
+
+    @Test
+    void testGetFileContentReturnsTheFileOfTheCell() {
+        long dataTableId = createFileTable("products");
+
+        DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
+
+        List<Integer> activeConnections = new ArrayList<>();
+        List<Boolean> activeTransactions = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            HikariPoolMXBean hikariPoolMXBean = hikariDataSource.getHikariPoolMXBean();
+
+            activeConnections.add(hikariPoolMXBean.getActiveConnections());
+            activeTransactions.add(TransactionSynchronizationManager.isActualTransactionActive());
+
+            return FILE_CONTENT;
+        })
+            .when(dataTableFileStorage)
+            .readFile(anyString(), eq("url"));
+
+        DataTableFileContent dataTableFileContent = workspaceDataTableFacade.getFileContent(
+            dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+
+        Map<?, ?> fileValue = (Map<?, ?>) dataTableRow.values()
+            .get("photo");
+
+        assertThat(dataTableFileContent.file()).isEqualTo(
+            new DataTableFileInfo((Long) fileValue.get("id"), "photo.jpg", "image/jpeg", FILE_CONTENT.length, true));
+        assertThat(dataTableFileContent.content()).isEqualTo(FILE_CONTENT);
+        assertThat(activeConnections).containsExactly(0);
+        assertThat(activeTransactions).containsExactly(false);
+    }
+
+    @Test
+    void testGetFileContentAnswersEveryMissAlike() {
+        long dataTableId = createFileTable("products");
+        long otherDataTableId = createFileTable("other_products");
+
+        DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
+        DataTableRow emptyDataTableRow = workspaceDataTableFacade.insertRow(
+            dataTableId, Map.of("title", "Fig"), DEV_ENVIRONMENT_ID);
+
+        doReturn(FILE_CONTENT).when(dataTableFileStorage)
+            .readFile(anyString(), anyString());
+
+        assertFileNotFound(dataTableId, emptyDataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(dataTableId, Long.MAX_VALUE, "photo", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(dataTableId, dataTableRow.id(), "title", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(dataTableId, dataTableRow.id(), "id", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(dataTableId, dataTableRow.id(), "missing", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(dataTableId, dataTableRow.id(), "photo", STAGE_ENVIRONMENT_ID);
+        assertFileNotFound(otherDataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+        assertFileNotFound(Long.MAX_VALUE, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+
+        doAnswer(invocation -> {
+            jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
+
+            throw new IllegalStateException("Failed to open file url");
+        })
+            .when(dataTableFileStorage)
+            .readFile(anyString(), anyString());
+
+        assertFileNotFound(dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+    }
+
+    private void assertFileNotFound(long dataTableId, long rowId, String columnName, long environmentId) {
+        assertThatThrownBy(
+            () -> workspaceDataTableFacade.getFileContent(dataTableId, rowId, columnName, environmentId))
+                .isExactlyInstanceOf(NotFoundException.class)
+                .hasMessage("The file does not exist")
+                .hasNoCause()
+                .extracting(throwable -> ((NotFoundException) throwable).getErrorKey())
+                .isEqualTo(WorkspaceDataTableErrorType.FILE_NOT_FOUND.getErrorKey());
+    }
+
+    private long createFileTable(String name) {
+        return workspaceDataTableFacade.createTable(
+            name, null,
+            List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
+            WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+    }
+
+    private DataTableRow insertRowWithPhoto(long dataTableId) {
+        doReturn(new FileEntry("photo.jpg", "url")).when(dataTableFileStorage)
+            .storeFile(anyString(), any());
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(dataTableId, DEV_ENVIRONMENT_ID, "photo", "photo.jpg", "image/jpeg", true, 7, 9),
+            FILE_CONTENT);
+
+        return workspaceDataTableFacade.insertRow(
+            dataTableId,
+            Map.of("title", "Plum", "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
+            DEV_ENVIRONMENT_ID);
     }
 
     private void limitStorageToLiveBytesPlus(long headroomBytes) {

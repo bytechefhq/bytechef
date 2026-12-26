@@ -117,6 +117,27 @@ class DataTableFileStorageTest {
         assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
     }
 
+    @Test
+    void testReadFileReturnsTheStoredContentFromTheFilesystem() {
+        assertStoredContentIsReadBack(createFilesystemDataTableFileStorage());
+    }
+
+    @Test
+    void testReadFileReturnsTheStoredContentWithBase64() {
+        assertStoredContentIsReadBack(new DataTableFileStorageImpl(new Base64FileStorageService()));
+    }
+
+    private void assertStoredContentIsReadBack(DataTableFileStorage dataTableFileStorage) {
+        FileEntry fileEntry = dataTableFileStorage.storeFile(FILENAME, CONTENT);
+        FileEntry otherFileEntry = dataTableFileStorage.storeFile("other.png", new byte[] {
+            0, -1, 127
+        });
+
+        assertThat(dataTableFileStorage.readFile(fileEntry.getName(), fileEntry.getUrl())).isEqualTo(CONTENT);
+        assertThat(dataTableFileStorage.readFile(otherFileEntry.getName(), otherFileEntry.getUrl()))
+            .containsExactly(0, -1, 127);
+    }
+
     private DataTableFileStorage createFailingDataTableFileStorage(boolean vanishes) {
         return new DataTableFileStorageImpl(new FilesystemFileStorageService(tempDirPath.toString()) {
 

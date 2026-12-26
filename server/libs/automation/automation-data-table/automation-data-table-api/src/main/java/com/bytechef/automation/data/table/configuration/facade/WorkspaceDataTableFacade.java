@@ -17,6 +17,7 @@
 package com.bytechef.automation.data.table.configuration.facade;
 
 import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOption;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService.Webhook;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
@@ -56,6 +57,8 @@ public interface WorkspaceDataTableFacade {
     long duplicateTable(long dataTableId, String newName, long environmentId);
 
     List<Tag> getDataTableTags(long workspaceId, long environmentId);
+
+    DataTableFileContent getFileContent(long dataTableId, long rowId, String columnName, long environmentId);
 
     List<DataTableInfo> listTables(long workspaceId, long environmentId);
 

@@ -26,6 +26,7 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
+import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.event.DataTableFilesDeletedEvent;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
@@ -125,6 +127,12 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     @Override
     public void deleteFile(long id) {
         dataTableFileRepository.deleteByIdAndState(id, DELETED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DataTableFileLocation> fetchFileLocation(long dataTableId, long environmentId, long fileId) {
+        return dataTableFileRepository.findLocation(fileId, dataTableId, environmentId, ATTACHED);
     }
 
     @Override

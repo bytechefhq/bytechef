@@ -18,8 +18,11 @@ package com.bytechef.platform.data.table.file.facade;
 
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
@@ -28,6 +31,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,6 +91,40 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
     }
 
     @Override
+    public Optional<DataTableFileContent> fetchFileContent(
+        long dataTableId, long environmentId, DataTableFileInfo file) {
+
+        Optional<DataTableFileLocation> dataTableFileLocationOptional = dataTableFileService.fetchFileLocation(
+            dataTableId, environmentId, file.id());
+
+        if (dataTableFileLocationOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        DataTableFileLocation dataTableFileLocation = dataTableFileLocationOptional.get();
+
+        byte[] content;
+
+        try {
+            content = dataTableFileStorage.readFile(
+                dataTableFileLocation.storageName(), dataTableFileLocation.storageUrl());
+        } catch (RuntimeException runtimeException) {
+            dataTableFileLocationOptional = dataTableFileService.fetchFileLocation(
+                dataTableId, environmentId, file.id());
+
+            if (dataTableFileLocationOptional.isEmpty()) {
+                return Optional.empty();
+            }
+
+            logFailure("File {} could not be read: {}", file.id(), runtimeException);
+
+            throw new DataTableException("The file could not be read", DataTableErrorType.FILE_NOT_READ);
+        }
+
+        return Optional.of(new DataTableFileContent(file, content));
+    }
+
+    @Override
     public void removeFiles(Collection<Long> fileIds) {
         if (isInterrupted()) {
             return;
@@ -117,13 +155,13 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
             dataTableFileService.markFilesDeleted(
                 dataTableFile.getDataTableId(), dataTableFile.getEnvironmentId(), List.of(dataTableFile.getId()));
         } catch (RuntimeException runtimeException) {
-            logFailure("File {} could not be marked as deleted: {}", dataTableFile, runtimeException);
+            logFailure("File {} could not be marked as deleted: {}", dataTableFile.getId(), runtimeException);
         }
 
         try {
             dataTableFileStorage.deleteFile(dataTableFile.getStorageName());
         } catch (RuntimeException runtimeException) {
-            logFailure("File {} could not be removed: {}", dataTableFile, runtimeException);
+            logFailure("File {} could not be removed: {}", dataTableFile.getId(), runtimeException);
         }
     }
 
@@ -145,10 +183,10 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
         return currentThread.isInterrupted();
     }
 
-    private void logFailure(String format, DataTableFile dataTableFile, RuntimeException runtimeException) {
+    private void logFailure(String format, long fileId, RuntimeException runtimeException) {
         Class<?> exceptionClass = runtimeException.getClass();
 
-        log.error(format, dataTableFile.getId(), exceptionClass.getName());
+        log.error(format, fileId, exceptionClass.getName());
     }
 
     private int removeDeletedFiles(List<DataTableFile> dataTableFiles) {
@@ -172,7 +210,7 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
                     break;
                 }
 
-                logFailure("File {} could not be removed: {}", dataTableFile, runtimeException);
+                logFailure("File {} could not be removed: {}", dataTableFile.getId(), runtimeException);
             }
         }
 
@@ -185,7 +223,7 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
 
             dataTableFileService.saveStorageUrl(dataTableFile.getId(), fileEntry.getUrl());
         } catch (RuntimeException runtimeException) {
-            logFailure("File {} could not be stored: {}", dataTableFile, runtimeException);
+            logFailure("File {} could not be stored: {}", dataTableFile.getId(), runtimeException);
 
             discardUpload(dataTableFile);
 

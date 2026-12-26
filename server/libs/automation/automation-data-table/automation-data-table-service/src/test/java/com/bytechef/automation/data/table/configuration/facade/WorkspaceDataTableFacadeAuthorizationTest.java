@@ -34,6 +34,8 @@ import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import com.bytechef.platform.tag.service.TagService;
 import java.lang.reflect.InvocationTargetException;
@@ -107,6 +109,7 @@ class WorkspaceDataTableFacadeAuthorizationTest {
         Object[] arguments = toArguments(method, guardCase.argumentsByName());
         WorkspaceDataTableFacade workspaceDataTableFacade = secure(
             new WorkspaceDataTableFacadeImpl(
+                bodyReachedMock(DataTableFileFacade.class), bodyReachedMock(DataTableFileService.class),
                 bodyReachedMock(DataTableRowFacade.class), bodyReachedMock(DataTableRowService.class),
                 bodyReachedMock(DataTableService.class), bodyReachedMock(DataTableStorageService.class),
                 bodyReachedMock(DataTableTagService.class), bodyReachedMock(DataTableWebhookService.class),
@@ -226,6 +229,11 @@ class WorkspaceDataTableFacadeAuthorizationTest {
                 "updateRow", 5,
                 Map.of("dataTableId", TABLE_ID, "environmentId", ENVIRONMENT_ID, "rowId", ROW_ID, "values", Map.of()),
                 tableCheck("DATA_TABLE_EDIT")),
+            new GuardCase(
+                "getFileContent",
+                Map.of(
+                    "columnName", "photo", "dataTableId", TABLE_ID, "environmentId", ENVIRONMENT_ID, "rowId", ROW_ID),
+                tableCheck("DATA_TABLE_VIEW")),
             new GuardCase("deleteRow", rowArguments, tableCheck("DATA_TABLE_EDIT")),
             new GuardCase(
                 "importCsv", Map.of("csv", "total\n1", "dataTableId", TABLE_ID, "environmentId", ENVIRONMENT_ID),

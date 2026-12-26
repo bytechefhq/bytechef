@@ -17,12 +17,16 @@
 package com.bytechef.automation.data.table.configuration.facade;
 
 import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOption;
+import com.bytechef.automation.data.table.configuration.exception.WorkspaceDataTableErrorType;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.data.table.audit.DataTableAuditEvents;
 import com.bytechef.platform.data.table.audit.DataTableAuditMapper;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
@@ -46,6 +50,7 @@ import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,6 +71,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -79,6 +85,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     private static final int MAX_LINK_OPTIONS_LIMIT = 100;
     private static final Pattern ROW_ID_SEARCH_PATTERN = Pattern.compile("#?(\\d{1,18})");
 
+    private final DataTableFileFacade dataTableFileFacade;
     private final DataTableRowFacade dataTableRowFacade;
     private final DataTableRowService dataTableRowService;
     private final DataTableService dataTableService;
@@ -89,11 +96,12 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @SuppressFBWarnings("EI")
     public WorkspaceDataTableFacadeImpl(
-        DataTableRowFacade dataTableRowFacade, DataTableRowService dataTableRowService,
-        DataTableService dataTableService, DataTableStorageService dataTableStorageService,
-        DataTableTagService dataTableTagService, DataTableWebhookService dataTableWebhookService,
-        TagService tagService) {
+        DataTableFileFacade dataTableFileFacade, DataTableRowFacade dataTableRowFacade,
+        DataTableRowService dataTableRowService, DataTableService dataTableService,
+        DataTableStorageService dataTableStorageService, DataTableTagService dataTableTagService,
+        DataTableWebhookService dataTableWebhookService, TagService tagService) {
 
+        this.dataTableFileFacade = dataTableFileFacade;
         this.dataTableRowFacade = dataTableRowFacade;
         this.dataTableRowService = dataTableRowService;
         this.dataTableService = dataTableService;
@@ -200,6 +208,24 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
         }
 
         return tagService.getTags(tagIds);
+    }
+
+    @Override
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_FILE_DOWNLOADED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "rowId", value = "#rowId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DataTableFileContent getFileContent(
+        long dataTableId, long rowId, String columnName, long environmentId) {
+
+        return fetchFileInfo(dataTableId, rowId, columnName, environmentId)
+            .flatMap(file -> dataTableFileFacade.fetchFileContent(dataTableId, environmentId, file))
+            .orElseThrow(() -> new NotFoundException(
+                "The file does not exist", WorkspaceDataTableErrorType.FILE_NOT_FOUND));
     }
 
     @Override
@@ -589,6 +615,40 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
         }
 
         return workspaceId;
+    }
+
+    private Optional<DataTableFileInfo> fetchFileInfo(
+        long dataTableId, long rowId, String columnName, long environmentId) {
+
+        Optional<String> fileColumnNameOptional = dataTableService.fetchDataTableInfo(dataTableId, environmentId)
+            .stream()
+            .map(DataTableInfo::columns)
+            .flatMap(List::stream)
+            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
+            .map(ColumnSpec::name)
+            .filter(columnName::equalsIgnoreCase)
+            .findFirst();
+
+        if (fileColumnNameOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        DataTableRow dataTableRow = dataTableRowService.getRow(dataTableId, rowId, environmentId);
+
+        if (dataTableRow == null) {
+            return Optional.empty();
+        }
+
+        Map<String, Object> values = dataTableRow.values();
+
+        if (!(values.get(fileColumnNameOptional.get()) instanceof Map<?, ?> fileValue)) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new DataTableFileInfo(
+                (Long) fileValue.get("id"), (String) fileValue.get("name"), (String) fileValue.get("type"),
+                (Long) fileValue.get("size"), (Boolean) fileValue.get("isPicture")));
     }
 
     private boolean isTextColumn(long dataTableId, String columnName, long environmentId) {
