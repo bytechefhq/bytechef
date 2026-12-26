@@ -59,7 +59,14 @@ public final class ByteChefAppToolArgumentChecks {
                     new Field(
                         "newColumns",
                         list(
-                            object(new Field("name", TEXT), new Field("type", oneOf(ColumnType.values()))),
+                            object(
+                                new Field("name", TEXT), new Field("type", oneOf(ColumnType.values())),
+                                new Field(
+                                    "linkTo",
+                                    optional(
+                                        object(
+                                            new Field("tableKey", optional(TEXT)),
+                                            new Field("dataTableId", optional(ID)))))),
                             "a JSON array of objects")),
                     new Field("columns", list(TEXT, "a JSON array such as [\"title\"]")),
                     new Field(
@@ -72,7 +79,15 @@ public final class ByteChefAppToolArgumentChecks {
                             mapOf(
                                 object(
                                     new Field("type", oneOf(AppServerSetValueType.values())),
-                                    new Field("value", optional(SCALAR))))))),
+                                    new Field("value", optional(SCALAR)))))),
+                    new Field(
+                        "links",
+                        optional(
+                            mapOf(
+                                object(
+                                    new Field("dataTableId", optional(ID)),
+                                    new Field("columns", list(TEXT, "a JSON array such as [\"name\"]")),
+                                    new Field("labelColumn", optional(TEXT))))))),
                 "a JSON array of objects")),
         new Field(
             "workflows",

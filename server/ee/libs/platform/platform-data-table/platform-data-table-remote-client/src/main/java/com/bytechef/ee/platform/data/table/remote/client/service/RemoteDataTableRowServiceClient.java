@@ -119,6 +119,21 @@ public class RemoteDataTableRowServiceClient implements DataTableRowService {
     }
 
     @Override
+    public List<DataTableRow> findRows(
+        long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
+        int offset, Duration timeout, long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public long countRows(
+        long dataTableId, DataTableRowConditions conditions, Duration timeout, long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public DataTableRowGroups summarizeRows(
         long dataTableId, DataTableRowConditions conditions, DataTableRowSummary summary, Duration timeout,
         long environmentId) {

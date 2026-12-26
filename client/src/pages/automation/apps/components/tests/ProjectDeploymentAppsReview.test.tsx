@@ -12,7 +12,14 @@ const hoisted = vi.hoisted(() => ({
     loadingMissingNeedsVersions: [] as number[],
     missingNeeds: {} as Record<
         string,
-        Array<{key: string; kind: string; label: string; need: object; needHash: string}>
+        Array<{
+            key: string;
+            kind: string;
+            label: string;
+            linkColumn: string | null;
+            need: object;
+            needHash: string;
+        }>
     >,
     neededWorkflows: [] as {projectUuid: string; workflowUuid: string}[],
     versionWorkflows: {} as Record<number, unknown[]>,
@@ -22,6 +29,7 @@ const missingNeed = (kind: string, key: string) => ({
     key,
     kind: kind.toUpperCase(),
     label: `${kind} ${key}`,
+    linkColumn: null,
     need: {},
     needHash: `hash-${key}`,
 });
@@ -236,6 +244,36 @@ describe('ProjectDeploymentAppsReview', () => {
         await userEvent.click(within(needs).getByRole('button', {name: 'Confirm needs'}));
 
         expect(screen.getByTestId('app-needs-confirm-dialog')).toHaveTextContent('8: table stock, workflow notify');
+    });
+
+    it('says what the links of an unconfirmed table open and that a link moved', () => {
+        hoisted.missingNeeds['13'] = [
+            {
+                ...missingNeed('table', 'stock'),
+                linkColumn: 'customer',
+                need: {
+                    columns: {customer: 'LINK'},
+                    links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                    operations: ['READ', 'CREATE'],
+                    tableName: 'stock',
+                    writableColumns: ['customer'],
+                },
+            },
+        ];
+
+        renderReview();
+
+        const links = screen.getByRole('list', {name: 'What the links of table "stock" open'});
+
+        expect(
+            within(links)
+                .getAllByRole('listitem')
+                .map((item) => item.textContent)
+        ).toEqual([
+            "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
+            "With each row, the app also shows name of its entry in 'customers' (column 'customer').",
+            "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.",
+        ]);
     });
 
     it('does not block the deploy when every switched-on app has what the version needs', async () => {

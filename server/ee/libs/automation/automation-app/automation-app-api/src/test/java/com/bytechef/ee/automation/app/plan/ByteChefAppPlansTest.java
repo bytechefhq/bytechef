@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -54,6 +56,56 @@ class ByteChefAppPlansTest {
     }
 
     @Test
+    void testParseReadsTheLinksOfAWrittenPlan() {
+        ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
+            "Orders", null, null, List.of(),
+            List.of(
+                new PlannedTable(
+                    "orders", null, "orders",
+                    List.of(
+                        new PlannedColumn("customer", ColumnType.LINK, new PlannedLinkTarget("customers", null)),
+                        new PlannedColumn("supplier", ColumnType.LINK, new PlannedLinkTarget(null, 5L))),
+                    List.of(), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+                    Map.of(
+                        "customer", new PlannedLink(null, List.of("name", "city"), "name"),
+                        "supplier", new PlannedLink(5L, List.of("name"), null)))),
+            List.of());
+
+        Map<String, Object> writtenPlan = JsonUtils.read(JsonUtils.write(plan), new TypeReference<>() {});
+
+        assertThat(ByteChefAppPlans.parse(writtenPlan)).isEqualTo(plan);
+    }
+
+    @Test
+    void testLinkOfAStoredPlanWithoutItsTargetIsWrittenAndReadAsBefore() {
+        String storedLink = """
+            {"columns":["name","city"],"labelColumn":"name"}""";
+
+        PlannedLink link = JsonUtils.read(storedLink, PlannedLink.class);
+
+        assertThat(link).isEqualTo(new PlannedLink(null, List.of("name", "city"), "name"));
+        assertThat(JsonUtils.write(link)).isEqualTo(storedLink);
+    }
+
+    @Test
+    void testPlanWithoutLinksIsWrittenAndReadAsBefore() {
+        String storedPlan = """
+            {"name":"Requests","screens":[],"tables":[{"key":"requests","newTableName":"requests","newColumns":\
+            [{"name":"item","type":"STRING"}],"columns":[],"operations":["READ"],"writableColumns":[],\
+            "serverSetValues":{}}],"workflows":[]}""";
+
+        ByteChefAppPlanDTO plan = JsonUtils.read(storedPlan, ByteChefAppPlanDTO.class);
+
+        List<PlannedTable> tables = plan.tables();
+
+        PlannedTable table = tables.getFirst();
+
+        assertThat(table.links()).isEmpty();
+        assertThat(table.newColumns()).containsExactly(new PlannedColumn("item", ColumnType.STRING));
+        assertThat(JsonUtils.write(plan)).doesNotContain("links", "linkTo");
+    }
+
+    @Test
     void testParseRefusesUnknownFieldsAtEveryLevel() {
         assertRefused(Map.of("projectID", 7), "The plan has an unknown field at projectID");
         assertRefused(
@@ -65,6 +117,12 @@ class ByteChefAppPlansTest {
         assertRefused(
             Map.of("tables", List.of(Map.of("serverSetValues", Map.of("status", Map.of("kind", "NOW"))))),
             "The plan has an unknown field at tables[0].serverSetValues.status.kind");
+        assertRefused(
+            Map.of("tables", List.of(Map.of("links", Map.of("customer", Map.of("table", "customers"))))),
+            "The plan has an unknown field at tables[0].links.customer.table");
+        assertRefused(
+            Map.of("tables", List.of(Map.of("newColumns", List.of(Map.of("linkTo", Map.of("key", "customers")))))),
+            "The plan has an unknown field at tables[0].newColumns[0].linkTo.key");
         assertRefused(
             Map.of("workflows", List.of(Map.of("uuid", "one"))),
             "The plan has an unknown field at workflows[0].uuid");

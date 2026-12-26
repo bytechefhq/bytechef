@@ -198,6 +198,11 @@ public class AppAuthorizationTestConfiguration {
     }
 
     @Bean
+    AppMovedLinks appMovedLinks() {
+        return resettingMock(AppMovedLinks.class);
+    }
+
+    @Bean
     AppNeedFillings appNeedFillings() {
         return resettingMock(AppNeedFillings.class);
     }

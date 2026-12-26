@@ -5,11 +5,13 @@ import PageLoader from '@/components/PageLoader';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField from '@/pages/automation/apps/components/AppNeedChoiceField';
 import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
 import {APP_NEED_LIST_ERRORS, APP_USER_AUTH_MODE_LABELS} from '@/pages/automation/apps/constants';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
-import {AppNeedGroupType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
+import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
+import {AppNeedGroupType, AppTableNeedType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     AppKind,
@@ -182,6 +184,21 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
             ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
         });
 
+    const getMovedLinkColumns = (tableKey: string) =>
+        choices.tables[tableKey] === savedChoices.tables[tableKey]
+            ? (preview?.choices?.needs ?? [])
+                  .filter(({key, kind}) => kind === AppNeedKind.Table && key === tableKey)
+                  .flatMap(({movedLinkColumns}) => movedLinkColumns)
+            : [];
+
+    const getLinkTexts = (tableNeed: AppTableNeedType) => {
+        const movedLinkColumns = getMovedLinkColumns(tableNeed.key);
+
+        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns)];
+    };
+
+    const linkMoved = acceptedNeeds.tables.some(({key}) => getMovedLinkColumns(key).length > 0);
+
     const choicesChanged = editedChoices !== undefined || editedWorkflowProjectDeploymentId !== undefined;
 
     return (
@@ -235,14 +252,17 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         ))}
 
                         {acceptedNeeds.tables.map((tableNeed) => (
-                            <AppNeedChoiceField
-                                error={getListError(AppNeedKind.Table, !dataTablesData && dataTablesError)}
-                                items={tableItems}
-                                key={tableNeed.key}
-                                label={`Data table for ${tableNeed.key}`}
-                                onChange={(id) => setChoice('tables', tableNeed.key, id)}
-                                value={choices.tables[tableNeed.key]}
-                            />
+                            <div className="space-y-1" key={tableNeed.key}>
+                                <AppNeedChoiceField
+                                    error={getListError(AppNeedKind.Table, !dataTablesData && dataTablesError)}
+                                    items={tableItems}
+                                    label={`Data table for ${tableNeed.key}`}
+                                    onChange={(id) => setChoice('tables', tableNeed.key, id)}
+                                    value={choices.tables[tableNeed.key]}
+                                />
+
+                                <AppLinkTexts texts={getLinkTexts(tableNeed)} />
+                            </div>
                         ))}
 
                         {acceptedNeeds.connections.map((connectionNeed) => (
@@ -273,7 +293,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         ))}
 
                         <Button
-                            disabled={!choicesChanged || setAppPreviewChoicesMutation.isPending}
+                            disabled={(!choicesChanged && !linkMoved) || setAppPreviewChoicesMutation.isPending}
                             label="Save choices"
                             onClick={saveChoices}
                         />

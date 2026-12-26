@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -282,12 +283,50 @@ final class AppContentFiles {
                     directoryName, "its exportVersion is not supported, only %d is".formatted(EXPORT_VERSION));
             }
 
+            checkColumnTypes(directoryName, values);
+
             return JsonUtils.read(json, AppFile.class);
         } catch (ConfigurationException configurationException) {
             throw configurationException;
         } catch (RuntimeException runtimeException) {
             throw newInvalidException(directoryName, "its %s is not valid".formatted(APP_FILE));
         }
+    }
+
+    private static void checkColumnTypes(String directoryName, Map<String, ?> values) {
+        if (values.get("needs") instanceof Map<?, ?> needs && needs.get("tables") instanceof Map<?, ?> tables) {
+            for (Map.Entry<?, ?> entry : tables.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> table) {
+                    NeedReader reader = new NeedReader(directoryName, String.valueOf(entry.getKey()));
+
+                    reader.checkColumnTypes("columns", table.get("columns"));
+
+                    checkLinkedColumnTypes(reader, table.get("links"));
+                }
+            }
+        }
+    }
+
+    private static void checkLinkedColumnTypes(NeedReader reader, @Nullable Object links) {
+        if (links instanceof Map<?, ?> linkValues) {
+            for (Map.Entry<?, ?> entry : linkValues.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> link) {
+                    reader.checkColumnTypes("links." + entry.getKey() + ".columns", link.get("columns"));
+                }
+            }
+        }
+    }
+
+    private static boolean isColumnType(Object value) {
+        for (ColumnType columnType : ColumnType.values()) {
+            String columnTypeName = columnType.name();
+
+            if (columnTypeName.equals(value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static @Nullable ByteChefAppSourceContent readSource(
@@ -351,7 +390,8 @@ final class AppContentFiles {
                 entry.getKey(),
                 new TableNeed(
                     need.tableName(), new TreeMap<>(need.columns()), new TreeSet<>(need.operations()),
-                    need.ownerColumn(), need.writableColumns(), new TreeMap<>(need.serverSetValues())));
+                    need.ownerColumn(), need.writableColumns(), new TreeMap<>(need.serverSetValues()),
+                    toLinkFiles(need.links())));
         }
 
         AppKind kind = appContent.kind();
@@ -360,6 +400,38 @@ final class AppContentFiles {
             EXPORT_VERSION, appContent.uuid(), appContent.name(), appContent.description(), kind.name(),
             new NeedsFile(
                 workflowFiles, tables, new TreeMap<>(needs.connections()), new TreeMap<>(needs.apiCollections())));
+    }
+
+    private static Map<String, LinkNeed> toLinkFiles(Map<String, LinkNeed> links) {
+        Map<String, LinkNeed> linkFiles = new TreeMap<>();
+
+        for (Map.Entry<String, LinkNeed> entry : links.entrySet()) {
+            LinkNeed link = entry.getValue();
+
+            linkFiles.put(
+                entry.getKey(),
+                new LinkNeed(link.tableName(), new TreeMap<>(link.columns()), link.labelColumn()));
+        }
+
+        return linkFiles;
+    }
+
+    private static Map<String, LinkNeed> toLinkNeeds(NeedReader reader, Map<String, LinkNeed> linkFiles) {
+        Map<String, LinkNeed> links = new LinkedHashMap<>();
+        Map<String, LinkNeed> readLinks = reader.toMap("links", linkFiles);
+
+        for (Map.Entry<String, LinkNeed> entry : readLinks.entrySet()) {
+            String path = "links." + entry.getKey();
+            LinkNeed link = entry.getValue();
+
+            links.put(
+                entry.getKey(),
+                new LinkNeed(
+                    reader.require(link.tableName(), path + ".tableName"),
+                    reader.toMap(path + ".columns", link.columns()), link.labelColumn()));
+        }
+
+        return links;
     }
 
     private static ConnectionNeed toConnectionNeed(NeedReader reader, ConnectionNeed need) {
@@ -387,8 +459,8 @@ final class AppContentFiles {
     }
 
     private static TableNeed toTableNeed(NeedReader reader, TableNeed need) {
-        Map<String, ColumnType> columns = reader.toMap(need.columns());
-        Map<String, AppServerSetValue> serverSetValues = reader.toMap(need.serverSetValues());
+        Map<String, ColumnType> columns = reader.toMap("columns", need.columns());
+        Map<String, AppServerSetValue> serverSetValues = reader.toMap("serverSetValues", need.serverSetValues());
 
         for (AppServerSetValue serverSetValue : serverSetValues.values()) {
             reader.require(serverSetValue.type());
@@ -398,7 +470,7 @@ final class AppContentFiles {
 
         return new TableNeed(
             reader.require(need.tableName()), columns, new TreeSet<>(operations), need.ownerColumn(),
-            reader.toList(need.writableColumns()), serverSetValues);
+            reader.toList(need.writableColumns()), serverSetValues, toLinkNeeds(reader, need.links()));
     }
 
     private static WorkflowNeed toWorkflowNeed(NeedReader reader, WorkflowFile workflowFile, UUID projectUuid) {
@@ -436,16 +508,40 @@ final class AppContentFiles {
             return List.copyOf(values);
         }
 
-        <T> Map<String, T> toMap(@Nullable Map<String, T> values) {
+        <T> T require(@Nullable T value, String path) {
+            if (value == null) {
+                throw newInvalidException(
+                    directoryName, "its need '%s' is not complete: '%s' has no value".formatted(key, path));
+            }
+
+            return value;
+        }
+
+        <T> Map<String, T> toMap(String path, @Nullable Map<String, T> values) {
             if (values == null) {
                 return Map.of();
             }
 
-            for (T value : values.values()) {
-                require(value);
+            for (Map.Entry<String, T> entry : values.entrySet()) {
+                require(entry.getValue(), path + "." + entry.getKey());
             }
 
             return Map.copyOf(values);
+        }
+
+        void checkColumnTypes(String path, @Nullable Object columns) {
+            if (columns instanceof Map<?, ?> columnTypes) {
+                for (Map.Entry<?, ?> entry : columnTypes.entrySet()) {
+                    Object columnType = entry.getValue();
+
+                    if (columnType != null && !isColumnType(columnType)) {
+                        throw newInvalidException(
+                            directoryName,
+                            "its need '%s' has the unknown type '%s' in '%s.%s'".formatted(
+                                key, columnType, path, entry.getKey()));
+                    }
+                }
+            }
         }
     }
 

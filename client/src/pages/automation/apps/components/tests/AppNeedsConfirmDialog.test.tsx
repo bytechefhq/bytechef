@@ -112,6 +112,7 @@ const workflowNeed = (key: string, projectUuid: string) => ({
     key,
     kind: AppNeedKind.Workflow,
     label: `workflow ${key}`,
+    linkColumn: null,
     need: {inputSchema: null, outputSchema: null, projectUuid, workflowUuid: `${key}-workflow`},
     needHash: `hash-${key}`,
 });
@@ -120,6 +121,7 @@ const TABLE_NEED = {
     key: 'stock',
     kind: AppNeedKind.Table,
     label: 'table stock',
+    linkColumn: null,
     need: {columns: {}, operations: ['READ'], tableName: 'inventory', writableColumns: []},
     needHash: 'hash-stock',
 };
@@ -128,6 +130,7 @@ const CONNECTION_NEED = {
     key: 'chat',
     kind: AppNeedKind.Connection,
     label: 'connection chat',
+    linkColumn: null,
     need: {actionNames: ['sendMessage'], componentName: 'slack', connectionVersion: 1},
     needHash: 'hash-chat',
 };
@@ -179,6 +182,76 @@ describe('AppNeedsConfirmDialog', () => {
             Element.prototype.setPointerCapture = vi.fn();
             Element.prototype.releasePointerCapture = vi.fn();
         }
+    });
+
+    describe('with a link column', () => {
+        const readSentence = "With each row, the app also shows name of its entry in 'customers' (column 'customer').";
+
+        const writeSentence =
+            "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.";
+
+        const movedSentence =
+            "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.";
+
+        const toLinkedNeed = (
+            operations: string[],
+            writableColumns: string[] = [],
+            linkColumn: string | null = null
+        ) => ({
+            ...TABLE_NEED,
+            linkColumn,
+            need: {
+                ...TABLE_NEED.need,
+                columns: {customer: 'LINK'},
+                links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                operations,
+                writableColumns,
+            },
+        });
+
+        it.each([
+            [['READ'], [], [readSentence], [writeSentence]],
+            [['READ', 'CREATE'], ['customer'], [readSentence, writeSentence], []],
+            [['UPDATE'], ['customer'], [writeSentence], [readSentence]],
+            [['CREATE'], [], [], [readSentence, writeSentence]],
+        ])(
+            'says under the table only what the link opens (%s, writable: %s)',
+            (operations, writableColumns, sentences, missingSentences) => {
+                renderDialog(true, [toLinkedNeed(operations, writableColumns)]);
+
+                const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+                sentences.forEach((sentence) => expect(within(tableNeed).getByText(sentence)).toBeInTheDocument());
+                missingSentences.forEach((sentence) =>
+                    expect(within(tableNeed).queryByText(sentence)).not.toBeInTheDocument()
+                );
+                expect(within(tableNeed).queryByText(movedSentence)).not.toBeInTheDocument();
+            }
+        );
+
+        it('says that the link moved', () => {
+            renderDialog(true, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(movedSentence).parentElement).toHaveClass('text-content-warning-primary');
+            expect(screen.getByText(/so someone has to confirm them again\.$/)).toBeInTheDocument();
+            expect(screen.queryByText(/nobody confirmed them there yet/)).not.toBeInTheDocument();
+        });
+
+        it('says the same when the tables cannot be listed and to a person who may not confirm', () => {
+            hoisted.listScopes = {...hoisted.listScopes, tables: false};
+
+            const {unmount} = renderDialog(true, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(readSentence)).toBeInTheDocument();
+            expect(screen.getByText(movedSentence)).toBeInTheDocument();
+
+            unmount();
+
+            renderDialog(false, [toLinkedNeed(['READ'], [], 'customer')]);
+
+            expect(screen.getByText(readSentence)).toBeInTheDocument();
+            expect(screen.getByText(movedSentence)).toBeInTheDocument();
+        });
     });
 
     it('works from the needs of the version on a first confirmation and chooses nothing by itself', async () => {
@@ -292,6 +365,7 @@ describe('AppNeedsConfirmDialog', () => {
                 key: 'orders',
                 kind: AppNeedKind.ApiCollection,
                 label: 'API collection orders',
+                linkColumn: null,
                 need: {endpoints: [], name: 'orders'},
                 needHash: 'hash-orders',
             },
@@ -308,6 +382,17 @@ describe('AppNeedsConfirmDialog', () => {
         expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+    });
+
+    it.each([true, false])('keeps what it says inside the body of the dialog, canManage %s', (canManage) => {
+        renderDialog(canManage);
+
+        const dialogBody = screen.getByRole('dialog').querySelector('[data-slot="dialog-body"]');
+
+        expect(dialogBody).toContainElement(screen.getByRole('list'));
+        expect(dialogBody).toContainElement(
+            screen.getByText(canManage ? /^Confirming gives the app/ : /^Only someone who may manage apps/)
+        );
     });
 
     it('shows someone without APP_MANAGE the needs and who can confirm them, and asks for nothing to choose from', () => {

@@ -182,6 +182,19 @@ class LiquibaseH2MigrationIntTest {
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void testExistingConfirmedDataTablesHaveNoLinkedDataTables() throws Exception {
+        updateBefore("20261224000001-1");
+
+        insertRow("app_data_table", Map.of("key", "requests"));
+
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        assertThat(jdbcTemplate.queryForList("SELECT linked_data_table_ids FROM app_data_table", String.class))
+            .hasSize(1)
+            .containsOnlyNulls();
+    }
+
     private void insertRow(String tableName, Map<String, Object> values) throws SQLException {
         Map<String, Object> columnValues = new LinkedHashMap<>(values);
 

@@ -13,24 +13,39 @@ const listOf = <ItemType extends z.ZodType>(itemSchema: ItemType) =>
         .nullish()
         .transform((items) => items ?? []);
 
+const mapOf = <ItemType extends z.ZodType>(itemSchema: ItemType) =>
+    z
+        .record(z.string(), itemSchema)
+        .nullish()
+        .transform((items) => items ?? ({} as Record<string, z.output<ItemType>>));
+
 const plannedTableSchema = z.strictObject({
     columns: listOf(z.string()),
     dataTableId: optionalIdSchema,
     key: z.string(),
-    newColumns: listOf(z.strictObject({name: z.string(), type: z.enum(ColumnType)})),
+    links: mapOf(
+        z.strictObject({
+            columns: listOf(z.string()),
+            dataTableId: optionalIdSchema,
+            labelColumn: optionalTextSchema,
+        })
+    ),
+    newColumns: listOf(
+        z.strictObject({
+            linkTo: z.strictObject({dataTableId: optionalIdSchema, tableKey: optionalTextSchema}).nullish(),
+            name: z.string(),
+            type: z.enum(ColumnType),
+        })
+    ),
     newTableName: optionalTextSchema,
     operations: listOf(z.enum(AppDataTableOperation)),
     ownerColumn: optionalTextSchema,
-    serverSetValues: z
-        .record(
-            z.string(),
-            z.strictObject({
-                type: z.enum(AppServerSetValueType),
-                value: z.union([z.string(), z.number(), z.boolean()]).nullish(),
-            })
-        )
-        .nullish()
-        .transform((serverSetValues) => serverSetValues ?? {}),
+    serverSetValues: mapOf(
+        z.strictObject({
+            type: z.enum(AppServerSetValueType),
+            value: z.union([z.string(), z.number(), z.boolean()]).nullish(),
+        })
+    ),
     writableColumns: listOf(z.string()),
 });
 

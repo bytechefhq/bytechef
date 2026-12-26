@@ -14,6 +14,7 @@ import {
 import {WRONG_ADDRESS_MESSAGE, parseLinkAddress} from '../shared/linkAddress';
 import {type ContentType, sendDownload, toDownloadContent} from './downloads';
 import {getErrorMessage, reportError} from './errors';
+import {toLabel, toSentValue} from './links';
 
 type ButtonVariantType = 'danger' | 'ghost' | 'primary' | 'secondary';
 
@@ -422,12 +423,12 @@ export const Table = ({
                     {rows.map((row, index) => (
                         <tr
                             className={onRowClick && 'app-clickable'}
-                            key={String(row[rowKey] ?? index)}
+                            key={String(toSentValue(row[rowKey]) ?? index)}
                             onClick={onRowClick && (() => onRowClick(row))}
                         >
                             {columns.map(({align, key, render}) => (
                                 <td key={key} style={{textAlign: align}}>
-                                    {render ? render(row) : String(row[key] ?? '')}
+                                    {render ? render(row) : String(toLabel(row[key]) ?? '')}
                                 </td>
                             ))}
                         </tr>

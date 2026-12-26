@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
@@ -44,11 +45,15 @@ import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppNeedFillings;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -58,6 +63,7 @@ import com.bytechef.ee.automation.configuration.repository.WorkspaceUserReposito
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
@@ -66,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -73,6 +80,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.graphql.ResponseError;
@@ -281,7 +289,8 @@ class AppGraphQlControllerIntTest {
         when(appNeedFillings.getMissingNeedDTOs(any(), any())).thenReturn(
             List.of(
                 new MissingNeedDTO(
-                    "connection", "chat", "need-hash", Map.of("componentName", "slack"), "connection chat")));
+                    "connection", "chat", "need-hash", Map.of("componentName", "slack"), "connection chat",
+                    null)));
 
         String document =
             "query { appMissingNeeds(appInstanceId: \"30\", projectVersion: 1) { kind key needHash need label } }";
@@ -302,6 +311,97 @@ class AppGraphQlControllerIntTest {
             .isEqualTo("need-hash");
 
         assertNotFound(OUTSIDER, document);
+    }
+
+    @Test
+    void testAppMissingNeedsNamesTheLinkColumnThatPointsElsewhere() {
+        AppVersion appVersion = newAppVersion(70L, 1);
+
+        when(appVersionService.fetchAppVersion(APP, 1)).thenReturn(Optional.of(appVersion));
+        when(appNeedFillings.getMissingNeedDTOs(any(), any())).thenReturn(
+            List.of(
+                new MissingNeedDTO(
+                    "table", "orders", "need-hash", Map.of("tableName", "orders"), "table orders", "customer")));
+
+        execute(VIEWER, "query { appMissingNeeds(appInstanceId: \"30\", projectVersion: 1) { linkColumn } }")
+            .path("appMissingNeeds[0].linkColumn")
+            .entity(String.class)
+            .isEqualTo("customer");
+    }
+
+    @Test
+    void testAppDraftShowsTheLinksOfATableNeed() {
+        App app = appService.getApp(APP);
+
+        app.setNeeds(
+            new AppNeeds(
+                Map.of(),
+                Map.of(
+                    "orders",
+                    new TableNeed(
+                        "orders", Map.of("customer", ColumnType.LINK), Set.of(AppDataTableOperation.READ), null,
+                        List.of(), Map.of(),
+                        Map.of(
+                            "customer",
+                            new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")))),
+                Map.of(), Map.of()));
+
+        GraphQlTester.Response response = execute(
+            WORKSPACE_ADMIN,
+            "query { appDraft(appId: \"10\") { needs { tables { links { column tableName columns { name type } " +
+                "labelColumn } } } } }");
+
+        response.path("appDraft.needs.tables[0].links[0].column")
+            .entity(String.class)
+            .isEqualTo("customer");
+        response.path("appDraft.needs.tables[0].links[0].tableName")
+            .entity(String.class)
+            .isEqualTo("customers");
+        response.path("appDraft.needs.tables[0].links[0].columns[0].name")
+            .entity(String.class)
+            .isEqualTo("name");
+        response.path("appDraft.needs.tables[0].links[0].labelColumn")
+            .entity(String.class)
+            .isEqualTo("name");
+    }
+
+    @Test
+    void testUpdateAppNeedsAcceptsLinks() {
+        String document = """
+            mutation {
+                updateAppNeeds(appId: "10", needs: {workflows: [], connections: [], apiCollections: [], tables: [{
+                    key: "orders", tableName: "orders", columns: [{name: "customer", type: LINK}], operations: [READ],
+                    writableColumns: [], serverSetValues: [], links: [{
+                        column: "customer", tableName: "customers", columns: [{name: "name", type: STRING}],
+                        labelColumn: "name"
+                    }]
+                }]}) {
+                    appId
+                }
+            }
+            """;
+
+        App app = appService.getApp(APP);
+
+        app.setKind(AppKind.BYTECHEF);
+
+        ArgumentCaptor<AppNeeds> needsCaptor = ArgumentCaptor.forClass(AppNeeds.class);
+
+        when(appService.updateNeeds(eq(APP), needsCaptor.capture())).thenReturn(app);
+        when(appService.acceptNeeds(APP)).thenReturn(app);
+
+        execute(WORKSPACE_ADMIN, document)
+            .errors()
+            .verify();
+
+        AppNeeds needs = needsCaptor.getValue();
+
+        TableNeed tableNeed = needs.tables()
+            .get("orders");
+
+        assertThat(tableNeed.links())
+            .containsExactly(
+                Map.entry("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
     }
 
     @Test

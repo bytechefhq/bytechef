@@ -22,17 +22,23 @@ public record ByteChefAppPlanReviewDTO(
     List<String> problems, @Nullable String projectName, Map<String, String> tableNames,
     Map<String, String> workflowNames, Map<String, List<String>> triggeredWorkflowNames,
     List<String> changes, List<String> builtWorkflowKeys, boolean planPublishOpen,
-    boolean planDeploymentOpen) {
+    boolean planDeploymentOpen, List<PlanLink> links) {
 
     public ByteChefAppPlanReviewDTO withBuiltWorkflowKeys(List<String> builtWorkflowKeys) {
         return new ByteChefAppPlanReviewDTO(
             problems, projectName, tableNames, workflowNames, triggeredWorkflowNames, changes, builtWorkflowKeys,
-            planPublishOpen, planDeploymentOpen);
+            planPublishOpen, planDeploymentOpen, links);
     }
 
     public ByteChefAppPlanReviewDTO withOpenPlanSteps(boolean planPublishOpen, boolean planDeploymentOpen) {
         return new ByteChefAppPlanReviewDTO(
             problems, projectName, tableNames, workflowNames, triggeredWorkflowNames, changes, builtWorkflowKeys,
-            planPublishOpen, planDeploymentOpen);
+            planPublishOpen, planDeploymentOpen, links);
+    }
+
+    @SuppressFBWarnings("EI")
+    public record PlanLink(
+        String key, String column, String tableName, List<String> columns, String labelColumn, boolean writable,
+        boolean blocksDeletes) {
     }
 }

@@ -27,12 +27,14 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,6 +92,14 @@ class AppDraftApiControllerIntTest {
             "apiCollections": {}
           },
           "accept": ACCEPT
+        }
+        """;
+
+    private static final String LINKS = """
+        "columns": {"customer": "link", "product": "LINK"},
+        "links": {
+          "product": {"tableName": "products", "columns": {"title": "STRING"}, "labelColumn": "title"},
+          "customer": {"tableName": "customers", "columns": {"name": "string"}, "labelColumn": "name"}
         }
         """;
 
@@ -191,6 +201,73 @@ class AppDraftApiControllerIntTest {
     }
 
     @Test
+    void testUpdateAppNeedsKeepsTheLinks() throws Exception {
+        when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
+
+        mockMvc
+            .perform(
+                put("/v1/apps/1/draft/needs").header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(linkedNeedsBody("", "")))
+            .andExpect(status().isOk());
+
+        TableNeed expectedNeed = linkedNeed();
+
+        verify(appDraftFacade).updateNeeds(
+            1L, new AppNeeds(Map.of(), Map.of("orders", expectedNeed), Map.of(), Map.of()),
+            NeedsAcceptance.LEAVE_UNACCEPTED);
+    }
+
+    @ParameterizedTest(name = "{2}")
+    @CsvSource(delimiter = '|', textBlock = """
+        "name": "string" | "name": null    | The link column 'customer' lists 'name' without a type
+        "name": "string" | "name": "money" | The link column 'customer' lists 'name' with the unknown type 'money'
+        "customer": {"tableName": "customers", "columns": {"name": "string"}, "labelColumn": "name"} \
+        | "customer": null | The link column 'customer' of table 'orders' has an empty entry in links
+        """)
+    void testUpdateAppNeedsWithALinkThatIsNotValidIs400(String valid, String invalid, String message)
+        throws Exception {
+
+        mockMvc
+            .perform(
+                put("/v1/apps/1/draft/needs").header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(linkedNeedsBody(valid, invalid)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("APP_NEEDS_INVALID"))
+            .andExpect(jsonPath("$.message").value(message));
+
+        verifyNoInteractions(appDraftFacade);
+    }
+
+    @Test
+    void testGetAppDraftReturnsTheLinks() throws Exception {
+        AppNeeds needs = new AppNeeds(Map.of(), Map.of("orders", linkedNeed()), Map.of(), Map.of());
+
+        when(appDraftFacade.getDraft(1L)).thenReturn(
+            new AppDraftDTO(
+                1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, null, false, null, false, null,
+                null, null, null));
+
+        mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.needs.tables.orders.links.customer.tableName").value("customers"))
+            .andExpect(jsonPath("$.needs.tables.orders.links.customer.columns.name").value("STRING"))
+            .andExpect(jsonPath("$.needs.tables.orders.links.customer.labelColumn").value("name"))
+            .andExpect(jsonPath("$.needs.tables.orders.links.product.tableName").value("products"));
+    }
+
+    @Test
+    void testGetAppDraftOfANeedWithoutLinksHasEmptyLinks() throws Exception {
+        when(appDraftFacade.getDraft(1L)).thenReturn(draftDto());
+
+        mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.needs.tables.orders.tableName").value("orders"))
+            .andExpect(jsonPath("$.needs.tables.orders.links").value(new LinkedHashMap<>()));
+    }
+
+    @Test
     void testUpdateAppNeedsReadsNullListsAsEmpty() throws Exception {
         when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
 
@@ -271,6 +348,20 @@ class AppDraftApiControllerIntTest {
             .replace("PROJECT_UUID", PROJECT_UUID);
 
         return body.replace("ACCEPT", String.valueOf(accept));
+    }
+
+    private static TableNeed linkedNeed() {
+        return new TableNeed(
+            "orders", Map.of("customer", ColumnType.LINK, "product", ColumnType.LINK), Set.of(), null, List.of(),
+            Map.of(),
+            Map.of(
+                "customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name"),
+                "product", new LinkNeed("products", Map.of("title", ColumnType.STRING), "title")));
+    }
+
+    private static String linkedNeedsBody(String valid, String invalid) {
+        return "{\"needs\": {\"tables\": {\"orders\": {\"tableName\": \"orders\", " + LINKS.replace(valid, invalid) +
+            "}}}}";
     }
 
     private static AppDraftDTO draftDto() {

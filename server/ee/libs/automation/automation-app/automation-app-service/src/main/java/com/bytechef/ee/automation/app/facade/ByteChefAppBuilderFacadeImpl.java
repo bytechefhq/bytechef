@@ -32,13 +32,18 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.facade.ByteChefAppWorkflowDeployer.OpenPlanSteps;
 import com.bytechef.ee.automation.app.facade.ByteChefAppWorkflowDeployer.WorkflowDeployment;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
@@ -63,6 +68,8 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -78,6 +85,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -111,6 +119,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private final AppProjectAccess appProjectAccess;
     private final AppService appService;
     private final ByteChefAppDraftFiles byteChefAppDraftFiles;
+    private final ByteChefAppPlanLinks byteChefAppPlanLinks;
     private final ByteChefAppPlanNeeds byteChefAppPlanNeeds;
     private final ByteChefAppPlanReviewer byteChefAppPlanReviewer;
     private final ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer;
@@ -148,6 +157,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         this.appService = appService;
         this.byteChefAppDraftFiles = new ByteChefAppDraftFiles(
             assetFileServiceProvider, assetFileSystemFacadeProvider);
+        this.byteChefAppPlanLinks = new ByteChefAppPlanLinks(dataTableServiceProvider);
         this.byteChefAppPlanNeeds = new ByteChefAppPlanNeeds(projectDeploymentService, projectService);
         this.byteChefAppPlanReviewer = byteChefAppPlanReviewer;
         this.byteChefAppWorkflowDeployer = byteChefAppWorkflowDeployer;
@@ -169,10 +179,10 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             appService.lockProject(plannedProjectId);
         }
 
-        checkPlan(workspaceId, null, ByteChefAppCurrentPlan.empty(), plan);
+        ByteChefAppPlanReviewDTO review = checkPlan(workspaceId, null, ByteChefAppCurrentPlan.empty(), plan);
 
         ByteChefAppPlanDTO builtPlan = ByteChefAppPlanNeeds.toBuiltPlan(
-            plan, createDataTables(workspaceId, plan.tables()));
+            plan, createDataTables(workspaceId, plan.tables(), review.links()));
 
         long projectId = plannedProjectId == null ? createProject(workspaceId, plan.name()) : plannedProjectId;
 
@@ -192,6 +202,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             createdApp,
             new AppBuilderPlan(
                 appId, JsonUtils.write(builtPlan), plannedProjectId == null, getWorkflowUuids(project)));
+
+        byteChefAppPlanLinks.checkTargets(workspaceId, builtPlan.tables());
 
         return toState(createdApp, appBuilderPlan);
     }
@@ -296,7 +308,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         if (!isStartedFrom(currentPlan, expectedPlanSha256)) {
             return new ByteChefAppPlanReviewDTO(
                 List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of(), List.of(), false,
-                false);
+                false, List.of());
         }
 
         ByteChefAppPlanDTO changedPlan = currentPlan.withBuiltWorkflows(plan);
@@ -335,10 +347,10 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         ByteChefAppPlanDTO changedPlan = currentPlan.withBuiltWorkflows(plan);
 
-        checkPlan(app.getWorkspaceId(), app, currentPlan, changedPlan);
+        ByteChefAppPlanReviewDTO review = checkPlan(app.getWorkspaceId(), app, currentPlan, changedPlan);
 
         ByteChefAppPlanDTO builtPlan = ByteChefAppPlanNeeds.toBuiltPlan(
-            changedPlan, createDataTables(app.getWorkspaceId(), changedPlan.tables()));
+            changedPlan, createDataTables(app.getWorkspaceId(), changedPlan.tables(), review.links()));
 
         Project project = projectService.getProject(app.getProjectId());
 
@@ -357,10 +369,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         App changedApp = appService.getApp(appId);
 
-        return toState(changedApp, savePlan(changedApp, appBuilderPlan));
+        AppBuilderPlan savedAppBuilderPlan = savePlan(changedApp, appBuilderPlan);
+
+        byteChefAppPlanLinks.checkTargets(app.getWorkspaceId(), builtPlan.tables());
+
+        return toState(changedApp, savedAppBuilderPlan);
     }
 
-    private void checkPlan(
+    private ByteChefAppPlanReviewDTO checkPlan(
         long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
 
         ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
@@ -369,15 +385,21 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         List<String> problems = review.problems();
 
         if (!problems.isEmpty()) {
-            throw new ConfigurationException(
-                "The plan cannot be built. " + String.join("; ", problems), AppErrorType.APP_PLAN_INVALID);
+            byteChefAppPlanLinks.checkTargets(workspaceId, plan.tables());
+
+            throw newPlanException("The plan cannot be built. " + String.join("; ", problems));
         }
+
+        return review;
     }
 
-    private long createDataTable(long workspaceId, PlannedTable table) {
+    private long createDataTable(
+        long workspaceId, PlannedTable table, List<PlanLink> links, Map<String, Long> dataTableIds) {
+
         List<ColumnSpec> columnSpecs = table.newColumns()
             .stream()
-            .map(column -> new ColumnSpec(column.name(), column.type()))
+            .map(column -> new ColumnSpec(
+                column.name(), column.type(), toLinkSpec(table.key(), column, links, dataTableIds)))
             .toList();
 
         WorkspaceDataTableFacade workspaceDataTableFacade = workspaceDataTableFacadeProvider.getObject();
@@ -386,17 +408,19 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             table.newTableName(), "", columnSpecs, workspaceId, Environment.DEVELOPMENT.ordinal());
     }
 
-    private Map<String, Long> createDataTables(long workspaceId, List<PlannedTable> tables) {
+    private Map<String, Long> createDataTables(long workspaceId, List<PlannedTable> tables, List<PlanLink> links) {
         Map<String, Long> dataTableIds = new LinkedHashMap<>();
 
         for (PlannedTable table : tables) {
             Long dataTableId = table.dataTableId();
 
-            if (dataTableId == null) {
-                dataTableId = createDataTable(workspaceId, table);
+            if (dataTableId != null) {
+                dataTableIds.put(table.key(), dataTableId);
             }
+        }
 
-            dataTableIds.put(table.key(), dataTableId);
+        for (PlannedTable table : ByteChefAppPlanLinks.getCreationOrder(tables)) {
+            dataTableIds.put(table.key(), createDataTable(workspaceId, table, links, dataTableIds));
         }
 
         return dataTableIds;
@@ -460,10 +484,12 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         Map<String, Long> previousTableIds = previousChoices.tableIds();
         Map<String, ?> confirmedTables = confirmedNeeds.tables();
+        Set<String> missingTableKeys = getMissingTableKeys(preview, plan);
         Map<String, Long> tableIds = new HashMap<>(choices.tableIds());
 
         tableIds.entrySet()
             .removeIf(entry -> confirmedTables.containsKey(entry.getKey()) &&
+                !missingTableKeys.contains(entry.getKey()) &&
                 Objects.equals(previousTableIds.get(entry.getKey()), entry.getValue()));
 
         Map<String, Long> projectDeploymentIds = new HashMap<>(choices.projectDeploymentIds());
@@ -569,7 +595,20 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
             DataTableInfo dataTableInfo = getDataTableInfo(dataTableId);
 
-            tableNeeds.put(table.key(), ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, currentPlan));
+            List<String> problems = new ArrayList<>();
+
+            Map<String, ResolvedLink> links = byteChefAppPlanLinks.resolve(
+                project.getWorkspaceId(), currentPlan, plan.tables(), table, dataTableInfo, problems);
+
+            if (!problems.isEmpty()) {
+                byteChefAppPlanLinks.checkTargets(project.getWorkspaceId(), plan.tables());
+
+                throw newPlanException(
+                    "The plan cannot be built. Data table '%s': %s".formatted(
+                        table.key(), String.join("; ", problems)));
+            }
+
+            tableNeeds.put(table.key(), ByteChefAppPlanNeeds.toTableNeed(table, dataTableInfo, links, currentPlan));
         }
 
         AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
@@ -622,7 +661,26 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             new ConfirmedNeeds(
                 availableWorkflows, confirmedNeeds.tables(), confirmedNeeds.connections(),
                 confirmedNeeds.apiCollections()),
-            acceptedNeeds, UUID.fromString(project.getUuid()));
+            acceptedNeeds, UUID.fromString(project.getUuid()), preview.getWorkspaceId(), preview.getEnvironmentId());
+    }
+
+    private Set<String> getMissingTableKeys(AppInstance preview, ByteChefAppPlanDTO plan) {
+        boolean hasLinks = plan.tables()
+            .stream()
+            .anyMatch(table -> !table.links()
+                .isEmpty());
+
+        if (!hasLinks) {
+            return Set.of();
+        }
+
+        App app = appService.getApp(preview.getAppId());
+
+        return appNeedFillings.getMissingNeedDTOs(preview, ByteChefAppCurrentPlan.getAcceptedNeeds(app))
+            .stream()
+            .filter(missingNeed -> AppNeedFillings.TABLE.equals(missingNeed.kind()))
+            .map(MissingNeedDTO::key)
+            .collect(Collectors.toSet());
     }
 
     private static List<NeededTable> getNeededTables(AppNeeds acceptedNeeds) {
@@ -638,7 +696,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             neededTables.add(
                 new NeededTable(
                     entry.getKey(), tableNeed.tableName(), tableNeed.columns(), tableNeed.operations(),
-                    tableNeed.ownerColumn(), tableNeed.writableColumns(), List.copyOf(serverSetValues.keySet())));
+                    tableNeed.ownerColumn(), tableNeed.writableColumns(), List.copyOf(serverSetValues.keySet()),
+                    tableNeed.links()));
         }
 
         return neededTables;
@@ -1012,6 +1071,30 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             getMissingNeeds(app, preview, acceptedNeeds), draftAccepted, app.areNeedsAccepted(),
             app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed,
             openPlanSteps.publishOpen(), openPlanSteps.deploymentOpen());
+    }
+
+    private static @Nullable LinkSpec toLinkSpec(
+        String key, PlannedColumn column, List<PlanLink> links, Map<String, Long> dataTableIds) {
+
+        PlannedLinkTarget linkTarget = column.linkTo();
+
+        if (linkTarget == null) {
+            return null;
+        }
+
+        PlanLink link = links.stream()
+            .filter(planLink -> Objects.equals(planLink.key(), key))
+            .filter(planLink -> Objects.equals(planLink.column(), column.name()))
+            .findFirst()
+            .orElseThrow();
+
+        Long targetDataTableId = linkTarget.dataTableId();
+
+        if (targetDataTableId == null) {
+            targetDataTableId = Objects.requireNonNull(dataTableIds.get(linkTarget.tableKey()), "targetDataTableId");
+        }
+
+        return new LinkSpec(targetDataTableId, LinkDeleteRule.BLOCK, link.labelColumn());
     }
 
     private static ByteChefAppSummaryDTO toSummary(App app, @Nullable AppBuilderPlan appBuilderPlan) {

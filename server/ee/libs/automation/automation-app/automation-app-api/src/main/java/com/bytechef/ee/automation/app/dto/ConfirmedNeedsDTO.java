@@ -23,6 +23,6 @@ public record ConfirmedNeedsDTO(long appInstanceId, List<ConfirmedNeedDTO> needs
     @SuppressFBWarnings("EI")
     public record ConfirmedNeedDTO(
         String kind, String key, String needHash, Map<String, ?> need, @Nullable Long fillingId,
-        boolean usedByLiveVersion, boolean coveredByOtherRow) {
+        boolean usedByLiveVersion, boolean coveredByOtherRow, List<String> movedLinkColumns) {
     }
 }

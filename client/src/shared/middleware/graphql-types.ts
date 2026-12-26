@@ -813,6 +813,7 @@ export type AppConfirmedNeed = {
   fillingId?: Maybe<Scalars['ID']['output']>;
   key: Scalars['String']['output'];
   kind: AppNeedKind;
+  movedLinkColumns: Array<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
   usedByLiveVersion: Scalars['Boolean']['output'];
@@ -859,6 +860,7 @@ export type AppDataTableNeed = {
   __typename?: 'AppDataTableNeed';
   columns: Array<AppDataTableNeedColumn>;
   key: Scalars['String']['output'];
+  links: Array<AppDataTableNeedLink>;
   operations: Array<AppDataTableOperation>;
   ownerColumn?: Maybe<Scalars['String']['output']>;
   serverSetValues: Array<AppServerSetValue>;
@@ -880,11 +882,27 @@ export type AppDataTableNeedColumnInput = {
 export type AppDataTableNeedInput = {
   columns: Array<AppDataTableNeedColumnInput>;
   key: Scalars['String']['input'];
+  links?: InputMaybe<Array<AppDataTableNeedLinkInput>>;
   operations: Array<AppDataTableOperation>;
   ownerColumn?: InputMaybe<Scalars['String']['input']>;
   serverSetValues: Array<AppServerSetValueInput>;
   tableName: Scalars['String']['input'];
   writableColumns: Array<Scalars['String']['input']>;
+};
+
+export type AppDataTableNeedLink = {
+  __typename?: 'AppDataTableNeedLink';
+  column: Scalars['String']['output'];
+  columns: Array<AppDataTableNeedColumn>;
+  labelColumn: Scalars['String']['output'];
+  tableName: Scalars['String']['output'];
+};
+
+export type AppDataTableNeedLinkInput = {
+  column: Scalars['String']['input'];
+  columns: Array<AppDataTableNeedColumnInput>;
+  labelColumn: Scalars['String']['input'];
+  tableName: Scalars['String']['input'];
 };
 
 export enum AppDataTableOperation {
@@ -978,6 +996,7 @@ export type AppInstance = {
   inVersion: Scalars['Boolean']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  movedLinks: Array<AppMovedLink>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
   projectDeploymentId?: Maybe<Scalars['ID']['output']>;
@@ -1023,8 +1042,15 @@ export type AppMissingNeed = {
   key: Scalars['String']['output'];
   kind: AppNeedKind;
   label: Scalars['String']['output'];
+  linkColumn?: Maybe<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
+};
+
+export type AppMovedLink = {
+  __typename?: 'AppMovedLink';
+  key: Scalars['String']['output'];
+  linkColumn: Scalars['String']['output'];
 };
 
 export type AppNeedChoiceInput = {
@@ -1647,6 +1673,7 @@ export type ByteChefAppNeededTable = {
   __typename?: 'ByteChefAppNeededTable';
   columns: Array<AppDataTableNeedColumn>;
   key: Scalars['String']['output'];
+  links: Array<AppDataTableNeedLink>;
   operations: Array<AppDataTableOperation>;
   ownerColumn?: Maybe<Scalars['String']['output']>;
   serverSetColumns: Array<Scalars['String']['output']>;
@@ -1662,10 +1689,22 @@ export type ByteChefAppNeededWorkflow = {
   outputSchema?: Maybe<Scalars['String']['output']>;
 };
 
+export type ByteChefAppPlanLink = {
+  __typename?: 'ByteChefAppPlanLink';
+  blocksDeletes: Scalars['Boolean']['output'];
+  column: Scalars['String']['output'];
+  columns: Array<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  labelColumn: Scalars['String']['output'];
+  tableName: Scalars['String']['output'];
+  writable: Scalars['Boolean']['output'];
+};
+
 export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
   builtWorkflowKeys: Array<Scalars['String']['output']>;
   changes: Array<Scalars['String']['output']>;
+  links: Array<ByteChefAppPlanLink>;
   planDeploymentOpen: Scalars['Boolean']['output'];
   planPublishOpen: Scalars['Boolean']['output'];
   problems: Array<Scalars['String']['output']>;

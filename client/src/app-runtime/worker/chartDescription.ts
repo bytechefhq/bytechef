@@ -7,7 +7,17 @@ import {
     sortColumnValues,
 } from './chartCategories';
 import {OTHER_COLOR, holdColors, takeColors} from './chartColors';
-import {type ColumnValueI, isWithoutValue, listColumnValues, readColumnValue, readField} from './chartColumns';
+import {
+    type ColumnValueI,
+    type NamedValueI,
+    isWithoutValue,
+    listColumnValues,
+    readColumnValue,
+    readField,
+    toLinkedGroups,
+    toLinkedRows,
+    toShownLabels,
+} from './chartColumns';
 import {
     ChartMistakeError,
     type ChartOptionsI,
@@ -23,6 +33,7 @@ import {
     readSummary,
     toNumber,
 } from './chartOptions';
+import {cutText} from './cutText';
 import {getErrorMessage} from './errors';
 import {NOT_ALL_GROUPS_NOTE, findNote} from './summaries';
 
@@ -31,15 +42,14 @@ import type {ChartDescriptionType, SummaryUnitType} from './protocol';
 export {ChartMistakeError};
 export type {ChartOptionsI};
 
-interface SeriesI {
+interface SeriesI extends NamedValueI {
     isOther?: boolean;
     key: string;
-    label: string;
     values: (number | null)[];
 }
 
 interface ShapeI {
-    categories: string[];
+    categories: NamedValueI[];
     colorGroup: string;
     series: SeriesI[];
 }
@@ -163,13 +173,15 @@ function createDescription(
 
     const colors = takeColors(colorGroup, colorKeys);
 
+    const seriesLabels = toShownLabels(series, MAXIMUM_LABEL_LENGTH);
+
     const description: ChartDescriptionType = {
-        categories: categories.map((category) => cutText(category, MAXIMUM_LABEL_LENGTH)),
+        categories: toShownLabels(categories, MAXIMUM_LABEL_LENGTH),
         format: readFormat(options.format),
         ...toNote(notes),
-        series: series.map(({isOther, label, values}, index) => ({
+        series: series.map(({isOther, values}, index) => ({
             color: isOther ? OTHER_COLOR : colors[index],
-            label: cutText(label, MAXIMUM_LABEL_LENGTH),
+            label: seriesLabels[index],
             values,
         })),
         title: cutText(options.title, MAXIMUM_TEXT_LENGTH),
@@ -179,16 +191,6 @@ function createDescription(
     colorsByDescription.set(description, [colorGroup, colorKeys]);
 
     return description;
-}
-
-function cutText(text: string, maximumLength: number) {
-    if (text.length <= maximumLength) {
-        return text;
-    }
-
-    const cut = text.slice(0, maximumLength);
-
-    return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 function describePie(
@@ -225,7 +227,7 @@ function describePie(
 
     const shownSeries: SeriesI[] = slices
         .slice(0, shownCount)
-        .map(({key, label, size}) => ({key, label, values: [size]}));
+        .map(({key, label, linkId, size}) => ({key, label, linkId, values: [size]}));
 
     const otherSlices = slices.slice(shownCount);
 
@@ -237,21 +239,22 @@ function describePie(
 
     return createDescription(
         options,
-        {categories: [getSeriesLabel(series[0])], colorGroup: toColorGroup(x), series: shownSeries},
+        {categories: [{label: getSeriesLabel(series[0])}], colorGroup: toColorGroup(x), series: shownSeries},
         notes
     );
 }
 
-function describeRows(rows: ChartRowType[], options: ChartOptionsI): ChartDescriptionType {
-    checkRows(rows, options);
+function describeRows(data: ChartRowType[], options: ChartOptionsI): ChartDescriptionType {
+    checkRows(data, options);
 
-    if (rows.length === 0) {
+    if (data.length === 0) {
         return createMessage(options, NOTHING_MESSAGE);
     }
 
     const {series, splitBy, type, x} = options;
 
-    const note = findNote(rows);
+    const note = findNote(data);
+    const rows = toLinkedRows(data, splitBy ? [x, splitBy] : [x]);
 
     const notes = note ? [note] : [];
 
@@ -266,7 +269,7 @@ function describeRows(rows: ChartRowType[], options: ChartOptionsI): ChartDescri
     return createDescription(
         options,
         {
-            categories: rows.map((row) => readColumnValue(row, x).label),
+            categories: rows.map((row) => readColumnValue(row, x)),
             colorGroup: SERIES_COLOR_GROUP,
             series: series.map((entry) => ({
                 key: entry.key,
@@ -312,11 +315,12 @@ function describeSplitRows(
     return createDescription(
         options,
         {
-            categories: categories.map(({label}) => label),
+            categories,
             colorGroup: toColorGroup(splitBy),
             series: splitValues.map((splitValue) => ({
                 key: splitValue.key,
                 label: splitValue.label,
+                linkId: splitValue.linkId,
                 values: categories.map((category) => cells.get(toCellKey(category, splitValue)) ?? null),
             })),
         },
@@ -330,20 +334,21 @@ function describeSummary(
     options: ChartOptionsI,
     locale?: string
 ): ChartDescriptionType {
-    const groups = Array.isArray(summary.groups) ? summary.groups : [];
-
     const rememberedSummary = readSummary(summary.groups, options);
 
-    if (groups.length === 0) {
+    if (!Array.isArray(summary.groups) || summary.groups.length === 0) {
         return createMessage(options, stateTexts[0] || NOTHING_MESSAGE);
     }
 
     const {
         isTruncated,
+        linkColumns,
         query,
         query: {measures},
     } = rememberedSummary;
     const {series, splitBy, type, x} = options;
+
+    const groups = toLinkedGroups(summary.groups, linkColumns);
 
     const unit = findUnit(groups, x, rememberedSummary);
 
@@ -403,6 +408,7 @@ function describeSummary(
         return {
             key,
             label,
+            linkId: splitValue?.linkId,
             values: allCategories.map((category) => {
                 const group = cells.get(toCellKey(category, splitValue));
 
@@ -418,7 +424,7 @@ function describeSummary(
     return createDescription(
         options,
         {
-            categories: allCategories.map(({label}) => label),
+            categories: allCategories,
             colorGroup: splitBy ? toColorGroup(splitBy) : SERIES_COLOR_GROUP,
             series: allSeries.length > MAXIMUM_SERIES ? addUpOthers(allSeries) : allSeries,
         },

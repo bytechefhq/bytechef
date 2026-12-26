@@ -1,7 +1,7 @@
 import {AppNeedKind} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
-import {describeMissingAppNeed, fromConfirmedAppNeed, toRecord} from '../appDeployedNeeds';
+import {describeMissingAppNeed, fromConfirmedAppNeed, getMissingNeedLinkTexts, toRecord} from '../appDeployedNeeds';
 
 describe('appDeployedNeeds', () => {
     it('describes a missing need with its key in quotes', () => {
@@ -29,12 +29,65 @@ describe('appDeployedNeeds', () => {
                     {name: 'quantity', type: 'INTEGER'},
                 ],
                 key: '',
+                links: [],
                 operations: ['READ', 'UPDATE'],
                 ownerColumn: null,
                 serverSetValues: [{column: 'updated', type: 'NOW', value: null}],
                 tableName: 'stock',
                 writableColumns: ['quantity'],
             },
+        });
+    });
+
+    describe('with a link column', () => {
+        const storedNeed = {
+            columns: {customer: 'LINK'},
+            links: {customer: {columns: {city: 'STRING', name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+            operations: ['READ'],
+            tableName: 'requests',
+            writableColumns: [],
+        };
+
+        const missingNeed = {
+            key: 'requests',
+            kind: AppNeedKind.Table,
+            label: 'table requests',
+            linkColumn: null,
+            need: storedNeed,
+            needHash: 'hash',
+        };
+
+        const readText = {
+            text: "With each row, the app also shows name and city of its entry in 'customers' (column 'customer').",
+            warning: false,
+        };
+
+        it('keeps the links of the stored need', () => {
+            expect(fromConfirmedAppNeed(AppNeedKind.Table, storedNeed).need).toMatchObject({
+                links: [
+                    {
+                        column: 'customer',
+                        columns: [
+                            {name: 'city', type: 'STRING'},
+                            {name: 'name', type: 'STRING'},
+                        ],
+                        labelColumn: 'name',
+                        tableName: 'customers',
+                    },
+                ],
+            });
+        });
+
+        it('says what the links of a missing need open, and first that a link moved', () => {
+            expect(getMissingNeedLinkTexts(missingNeed)).toEqual([readText]);
+            expect(getMissingNeedLinkTexts({...missingNeed, linkColumn: 'customer'})).toEqual([
+                {
+                    text: "The column 'customer' no longer links to the table it was confirmed for. If it links to a table with another name, or to none, change the app first.",
+                    warning: true,
+                },
+                readText,
+            ]);
+            expect(getMissingNeedLinkTexts({...missingNeed, kind: AppNeedKind.Workflow, need: {}})).toEqual([]);
         });
     });
 

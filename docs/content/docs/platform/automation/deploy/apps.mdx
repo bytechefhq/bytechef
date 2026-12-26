@@ -140,6 +140,31 @@ it in the App Portal when they select that environment.
 You can also edit the source file yourself in **Files**. The assistant then waits: review the change in the app's tab and
 click **Accept** before you ask for more.
 
+### Linked data tables in an app
+
+When a column of a data table links to another table, an app that runs in ByteChef can use the link. For example, a
+request can show the name and the city of its customer, and a person can choose the customer from a list with a search.
+Ask the assistant for it in the chat.
+
+The app sees only the columns of the linked table that its needs name. The plan card, the **Preview** tab and the dialog
+where you confirm the needs say what that means, for example:
+
+- *With each row, the app also shows name and city of its entry in 'customers' (column 'customer').*
+- *Everyone who can use the app can search and see every entry in 'customers' (name, city), to choose one.* This appears
+  when people can choose the entry in the app.
+
+<Callout title="A choice shows the whole list" type="warn">
+    When people can choose a customer in the app, they can find **all** customers, also when the app shows them only
+    their own requests. Confirm it only if everyone who can use the app may see these columns of every row.
+</Callout>
+
+- A list shows the first 50 entries. Type to find the others.
+- An entry that is in use can't be deleted: *This row is still used by other data and cannot be deleted.* For a link
+  that is set to clear itself instead, the app can't delete rows of the linked table at all.
+- When someone changes the link to point to another table, the app stops showing the data and shows an error. The
+  deployment names the column and says who can confirm the needs again. The **Preview** tab names the column too. If the
+  new table has another name, change the app first.
+
 ### Links and downloads in an app
 
 An app that runs in ByteChef can link to other websites and to email addresses, and it can prepare files. Ask the
@@ -179,8 +204,9 @@ chat.
 
 - If the app shows people only their own rows, the totals cover only their own rows too.
 - An app can count rows, add up numbers, and show an average, a smallest and a largest value. It can do this for all
-  rows, or per day, week, month, quarter, year or value of a column (not a link to another table). Weeks start on
-  Monday.
+  rows, or per day, week, month, quarter, year or value of a column. Weeks start on Monday.
+- For a column that links to another table, such as the customer of a request, each linked row has its own total. When
+  two have the same name, a chart adds the id: *smith (58)*.
 - Days and months follow the time zone of your browser. The same request can count for November for one person and for
   December for another. If ByteChef does not know your time zone, it uses UTC. A column that holds only a date is the
   same for everyone.
@@ -223,8 +249,8 @@ A line below a chart can tell you that something is missing:
 A pie that misses groups shows only the text and no slices, because the shares would be wrong.
 
 One chart shows at most 500 groups and 2,000 values. A chart over time that has more usually shows the newest ones.
-Other charts show a sentence instead. All charts of an app together show at most 50 charts and 10,000 values. For a
-chart above that, a sentence appears in its place, and the rest of the app goes on.
+Other charts show a sentence instead. An app shows at most 50 charts at the same time, with 10,000 values in total. For
+a chart above that, a sentence appears in its place, and the rest of the app goes on.
 
 ## The app page
 
@@ -268,7 +294,8 @@ The needs of the app's draft, one per key:
 - An **API collection** need names the collection and the endpoints the app may call. An endpoint that is not named cannot
   be called, and a need without endpoints allows none.
 - A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
-  and the row's `id`.
+  and the row's `id`. For a column that links to another table, the need also names the columns of that table the app
+  may show, and the one it shows as the name.
 - A **workflow** need names the Call-workflow workflow the app starts.
 
 **Save and accept needs** saves the needs and accepts them in one step.

@@ -155,7 +155,9 @@ class AppPreviewApiControllerIntTest {
         return new ConfirmedNeedsDTO(
             30L,
             List.of(
-                new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false),
-                new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false)));
+                new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false,
+                    List.of()),
+                new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false,
+                    List.of("customer"))));
     }
 }

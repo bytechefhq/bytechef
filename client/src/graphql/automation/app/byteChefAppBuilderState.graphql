@@ -18,6 +18,15 @@ query byteChefAppBuilderState($appId: ID!) {
             ownerColumn
             writableColumns
             serverSetColumns
+            links {
+                column
+                tableName
+                columns {
+                    name
+                    type
+                }
+                labelColumn
+            }
         }
         workflows {
             key

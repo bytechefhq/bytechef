@@ -11,6 +11,7 @@ import useProjectDeploymentApps, {
     ProjectDeploymentRefI,
 } from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import {describeMissingAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {describeConfirmAgain, describeMovedTableLinks} from '@/pages/automation/apps/utils/appLinkTexts';
 import {toLaunchableUrl} from '@/pages/automation/portal/utils';
 import {
     AppDeploymentProviderType,
@@ -207,7 +208,7 @@ const ProjectDeploymentAppRow = ({
             return {retryable: false, text: 'Not in this version'};
         }
 
-        if (missingNeeds.length > 0) {
+        if (!appInstance.enabled && missingNeeds.length > 0) {
             return {
                 retryable: false,
                 text: `Needs setup: ${missingNeeds.map(describeMissingAppNeed).join(', ')}`,
@@ -253,6 +254,8 @@ const ProjectDeploymentAppRow = ({
 
     const launchUrl = getAppInstanceLaunchUrl(appInstance, projectDeployment);
 
+    const linkMoved = appInstance.enabled && appInstance.inVersion && appInstance.movedLinks.length > 0;
+
     return (
         <li
             aria-label={appInstance.app.name}
@@ -280,10 +283,24 @@ const ProjectDeploymentAppRow = ({
                         {releaseStatus.errorMessage}
                     </span>
                 )}
+
+                {linkMoved && (
+                    <span className="text-xs break-words text-content-warning-primary">
+                        {[
+                            ...describeMovedTableLinks(appInstance.movedLinks),
+                            describeConfirmAgain(appInstance.environmentId, canManage),
+                        ].join(' ')}
+                    </span>
+                )}
             </div>
 
-            {missingNeeds.length > 0 && (
-                <Button label="Set up" onClick={() => setNeedsDialogOpen(true)} size="sm" variant="outline" />
+            {missingNeeds.length > 0 && (!linkMoved || canManage) && (
+                <Button
+                    label={linkMoved ? 'Confirm again' : 'Set up'}
+                    onClick={() => setNeedsDialogOpen(true)}
+                    size="sm"
+                    variant="outline"
+                />
             )}
 
             {releaseStatus.retryable && canDeploy && (

@@ -24,8 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 
@@ -55,6 +58,7 @@ import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -69,6 +73,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -89,6 +94,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -98,6 +104,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -375,6 +383,13 @@ class DataTableRowServiceIntTest {
     void testFindRowsContainsMatchesWildcardCharactersLiterally() {
         assertEquals(
             List.of(itemIds.get(3)), findItemIds(List.of(filter("title", Operation.CONTAINS, "%_")), null));
+    }
+
+    @Test
+    void testFindRowsSearchesForPlainText() {
+        DataTableRowSearchCases dataTableRowSearchCases = new DataTableRowSearchCases(dataTableRowService, rowsId);
+
+        dataTableRowSearchCases.verify();
     }
 
     @Test
@@ -861,6 +876,50 @@ class DataTableRowServiceIntTest {
         assertEquals(
             List.of(typedIds.get(0), typedIds.get(1)),
             findTypedIds(List.of(filter("price", Operation.NOT_EMPTY, null))));
+    }
+
+    @Test
+    void testErrorsAboutOneColumnNameTheStoredColumn() {
+        assertColumnException(
+            "title", "Value for column 'title' must be a single value, not a list or an object",
+            () -> dataTableRowService.insertRow(itemsId, Map.of("TITLE", List.of("a")), DEV_ENVIRONMENT_ID));
+        assertColumnException(
+            "amount", "Value 'abc' is not a valid integer for column 'amount'",
+            () -> dataTableRowService.updateRow(
+                itemsId, itemIds.getFirst(), Map.of("Amount", "abc"), DEV_ENVIRONMENT_ID));
+        assertColumnException(
+            "due", "Value '5' is not a valid date for column 'due'; use an ISO format such as 2026-01-31",
+            () -> findTypedIds(List.of(filter("DUE", Operation.EQUALS, 5))));
+        assertColumnException(
+            "due", "Value '2026-02-30' is not a valid date for column 'due'",
+            () -> findTypedIds(List.of(filter("Due", Operation.EQUALS, "2026-02-30"))));
+        assertColumnException(
+            "id", "Value 'abc' is not a valid integer for column 'id'",
+            () -> findItemIds(List.of(filter("ID", Operation.EQUALS, "abc")), null));
+        assertColumnException(
+            "amount", "Filter operation CONTAINS is only supported on text columns, but column 'amount' is INTEGER",
+            () -> findItemIds(List.of(filter("AMOUNT", Operation.CONTAINS, "1")), null));
+        assertColumnException(
+            "amount", "Filter on column 'amount' with operation BETWEEN has Value 9 after To Value 1",
+            () -> findItemIds(List.of(filter("Amount", Operation.BETWEEN, List.of(9, 1))), null));
+
+        DataTableRowSummary dataTableRowSummary = new DataTableRowSummary(
+            List.of(), List.of(new Measure("total", Function.SUM, "TITLE")), List.of(), 1, ZoneOffset.UTC);
+
+        assertColumnException(
+            "title", "The function SUM does not fit column 'title' of type STRING; it fits columns of type",
+            () -> dataTableRowService.summarizeRows(
+                itemsId, DataTableRowConditions.matchAll(), dataTableRowSummary, Duration.ofSeconds(10),
+                DEV_ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testErrorsThatListOtherColumnsAreNotAboutOneColumn() {
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class,
+            () -> findItemIds(List.of(filter("missing", Operation.EQUALS, "x")), null));
+
+        assertFalse(illegalArgumentException instanceof DataTableColumnException);
     }
 
     @Test
@@ -1753,6 +1812,15 @@ class DataTableRowServiceIntTest {
             .get("title"));
     }
 
+    private static void assertColumnException(String columnName, String messageStart, Executable executable) {
+        DataTableColumnException dataTableColumnException = assertThrows(DataTableColumnException.class, executable);
+
+        String message = dataTableColumnException.getMessage();
+
+        assertEquals(columnName, dataTableColumnException.getColumnName());
+        assertTrue(message.startsWith(messageStart), message);
+    }
+
     private static void assertMessageContains(String expectedMessagePart, Executable executable) {
         IllegalArgumentException illegalArgumentException = assertThrows(IllegalArgumentException.class, executable);
 
@@ -1909,6 +1977,8 @@ class DataTableRowServiceIntTest {
 
         private TimeZone defaultTimeZone;
 
+        private Long customersId;
+
         private Long summariesId;
 
         @AfterEach
@@ -1922,15 +1992,18 @@ class DataTableRowServiceIntTest {
 
             DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("America/New_York"), dataSource);
 
+            customersId = dataTableService.createTable(
+                null, "customers", null, DataTableRowSummaryCases.customerColumnSpecs(), DEV_ENVIRONMENT_ID);
             summariesId = dataTableService.createTable(
-                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(itemsId), DEV_ENVIRONMENT_ID);
+                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(customersId), DEV_ENVIRONMENT_ID);
         }
 
         @ParameterizedTest
         @MethodSource("com.bytechef.platform.data.table.execution.service.DataTableRowSummaryCases#all")
         void testSummarizeRows(DataTableRowSummaryCases.SummaryCase summaryCase) {
             summaryCase.verify(
-                new DataTableRowSummaryCases(new JdbcTemplate(dataSource)), dataTableRowService, summariesId);
+                new DataTableRowSummaryCases(new JdbcTemplate(dataSource), customersId), dataTableRowService,
+                summariesId);
         }
 
         @Test
@@ -1967,6 +2040,47 @@ class DataTableRowServiceIntTest {
             List<DataTableRowGroups.Group> groups = dataTableRowGroups.groups();
 
             assertEquals(1, groups.size());
+        }
+
+        @Test
+        @SuppressFBWarnings("SQL_INJECTION_JDBC")
+        void testFindRowsAndCountRowsStopAtTheTimeout() throws SQLException {
+            DataTableRowConditions conditions = DataTableRowConditions.matchAll();
+            Duration timeout = Duration.ofSeconds(1);
+
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection
+                .createStatement()) {
+
+                connection.setAutoCommit(false);
+
+                try {
+                    statement.execute(
+                        "LOCK TABLE \"" + DataTablePhysicalNameUtils.getPhysicalName(DEV_ENVIRONMENT_ID, summariesId)
+                            + "\" IN ACCESS EXCLUSIVE MODE");
+
+                    assertTimeout(
+                        Duration.ofSeconds(3),
+                        () -> assertThrows(
+                            QueryTimeoutException.class,
+                            () -> dataTableRowService.findRows(
+                                summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID)));
+                    assertTimeout(
+                        Duration.ofSeconds(3),
+                        () -> assertThrows(
+                            QueryTimeoutException.class,
+                            () -> dataTableRowService.countRows(
+                                summariesId, conditions, timeout, DEV_ENVIRONMENT_ID)));
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+            }
+
+            assertEquals(
+                List.of(),
+                dataTableRowService.findRows(
+                    summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID));
+            assertEquals(0, dataTableRowService.countRows(summariesId, conditions, timeout, DEV_ENVIRONMENT_ID));
         }
 
         @Test
@@ -2130,6 +2244,27 @@ class DataTableRowServiceIntTest {
             assertEquals(0, countUpdates());
             assertEquals(0, countStatementsContaining("FOR UPDATE"));
             assertEquals(3, countStatementsContaining("RETURNING"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "23001", "23503"
+        })
+        @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+        void testDeleteThatALinkBlocksIsRecognizedByItsSqlState(String sqlState) {
+            DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+                "delete", new SQLException("violates foreign key constraint \"fk_dt_link_1\"", sqlState));
+
+            doThrow(dataIntegrityViolationException).when(jdbcTemplate)
+                .query(contains("DELETE FROM"), any(PreparedStatementSetter.class), any(RowMapper.class));
+
+            DataTableException dataTableException = assertThrows(
+                DataTableException.class,
+                () -> dataTableRowService.deleteRows(
+                    rowsId, DataTableRowConditions.of(List.of(filter("title", Operation.EQUALS, "Apple"))),
+                    DEV_ENVIRONMENT_ID));
+
+            assertEquals(DataTableErrorType.ROW_STILL_LINKED, dataTableException.getErrorType());
         }
 
         private long countStatementsContaining(String text) {

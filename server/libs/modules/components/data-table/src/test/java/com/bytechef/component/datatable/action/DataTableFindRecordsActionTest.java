@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -52,7 +53,7 @@ class DataTableFindRecordsActionTest extends AbstractDataTableActionTest {
 
     @Test
     void testPerformEmitsFlatRows() throws Exception {
-        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong()))
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong()))
             .thenReturn(
                 List.of(
                     new DataTableRow(1, Map.of("status", "BOT")), new DataTableRow(2, Map.of("status", "CLOSED"))));
@@ -75,7 +76,7 @@ class DataTableFindRecordsActionTest extends AbstractDataTableActionTest {
 
     @Test
     void testFindRecordsPassesExpand() throws Exception {
-        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), any(), anyLong()))
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyList(), anyLong()))
             .thenReturn(
                 List.of(
                     new DataTableRow(

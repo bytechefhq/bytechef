@@ -15,10 +15,13 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.facade.AppDataTableBindingRules;
+import com.bytechef.ee.automation.app.facade.AppLinkedTables;
 import com.bytechef.ee.automation.app.facade.AppNeedFillings;
 import com.bytechef.ee.automation.app.facade.AppProjectDeployments;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
@@ -44,6 +47,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +55,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
@@ -77,6 +82,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
     private static final String WORKFLOW = "workflow";
 
     private final AppInstanceService appInstanceService;
+    private final AppLinkedTables appLinkedTables;
     private final AppNeedFillings appNeedFillings;
     private final AppProjectDeployments appProjectDeployments;
     private final AppService appService;
@@ -87,12 +93,13 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
     @SuppressFBWarnings("EI")
     public AppProjectDeploymentPromotionExtension(
-        AppInstanceService appInstanceService, AppNeedFillings appNeedFillings,
+        AppInstanceService appInstanceService, AppLinkedTables appLinkedTables, AppNeedFillings appNeedFillings,
         AppProjectDeployments appProjectDeployments, AppService appService, AppVersionService appVersionService,
         ObjectProvider<DataTableService> dataTableServiceProvider, ProjectDeploymentService projectDeploymentService,
         ProjectService projectService) {
 
         this.appInstanceService = appInstanceService;
+        this.appLinkedTables = appLinkedTables;
         this.appNeedFillings = appNeedFillings;
         this.appProjectDeployments = appProjectDeployments;
         this.appService = appService;
@@ -267,33 +274,36 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         ConfirmedNeeds targetConfirmedNeeds, NeedContext needContext) {
 
         UUID appProjectUuid = needContext.appProjectUuid();
+        Environment targetEnvironment = needContext.targetEnvironment();
         List<String> missingNeeds;
 
         try {
-            missingNeeds = appNeedFillings.getMissingNeeds(targetConfirmedNeeds, needs, appProjectUuid);
+            missingNeeds = appNeedFillings.getMissingNeeds(
+                targetConfirmedNeeds, needs, appProjectUuid, needContext.workspaceId(),
+                targetEnvironment.ordinal());
         } catch (ConfigurationException configurationException) {
             return new NeedStates(
-                List.of(), List.of(), List.of(), List.of(), configurationException.getMessage());
+                List.of(), List.of(), List.of(), List.of(), List.of(), configurationException.getMessage());
         }
 
         NeedStates needStates = new NeedStates(
-            missingNeeds, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null);
+            missingNeeds, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null);
 
         addNeedStates(
             needStates, WORKFLOW, needs.workflows(), targetNeeds.workflows(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.workflows(),
             (need, confirmedNeeds) -> AppNeedRules.match(need, confirmedNeeds, appProjectUuid),
-            sourceFilling -> suggestDeployment(sourceFilling, needContext));
+            (need, sourceFilling) -> suggestDeployment(sourceFilling, needContext));
         addNeedStates(
             needStates, TABLE, needs.tables(), targetNeeds.tables(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.tables(), AppNeedRules::match,
-            sourceFilling -> suggestTable(sourceFilling, needContext));
+            (need, sourceFilling) -> suggestTable(need, sourceFilling, needContext));
         addNeedStates(
             needStates, CONNECTION, needs.connections(), targetNeeds.connections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.connections(), AppNeedRules::match, sourceFilling -> null);
+            sourceConfirmedNeeds.connections(), AppNeedRules::match, (need, sourceFilling) -> null);
         addNeedStates(
             needStates, API_COLLECTION, needs.apiCollections(), targetNeeds.apiCollections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, sourceFilling -> null);
+            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, (need, sourceFilling) -> null);
 
         return needStates;
     }
@@ -334,7 +344,9 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
                 projectDeployment.getName(), PromotionEnvironmentUtils.displayName(needContext.targetEnvironment())));
     }
 
-    private @Nullable String suggestTable(Confirmed<TableNeed> sourceFilling, NeedContext needContext) {
+    private @Nullable String suggestTable(
+        TableNeed need, Confirmed<TableNeed> sourceFilling, NeedContext needContext) {
+
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
         Long sourceDataTableId = sourceFilling.fillingId();
 
@@ -354,7 +366,6 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         }
 
         DataTableInfo sourceDataTable = sourceDataTableInfo.get();
-        TableNeed need = sourceFilling.need();
 
         String tableName = sourceDataTable.name();
         Map<String, ColumnType> columns = need.columns();
@@ -372,6 +383,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             .stream()
             .filter(dataTableInfo -> isSameName(dataTableInfo.name(), tableName))
             .filter(dataTableInfo -> hasColumns(dataTableInfo, columns))
+            .filter(dataTableInfo -> hasLinkedTables(dataTableInfo, need, needContext))
             .findFirst();
 
         return targetDataTableInfo
@@ -384,20 +396,22 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         NeedStates needStates, String kind, Map<String, T> needs, Map<String, T> targetNeeds,
         BiPredicate<T, T> isWithin, Map<String, List<Confirmed<T>>> sourceConfirmedNeeds,
         BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match,
-        Function<Confirmed<T>, @Nullable String> suggest) {
+        BiFunction<T, Confirmed<T>, @Nullable String> suggest) {
 
         for (Map.Entry<String, T> entry : new TreeMap<>(needs).entrySet()) {
             T need = entry.getValue();
             String label = kind + " " + entry.getKey();
+            String description = need instanceof TableNeed tableNeed ? describeTableNeed(label, tableNeed) : label;
 
             if (needStates.isMissing(label)) {
                 Optional<Confirmed<T>> sourceFilling = match.apply(
                     need, sourceConfirmedNeeds.getOrDefault(entry.getKey(), List.of()));
 
-                String suggestion = sourceFilling.map(suggest)
+                String suggestion = sourceFilling
+                    .map(confirmed -> suggest.apply(need, confirmed))
                     .orElse(null);
 
-                needStates.addMissingNeed(label, suggestion);
+                needStates.addMissingNeed(label, description, suggestion);
 
                 continue;
             }
@@ -405,9 +419,9 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             T targetNeed = targetNeeds.get(entry.getKey());
 
             if (targetNeed != null && isWithin.test(need, targetNeed)) {
-                needStates.addFilledNeed(label);
+                needStates.addFilledNeed(description);
             } else {
-                needStates.addGainedNeed(label);
+                needStates.addGainedNeed(description);
             }
         }
     }
@@ -424,7 +438,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         return new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of());
     }
 
-    private static String hashConfirmedNeeds(ConfirmedNeeds confirmedNeeds) {
+    static String hashConfirmedNeeds(ConfirmedNeeds confirmedNeeds) {
         List<String> lines = new ArrayList<>();
 
         addLines(lines, API_COLLECTION, confirmedNeeds.apiCollections(), AppNeedRules::hash);
@@ -447,8 +461,12 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
         for (Map.Entry<String, List<Confirmed<T>>> entry : confirmedNeeds.entrySet()) {
             for (Confirmed<T> confirmed : entry.getValue()) {
-                lines.add(
-                    "%s|%s|%s|%s".formatted(kind, entry.getKey(), hash.apply(confirmed.need()), confirmed.fillingId()));
+                String line = "%s|%s|%s|%s".formatted(
+                    kind, entry.getKey(), hash.apply(confirmed.need()), confirmed.fillingId());
+
+                Map<String, Long> linkedDataTableIds = confirmed.linkedDataTableIds();
+
+                lines.add(linkedDataTableIds.isEmpty() ? line : line + "|" + new TreeMap<>(linkedDataTableIds));
             }
         }
     }
@@ -469,10 +487,61 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         return true;
     }
 
+    private boolean hasLinkedTables(DataTableInfo dataTableInfo, TableNeed need, NeedContext needContext) {
+        Environment targetEnvironment = needContext.targetEnvironment();
+
+        try {
+            appLinkedTables.resolve(
+                needContext.workspaceId(), targetEnvironment.ordinal(), dataTableInfo, need, null, false);
+        } catch (ConfigurationException configurationException) {
+            return false;
+        }
+
+        return true;
+    }
+
     private static boolean isSameName(String name, String otherName) {
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
 
         return lowerCaseName.equals(otherName.toLowerCase(Locale.ROOT));
+    }
+
+    static String describeTableNeed(String label, TableNeed need) {
+        Set<AppDataTableOperation> operations = need.operations();
+        List<String> openedLinks = new ArrayList<>();
+
+        for (Map.Entry<String, LinkNeed> entry : new TreeMap<>(need.links()).entrySet()) {
+            String linkColumn = entry.getKey();
+            LinkNeed link = entry.getValue();
+
+            String linkedColumns = joinLinkedColumns(link);
+
+            if (operations.contains(AppDataTableOperation.READ)) {
+                openedLinks.add(
+                    "column %s also shows %s of its entry in \"%s\"".formatted(
+                        linkColumn, linkedColumns, link.tableName()));
+            }
+
+            if (AppDataTableBindingRules.isWritable(need, linkColumn)) {
+                openedLinks.add(
+                    "everyone who can use the app can search and see every entry in \"%s\": %s".formatted(
+                        link.tableName(), linkedColumns));
+            }
+        }
+
+        return openedLinks.isEmpty() ? label : "%s (%s)".formatted(label, String.join("; ", openedLinks));
+    }
+
+    private static String joinLinkedColumns(LinkNeed link) {
+        String labelColumn = link.labelColumn();
+        Map<String, ColumnType> columns = link.columns();
+
+        Set<String> linkedColumns = new LinkedHashSet<>();
+
+        linkedColumns.add(labelColumn);
+        linkedColumns.addAll(new TreeSet<>(columns.keySet()));
+
+        return String.join(", ", linkedColumns);
     }
 
     private static String toDetail(boolean created, NeedStates needStates, String environmentName) {
@@ -487,7 +556,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             parts, "Newly uses in %s without anyone being asked, as it is already confirmed there: %s",
             environmentName, needStates.gainedNeeds());
         addDetailPart(parts, "May newly use in %s once confirmed there: %s", environmentName,
-            needStates.missingNeeds());
+            needStates.describedMissingNeeds());
 
         return String.join(". ", parts);
     }
@@ -505,7 +574,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
     private record NeedStates(
         List<String> missingNeeds, List<String> filledNeeds, List<String> gainedNeeds,
-        List<String> suggestedMissingNeeds, @Nullable String conflict) {
+        List<String> describedMissingNeeds, List<String> suggestedMissingNeeds, @Nullable String conflict) {
 
         void addFilledNeed(String label) {
             filledNeeds.add(label);
@@ -515,7 +584,8 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             gainedNeeds.add(label);
         }
 
-        void addMissingNeed(String label, @Nullable String suggestion) {
+        void addMissingNeed(String label, String description, @Nullable String suggestion) {
+            describedMissingNeeds.add(description);
             suggestedMissingNeeds.add(suggestion == null ? label : "%s (%s)".formatted(label, suggestion));
         }
 

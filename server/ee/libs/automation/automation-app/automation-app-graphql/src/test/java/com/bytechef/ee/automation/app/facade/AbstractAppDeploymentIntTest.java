@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -37,8 +38,12 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -194,6 +199,53 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                     new DataTableInfo(
                         dataTableId, "Items", dataTableWorkspaceId, null,
                         List.of(new ColumnSpec("name", nameColumnType, null)), Instant.now())));
+    }
+
+    static ColumnSpec linkColumn(String name, long targetDataTableId) {
+        return new ColumnSpec(name, ColumnType.LINK, new LinkSpec(targetDataTableId, LinkDeleteRule.BLOCK, null));
+    }
+
+    static TableNeed linkedRequestsNeed(String linkedTableName, String... linkedColumnNames) {
+        Map<String, ColumnType> linkedColumns = new HashMap<>();
+
+        for (String linkedColumnName : linkedColumnNames) {
+            linkedColumns.put(linkedColumnName, ColumnType.STRING);
+        }
+
+        return new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "customer", ColumnType.LINK),
+            Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+            Map.of("customer", new LinkNeed(linkedTableName, linkedColumns, "name")));
+    }
+
+    int publishTableNeeds(long appId, Map<String, TableNeed> tableNeeds) {
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), tableNeeds, Map.of(), Map.of()), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        acceptDraft(appId);
+
+        return publishProject();
+    }
+
+    void stubTable(long dataTableId, String name, ColumnSpec... columnSpecs) {
+        when(dataTableService.fetchDataTableInfo(eq(dataTableId), anyLong()))
+            .thenReturn(
+                Optional.of(
+                    new DataTableInfo(dataTableId, name, workspaceId, null, List.of(columnSpecs), Instant.now())));
+    }
+
+    void stubLinkedTable(long dataTableId, String name, String... columnNames) {
+        ColumnSpec[] columnSpecs = Arrays.stream(columnNames)
+            .map(columnName -> new ColumnSpec(columnName, ColumnType.STRING))
+            .toArray(ColumnSpec[]::new);
+
+        stubTable(dataTableId, name, columnSpecs);
+    }
+
+    void stubRequestsLinkedTo(long dataTableId, long targetDataTableId) {
+        stubTable(
+            dataTableId, "requests", new ColumnSpec("title", ColumnType.STRING),
+            linkColumn("customer", targetDataTableId));
     }
 
     long createByteChefAppNeedingItems() {

@@ -270,6 +270,89 @@ describe('events', () => {
         }
     );
 
+    describe('the Enter key in a field outside of the form around it', () => {
+        const drawFields = (frame: ReturnType<typeof createEventFrame>) => {
+            frame.draw([
+                ['create', 1, 'form'],
+                ['create', 2, 'input'],
+                ['attributes', 2, {form: '', type: 'search'}],
+                ['create', 3, 'input'],
+                ['create', 4, 'button'],
+                ['attributes', 4, {type: 'submit'}],
+                ['append', 1, 2],
+                ['append', 1, 3],
+                ['append', 1, 4],
+                ['append', 0, 1],
+            ]);
+
+            const [search, item] = frame.root.querySelectorAll('input');
+
+            return {button: frame.root.querySelector('button')!, item, search};
+        };
+
+        const countSubmits = (frame: ReturnType<typeof createEventFrame>) =>
+            frame.events.filter(({type}) => type === 'submit').length;
+
+        it('is reported as a key press and submits nothing', () => {
+            const frame = createEventFrame();
+
+            const {search} = drawFields(frame);
+
+            expect(fireEvent.keyDown(search, {key: 'Enter'})).toBe(false);
+            expect(frame.getTypes()).toEqual([['keydown', 2]]);
+            expect(frame.events[0].key).toBe('Enter');
+        });
+
+        it('leaves the other field and the button of the form alone', () => {
+            const frame = createEventFrame();
+
+            const {button, item} = drawFields(frame);
+
+            fireEvent.keyDown(item, {key: 'Enter'});
+            fireEvent.click(button);
+
+            expect(countSubmits(frame)).toBe(2);
+        });
+
+        it('submits no form however the field is nested', () => {
+            const frame = createEventFrame();
+
+            const {button, search} = drawFields(frame);
+
+            for (const [nodeId, tag] of ['label', 'button', 'a', 'form', 'fieldset'].entries()) {
+                frame.draw([
+                    ['create', nodeId + 10, tag],
+                    ['append', 1, nodeId + 10],
+                    ['append', nodeId + 10, 2],
+                ]);
+
+                expect(fireEvent.keyDown(search, {key: 'Enter'})).toBe(false);
+            }
+
+            expect(button.form).toBe(frame.root.querySelector('form'));
+            expect(countSubmits(frame)).toBe(0);
+        });
+
+        it('submits nothing while the key stays down and the app changes the field or moves the focus to another field', () => {
+            const frame = createEventFrame();
+
+            const {item, search} = drawFields(frame);
+
+            fireEvent.keyDown(search, {key: 'Enter'});
+
+            frame.draw([['attributes', 2, {type: 'search'}]]);
+
+            expect(search.form).not.toBeNull();
+            expect(fireEvent.keyDown(search, {key: 'Enter', repeat: true})).toBe(false);
+            expect(fireEvent.keyDown(item, {key: 'Enter', repeat: true})).toBe(false);
+            expect(countSubmits(frame)).toBe(0);
+
+            fireEvent.keyDown(item, {key: 'Enter'});
+
+            expect(countSubmits(frame)).toBe(1);
+        });
+    });
+
     it('sends the text of every chosen option whole', () => {
         const frame = createEventFrame();
 

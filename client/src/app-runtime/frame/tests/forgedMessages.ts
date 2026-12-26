@@ -72,7 +72,6 @@ export const FORGED_ATTRIBUTES: Record<string, unknown> = {
     download: 'x',
     draggable: 'true',
     enterKeyHint: 'go',
-    form: 'x',
     formAction: ADDRESS,
     formTarget: '_top',
     formaction: ADDRESS,

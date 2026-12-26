@@ -54,6 +54,7 @@ describe('downloads', () => {
             ['a date that is not valid', new Date(NaN), null],
             ['an object', {name: 'Ana'}, '{"name":"Ana"}'],
             ['a list', ['a', 5], '["a",5]'],
+            ['a linked row', {id: 3, label: 'ana', values: {city: 'split'}}, 'ana'],
             ['a big number', 12345678901234567890n, '12345678901234567890'],
             ['NaN', NaN, null],
             ['an infinite number', -Infinity, null],

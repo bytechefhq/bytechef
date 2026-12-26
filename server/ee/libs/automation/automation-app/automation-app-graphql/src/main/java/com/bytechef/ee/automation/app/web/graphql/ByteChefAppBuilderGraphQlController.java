@@ -23,6 +23,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.plan.ByteChefAppPlans;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedLink;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -113,7 +114,8 @@ class ByteChefAppBuilderGraphQlController {
             table.key(), table.tableName(),
             AppDraftGraphQlController.toList(table.columns(), AppDataTableNeedColumn::new),
             List.copyOf(new TreeSet<>(table.operations())), table.ownerColumn(), table.writableColumns(),
-            table.serverSetColumns());
+            table.serverSetColumns(),
+            AppDraftGraphQlController.toList(table.links(), AppDraftGraphQlController::toLink));
     }
 
     private static ByteChefAppPublishSourceResponse toResponse(ByteChefAppPublishSourceDTO publishSource) {
@@ -139,7 +141,8 @@ class ByteChefAppBuilderGraphQlController {
     @SuppressFBWarnings("EI")
     public record ByteChefAppNeededTableResponse(
         String key, String tableName, List<AppDataTableNeedColumn> columns, List<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, List<String> serverSetColumns) {
+        @Nullable String ownerColumn, List<String> writableColumns, List<String> serverSetColumns,
+        List<AppDataTableNeedLink> links) {
     }
 
     public record ByteChefAppPublishSourceResponse(

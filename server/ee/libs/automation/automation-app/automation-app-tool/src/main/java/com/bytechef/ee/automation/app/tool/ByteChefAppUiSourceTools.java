@@ -20,12 +20,14 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextWorkflow.Status;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -34,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,8 +83,8 @@ public class ByteChefAppUiSourceTools {
 
     @Tool(
         description = "Get everything about the app whose screen you write: its planned screens, its tables with the " +
-            "columns the app may read and write and the parts of useTable it may use (operations; useSummary needs " +
-            "rows, the operation READ), its workflows " +
+            "columns the app may read and write, the linked columns it may show (links) and the parts of " +
+            "useTable it may use (operations; useSummary needs rows, the operation READ), its workflows " +
             "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
             "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
             "now: neither can be called. While workflowsDeployed is false, a new workflow of the app is not deployed " +
@@ -164,6 +167,29 @@ public class ByteChefAppUiSourceTools {
         }
 
         throw ByteChefAppToolChecks.newRefusal("No app was chosen for this run");
+    }
+
+    private static List<AppContextLink> getLinks(Map<String, LinkNeed> links, Set<String> writableColumns) {
+        List<AppContextLink> contextLinks = new ArrayList<>();
+
+        for (Map.Entry<String, LinkNeed> entry : new TreeMap<>(links).entrySet()) {
+            String columnName = AppDataTableBindingRules.toColumnKey(entry.getKey());
+            LinkNeed link = entry.getValue();
+
+            Map<String, ColumnType> linkedColumns = link.columns();
+            Map<String, ColumnType> columns = new TreeMap<>();
+
+            for (Map.Entry<String, ColumnType> columnEntry : linkedColumns.entrySet()) {
+                columns.put(AppDataTableBindingRules.toColumnKey(columnEntry.getKey()), columnEntry.getValue());
+            }
+
+            contextLinks.add(
+                new AppContextLink(
+                    columnName, link.tableName(), columns, AppDataTableBindingRules.toColumnKey(link.labelColumn()),
+                    writableColumns.contains(columnName)));
+        }
+
+        return contextLinks;
     }
 
     private static List<String> getOperations(Set<AppDataTableOperation> operations) {
@@ -278,7 +304,8 @@ public class ByteChefAppUiSourceTools {
 
         return new AppContextTable(
             table.key(), columns, getOperations(operations),
-            ownerColumn == null ? null : AppDataTableBindingRules.toColumnKey(ownerColumn));
+            ownerColumn == null ? null : AppDataTableBindingRules.toColumnKey(ownerColumn),
+            getLinks(table.links(), writableColumns));
     }
 
     private static ConfigurationException withHint(AbstractException exception, String hint, AppErrorType errorType) {
@@ -296,9 +323,14 @@ public class ByteChefAppUiSourceTools {
     }
 
     @SuppressFBWarnings("EI")
+    public record AppContextLink(
+        String column, String tableName, Map<String, ColumnType> columns, String labelColumn, boolean writable) {
+    }
+
+    @SuppressFBWarnings("EI")
     public record AppContextTable(
         String key, List<AppContextColumn> columns, List<String> operations,
-        @Nullable String ownerColumn) {
+        @Nullable String ownerColumn, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AppContextLink> links) {
     }
 
     public record AppContextWorkflow(

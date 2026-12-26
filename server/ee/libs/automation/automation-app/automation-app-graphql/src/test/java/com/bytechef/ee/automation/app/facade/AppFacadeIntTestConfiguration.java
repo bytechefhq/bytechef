@@ -56,7 +56,8 @@ import org.springframework.context.annotation.Import;
 @Configuration
 @EnableAutoConfiguration
 @Import({
-    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLiveVersions.class, AppNeedFillings.class,
+    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLinkedTables.class,
+    AppLiveVersions.class, AppNeedFillings.class,
     AppPreviews.class,
     AppCallableWorkflowResolverImpl.class, AppConnectionUsabilityImpl.class, AppFacadeImpl.class,
     AppInstanceClients.class, AppInstanceViewability.class,

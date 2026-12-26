@@ -18,14 +18,16 @@ package com.bytechef.platform.data.table.execution.service;
 
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
-import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.ResultSet;
@@ -36,12 +38,15 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,7 +61,9 @@ final class DataTableSummaryQuery {
 
     private static final Set<ColumnType> DATE_TYPES = EnumSet.of(ColumnType.DATE, ColumnType.DATE_TIME);
 
-    private static final Set<ColumnType> GROUP_TYPES = EnumSet.complementOf(EnumSet.of(ColumnType.LINK));
+    private static final Set<ColumnType> LABEL_TYPES = EnumSet.of(ColumnType.STRING);
+
+    private static final Set<ColumnType> LINK_TYPES = EnumSet.of(ColumnType.LINK);
 
     private static final Set<ColumnType> NUMBER_TYPES = EnumSet.of(ColumnType.NUMBER, ColumnType.INTEGER);
 
@@ -66,19 +73,21 @@ final class DataTableSummaryQuery {
     private final List<ColumnSpec> groupColumnSpecs = new ArrayList<>();
     private final boolean h2;
     private final List<String> innerColumns = new ArrayList<>();
+    private final Set<String> linkAliases = new HashSet<>();
+    private final Map<Integer, LinkLabel> linkLabels = new TreeMap<>();
     private final List<String> measureColumns = new ArrayList<>();
     private final DataTableRowSummary summary;
     private final List<String> zoneParameters = new ArrayList<>();
 
     DataTableSummaryQuery(
         List<ColumnSpec> columnSpecs, DataTableRowSummary summary, boolean h2,
-        UnaryOperator<String> identifierEscaper) {
+        UnaryOperator<String> identifierEscaper, Function<LinkSpec, LinkedTable> linkedTableFunction) {
 
         this.h2 = h2;
         this.summary = summary;
 
         for (GroupColumn groupColumn : summary.groupColumns()) {
-            addGroupColumn(columnSpecs, groupColumn, identifierEscaper);
+            addGroupColumn(columnSpecs, groupColumn, identifierEscaper, linkedTableFunction);
         }
 
         for (Measure measure : summary.measures()) {
@@ -99,11 +108,13 @@ final class DataTableSummaryQuery {
             ColumnSpec columnSpec = groupColumnSpecs.get(index);
             String alias = "k" + index;
 
-            keys.put(
-                groupColumn.column(),
-                DATE_TYPES.contains(columnSpec.type())
-                    ? resultSet.getObject(alias, LocalDate.class)
-                    : DataTableRowServiceImpl.readValue(resultSet, alias));
+            Object key = switch (columnSpec.type()) {
+                case DATE, DATE_TIME -> resultSet.getObject(alias, LocalDate.class);
+                case LINK -> readLinkKey(resultSet, index);
+                default -> DataTableRowServiceImpl.readValue(resultSet, alias);
+            };
+
+            keys.put(groupColumn.column(), key);
         }
 
         Map<String, @Nullable Object> values = new LinkedHashMap<>();
@@ -115,7 +126,7 @@ final class DataTableSummaryQuery {
 
             values.put(
                 measure.name(),
-                measure.function() == Function.AVERAGE
+                measure.function() == DataTableRowSummary.Function.AVERAGE
                     ? readAverage(resultSet, alias) : DataTableRowServiceImpl.readValue(resultSet, alias));
         }
 
@@ -159,6 +170,10 @@ final class DataTableSummaryQuery {
                 .append(keys);
         }
 
+        if (!linkLabels.isEmpty()) {
+            sql = joinLinkedTables(sql.toString());
+        }
+
         List<String> orderTerms = getOrderTerms();
 
         if (!orderTerms.isEmpty()) {
@@ -176,15 +191,38 @@ final class DataTableSummaryQuery {
     }
 
     private void addGroupColumn(
-        List<ColumnSpec> columnSpecs, GroupColumn groupColumn, UnaryOperator<String> identifierEscaper) {
+        List<ColumnSpec> columnSpecs, GroupColumn groupColumn, UnaryOperator<String> identifierEscaper,
+        Function<LinkSpec, LinkedTable> linkedTableFunction) {
 
         ColumnSpec columnSpec = DataTableRowServiceImpl.getColumnSpec(columnSpecs, groupColumn.column());
         Unit unit = groupColumn.unit();
 
-        checkType(columnSpec, "A group", GROUP_TYPES);
-
         if (unit != null) {
             checkType(columnSpec, "The unit " + unit, DATE_TYPES);
+        }
+
+        LinkSpec linkSpec = columnSpec.link();
+        String labelColumn = groupColumn.labelColumn();
+
+        if (linkSpec != null) {
+            if (labelColumn == null) {
+                throw new DataTableColumnException(
+                    columnSpec.name(),
+                    "A group by the link column '%s' needs a label column".formatted(columnSpec.name()));
+            }
+
+            LinkedTable linkedTable = linkedTableFunction.apply(linkSpec);
+
+            ColumnSpec labelColumnSpec = DataTableRowServiceImpl.getColumnSpec(linkedTable.columnSpecs(), labelColumn);
+
+            checkType(labelColumnSpec, "A label", LABEL_TYPES);
+
+            linkAliases.add("k" + groupColumnSpecs.size());
+            linkLabels.put(
+                groupColumnSpecs.size(),
+                new LinkLabel(linkedTable.identifier(), identifierEscaper.apply(labelColumnSpec.name())));
+        } else if (labelColumn != null) {
+            checkType(columnSpec, "A label column", LINK_TYPES);
         }
 
         String identifier = identifierEscaper.apply(columnSpec.name());
@@ -217,11 +255,12 @@ final class DataTableSummaryQuery {
         }
 
         ColumnSpec columnSpec = DataTableRowServiceImpl.getColumnSpec(columnSpecs, columnName);
-        Function function = measure.function();
+        DataTableRowSummary.Function function = measure.function();
 
         checkType(
             columnSpec, "The function " + function,
-            function == Function.SUM || function == Function.AVERAGE ? NUMBER_TYPES : ORDERED_TYPES);
+            function == DataTableRowSummary.Function.SUM || function == DataTableRowSummary.Function.AVERAGE
+                ? NUMBER_TYPES : ORDERED_TYPES);
 
         String alias = "c" + index;
 
@@ -239,7 +278,8 @@ final class DataTableSummaryQuery {
 
     private static void checkType(ColumnSpec columnSpec, String subject, Set<ColumnType> columnTypes) {
         if (!columnTypes.contains(columnSpec.type())) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "%s does not fit column '%s' of type %s; it fits columns of type %s".formatted(
                     subject, columnSpec.name(), columnSpec.type(),
                     columnTypes.stream()
@@ -306,13 +346,25 @@ final class DataTableSummaryQuery {
         List<String> orderTerms = new ArrayList<>();
 
         for (DataTableRowSort sort : summary.sorts()) {
-            orderTerms.add(getAlias(sort.column()) + " " + sort.direction() + " NULLS LAST");
+            String alias = getAlias(sort.column());
+            String sortOrder = " " + sort.direction() + " NULLS LAST";
+
+            if (linkAliases.contains(alias)) {
+                orderTerms.add(toLabelAlias(alias) + sortOrder);
+                orderTerms.add(alias + " NULLS LAST");
+            } else {
+                orderTerms.add(alias + sortOrder);
+            }
         }
 
         String keyOrder = isLatestFirst() ? " DESC NULLS FIRST" : " NULLS LAST";
 
         for (int index = 0; index < groupColumnSpecs.size(); index++) {
             String alias = "k" + index;
+
+            if (linkAliases.contains(alias)) {
+                orderTerms.add(toLabelAlias(alias) + keyOrder);
+            }
 
             orderTerms.add(alias + keyOrder);
         }
@@ -344,10 +396,55 @@ final class DataTableSummaryQuery {
         return DATE_TYPES.contains(firstColumnSpec.type());
     }
 
+    private StringBuilder joinLinkedTables(String groupsSql) {
+        List<String> columns = new ArrayList<>();
+        StringBuilder joins = new StringBuilder();
+
+        for (int index = 0; index < groupColumnSpecs.size(); index++) {
+            columns.add("summary_groups.k" + index);
+        }
+
+        for (Map.Entry<Integer, LinkLabel> entry : linkLabels.entrySet()) {
+            int index = entry.getKey();
+            LinkLabel linkLabel = entry.getValue();
+
+            String key = "summary_groups.k" + index;
+            String linkedTable = "t" + index;
+
+            columns.add(
+                "COALESCE(NULLIF(%s.%s, ''), CAST(%s AS VARCHAR)) AS l%d".formatted(
+                    linkedTable, linkLabel.columnIdentifier(), key, index));
+            joins.append(
+                " LEFT JOIN %s AS %s ON %s.\"id\" = %s".formatted(
+                    linkLabel.tableIdentifier(), linkedTable, linkedTable, key));
+        }
+
+        for (int index = 0; index < measureColumns.size(); index++) {
+            columns.add("summary_groups.m" + index);
+        }
+
+        return new StringBuilder("SELECT ")
+            .append(String.join(", ", columns))
+            .append(" FROM (")
+            .append(groupsSql)
+            .append(") AS summary_groups")
+            .append(joins);
+    }
+
     private static @Nullable BigDecimal readAverage(ResultSet resultSet, String alias) throws SQLException {
         BigDecimal average = resultSet.getBigDecimal(alias);
 
         return average == null ? null : average.round(AVERAGE_MATH_CONTEXT);
+    }
+
+    private static @Nullable LinkKey readLinkKey(ResultSet resultSet, int index) throws SQLException {
+        long id = resultSet.getLong("k" + index);
+
+        return resultSet.wasNull() ? null : new LinkKey(id, resultSet.getString("l" + index));
+    }
+
+    private static String toLabelAlias(String alias) {
+        return "l" + alias.substring(1);
     }
 
     private String toLocalTime(String identifier) {
@@ -382,5 +479,11 @@ final class DataTableSummaryQuery {
         };
 
         return "CAST(date_trunc('" + unitName + "', " + expression + ") AS DATE)";
+    }
+
+    record LinkedTable(String identifier, List<ColumnSpec> columnSpecs) {
+    }
+
+    private record LinkLabel(String tableIdentifier, String columnIdentifier) {
     }
 }

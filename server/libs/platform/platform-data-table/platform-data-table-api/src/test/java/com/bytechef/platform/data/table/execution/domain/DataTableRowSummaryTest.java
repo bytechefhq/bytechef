@@ -17,6 +17,7 @@
 package com.bytechef.platform.data.table.execution.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,6 +58,15 @@ class DataTableRowSummaryTest {
         assertEquals(measures, dataTableRowSummary.measures());
         assertEquals(sorts, dataTableRowSummary.sorts());
         assertEquals(500, dataTableRowSummary.limit());
+    }
+
+    @Test
+    void testGroupColumnTakesALabelColumnThatIsNotBlank() {
+        GroupColumn groupColumn = new GroupColumn("customer", null, "name");
+
+        assertEquals("name", groupColumn.labelColumn());
+        assertNull(STATUS.labelColumn());
+        assertMessageContains("customer", () -> new GroupColumn("customer", null, " "));
     }
 
     @Test

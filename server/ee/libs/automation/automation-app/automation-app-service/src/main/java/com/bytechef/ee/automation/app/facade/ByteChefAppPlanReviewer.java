@@ -25,7 +25,10 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
@@ -37,6 +40,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -133,19 +137,20 @@ class ByteChefAppPlanReviewer {
 
         Map<String, String> tableNames = new LinkedHashMap<>();
         Map<String, List<String>> triggeredWorkflowNames = new LinkedHashMap<>();
+        Map<String, Map<String, ResolvedLink>> links = new LinkedHashMap<>();
 
         Map<String, TableNeed> tableNeeds = byteChefAppPlanTableReviewer.review(
-            appInstance, currentPlan, plan.tables(), tableNames, triggeredWorkflowNames, problems);
+            appInstance, currentPlan, plan.tables(), tableNames, triggeredWorkflowNames, links, problems);
 
         Map<String, String> workflowNames = reviewWorkflows(
             app, appInstance, currentPlan, project, plan, problems);
 
         List<String> changes = problems.isEmpty()
-            ? getChanges(appInstance, currentPlan, project, plan, tableNeeds) : List.of();
+            ? getChanges(appInstance, currentPlan, project, plan, tableNeeds, links) : List.of();
 
         return new ByteChefAppPlanReviewDTO(
             problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames,
-            changes, List.of(), false, false);
+            changes, List.of(), false, false, getPlanLinks(tableNeeds, links));
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {
@@ -193,11 +198,40 @@ class ByteChefAppPlanReviewer {
 
     private List<String> getChanges(
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
-        ByteChefAppPlanDTO plan, Map<String, TableNeed> tableNeeds) {
+        ByteChefAppPlanDTO plan, Map<String, TableNeed> tableNeeds, Map<String, Map<String, ResolvedLink>> links) {
 
         return ByteChefAppPlanChanges.getChanges(
-            currentPlan, plan, tableNeeds, table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
+            currentPlan, plan, tableNeeds, links,
+            table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
             workflow -> getWorkflowName(appInstance, project, workflow));
+    }
+
+    private static List<PlanLink> getPlanLinks(
+        Map<String, TableNeed> tableNeeds, Map<String, Map<String, ResolvedLink>> links) {
+
+        List<PlanLink> planLinks = new ArrayList<>();
+
+        for (Map.Entry<String, Map<String, ResolvedLink>> entry : links.entrySet()) {
+            String key = entry.getKey();
+            TableNeed tableNeed = tableNeeds.get(key);
+            Map<String, ResolvedLink> linksOfTable = entry.getValue();
+
+            for (Map.Entry<String, ResolvedLink> linkEntry : linksOfTable.entrySet()) {
+                String linkColumn = linkEntry.getKey();
+                ResolvedLink resolvedLink = linkEntry.getValue();
+
+                LinkNeed link = resolvedLink.need();
+
+                Map<String, ColumnType> linkedColumns = link.columns();
+
+                planLinks.add(
+                    new PlanLink(
+                        key, linkColumn, link.tableName(), List.copyOf(linkedColumns.keySet()), link.labelColumn(),
+                        AppDataTableBindingRules.isWritable(tableNeed, linkColumn), resolvedLink.blocksDeletes()));
+            }
+        }
+
+        return planLinks;
     }
 
     private String getWorkflowName(AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {

@@ -1,11 +1,26 @@
 import Button from '@/components/Button/Button';
-import {Dialog, DialogCancelButton, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
+import {
+    Dialog,
+    DialogBody,
+    DialogCancelButton,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogMain,
+} from '@/components/Dialog';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField, {AppNeedChoiceItemI} from '@/pages/automation/apps/components/AppNeedChoiceField';
 import {APP_NEED_LIST_ERRORS} from '@/pages/automation/apps/constants';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
-import {MissingAppNeedType, describeMissingAppNeed, toRecord} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {
+    MissingAppNeedType,
+    describeMissingAppNeed,
+    getMissingNeedLinkTexts,
+    toRecord,
+} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {AppLinkTextI} from '@/pages/automation/apps/utils/appLinkTexts';
 import {toEnvironmentName} from '@/shared/constants';
 import {AppNeedKind, useConfirmAppNeedsMutation, useDataTablesQuery} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
@@ -44,6 +59,7 @@ interface NeedChoiceI {
     key: string;
     kind: AppNeedKind;
     label: string;
+    linkTexts: AppLinkTextI[];
     note?: string;
     status: NeedChoiceStatusType;
     suggestion?: string;
@@ -146,6 +162,7 @@ const AppNeedsConfirmDialog = ({
                     key,
                     kind,
                     label: `${KIND_CHOICE_LABELS[kind]} for "${key}"`,
+                    linkTexts: getMissingNeedLinkTexts(missingNeed),
                 };
 
                 if (kind === AppNeedKind.Workflow) {
@@ -257,6 +274,8 @@ const AppNeedsConfirmDialog = ({
         ]
     );
 
+    const linkMoved = missingNeeds.some(({linkColumn}) => !!linkColumn);
+
     const allRequiredChosen = needChoices.every(
         (needChoice) =>
             needChoice.status === 'runsHere' || !!choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]
@@ -290,74 +309,88 @@ const AppNeedsConfirmDialog = ({
             <DialogContent>
                 <DialogMain>
                     <DialogHeader
-                        description={`Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}, and nobody confirmed them there yet.`}
+                        description={
+                            linkMoved
+                                ? `Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}. A link column no longer links to the table it was confirmed for, so someone has to confirm them again.`
+                                : `Version V${projectVersion} of ${appInstance.app.name} needs these in ${environmentName}, and nobody confirmed them there yet.`
+                        }
                         title={`What ${appInstance.app.name} needs`}
                     />
 
-                    <p className="text-sm text-content-neutral-secondary">
-                        {canManage
-                            ? 'Confirming gives the app what you choose at once. The version that is online now may use it too, wherever its own needs fit within it.'
-                            : `Only someone who may manage apps in ${environmentName} can confirm them: a workspace admin there, or a member whose role includes APP_MANAGE there.`}
-                    </p>
+                    <DialogBody>
+                        <p className="text-sm text-content-neutral-secondary">
+                            {canManage
+                                ? 'Confirming gives the app what you choose at once. The version that is online now may use it too, wherever its own needs fit within it.'
+                                : `Only someone who may manage apps in ${environmentName} can confirm them: a workspace admin there, or a member whose role includes APP_MANAGE there.`}
+                        </p>
 
-                    <ul className="space-y-4">
-                        {canManage
-                            ? needChoices.map((needChoice) => (
-                                  <li
-                                      aria-label={needChoice.description}
-                                      className="space-y-1"
-                                      key={`${needChoice.kind}:${needChoice.key}`}
-                                  >
-                                      <p className="text-sm font-medium">{needChoice.description}</p>
+                        <ul className="space-y-4">
+                            {canManage
+                                ? needChoices.map((needChoice) => (
+                                      <li
+                                          aria-label={needChoice.description}
+                                          className="space-y-1"
+                                          key={`${needChoice.kind}:${needChoice.key}`}
+                                      >
+                                          <p className="text-sm font-medium">{needChoice.description}</p>
 
-                                      {needChoice.status === 'pick' && (
-                                          <>
-                                              <AppNeedChoiceField
-                                                  items={needChoice.items}
-                                                  label={needChoice.label}
-                                                  onChange={(id) => setChoice(needChoice.kind, needChoice.key, id)}
-                                                  value={choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]}
-                                              />
+                                          <AppLinkTexts texts={needChoice.linkTexts} />
 
-                                              {needChoice.suggestion && (
-                                                  <p className="text-xs text-content-neutral-secondary">
-                                                      {`Suggested: ${needChoice.suggestion}`}
-                                                  </p>
-                                              )}
+                                          {needChoice.status === 'pick' && (
+                                              <>
+                                                  <AppNeedChoiceField
+                                                      items={needChoice.items}
+                                                      label={needChoice.label}
+                                                      onChange={(id) => setChoice(needChoice.kind, needChoice.key, id)}
+                                                      value={
+                                                          choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]
+                                                      }
+                                                  />
 
-                                              {needChoice.note && (
-                                                  <p className="text-xs text-content-neutral-secondary">
-                                                      {needChoice.note}
-                                                  </p>
-                                              )}
-                                          </>
-                                      )}
+                                                  {needChoice.suggestion && (
+                                                      <p className="text-xs text-content-neutral-secondary">
+                                                          {`Suggested: ${needChoice.suggestion}`}
+                                                      </p>
+                                                  )}
 
-                                      {needChoice.status === 'loading' && (
-                                          <p className="text-sm text-content-neutral-secondary">Loading…</p>
-                                      )}
+                                                  {needChoice.note && (
+                                                      <p className="text-xs text-content-neutral-secondary">
+                                                          {needChoice.note}
+                                                      </p>
+                                                  )}
+                                              </>
+                                          )}
 
-                                      {needChoice.status === 'failed' && (
-                                          <p className="text-sm text-content-destructive-primary" role="alert">
-                                              {needChoice.note}
-                                          </p>
-                                      )}
+                                          {needChoice.status === 'loading' && (
+                                              <p className="text-sm text-content-neutral-secondary">Loading…</p>
+                                          )}
 
-                                      {(needChoice.status === 'runsHere' || needChoice.status === 'cannotList') && (
-                                          <p className="text-sm text-content-neutral-secondary">{needChoice.note}</p>
-                                      )}
-                                  </li>
-                              ))
-                            : missingNeeds.map((missingNeed) => (
-                                  <li
-                                      aria-label={describeMissingAppNeed(missingNeed)}
-                                      className="text-sm"
-                                      key={`${missingNeed.kind}:${missingNeed.key}`}
-                                  >
-                                      {describeMissingAppNeed(missingNeed)}
-                                  </li>
-                              ))}
-                    </ul>
+                                          {needChoice.status === 'failed' && (
+                                              <p className="text-sm text-content-destructive-primary" role="alert">
+                                                  {needChoice.note}
+                                              </p>
+                                          )}
+
+                                          {(needChoice.status === 'runsHere' || needChoice.status === 'cannotList') && (
+                                              <p className="text-sm text-content-neutral-secondary">
+                                                  {needChoice.note}
+                                              </p>
+                                          )}
+                                      </li>
+                                  ))
+                                : missingNeeds.map((missingNeed) => (
+                                      <li
+                                          aria-label={describeMissingAppNeed(missingNeed)}
+                                          className="space-y-1 text-sm"
+                                          key={`${missingNeed.kind}:${missingNeed.key}`}
+                                      >
+                                          <p>{describeMissingAppNeed(missingNeed)}</p>
+
+                                          <AppLinkTexts texts={getMissingNeedLinkTexts(missingNeed)} />
+                                      </li>
+                                  ))}
+                        </ul>
+                    </DialogBody>
 
                     <DialogFooter>
                         <DialogCancelButton label={canManage ? 'Cancel' : 'Close'} />

@@ -18,19 +18,25 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
+import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -40,8 +46,10 @@ import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClient
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -50,6 +58,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * @version ee
  */
 class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
+
+    private static final AppNeedChoices REQUESTS_CHOICE = new AppNeedChoices(
+        Map.of("requests", 71L), Map.of(), Map.of(), Map.of());
+
+    @Autowired
+    private AppDataTableService appDataTableService;
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
@@ -328,6 +342,237 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
                 .containsExactly(connectionId);
     }
 
+    @Test
+    void testARefreshOfThePreviewAndTheNextDevelopmentRowCarryTheLinkedTables() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "city");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        long previewId = appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .appInstance()
+            .id();
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+
+        stubLinkedTable(110L, "clients", "name", "city");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name"));
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.DEVELOPMENT)).getId();
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).isEqualTo(Map.of("customer", 110L));
+
+        stubRequestsLinkedTo(71L, 120L);
+        stubLinkedTable(120L, "customers", "name", "city");
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table requests");
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table requests");
+    }
+
+    @Test
+    void testANewLinkOfAnAcceptedNeedIsCheckedByItsName() {
+        long appId = createByteChefApp("Linked");
+
+        TableNeed needWithoutLink = new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        AppNeeds needsWithoutLink = new AppNeeds(
+            Map.of(), Map.of("requests", needWithoutLink), Map.of(), Map.of());
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name");
+
+        appDraftFacade.updateNeeds(appId, needsWithoutLink);
+
+        long previewId = appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .appInstance()
+            .id();
+
+        assertThat(getLinkedDataTableIds(previewId)).isEmpty();
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name"));
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+
+        appDraftFacade.updateNeeds(appId, needsWithoutLink);
+
+        assertThat(getLinkedDataTableIds(previewId)).isEmpty();
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("suppliers", "name"));
+
+        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+    }
+
+    @Test
+    void testALinkNamedAfterAnotherTableIsNotKeptByTheStoredTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "salary");
+
+        long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("suppliers", "name", "salary"));
+
+        assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("table requests");
+
+        long appInstanceId = deployAcceptedDraft(appId);
+
+        assertThat(appDataTableService.getConfirmedRows(appInstanceId)).isEmpty();
+    }
+
+    @Test
+    void testOneMoreColumnOfARenamedLinkedTableNeedsItsNewName() {
+        for (String linkedTableName : List.of("customers", "clients")) {
+            long appId = createByteChefApp("Linked " + linkedTableName);
+
+            stubRequestsLinkedTo(71L, 110L);
+            stubLinkedTable(110L, "customers", "name", "city");
+
+            long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+            stubLinkedTable(110L, "clients", "name", "city");
+
+            appDraftFacade.updateNeeds(appId, linkedNeeds(linkedTableName, "name", "city"));
+
+            long appInstanceId = deployAcceptedDraft(appId);
+
+            for (long confirmedAppInstanceId : List.of(previewId, appInstanceId)) {
+                if ("clients".equals(linkedTableName)) {
+                    assertThat(getLinkedDataTableIds(confirmedAppInstanceId)).isEqualTo(Map.of("customer", 110L));
+                } else {
+                    assertThat(appDataTableService.getConfirmedRows(confirmedAppInstanceId)).isEmpty();
+                }
+            }
+        }
+    }
+
+    @Test
+    void testAMovedLinkAsksAPersonWhateverTheNeedAndTheName() {
+        for (String nextColumnName : List.of("name", "city")) {
+            long appId = createByteChefApp("Linked " + nextColumnName);
+
+            stubRequestsLinkedTo(71L, 110L);
+            stubLinkedTable(110L, "customers", "name", "city");
+
+            long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+            assertThat(getMovedLinkColumns(appId)).isEmpty();
+
+            stubRequestsLinkedTo(71L, 120L);
+            stubLinkedTable(120L, "customers", "name", "city");
+
+            assertThat(getMovedLinkColumns(appId)).containsExactly("customer");
+
+            appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", nextColumnName));
+
+            assertThat(appDataTableService.getConfirmedRows(previewId)).isEmpty();
+            assertThat(appPreviewFacade.getPreview(appId)
+                .missingNeeds()).containsExactly("table requests");
+
+            long appInstanceId = deployAcceptedDraft(appId);
+
+            assertThat(appDataTableService.getConfirmedRows(appInstanceId)).isEmpty();
+
+            appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null);
+
+            assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 120L));
+        }
+    }
+
+    @Test
+    void testOneMoreColumnOfAnUnmovedLinkKeepsTheTable() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name", "city");
+
+        long previewId = confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+
+        appDraftFacade.updateNeeds(appId, linkedNeeds("customers", "name", "city"));
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+        assertThat(getLinkedDataTableIds(deployAcceptedDraft(appId))).isEqualTo(Map.of("customer", 110L));
+    }
+
+    @Test
+    void testALinkMovedAfterTheAcceptanceIsAlsoAskedForInDevelopment() {
+        long appId = createByteChefApp("Linked");
+
+        stubRequestsLinkedTo(71L, 110L);
+        stubLinkedTable(110L, "customers", "name");
+
+        confirmLinkedPreview(appId, linkedNeeds("customers", "name"));
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        stubRequestsLinkedTo(71L, 120L);
+        stubLinkedTable(120L, "customers", "name");
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.DEVELOPMENT)).getId();
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).isEqualTo(Map.of("customer", 110L));
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion))
+            .extracting(MissingNeedDTO::linkColumn)
+            .containsExactly("customer");
+        assertErrorType(
+            () -> appInstanceFacade.enableAppInstance(appInstanceId, true), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+    }
+
+    private long confirmLinkedPreview(long appId, AppNeeds needs) {
+        appDraftFacade.updateNeeds(appId, needs);
+
+        long previewId = appPreviewFacade.setChoices(appId, REQUESTS_CHOICE, null)
+            .appInstance()
+            .id();
+
+        assertThat(getLinkedDataTableIds(previewId)).isEqualTo(Map.of("customer", 110L));
+
+        return previewId;
+    }
+
+    private long deployAcceptedDraft(long appId) {
+        acceptDraft(appId);
+
+        AppInstance appInstance = getAppInstance(appId, deploy(publishProject(), Environment.DEVELOPMENT));
+
+        return appInstance.getId();
+    }
+
+    private static AppNeeds linkedNeeds(String linkedTableName, String... linkedColumnNames) {
+        return new AppNeeds(
+            Map.of(), Map.of("requests", linkedRequestsNeed(linkedTableName, linkedColumnNames)), Map.of(), Map.of());
+    }
+
+    private Map<String, Long> getLinkedDataTableIds(long appInstanceId) {
+        List<AppDataTable> confirmedRows = appDataTableService.getConfirmedRows(appInstanceId);
+
+        assertThat(confirmedRows).hasSize(1);
+
+        AppDataTable confirmedRow = confirmedRows.getFirst();
+
+        return confirmedRow.getLinkedDataTableIds();
+    }
+
     private String getPreviewActionNames(long appId) {
         ConfirmedNeedDTO confirmedNeed = appPreviewFacade.getPreview(appId)
             .choices()
@@ -336,5 +581,16 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
         return String.valueOf(confirmedNeed.need()
             .get("actionNames"));
+    }
+
+    private List<String> getMovedLinkColumns(long appId) {
+        ConfirmedNeedsDTO choices = appPreviewFacade.getPreview(appId)
+            .choices();
+
+        return choices.needs()
+            .stream()
+            .flatMap(confirmedNeed -> confirmedNeed.movedLinkColumns()
+                .stream())
+            .toList();
     }
 }

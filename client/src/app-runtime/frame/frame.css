@@ -84,8 +84,22 @@ td .app-columns .app-chart {
     gap: 4px;
     min-width: 160px;
 }
-.app-field label {
+.app-field label,
+.app-field legend {
     font-weight: 500;
+}
+fieldset.app-field {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.app-field legend {
+    margin-bottom: 4px;
+    padding: 0;
+}
+.app-field .app-button {
+    align-self: flex-start;
+    margin-bottom: 8px;
 }
 input,
 select,

@@ -121,6 +121,76 @@ describe('renderer', () => {
             expect(getAttributes(element)).toEqual({});
         });
 
+        it.each(['x', ' ', 'app-id-request', 'app-id-', 0, true, ['']])(
+            'refuses for the attribute form of a field the value %j',
+            (form) => {
+                const frame = createTestRenderer();
+
+                frame.draw([
+                    ['create', 2, 'form'],
+                    ['attributes', 2, {id: 'request'}],
+                    ['append', 0, 2],
+                ]);
+
+                expect(frame.drawElement('input', {form})).not.toHaveAttribute('form');
+                expect(frame.getErrors()).toHaveLength(1);
+            }
+        );
+
+        it('shows an empty choice that is the only one of a list and disabled', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'select'],
+                ['attributes', 1, {required: true, value: ''}],
+                ['create', 2, 'option'],
+                ['attributes', 2, {disabled: true, hidden: true, value: ''}],
+                ['createText', 3, 'Choose'],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const select = frame.root.querySelector('select')!;
+
+            expect(select.selectedOptions[0]).toHaveTextContent('Choose');
+            expect(select).toBeInvalid();
+        });
+
+        it('takes a field out of every form by an empty attribute form, and back in without it', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'form'],
+                ['create', 2, 'input'],
+                ['attributes', 2, {form: '', required: true}],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const input = frame.root.querySelector('input')!;
+
+            expect(input).toHaveAttribute('form', '');
+            expect(input.form).toBeNull();
+            expect(frame.root.querySelector('form')!.checkValidity()).toBe(true);
+            expect(frame.getErrors()).toEqual([]);
+
+            frame.draw([['attributes', 2, {form: 'request', required: true}]]);
+
+            expect(input).not.toHaveAttribute('form');
+            expect(input.form).not.toBeNull();
+        });
+
+        it.each(FORGED_ATTRIBUTE_TAGS.filter((tag) => tag !== 'input'))(
+            'refuses an empty attribute form on <%s>',
+            (tag) => {
+                const frame = createTestRenderer();
+
+                expect(frame.drawElement(tag, {form: ''})).not.toHaveAttribute('form');
+                expect(frame.getErrors()).toHaveLength(1);
+            }
+        );
+
         it('reports a refused attribute and draws the others', () => {
             const frame = createTestRenderer();
 

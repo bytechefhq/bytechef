@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -27,6 +28,10 @@ sealed interface ByteChefAppCallRequest {
 
     @SuppressFBWarnings("EI")
     record InsertRow(String key, Map<String, Object> values) implements ByteChefAppCallRequest {
+    }
+
+    record ListOptions(String key, String column, @Nullable String search, int limit, int offset)
+        implements ByteChefAppCallRequest {
     }
 
     record ListRows(String key, AppTableQueryDTO query) implements ByteChefAppCallRequest {

@@ -72,7 +72,8 @@ class AppNeedApiControllerIntTest {
         when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
             List.of(
                 new MissingNeedDTO(
-                    "connection", "crm", "hash-3", Map.of("componentName", "hubspot"), "Connection crm")));
+                    "connection", "crm", "hash-3", Map.of("componentName", "hubspot"), "Connection crm",
+                    null)));
 
         mockMvc
             .perform(
@@ -84,6 +85,21 @@ class AppNeedApiControllerIntTest {
             .andExpect(jsonPath("$[0].needHash").value("hash-3"))
             .andExpect(jsonPath("$[0].need.componentName").value("hubspot"))
             .andExpect(jsonPath("$[0].label").value("Connection crm"));
+    }
+
+    @Test
+    void testGetAppMissingNeedsNamesTheLinkColumnThatPointsElsewhere() throws Exception {
+        when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
+            List.of(
+                new MissingNeedDTO(
+                    "table", "orders", "hash-4", Map.of("tableName", "orders"), "Table orders", "customer")));
+
+        mockMvc
+            .perform(
+                get("/v1/app-instances/30/missing-needs").header("X-Environment", "PRODUCTION")
+                    .param("projectVersion", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].linkColumn").value("customer"));
     }
 
     @Test
@@ -144,7 +160,9 @@ class AppNeedApiControllerIntTest {
         return new ConfirmedNeedsDTO(
             30L,
             List.of(
-                new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false),
-                new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false)));
+                new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false,
+                    List.of()),
+                new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false,
+                    List.of("customer"))));
     }
 }

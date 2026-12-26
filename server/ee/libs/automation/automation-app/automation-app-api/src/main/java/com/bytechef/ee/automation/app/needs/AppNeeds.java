@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.needs;
 
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,28 @@ public record AppNeeds(
     @SuppressFBWarnings("EI")
     public record TableNeed(
         String tableName, Map<String, ColumnType> columns, Set<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues) {
+        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, LinkNeed> links) {
+
+        public TableNeed {
+            links = links == null ? Map.of() : links;
+        }
+
+        public TableNeed(
+            String tableName, Map<String, ColumnType> columns, Set<AppDataTableOperation> operations,
+            @Nullable String ownerColumn, List<String> writableColumns,
+            Map<String, AppServerSetValue> serverSetValues) {
+
+            this(tableName, columns, operations, ownerColumn, writableColumns, serverSetValues, Map.of());
+        }
+    }
+
+    @SuppressFBWarnings("EI")
+    public record LinkNeed(String tableName, Map<String, ColumnType> columns, String labelColumn) {
+
+        public LinkNeed {
+            columns = columns == null ? Map.of() : columns;
+        }
     }
 
     @SuppressFBWarnings("EI")

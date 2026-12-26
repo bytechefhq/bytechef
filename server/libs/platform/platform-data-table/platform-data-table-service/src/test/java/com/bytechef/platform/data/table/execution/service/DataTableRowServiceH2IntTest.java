@@ -221,6 +221,13 @@ class DataTableRowServiceH2IntTest {
     }
 
     @Test
+    void testFindRowsSearchesForPlainText() {
+        DataTableRowSearchCases dataTableRowSearchCases = new DataTableRowSearchCases(dataTableRowService, itemsId);
+
+        dataTableRowSearchCases.verify();
+    }
+
+    @Test
     void testFindRowsFiltersAndSorts() {
         long appleId = insertItem("Apple", 5);
         long offerId = insertItem("100%_off", 30);
@@ -1162,6 +1169,8 @@ class DataTableRowServiceH2IntTest {
 
         private TimeZone defaultTimeZone;
 
+        private Long customersId;
+
         private Long summariesId;
 
         @AfterEach
@@ -1175,15 +1184,18 @@ class DataTableRowServiceH2IntTest {
 
             DataTableRowSummaryCases.setDefaultTimeZone(TimeZone.getTimeZone("America/New_York"), dataSource);
 
+            customersId = dataTableService.createTable(
+                null, "customers", null, DataTableRowSummaryCases.customerColumnSpecs(), DEV_ENVIRONMENT_ID);
             summariesId = dataTableService.createTable(
-                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(itemsId), DEV_ENVIRONMENT_ID);
+                null, "summaries", null, DataTableRowSummaryCases.columnSpecs(customersId), DEV_ENVIRONMENT_ID);
         }
 
         @ParameterizedTest
         @MethodSource("com.bytechef.platform.data.table.execution.service.DataTableRowSummaryCases#all")
         void testSummarizeRows(DataTableRowSummaryCases.SummaryCase summaryCase) {
             summaryCase.verify(
-                new DataTableRowSummaryCases(new JdbcTemplate(dataSource)), dataTableRowService, summariesId);
+                new DataTableRowSummaryCases(new JdbcTemplate(dataSource), customersId), dataTableRowService,
+                summariesId);
         }
 
         @Test
@@ -1218,6 +1230,29 @@ class DataTableRowServiceH2IntTest {
 
                 assertThrows(QueryTimeoutException.class, () -> summarizeWithinOneSecond(slowDataTableRowService));
 
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+            }
+        }
+
+        @Test
+        void testFindRowsAndCountRowsLeaveNoTimeoutOnThePooledConnection() throws SQLException {
+            DataTableRowConditions conditions = DataTableRowConditions.matchAll();
+            Duration timeout = Duration.ofSeconds(1);
+
+            dataTableRowService.insertRow(summariesId, Map.of("status", "open"), DEV_ENVIRONMENT_ID);
+
+            try (HikariDataSource hikariDataSource = createSingleConnectionPool()) {
+                DataTableRowService pooledDataTableRowService = createDataTableRowService(
+                    new JdbcTemplate(hikariDataSource));
+
+                List<DataTableRow> dataTableRows = pooledDataTableRowService.findRows(
+                    summariesId, conditions, List.of(), 10, 0, timeout, DEV_ENVIRONMENT_ID);
+
+                assertEquals(1, dataTableRows.size());
+                assertEquals(0, getQueryTimeout(hikariDataSource));
+
+                assertEquals(
+                    1, pooledDataTableRowService.countRows(summariesId, conditions, timeout, DEV_ENVIRONMENT_ID));
                 assertEquals(0, getQueryTimeout(hikariDataSource));
             }
         }

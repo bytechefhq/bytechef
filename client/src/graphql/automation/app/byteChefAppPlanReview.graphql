@@ -11,6 +11,15 @@ query byteChefAppPlanReview($workspaceId: ID!, $appId: ID, $plan: Map!, $expecte
         workflowNames
         triggeredWorkflowNames
         changes
+        links {
+            key
+            column
+            tableName
+            columns
+            labelColumn
+            writable
+            blocksDeletes
+        }
         builtWorkflowKeys
         planPublishOpen
         planDeploymentOpen
