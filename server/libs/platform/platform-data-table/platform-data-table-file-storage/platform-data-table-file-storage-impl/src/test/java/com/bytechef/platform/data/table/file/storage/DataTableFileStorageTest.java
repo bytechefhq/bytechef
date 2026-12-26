@@ -17,7 +17,6 @@
 package com.bytechef.platform.data.table.file.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
@@ -59,21 +58,20 @@ class DataTableFileStorageTest {
         dataTableFileStorage.storeFile(FILENAME, CONTENT);
         dataTableFileStorage.storeFile("other.png", CONTENT);
 
-        dataTableFileStorage.deleteFile(FILENAME);
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
 
         assertThat(getStoredFilePath(FILENAME)).doesNotExist();
         assertThat(getStoredFilePath("other.png")).hasBinaryContent(CONTENT);
     }
 
     @Test
-    void testDeleteFileOfAMissingFileOnTheFilesystemDoesNothing() {
+    void testDeleteFileOfAMissingFileOnTheFilesystemReportsIt() {
         DataTableFileStorage dataTableFileStorage = createFilesystemDataTableFileStorage();
 
         dataTableFileStorage.storeFile(FILENAME, CONTENT);
 
-        dataTableFileStorage.deleteFile(FILENAME);
-
-        assertThatCode(() -> dataTableFileStorage.deleteFile(FILENAME)).doesNotThrowAnyException();
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isFalse();
     }
 
     @Test
@@ -82,7 +80,7 @@ class DataTableFileStorageTest {
 
         dataTableFileStorage.storeFile(FILENAME, CONTENT);
 
-        assertThatCode(() -> dataTableFileStorage.deleteFile(FILENAME)).doesNotThrowAnyException();
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
         assertThat(getStoredFilePath(FILENAME)).doesNotExist();
     }
 
@@ -115,10 +113,8 @@ class DataTableFileStorageTest {
 
         dataTableFileStorage.storeFile(FILENAME, CONTENT);
 
-        assertThatCode(() -> {
-            dataTableFileStorage.deleteFile(FILENAME);
-            dataTableFileStorage.deleteFile(FILENAME);
-        }).doesNotThrowAnyException();
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
     }
 
     private DataTableFileStorage createFailingDataTableFileStorage(boolean vanishes) {

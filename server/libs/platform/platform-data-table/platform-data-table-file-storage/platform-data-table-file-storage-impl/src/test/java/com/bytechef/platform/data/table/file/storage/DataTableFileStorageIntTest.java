@@ -17,7 +17,6 @@
 package com.bytechef.platform.data.table.file.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 import com.bytechef.ee.file.storage.aws.service.AwsFileStorageServiceImpl;
@@ -127,7 +126,7 @@ class DataTableFileStorageIntTest {
         dataTableFileStorage.storeFile(FILENAME, CONTENT);
         dataTableFileStorage.storeFile(FILENAME + ".png", CONTENT);
 
-        dataTableFileStorage.deleteFile(FILENAME);
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isTrue();
 
         assertThat(getKeys())
             .singleElement()
@@ -136,8 +135,8 @@ class DataTableFileStorageIntTest {
     }
 
     @Test
-    void testDeleteFileOfAMissingFileDoesNothing() {
-        assertThatCode(() -> dataTableFileStorage.deleteFile(FILENAME)).doesNotThrowAnyException();
+    void testDeleteFileOfAMissingFileReportsIt() {
+        assertThat(dataTableFileStorage.deleteFile(FILENAME)).isFalse();
     }
 
     @Test

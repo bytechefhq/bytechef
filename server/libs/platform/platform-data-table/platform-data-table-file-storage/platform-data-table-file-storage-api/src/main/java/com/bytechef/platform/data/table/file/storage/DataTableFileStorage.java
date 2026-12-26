@@ -23,7 +23,7 @@ import com.bytechef.file.storage.domain.FileEntry;
  */
 public interface DataTableFileStorage {
 
-    void deleteFile(String filename);
+    boolean deleteFile(String filename);
 
     FileEntry storeFile(String filename, byte[] content);
 }

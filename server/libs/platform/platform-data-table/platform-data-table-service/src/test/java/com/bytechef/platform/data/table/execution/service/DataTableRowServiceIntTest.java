@@ -2229,6 +2229,8 @@ class DataTableRowServiceIntTest {
             dataTableRowService.deleteRow(rowsId, dataTableRow.id(), DEV_ENVIRONMENT_ID);
 
             assertEquals(0, countUpdates());
+            assertEquals(0, countStatementsContaining("FOR UPDATE"));
+            assertEquals(0, countStatementsContaining("FOR NO KEY UPDATE"));
         }
 
         @Test
