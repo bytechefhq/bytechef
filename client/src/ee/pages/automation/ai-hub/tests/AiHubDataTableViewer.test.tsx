@@ -207,6 +207,27 @@ describe('AiHubDataTableViewer', () => {
         expect(screen.queryByTestId('editable-grid')).not.toBeInTheDocument();
     });
 
+    it('shows the name and the size of a file', () => {
+        hoisted.useDataTablesQuery.mockReturnValue({
+            data: {dataTables: [{...ORDERS_TABLE, columns: [{id: 'c1', name: 'photo', type: 'FILE'}]}]},
+            error: null,
+            isLoading: false,
+        });
+        hoisted.useDataTableRowsInfiniteQuery.mockReturnValue(
+            rowsResult([
+                {
+                    id: '9',
+                    values: {photo: {id: 'f1', isPicture: true, name: 'cat.png', size: 2048, type: 'image/png'}},
+                },
+                {id: '10', values: {photo: null}},
+            ])
+        );
+
+        render(<AiHubDataTableViewer dataTableId="5" environmentId={2} />);
+
+        expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['cat.png (2.0 KB)', '']);
+    });
+
     it('formats empty and structured cell values for display', () => {
         expect(formatDataTableCellValue(null)).toBe('');
         expect(formatDataTableCellValue({id: 1})).toBe('{"id":1}');

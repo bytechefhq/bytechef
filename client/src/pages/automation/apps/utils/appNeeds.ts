@@ -141,6 +141,12 @@ const checkLink = (tableNeed: AppTableNeedType, link: AppTableNeedType['links'][
         if (linkedColumn.type === ColumnType.Link) {
             errors.push(`The link column '${column}' lists '${linkedColumn.name}', which is a link column itself.`);
         }
+
+        if (linkedColumn.type === ColumnType.File) {
+            errors.push(
+                `The link column '${column}' lists '${linkedColumn.name}', which is a file column that an app cannot use.`
+            );
+        }
     }
 
     if (!columns.some(({name, type}) => name === labelColumn && type === ColumnType.String)) {
@@ -183,6 +189,12 @@ const checkTableNeed = (tableNeed: AppTableNeedType, errors: string[]) => {
 
     for (const column of tableNeed.columns) {
         checkColumnName(tableNeed.tableName, column.name, errors);
+
+        if (column.type === ColumnType.File) {
+            errors.push(
+                `Column '${column.name}' of data table '${tableNeed.tableName}' is a file column that an app cannot use.`
+            );
+        }
 
         columnTypes.set(toColumnKey(column.name), column.type);
     }

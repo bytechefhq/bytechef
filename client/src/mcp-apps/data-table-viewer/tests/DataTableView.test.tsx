@@ -53,6 +53,31 @@ describe('DataTableView', () => {
         expect(screen.getByText('{"city":"London"}')).toBeInTheDocument();
     });
 
+    it('shows the name and the size of a file', () => {
+        render(
+            <DataTableView
+                data={{
+                    rows: [
+                        {
+                            rowId: 1,
+                            values: {
+                                photo: {id: 'f1', isPicture: true, name: 'cat.png', size: 2048, type: 'image/png'},
+                            },
+                        },
+                        {rowId: 2, values: {photo: null}},
+                        {rowId: 3, values: {photo: {name: 'no file', size: 5}}},
+                    ],
+                }}
+            />
+        );
+
+        expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+            'cat.png (2.0 KB)',
+            '',
+            '{"name":"no file","size":5}',
+        ]);
+    });
+
     it('shows an empty state without rows', () => {
         render(<DataTableView data={{rows: []}} />);
 

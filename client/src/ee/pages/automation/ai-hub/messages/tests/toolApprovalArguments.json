@@ -192,6 +192,12 @@
         "tool": "createByteChefApp"
     },
     {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"photo\", \"type\": \"FILE\"}]}]}}",
+        "name": "a new column for files",
+        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
         "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"item\", \"title\": \"Item\", \"type\": \"STRING\"}]}]}}",
         "name": "an unknown field of a new column",
         "problem": "The plan has an unknown field at tables[0].newColumns[0].title. Call the tool again.",

@@ -16,7 +16,7 @@ const getLabelColumn = (columns: LinkedColumnType[], displayColumnName?: string 
 
 export const getLinkableColumns = (dataTable: DataTableType): LinkedColumnType[] =>
     dataTable.columns
-        .filter(({name, type}) => type !== ColumnType.Link && !isReservedColumnName(name))
+        .filter(({name, type}) => type !== ColumnType.File && type !== ColumnType.Link && !isReservedColumnName(name))
         .map(({name, type}) => ({name, type}));
 
 export const toLinkNeeds = (dataTable: DataTableType, dataTables: DataTableType[]): AppLinkNeedType[] =>
@@ -111,7 +111,10 @@ export const chooseDataTable = (
     const links = sameTable ? refreshLinks(need.links, dataTable, linkNeeds) : linkNeeds;
 
     const columns = dataTable.columns
-        .filter(({name, type}) => type !== ColumnType.Link || links.some(({column}) => column === name))
+        .filter(
+            ({name, type}) =>
+                type !== ColumnType.File && (type !== ColumnType.Link || links.some(({column}) => column === name))
+        )
         .map(({name, type}) => ({name, type}));
 
     const columnNames = columns.map(({name}) => name);

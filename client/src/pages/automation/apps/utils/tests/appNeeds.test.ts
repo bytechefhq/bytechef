@@ -175,6 +175,16 @@ describe('validateAppNeeds', () => {
             "The link column 'customer' lists 'region', which is a link column itself.",
         ],
         [
+            'a linked column that holds files',
+            {links: [{...customerLink, columns: [...customerLink.columns, {name: 'photo', type: ColumnType.File}]}]},
+            "The link column 'customer' lists 'photo', which is a file column that an app cannot use.",
+        ],
+        [
+            'a column that holds files',
+            {columns: [...linkedTableNeed.columns, {name: 'photo', type: ColumnType.File}]},
+            "Column 'photo' of data table 'requests' is a file column that an app cannot use.",
+        ],
+        [
             'a label that is no listed text column',
             {
                 links: [

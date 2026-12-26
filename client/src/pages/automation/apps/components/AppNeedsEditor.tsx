@@ -254,6 +254,8 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
         ),
     ];
 
+    const fileColumns = (needDataTable?.columns ?? []).filter(({type}) => type === ColumnType.File);
+
     const unusableLinkColumns = (needDataTable?.columns ?? []).filter(
         ({name, type}) => type === ColumnType.Link && !links.some(({column}) => column === name)
     );
@@ -362,6 +364,12 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                 </p>
             )}
 
+            {fileColumns.length > 0 && (
+                <p className="text-sm break-words text-content-neutral-secondary">
+                    {`File columns of the data table that an app cannot use: ${fileColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
+                </p>
+            )}
+
             {need.columns.length > 0 && (
                 <fieldset className="max-w-sm space-y-1 border-0 p-0">
                     <Label>Owner column</Label>
@@ -371,7 +379,7 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                         items={[
                             {label: 'None', value: ''},
                             ...need.columns
-                                .filter((column) => column.type !== ColumnType.Link)
+                                .filter(({type}) => type !== ColumnType.File && type !== ColumnType.Link)
                                 .map((column) => ({label: column.name, value: column.name})),
                         ]}
                         onChange={(item) => onChange({...need, ownerColumn: item?.value || null})}

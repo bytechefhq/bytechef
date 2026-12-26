@@ -74,6 +74,15 @@ describe('getLinkableColumns', () => {
     it('offers no column that is a link itself', () => {
         expect(getLinkableColumns(customers).map(({name}) => name)).toEqual(['code', 'name', 'size']);
     });
+
+    it('offers no column that holds files', () => {
+        const people = toDataTable('45', 'people', [
+            {name: 'photo', type: 'FILE'},
+            {name: 'name', type: 'STRING'},
+        ]);
+
+        expect(getLinkableColumns(people)).toEqual([{name: 'name', type: 'STRING'}]);
+    });
 });
 
 describe('toggleLinkedColumn', () => {
@@ -212,6 +221,30 @@ describe('chooseDataTable', () => {
 
         expect(chosenNeed.links).toEqual([wideLink]);
         expect(chosenNeed.columns.map(({name}) => name)).toEqual(['title', 'requester', 'customer']);
+    });
+
+    it('leaves out file columns, also those a need of the same table names', () => {
+        const people = toDataTable('45', 'people', [
+            {name: 'name', type: 'STRING'},
+            {name: 'photo', type: 'FILE'},
+        ]);
+
+        const peopleNeed = {
+            ...need,
+            columns: [
+                {name: 'name', type: ColumnType.String},
+                {name: 'photo', type: ColumnType.File},
+            ],
+            links: [],
+            ownerColumn: null,
+            tableName: 'people',
+            writableColumns: ['name', 'photo'],
+        };
+
+        const expected = {columns: [{name: 'name', type: 'STRING'}], tableName: 'people'};
+
+        expect(chooseDataTable(need, people, [people])).toMatchObject({...expected, writableColumns: []});
+        expect(chooseDataTable(peopleNeed, people, [people])).toMatchObject({...expected, writableColumns: ['name']});
     });
 
     it('starts again for another table', () => {
