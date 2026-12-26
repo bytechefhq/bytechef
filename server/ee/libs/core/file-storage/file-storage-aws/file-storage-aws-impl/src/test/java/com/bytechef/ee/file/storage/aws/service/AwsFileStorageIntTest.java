@@ -18,6 +18,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.tenant.TenantContext;
 import io.awspring.cloud.s3.S3Template;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -420,6 +421,20 @@ class AwsFileStorageIntTest {
         assertThat(storageService.isStoredIn("temp", editorTemporaryFileEntry)).isFalse();
         assertThat(storageService.isStoredIn("editor/temp", tenantEditorTemporaryFileEntry)).isTrue();
         assertThat(storageService.isStoredIn("temp", tenantEditorTemporaryFileEntry)).isFalse();
+    }
+
+    @Test
+    void streamsWithTheSameFilenameAreStoredUnderGeneratedNames() {
+        FileEntry fileEntry1 = storageService.storeFileContent(
+            "temp", "invoice.pdf", new ByteArrayInputStream("first".getBytes(StandardCharsets.UTF_8)), true);
+        FileEntry fileEntry2 = storageService.storeFileContent(
+            "temp", "invoice.pdf", new ByteArrayInputStream("second".getBytes(StandardCharsets.UTF_8)), true);
+
+        assertThat(fileEntry1.getName()).isEqualTo("invoice.pdf");
+        assertThat(fileEntry1.getUrl()).doesNotContain("invoice");
+        assertThat(fileEntry2.getUrl()).isNotEqualTo(fileEntry1.getUrl());
+        assertThat(storageService.readFileToString("temp", fileEntry1)).isEqualTo("first");
+        assertThat(storageService.readFileToString("temp", fileEntry2)).isEqualTo("second");
     }
 
     @Test
