@@ -142,9 +142,12 @@ public class DataTableUpdateRecordAction {
         long id = inputParameters.getRequiredLong(ID);
         Map<String, Object> values = (Map<String, Object>) inputParameters.getRequired(VALUES, Map.class);
 
+        long environmentId = Objects.requireNonNull(actionContextAware.getEnvironmentId());
+
+        Map<String, Object> updateValues = DataTableUtils.toUpdateValues(
+            dataTableInfo, values, () -> dataTableRowService.getRow(dataTableInfo.id(), id, environmentId));
+
         return DataTableUtils.flattenRow(
-            dataTableRowFacade.updateRow(
-                dataTableInfo.id(), id, DataTableUtils.toUpdateValues(dataTableInfo, values),
-                Objects.requireNonNull(actionContextAware.getEnvironmentId())));
+            dataTableRowFacade.updateRow(dataTableInfo.id(), id, updateValues, environmentId));
     }
 }

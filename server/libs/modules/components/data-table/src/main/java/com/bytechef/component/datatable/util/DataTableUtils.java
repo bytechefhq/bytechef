@@ -59,6 +59,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
+import com.bytechef.platform.data.table.domain.NumberColumnValues;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
@@ -77,7 +78,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
-import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -653,12 +655,15 @@ public final class DataTableUtils {
         };
     }
 
-    public static Map<String, Object> toUpdateValues(DataTableInfo dataTableInfo, Map<String, Object> values) {
-        Set<String> fileColumnNames = dataTableInfo.columns()
+    public static Map<String, Object> toUpdateValues(
+        DataTableInfo dataTableInfo, Map<String, Object> values,
+        Supplier<@Nullable DataTableRow> currentRowSupplier) {
+
+        Map<String, String> fileColumnNames = dataTableInfo.columns()
             .stream()
             .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
-            .map(columnSpec -> StringUtils.lowerCase(columnSpec.name(), Locale.ROOT))
-            .collect(Collectors.toSet());
+            .map(ColumnSpec::name)
+            .collect(Collectors.toMap(name -> StringUtils.lowerCase(name, Locale.ROOT), Function.identity()));
 
         Map<String, Object> updateValues = new LinkedHashMap<>();
 
@@ -666,7 +671,9 @@ public final class DataTableUtils {
             String columnName = entry.getKey();
             Object value = entry.getValue();
 
-            if (!fileColumnNames.contains(StringUtils.lowerCase(columnName, Locale.ROOT))) {
+            String fileColumnName = fileColumnNames.get(StringUtils.lowerCase(columnName, Locale.ROOT));
+
+            if (fileColumnName == null) {
                 updateValues.put(columnName, value);
 
                 continue;
@@ -677,11 +684,43 @@ public final class DataTableUtils {
             if ("true".equalsIgnoreCase(text)) {
                 updateValues.put(columnName, null);
             } else if (!"false".equalsIgnoreCase(text) && !text.isBlank()) {
+                checkFileOfRow(fileColumnName, value, currentRowSupplier);
+
                 updateValues.put(columnName, value);
             }
         }
 
         return updateValues;
+    }
+
+    private static void checkFileOfRow(
+        String fileColumnName, Object value, Supplier<@Nullable DataTableRow> currentRowSupplier) {
+
+        Long fileId = toFileId(value);
+
+        if (fileId != null) {
+            DataTableRow currentRow = currentRowSupplier.get();
+
+            if (currentRow == null) {
+                return;
+            }
+
+            Map<String, Object> currentValues = currentRow.values();
+
+            if (fileId.equals(toFileId(currentValues.get(fileColumnName)))) {
+                return;
+            }
+        }
+
+        throw new DataTableException(
+            "Column '%s' holds files. Use true to remove the file, or false to keep it".formatted(fileColumnName),
+            DataTableErrorType.ROW_VALUE_INVALID);
+    }
+
+    private static @Nullable Long toFileId(@Nullable Object value) {
+        Object id = value instanceof Map<?, ?> fileValue ? fileValue.get(ID) : value;
+
+        return id == null ? null : NumberColumnValues.toLong(id);
     }
 
     private static Object toOutputValue(@Nullable Object value) {
