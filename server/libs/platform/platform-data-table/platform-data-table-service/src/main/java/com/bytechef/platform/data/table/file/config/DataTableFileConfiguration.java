@@ -18,6 +18,9 @@ package com.bytechef.platform.data.table.file.config;
 
 import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import java.time.Clock;
+import org.apache.tika.Tika;
+import org.apache.tika.mime.MimeTypes;
+import org.apache.tika.parser.EmptyParser;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -30,5 +33,10 @@ class DataTableFileConfiguration {
     @Bean
     DataTableFileContentWriter dataTableFileContentWriter() {
         return new DataTableFileContentWriter(Clock.systemUTC());
+    }
+
+    @Bean(defaultCandidate = false)
+    Tika dataTableFileTika() {
+        return new Tika(MimeTypes.getDefaultMimeTypes(), EmptyParser.INSTANCE);
     }
 }

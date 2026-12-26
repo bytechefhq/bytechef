@@ -28,6 +28,7 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableFileRe
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.event.DataTableFilesDeletedEvent;
@@ -111,6 +112,17 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public void checkUpload(DataTableFileUploadRequest dataTableFileUploadRequest) {
+        long dataTableId = dataTableFileUploadRequest.dataTableId();
+        long environmentId = dataTableFileUploadRequest.environmentId();
+
+        checkFileColumn(dataTableId, environmentId, normalizeColumnName(dataTableFileUploadRequest.columnName()));
+        checkUploadsAllowed();
+        checkSpace(dataTableId, environmentId, 1);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public long claimUpload(DataTableFileUpload upload, long dataTableId, long environmentId, String columnName) {
         String normalizedColumnName = normalizeColumnName(columnName);
@@ -174,6 +186,13 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         }
 
         return dataTableFileInfos;
+    }
+
+    @Override
+    public long getMaxFileSizeBytes() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        return fileProperties.getMaxSizeBytes();
     }
 
     @Override
@@ -249,25 +268,35 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     }
 
     private void checkSize(long dataTableId, long environmentId, long sizeBytes) {
+        checkUploadsAllowed();
+
         if (sizeBytes <= 0) {
             throw new DataTableException("The file is empty", DataTableErrorType.FILE_EMPTY);
         }
 
-        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
-
-        long maxSizeBytes = fileProperties.getMaxSizeBytes();
+        long maxSizeBytes = getMaxFileSizeBytes();
 
         if (sizeBytes > maxSizeBytes) {
             throw new DataTableException(
                 "The file is larger than " + formatSize(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
         }
 
+        checkSpace(dataTableId, environmentId, sizeBytes);
+    }
+
+    private void checkSpace(long dataTableId, long environmentId, long sizeBytes) {
         long maxTotalSizeBytes = getMaxTotalSizeBytes();
 
         if (maxTotalSizeBytes > 0 &&
             getUsedBytes(getWorkspaceId(dataTableId), environmentId) + sizeBytes > maxTotalSizeBytes) {
 
             throw new DataTableException("The space for files is used up", DataTableErrorType.FILE_SPACE_EXCEEDED);
+        }
+    }
+
+    private void checkUploadsAllowed() {
+        if (getMaxFileSizeBytes() <= 0) {
+            throw new DataTableException("Files cannot be uploaded on this server", DataTableErrorType.FILE_TOO_LARGE);
         }
     }
 

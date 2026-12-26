@@ -3,6 +3,7 @@ dependencies {
 
     implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("de.siegmar:fastcsv:2.2.2")
+    implementation("org.apache.tika:tika-core:3.2.3")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.boot:spring-boot-actuator")
     implementation("org.springframework.boot:spring-boot-autoconfigure")

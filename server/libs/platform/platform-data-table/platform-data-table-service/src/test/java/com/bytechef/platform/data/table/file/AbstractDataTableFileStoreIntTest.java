@@ -46,11 +46,13 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
+import com.bytechef.platform.data.table.file.util.PictureTestFiles;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
@@ -149,6 +151,77 @@ abstract class AbstractDataTableFileStoreIntTest {
 
         fileProperties.setMaxSizeBytes(maxSizeBytes);
         fileProperties.setMaxTotalSizeBytes(maxTotalSizeBytes);
+    }
+
+    @Test
+    void testCheckUploadRefusesBeforeTheBody() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(10);
+
+        long dataTableWithoutWorkspaceId = createTable(WORKSPACE_ID, "without_workspace", ENVIRONMENT_ID);
+
+        jdbcTemplate.update("UPDATE data_table SET workspace_id = NULL WHERE id = ?", dataTableWithoutWorkspaceId);
+
+        for (long checkedDataTableId : List.of(dataTableId, dataTableWithoutWorkspaceId)) {
+            checkUpload(checkedDataTableId, "Photo", "cat.png");
+
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "photo", "a".repeat(256)), DataTableErrorType.FILE_NAME_INVALID,
+                "The name of the file is longer than 255 characters");
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "title", "cat.png"), DataTableErrorType.COLUMN_NOT_FOUND,
+                "Column 'title' is not a file column");
+
+            saveFile(checkedDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 9);
+
+            checkUpload(checkedDataTableId, "photo", "cat.png");
+
+            saveFile(checkedDataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 1);
+
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "photo", "cat.png"), DataTableErrorType.FILE_SPACE_EXCEEDED,
+                "The space for files is used up");
+        }
+
+        fileProperties.setMaxTotalSizeBytes(0);
+
+        checkUpload(dataTableId, "photo", "cat.png");
+
+        fileProperties.setMaxSizeBytes(0);
+
+        assertRefused(
+            () -> checkUpload(dataTableId, "photo", "cat.png"), DataTableErrorType.FILE_TOO_LARGE,
+            "Files cannot be uploaded on this server");
+        assertRefused(
+            () -> storeUpload("photo"), DataTableErrorType.FILE_TOO_LARGE, "Files cannot be uploaded on this server");
+        assertThat(dataTableFileRepository.count()).isEqualTo(4);
+    }
+
+    @Test
+    void testUploadFileSavesWhatTheServerDecided() {
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.uploadFile(
+            new DataTableFileUploadRequest(
+                dataTableId, ENVIRONMENT_ID, "photo", "../cat.html", UPLOADED_BY, APP_INSTANCE_ID),
+            PictureTestFiles.createPng(3, 2));
+
+        DataTableFile dataTableFile = getOnlyFile();
+
+        assertThat(dataTableStoredUpload.uploadId()).isEqualTo(dataTableFile.getUploadId());
+        assertThat(dataTableFile.getName()).isEqualTo("cat.html");
+        assertThat(dataTableFile.getMimeType()).isEqualTo("image/png");
+        assertThat(dataTableFile.isPicture()).isTrue();
+        assertThat(dataTableFile.getUploadedBy()).isEqualTo(UPLOADED_BY);
+        assertThat(dataTableFile.getAppInstanceId()).isEqualTo(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testGetMaxFileSizeBytesFollowsTheSetting() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxSizeBytes(5);
+
+        assertThat(dataTableFileFacade.getMaxFileSizeBytes()).isEqualTo(5);
     }
 
     @Test
@@ -887,6 +960,12 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(fileId).isNotNull();
 
         return fileId;
+    }
+
+    private void checkUpload(long dataTableId, String columnName, String name) {
+        dataTableFileFacade.checkUpload(
+            new DataTableFileUploadRequest(
+                dataTableId, ENVIRONMENT_ID, columnName, name, UPLOADED_BY, APP_INSTANCE_ID));
     }
 
     private void cleanUp() {
