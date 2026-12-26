@@ -966,7 +966,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 "olumn");
         }
 
-        for (ColumnType columnType : Arrays.asList(ColumnType.LINK, null)) {
+        for (ColumnType columnType : Arrays.asList(ColumnType.LINK, ColumnType.FILE, null)) {
             assertProblem(
                 newPlan(newTable("requests", "requests", List.of(new PlannedColumn("name", columnType)))), "'name'");
         }

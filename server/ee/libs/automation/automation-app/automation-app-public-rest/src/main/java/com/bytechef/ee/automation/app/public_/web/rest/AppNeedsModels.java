@@ -314,11 +314,15 @@ final class AppNeedsModels {
                     throw newInvalidNeedsException(toMissingTypeMessage.apply(column));
                 }
 
-                try {
-                    columns.put(column, ColumnType.valueOf(type.toUpperCase(Locale.ROOT)));
-                } catch (IllegalArgumentException illegalArgumentException) {
-                    throw newInvalidNeedsException(toUnknownTypeMessage.apply(column, type));
-                }
+                String columnTypeName = type.toUpperCase(Locale.ROOT);
+
+                ColumnType columnType = ColumnType.availableTypes()
+                    .stream()
+                    .filter(availableType -> columnTypeName.equals(availableType.name()))
+                    .findFirst()
+                    .orElseThrow(() -> newInvalidNeedsException(toUnknownTypeMessage.apply(column, type)));
+
+                columns.put(column, columnType);
             });
         }
 

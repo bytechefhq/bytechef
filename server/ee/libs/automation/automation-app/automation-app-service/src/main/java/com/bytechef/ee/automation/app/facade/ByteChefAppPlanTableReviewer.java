@@ -241,9 +241,11 @@ final class ByteChefAppPlanTableReviewer {
             return "Column '%s' is planned more than once".formatted(columnName);
         }
 
-        if (column.type() == null) {
+        List<ColumnType> availableColumnTypes = ColumnType.availableTypes();
+
+        if (column.type() == null || !availableColumnTypes.contains(column.type())) {
             return "Column '%s' needs a type that an app can use, one of %s".formatted(
-                columnName, List.of(ColumnType.values()));
+                columnName, availableColumnTypes);
         }
 
         return ByteChefAppPlanLinks.getTargetProblem(table, column, tables);

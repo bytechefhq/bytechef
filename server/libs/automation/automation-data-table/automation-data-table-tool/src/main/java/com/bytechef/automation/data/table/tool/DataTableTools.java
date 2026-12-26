@@ -139,19 +139,18 @@ public class DataTableTools {
             throw new ExecutionException("Every column needs a name", WorkspaceDataTableErrorType.CREATE_DATA_TABLE);
         }
 
-        ColumnType columnType;
+        String columnTypeName = Objects.requireNonNullElse(dataTableColumn.type(), "STRING")
+            .strip()
+            .toUpperCase(Locale.ROOT);
 
-        try {
-            columnType = ColumnType.valueOf(
-                Objects.requireNonNullElse(dataTableColumn.type(), "STRING")
-                    .strip()
-                    .toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            throw new ExecutionException(
+        ColumnType columnType = ColumnType.availableTypes()
+            .stream()
+            .filter(availableType -> columnTypeName.equals(availableType.name()))
+            .findFirst()
+            .orElseThrow(() -> new ExecutionException(
                 "Unknown column type '" + dataTableColumn.type() + "'. Use STRING, NUMBER, INTEGER, DATE, DATE_TIME " +
                     "or BOOLEAN.",
-                exception, WorkspaceDataTableErrorType.CREATE_DATA_TABLE);
-        }
+                WorkspaceDataTableErrorType.CREATE_DATA_TABLE));
 
         return new ColumnSpec(dataTableColumn.name()
             .strip(), columnType);
