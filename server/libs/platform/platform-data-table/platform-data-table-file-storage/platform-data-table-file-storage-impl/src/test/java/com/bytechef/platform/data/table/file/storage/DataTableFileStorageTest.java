@@ -18,9 +18,11 @@ package com.bytechef.platform.data.table.file.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
 import com.bytechef.tenant.TenantContext;
 import java.nio.charset.StandardCharsets;
@@ -75,6 +77,27 @@ class DataTableFileStorageTest {
     }
 
     @Test
+    void testDeleteFileOfAFileThatVanishesMeanwhileDoesNothing() {
+        DataTableFileStorage dataTableFileStorage = createFailingDataTableFileStorage(true);
+
+        dataTableFileStorage.storeFile(FILENAME, CONTENT);
+
+        assertThatCode(() -> dataTableFileStorage.deleteFile(FILENAME)).doesNotThrowAnyException();
+        assertThat(getStoredFilePath(FILENAME)).doesNotExist();
+    }
+
+    @Test
+    void testDeleteFileOfAFileThatStaysFails() {
+        DataTableFileStorage dataTableFileStorage = createFailingDataTableFileStorage(false);
+
+        dataTableFileStorage.storeFile(FILENAME, CONTENT);
+
+        assertThatThrownBy(() -> dataTableFileStorage.deleteFile(FILENAME))
+            .isInstanceOf(FileStorageException.class)
+            .hasMessage("Cannot be deleted");
+    }
+
+    @Test
     void testStoreFileKeepsTheContentInTheFileEntryWithBase64() {
         Base64FileStorageService base64FileStorageService = new Base64FileStorageService();
 
@@ -96,6 +119,20 @@ class DataTableFileStorageTest {
             dataTableFileStorage.deleteFile(FILENAME);
             dataTableFileStorage.deleteFile(FILENAME);
         }).doesNotThrowAnyException();
+    }
+
+    private DataTableFileStorage createFailingDataTableFileStorage(boolean vanishes) {
+        return new DataTableFileStorageImpl(new FilesystemFileStorageService(tempDirPath.toString()) {
+
+            @Override
+            public void deleteFile(String directory, FileEntry fileEntry) {
+                if (vanishes) {
+                    super.deleteFile(directory, fileEntry);
+                }
+
+                throw new FileStorageException("Cannot be deleted");
+            }
+        });
     }
 
     private DataTableFileStorage createFilesystemDataTableFileStorage() {

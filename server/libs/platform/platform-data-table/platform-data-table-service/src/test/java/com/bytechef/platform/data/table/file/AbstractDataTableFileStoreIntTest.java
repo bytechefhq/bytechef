@@ -308,6 +308,26 @@ abstract class AbstractDataTableFileStoreIntTest {
     }
 
     @Test
+    void testStoreUploadIsRefusedWhenItsRowWasMarkedMeanwhile() {
+        doAnswer(invocation -> {
+            jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
+
+            return invocation.callRealMethod();
+        })
+            .when(filesystemFileStorageService)
+            .storeFileContent(anyString(), anyString(), any(byte[].class), anyBoolean());
+
+        assertRefused(
+            () -> storeUpload("photo"), DataTableErrorType.FILE_NOT_STORED, "The file could not be stored");
+
+        DataTableFile dataTableFile = getOnlyFile();
+
+        assertThat(dataTableFile.getState()).isEqualTo(DataTableFileState.DELETED);
+        assertThat(jdbcTemplate.queryForObject("SELECT storage_url FROM data_table_file", String.class)).isNull();
+        assertThat(getStoredNames()).isEmpty();
+    }
+
+    @Test
     void testClaimUploadWorksOnce() {
         DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
 
@@ -624,7 +644,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     }
 
     @Test
-    void testTwoCleanupsAtOnceLeaveNothing() {
+    void testTwoCleanupsAtOnceLeaveNothing(CapturedOutput capturedOutput) {
         for (int index = 0; index < 50; index++) {
             storeUpload("photo");
         }
@@ -637,6 +657,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(firstCompletableFuture).succeedsWithin(Duration.ofSeconds(30));
         assertThat(secondCompletableFuture).succeedsWithin(Duration.ofSeconds(30));
         assertNothingLeft();
+        assertThat(capturedOutput).doesNotContain("ERROR");
     }
 
     @Test

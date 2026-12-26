@@ -42,10 +42,18 @@ public class DataTableFileStorageImpl implements DataTableFileStorage {
             return;
         }
 
-        if (fileStorageService.fileExists(DATA_TABLE_FILES_DIR, filename)) {
+        if (!fileStorageService.fileExists(DATA_TABLE_FILES_DIR, filename)) {
+            return;
+        }
+
+        try {
             FileEntry fileEntry = fileStorageService.getFileEntry(DATA_TABLE_FILES_DIR, filename);
 
             fileStorageService.deleteFile(DATA_TABLE_FILES_DIR, fileEntry);
+        } catch (RuntimeException runtimeException) {
+            if (fileStorageService.fileExists(DATA_TABLE_FILES_DIR, filename)) {
+                throw runtimeException;
+            }
         }
     }
 
