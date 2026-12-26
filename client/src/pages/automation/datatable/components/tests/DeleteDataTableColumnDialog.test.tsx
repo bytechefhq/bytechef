@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => {
         mockHandleDelete: vi.fn(),
         storeState: {
             columnName: 'TestColumn',
+            isFileColumn: false,
             isPending: false,
             open: true,
         },
@@ -20,6 +21,7 @@ vi.mock('../../hooks/useDeleteDataTableColumnDialog', () => ({
         columnName: hoisted.storeState.columnName,
         handleClose: hoisted.mockHandleClose,
         handleDelete: hoisted.mockHandleDelete,
+        isFileColumn: hoisted.storeState.isFileColumn,
         isPending: hoisted.storeState.isPending,
         open: hoisted.storeState.open,
     }),
@@ -27,6 +29,7 @@ vi.mock('../../hooks/useDeleteDataTableColumnDialog', () => ({
 
 beforeEach(() => {
     windowResizeObserver();
+    hoisted.storeState.isFileColumn = false;
     hoisted.storeState.isPending = false;
     hoisted.storeState.open = true;
     hoisted.storeState.columnName = 'TestColumn';
@@ -51,6 +54,18 @@ describe('DeleteDataTableColumnDialog', () => {
             expect(
                 screen.getByText(
                     'Are you sure you want to delete column "TestColumn"? This action cannot be undone and will remove all data in this column.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('should say that the files of a file column are deleted too', () => {
+            hoisted.storeState.isFileColumn = true;
+
+            render(<DeleteDataTableColumnDialog />);
+
+            expect(
+                screen.getByText(
+                    'Are you sure you want to delete column "TestColumn"? This action cannot be undone and will remove all data in this column. Its files are deleted too.'
                 )
             ).toBeInTheDocument();
         });
