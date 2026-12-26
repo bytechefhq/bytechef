@@ -16,7 +16,13 @@
 
 package com.bytechef.platform.data.table.file;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -24,4 +30,28 @@ import org.springframework.context.annotation.Import;
  */
 @Import(H2DataSourceConfiguration.class)
 class DataTableFileColumnH2IntTest extends AbstractDataTableFileColumnIntTest {
+
+    @Test
+    void testFailedRemoveColumnKeepsFiles() {
+        assertFilesKeptWhileRowIsLocked(() -> dataTableService.removeColumn(dataTableId, "photo", ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testFailedDropTableKeepsFiles() {
+        assertFilesKeptWhileRowIsLocked(() -> dataTableService.dropTable(dataTableId, ENVIRONMENT_ID));
+    }
+
+    private void assertFilesKeptWhileRowIsLocked(Runnable removal) {
+        long fileId = storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
+
+        transactionTemplate.executeWithoutResult(status -> {
+            updateTitles();
+
+            assertThat(CompletableFuture.runAsync(removal)).failsWithin(Duration.ofSeconds(30))
+                .withThrowableOfType(ExecutionException.class)
+                .withStackTraceContaining("Timeout trying to lock table");
+        });
+
+        assertPhotoUnchanged(fileId);
+    }
 }

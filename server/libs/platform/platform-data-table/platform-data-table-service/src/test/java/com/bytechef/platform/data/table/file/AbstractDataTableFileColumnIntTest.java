@@ -62,7 +62,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -85,7 +84,7 @@ abstract class AbstractDataTableFileColumnIntTest {
     private static final long UPLOADED_BY = 7;
     private static final long WORKSPACE_ID = 1;
 
-    @MockitoSpyBean
+    @Autowired
     DataTableFileService dataTableFileService;
 
     @Autowired
@@ -360,6 +359,21 @@ abstract class AbstractDataTableFileColumnIntTest {
             DataTableErrorType.LINK_DISPLAY_COLUMN_INVALID, message);
     }
 
+    void assertPhotoUnchanged(long fileId) {
+        assertThat(getColumnTypes(dataTableId, ENVIRONMENT_ID)).containsExactlyInAnyOrderEntriesOf(
+            Map.of("title", ColumnType.STRING, "amount", ColumnType.INTEGER, "photo", ColumnType.FILE));
+        assertThat(getFileColumnNames(dataTableId, ENVIRONMENT_ID)).containsExactly("photo");
+        assertThat(getCells(dataTableId, ENVIRONMENT_ID, "photo")).containsExactly(fileId);
+        assertAttached(fileId, "photo");
+
+        DataTableFile dataTableFile = getFile(fileId);
+
+        byte[] content = filesystemFileStorageService.readFileToBytes(
+            DIRECTORY, filesystemFileStorageService.getFileEntry(DIRECTORY, dataTableFile.getStorageName()));
+
+        assertThat(content).isEqualTo(CONTENT);
+    }
+
     void assertNoAttachedFile() {
         assertThat(getFiles())
             .extracting(DataTableFile::getState)
@@ -375,6 +389,9 @@ abstract class AbstractDataTableFileColumnIntTest {
         DataTableStoredUpload dataTableStoredUpload, long dataTableId, long environmentId, String columnName) {
 
         Long fileId = transactionTemplate.execute(status -> {
+            jdbcTemplate.queryForList(
+                "SELECT 1 FROM " + getQuotedPhysicalName(dataTableId, environmentId) + " WHERE 1 = 0");
+
             long claimedFileId = dataTableFileService.claimUpload(
                 toUpload(dataTableStoredUpload), dataTableId, environmentId, columnName);
 
@@ -406,6 +423,11 @@ abstract class AbstractDataTableFileColumnIntTest {
             new NewDataTableFile(
                 dataTableId, environmentId, columnName, "cat.png", "image/png", true, UPLOADED_BY, APP_INSTANCE_ID),
             CONTENT);
+    }
+
+    void updateTitles() {
+        jdbcTemplate.update(
+            "UPDATE " + getQuotedPhysicalName(dataTableId, ENVIRONMENT_ID) + " SET title = 'changed'");
     }
 
     private void addLinkColumn(long sourceDataTableId, String displayColumnName) {

@@ -23,14 +23,16 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * @author Ivica Cardic
@@ -38,36 +40,49 @@ import org.springframework.context.annotation.Import;
 @Import(PostgreSQLContainerConfiguration.class)
 class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
 
+    @MockitoSpyBean
+    private DataTableFileService spiedDataTableFileService;
+
     @Test
     void testUploadStoredDuringRemoveColumnIsDeleted() {
-        AtomicBoolean stored = new AtomicBoolean();
+        AtomicReference<CompletableFuture<Long>> saveReference = new AtomicReference<>();
 
-        doAnswer(invocation -> storeFileAfterFirstCall(invocation, stored))
-            .when(dataTableFileService)
+        doAnswer(invocation -> markWhileRowIsSaved(invocation, saveReference))
+            .when(spiedDataTableFileService)
             .markColumnDeleted(anyLong(), anyLong(), anyString());
 
         dataTableService.removeColumn(dataTableId, "photo", ENVIRONMENT_ID);
 
-        assertThat(stored).isTrue();
-        assertNoAttachedFile();
-
-        await().untilAsserted(this::assertNothingLeft);
+        assertSaveFailed(saveReference.get(), "The file is no longer there. Please choose it again.");
     }
 
     @Test
     void testUploadStoredDuringDropTableIsDeleted() {
-        AtomicBoolean stored = new AtomicBoolean();
+        AtomicReference<CompletableFuture<Long>> saveReference = new AtomicReference<>();
 
-        doAnswer(invocation -> storeFileAfterFirstCall(invocation, stored))
-            .when(dataTableFileService)
+        doAnswer(invocation -> markWhileRowIsSaved(invocation, saveReference))
+            .when(spiedDataTableFileService)
             .markTableDeleted(anyLong(), anyLong());
 
         dataTableService.dropTable(dataTableId, ENVIRONMENT_ID);
 
-        assertThat(stored).isTrue();
-        assertNoAttachedFile();
+        assertSaveFailed(saveReference.get(), "does not exist");
+    }
 
-        await().untilAsserted(this::assertNothingLeft);
+    @Test
+    void testRolledBackRemoveColumnChangesNothing() {
+        assertUnchangedAfterRollback(() -> dataTableService.removeColumn(dataTableId, "photo", ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testRolledBackDropTableChangesNothing() {
+        assertUnchangedAfterRollback(() -> dataTableService.dropTable(dataTableId, ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testRolledBackRenameColumnChangesNothing() {
+        assertUnchangedAfterRollback(
+            () -> dataTableService.renameColumn(dataTableId, "photo", "picture", ENVIRONMENT_ID));
     }
 
     @Test
@@ -95,20 +110,47 @@ class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
         await().untilAsserted(this::assertNothingLeft);
     }
 
+    private void assertSaveFailed(CompletableFuture<Long> saveCompletableFuture, String message) {
+        assertThat(saveCompletableFuture).failsWithin(Duration.ofSeconds(30))
+            .withThrowableOfType(ExecutionException.class)
+            .withStackTraceContaining(message);
+
+        assertNoAttachedFile();
+
+        await().untilAsserted(this::assertNothingLeft);
+    }
+
+    private void assertUnchangedAfterRollback(Runnable change) {
+        long fileId = storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo");
+        DataTableStoredUpload dataTableStoredUpload = storeUpload(dataTableId, ENVIRONMENT_ID, "photo");
+
+        transactionTemplate.executeWithoutResult(status -> {
+            change.run();
+
+            status.setRollbackOnly();
+        });
+
+        assertPhotoUnchanged(fileId);
+
+        claimUploadAndInsertRow(dataTableStoredUpload, dataTableId, ENVIRONMENT_ID, "photo");
+    }
+
     private Integer countWaitingLocks() {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Integer.class);
     }
 
-    private Object storeFileAfterFirstCall(InvocationOnMock invocation, AtomicBoolean stored) throws Throwable {
-        Object result = invocation.callRealMethod();
+    private Object markWhileRowIsSaved(
+        InvocationOnMock invocation, AtomicReference<CompletableFuture<Long>> saveReference) throws Throwable {
 
-        if (stored.compareAndSet(false, true)) {
-            CompletableFuture<Long> fileCompletableFuture = CompletableFuture.supplyAsync(
-                () -> storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo"));
+        CompletableFuture<Long> saveCompletableFuture = CompletableFuture.supplyAsync(
+            () -> storeAttachedFile(dataTableId, ENVIRONMENT_ID, "photo"));
 
-            assertThat(fileCompletableFuture).succeedsWithin(Duration.ofSeconds(30));
-        }
+        saveReference.set(saveCompletableFuture);
 
-        return result;
+        await().untilAsserted(() -> assertThat(countWaitingLocks()).isPositive());
+
+        assertThat(saveCompletableFuture).isNotDone();
+
+        return invocation.callRealMethod();
     }
 }

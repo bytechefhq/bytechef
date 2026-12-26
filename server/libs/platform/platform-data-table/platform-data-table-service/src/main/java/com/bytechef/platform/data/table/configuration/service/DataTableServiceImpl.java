@@ -274,8 +274,6 @@ public class DataTableServiceImpl implements DataTableService {
 
         boolean exists = physicalTableExists(physicalName);
 
-        dataTableFileService.markTableDeleted(dataTableId, environmentId);
-
         jdbcTemplate.execute("DROP TABLE IF EXISTS " + escapeIdentifier(physicalName));
 
         dataTableLinkColumnRepository.deleteAll(
@@ -503,15 +501,11 @@ public class DataTableServiceImpl implements DataTableService {
             jdbcTemplate.execute("DROP INDEX " + escapeIdentifier(getIndexName(dataTableLinkColumn)));
         }
 
-        Optional<DataTableFileColumn> fileColumnOptional = findFileColumn(dataTableId, environmentId, columnName);
-
-        if (fileColumnOptional.isPresent()) {
-            dataTableFileService.markColumnDeleted(dataTableId, environmentId, columnName);
-        }
-
         String sql = "ALTER TABLE " + escapeIdentifier(physicalName) + " DROP COLUMN " + escapeIdentifier(columnName);
 
         jdbcTemplate.execute(sql);
+
+        Optional<DataTableFileColumn> fileColumnOptional = findFileColumn(dataTableId, environmentId, columnName);
 
         if (fileColumnOptional.isPresent()) {
             dataTableFileColumnRepository.delete(fileColumnOptional.get());
