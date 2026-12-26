@@ -22,12 +22,14 @@ import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -37,6 +39,7 @@ import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.config.RecordingMessageBroker;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileColumn;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
@@ -86,6 +89,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CyclicBarrier;
@@ -555,6 +559,92 @@ abstract class AbstractDataTableFileRowIntTest {
         assertThat(capturedOutput.getAll()).containsOnlyOnce(
             "Column 'photo' of data table " + productsId + " in environment " + ENVIRONMENT_ID +
                 " names 2 file(s) that do not exist");
+    }
+
+    @Test
+    void testFileReplacedDuringAReadShowsTheNewFile(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+        long otherRowId = insertRow(productsId, "Pear", null);
+
+        attachPhoto(rowId);
+
+        long otherFileId = attachPhoto(otherRowId);
+        long manualFileId = attachFile(productsId, rowId, "manual", "manual.pdf", "application/pdf", false);
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> dataTableRowService.updateRow(
+                productsId, rowId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID),
+            Set.of(otherFileId, manualFileId), 2);
+
+        assertThat(dataTableRows).hasSize(2);
+        assertRow(
+            dataTableRows.getFirst(), "Plum",
+            toFileValue(getUploadedFileId(dataTableFileUpload), "cat.png", "image/png", true),
+            toFileValue(manualFileId, "manual.pdf", "application/pdf", false));
+        assertRow(dataTableRows.getLast(), "Pear", toFileValue(otherFileId, "cat.png", "image/png", true), null);
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
+    void testFileClearedDuringAReadGivesNull(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        Map<String, Object> values = new HashMap<>();
+
+        values.put("photo", null);
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
+    void testRowDeletedDuringAReadGivesNull(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> dataTableRowService.deleteRow(productsId, rowId, ENVIRONMENT_ID), Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
+    void testColumnRemovedDuringAReadGivesNull(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> dataTableService.removeColumn(productsId, "photo", ENVIRONMENT_ID), Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
+    void testFileThatStaysMissingIsReadTwiceAndReported(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+        long fileId = attachPhoto(rowId);
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> jdbcTemplate.update("DELETE FROM data_table_file WHERE id = ?", fileId), Set.of(), 2);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).containsOnlyOnce(
+            "Column 'photo' of data table " + productsId + " in environment " + ENVIRONMENT_ID +
+                " names 1 file(s) that do not exist");
     }
 
     @Test
@@ -1359,6 +1449,32 @@ abstract class AbstractDataTableFileRowIntTest {
     private long createTable(String name) {
         return dataTableService.createTable(
             WORKSPACE_ID, name, null, List.of(new ColumnSpec("title", ColumnType.STRING)), ENVIRONMENT_ID);
+    }
+
+    private List<DataTableRow> listRowsWhile(Runnable change, Set<Long> foundFileIds, int fileQueryCount) {
+        DataTableFileService changingDataTableFileService = mock(
+            DataTableFileService.class, delegatesTo(dataTableFileService));
+
+        doAnswer(invocation -> {
+            Map<Long, DataTableFileInfo> dataTableFileInfos = dataTableFileService.getFiles(
+                productsId, ENVIRONMENT_ID, foundFileIds);
+
+            change.run();
+
+            return dataTableFileInfos;
+        }).doAnswer(
+            invocation -> dataTableFileService.getFiles(productsId, ENVIRONMENT_ID, invocation.getArgument(2)))
+            .when(changingDataTableFileService)
+            .getFiles(anyLong(), anyLong(), anyCollection());
+
+        DataTableRowService changingDataTableRowService = createDataTableRowService(
+            dataTableFileColumnRepository, changingDataTableFileService);
+
+        List<DataTableRow> dataTableRows = changingDataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
+
+        verify(changingDataTableFileService, times(fileQueryCount)).getFiles(anyLong(), anyLong(), anyCollection());
+
+        return dataTableRows;
     }
 
     private void dropDefault(String columnName) {
