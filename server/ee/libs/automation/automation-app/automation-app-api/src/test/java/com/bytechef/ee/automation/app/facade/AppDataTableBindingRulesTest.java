@@ -278,7 +278,13 @@ class AppDataTableBindingRulesTest {
 
     @Test
     void testSavedNeedsRefuseAFileColumnOfALinkedTable() {
-        assertLinkInvalid(newLinkNeed("photo", ColumnType.FILE), "'photo'");
+        TableNeed tableNeed = linkingNeed(List.of(), Map.of("customer", newLinkNeed("photo", ColumnType.FILE)));
+
+        assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(Map.of("mine", tableNeed)))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a " +
+                    "linked table");
     }
 
     @Test

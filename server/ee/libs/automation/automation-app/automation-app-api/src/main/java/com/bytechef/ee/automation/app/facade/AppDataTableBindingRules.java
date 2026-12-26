@@ -297,8 +297,8 @@ public final class AppDataTableBindingRules {
 
             if (entry.getValue() == ColumnType.FILE) {
                 throw newInvalidException(
-                    "The link column '%s' lists '%s', which is a file column that an app cannot use".formatted(
-                        columnName, linkedColumnName));
+                    ("The link column '%s' lists '%s', which is a file column. An app cannot show files of a linked "
+                        + "table").formatted(columnName, linkedColumnName));
             }
         }
 

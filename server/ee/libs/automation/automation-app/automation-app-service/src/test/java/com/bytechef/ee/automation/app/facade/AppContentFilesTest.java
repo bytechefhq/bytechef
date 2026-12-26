@@ -208,7 +208,9 @@ class AppContentFilesTest {
 
         assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(needs.tables()))
             .isInstanceOf(ConfigurationException.class)
-            .hasMessageContaining("The link column 'customer' lists 'photo', which is a file column");
+            .hasMessage(
+                "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a " +
+                    "linked table");
     }
 
     private static LinkNeed newCustomerLink(String firstColumn, String secondColumn) {

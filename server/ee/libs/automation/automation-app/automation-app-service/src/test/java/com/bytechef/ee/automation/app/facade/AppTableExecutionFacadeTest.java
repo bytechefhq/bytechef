@@ -66,6 +66,8 @@ import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
@@ -102,6 +104,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -683,6 +686,49 @@ class AppTableExecutionFacadeTest {
         verifyNoInteractions(dataTableRowFacade, dataTableRowService);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = DataTableRowFilter.Operation.class, mode = Mode.EXCLUDE, names = {
+        "EMPTY", "NOT_EMPTY"
+    })
+    void testAFileColumnIsComparedWithNoValue(DataTableRowFilter.Operation operation) {
+        reachPhotos();
+
+        Object value = operation.arity() == DataTableRowFilter.Operation.Arity.ONE ? "1" : List.of("1", "2");
+
+        List<List<DataTableRowFilter>> conditions = List.of(
+            List.of(new DataTableRowFilter("photo", operation, value)));
+
+        String message = "'photo' holds files and can only be checked for EMPTY or NOT_EMPTY";
+
+        assertRefused(
+            () -> appTableExecutionFacade.list("requests", null, new AppTableQueryDTO(conditions, null, 10, 0)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, message);
+        assertRefused(
+            () -> appTableExecutionFacade.summarize(
+                "requests", null,
+                new AppTableSummaryQueryDTO(
+                    conditions, List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, null)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, message);
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DataTableRowFilter.Operation.class, names = {
+        "EMPTY", "NOT_EMPTY"
+    })
+    void testAFileColumnIsCheckedForAFile(DataTableRowFilter.Operation operation) {
+        reachPhotos();
+
+        List<List<DataTableRowFilter>> conditions = List.of(
+            List.of(new DataTableRowFilter("photo", operation, null)));
+
+        appTableExecutionFacade.list("requests", null, new AppTableQueryDTO(conditions, null, 10, 0));
+
+        verify(dataTableRowService).countRows(
+            eq(DATA_TABLE_ID), eq(DataTableRowConditions.anyOf(conditions)), anyLong());
+    }
+
     @Test
     void testWritableColumnsComeFromTheNeedThatWrites() {
         useStandaloneApp(null);
@@ -1206,6 +1252,17 @@ class AppTableExecutionFacadeTest {
     private void reach(TableReach... tableReaches) {
         when(appReachResolver.getReach(any())).thenReturn(
             new AppReach(List.of(), List.of(), List.of(tableReaches), List.of()));
+    }
+
+    private void reachPhotos() {
+        addDataTableModule();
+        whenDataTableHas(new ColumnSpec("photo", ColumnType.FILE));
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("photo", ColumnType.FILE), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        reach(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID));
     }
 
     private AtomicReference<String> reachWithChangingOwnerColumn() {

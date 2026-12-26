@@ -1306,6 +1306,13 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         String columnName = resolveColumnName(columnNames, filter.column());
         DataTableRowFilter.Operation operation = filter.operation();
 
+        if (tableCall.isFileColumn(columnName) && operation != DataTableRowFilter.Operation.EMPTY &&
+            operation != DataTableRowFilter.Operation.NOT_EMPTY) {
+
+            throw newRequestInvalidException(
+                "'%s' holds files and can only be checked for EMPTY or NOT_EMPTY".formatted(columnName));
+        }
+
         if (!tableCall.isLinkColumn(columnName)) {
             return new DataTableRowFilter(columnName, operation, filter.value());
         }
@@ -1657,6 +1664,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         long environmentId() {
             return appInstance.getEnvironmentId();
+        }
+
+        boolean isFileColumn(String columnName) {
+            TableNeed need = tableReach.need();
+
+            Map<String, ColumnType> columns = need.columns();
+
+            return columns.get(columnName) == ColumnType.FILE;
         }
 
         boolean isLinkColumn(String columnName) {
