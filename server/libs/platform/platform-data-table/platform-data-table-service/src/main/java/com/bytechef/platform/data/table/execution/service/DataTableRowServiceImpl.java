@@ -18,10 +18,13 @@ package com.bytechef.platform.data.table.execution.service;
 
 import com.bytechef.commons.util.DateUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileColumn;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
@@ -44,6 +47,7 @@ import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRow;
@@ -134,11 +138,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private static final Set<String> UNKNOWN_TIME_ZONE_SQL_STATES = Set.of("22023", "90008");
 
+    private static final Set<DataTableRowFilter.Operation> FILE_FILTER_OPERATIONS = EnumSet.of(
+        DataTableRowFilter.Operation.EMPTY, DataTableRowFilter.Operation.NOT_EMPTY);
+
     private static final Set<DataTableRowFilter.Operation> LINK_FILTER_OPERATIONS = EnumSet.of(
         DataTableRowFilter.Operation.EQUALS, DataTableRowFilter.Operation.NOT_EQUALS,
         DataTableRowFilter.Operation.IN, DataTableRowFilter.Operation.EMPTY, DataTableRowFilter.Operation.NOT_EMPTY);
 
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final DataTableFileColumnRepository dataTableFileColumnRepository;
+    private final DataTableFileService dataTableFileService;
     private final DataTableLinkColumnRepository dataTableLinkColumnRepository;
     private final DataTableRepository dataTableRepository;
     private final JdbcTemplate jdbcTemplate;
@@ -148,10 +157,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("EI")
     public DataTableRowServiceImpl(
         ApplicationEventPublisher applicationEventPublisher,
+        DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
         DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
         JdbcTemplate jdbcTemplate) {
 
         this.applicationEventPublisher = applicationEventPublisher;
+        this.dataTableFileColumnRepository = dataTableFileColumnRepository;
+        this.dataTableFileService = dataTableFileService;
         this.dataTableLinkColumnRepository = dataTableLinkColumnRepository;
         this.dataTableRepository = dataTableRepository;
         this.jdbcTemplate = jdbcTemplate;
@@ -163,6 +175,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
 
         checkHasId(dataTableId, physicalName);
+
+        List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
+
+        List<String> columnNames = getNonIdColumnNames(columnSpecs);
 
         List<DataTableLinkColumn> targetingLinkColumns =
             dataTableLinkColumnRepository.findAllByTargetDataTableIdAndEnvironmentId(dataTableId, environmentId);
@@ -176,9 +192,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         try {
             if (isReturningSupported()) {
-                deletedDataTableRow = deleteRowReturningValues(physicalName, id);
+                deletedDataTableRow = deleteRowReturningValues(physicalName, columnNames, id);
             } else {
-                deletedDataTableRow = deleteRowAfterReadingValues(dataTableId, physicalName, id, environmentId);
+                deletedDataTableRow = deleteRowAfterReadingValues(physicalName, columnNames, id);
             }
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             throw toRowStillLinked(dataTableId, id, blockingLinks, dataIntegrityViolationException);
@@ -188,8 +204,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return false;
         }
 
-        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_DELETED, List.of(deletedDataTableRow),
-            environmentId);
+        publishWebhookEvent(
+            dataTableId, DataTableWebhookType.RECORD_DELETED,
+            toRowsWithFiles(dataTableId, columnSpecs, List.of(deletedDataTableRow), environmentId), environmentId);
         publishClearedLinkEvents(clearedLinks, environmentId);
 
         return true;
@@ -263,7 +280,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             throw toRowStillLinked(dataTableId, null, blockingLinks, dataIntegrityViolationException);
         }
 
-        List<DataTableRow> sortedDataTableRows = sortById(deletedDataTableRows);
+        List<DataTableRow> sortedDataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, sortById(deletedDataTableRows), environmentId);
 
         publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_DELETED, sortedDataTableRows, environmentId);
         publishClearedLinkEvents(clearedLinks, environmentId);
@@ -286,29 +304,21 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         checkHasId(dataTableId, physicalName);
 
-        Map<String, LinkSpec> expandLinkSpecs = resolveExpandLinkSpecs(
-            dataTableId, physicalName, expand, environmentId);
+        List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        List<String> columnNames = listPhysicalColumns(physicalName).stream()
-            .map(ColumnSpec::name)
-            .filter(name -> !"id".equalsIgnoreCase(name))
-            .toList();
+        Map<String, LinkSpec> expandLinkSpecs = resolveExpandLinkSpecs(columnSpecs, expand);
 
-        String selectColumns = "\"id\"" + (columnNames.isEmpty() ? "" : ", " + columnNames.stream()
-            .map(this::escapeIdentifier)
-            .collect(Collectors.joining(", ")));
+        DataTableRow dataTableRow = selectRow(physicalName, getNonIdColumnNames(columnSpecs), id);
 
-        String sql = "SELECT " + selectColumns + " FROM " + escapeIdentifier(physicalName) + " WHERE \"id\" = ?";
-
-        List<DataTableRow> rows = jdbcTemplate.query(
-            sql, preparedStatement -> preparedStatement.setLong(1, id),
-            (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
-
-        if (rows.isEmpty()) {
+        if (dataTableRow == null) {
             return null;
         }
 
-        return expandLinks(rows, expandLinkSpecs, environmentId).getFirst();
+        List<DataTableRow> dataTableRows = expandLinks(
+            toRowsWithFiles(dataTableId, columnSpecs, List.of(dataTableRow), environmentId), expandLinkSpecs,
+            environmentId);
+
+        return dataTableRows.getFirst();
     }
 
     @Override
@@ -517,8 +527,11 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                     parsedLineNumbers.get(index), message));
 
             insertedDataTableRows.addAll(
-                insertCsvRows(
-                    dataTableId, physicalName, columnSpecs, resolvedValues, parsedExternalIds, parsedLineNumbers,
+                toRowsWithFiles(
+                    dataTableId, columnSpecs,
+                    insertCsvRows(
+                        dataTableId, physicalName, columnSpecs, resolvedValues, parsedExternalIds,
+                        parsedLineNumbers),
                     environmentId));
         } catch (IOException exception) {
             throw new RuntimeException("Failed to import CSV", exception);
@@ -547,15 +560,18 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        DataTableRow dataTableRow = insertRowWithoutEvent(
+        DataTableRow insertedDataTableRow = insertRowWithoutEvent(
             dataTableId, physicalName, columnSpecs, resolveLinkValues(columnSpecs, values, environmentId),
-            externalId, environmentId, ignoredColumnNames);
+            externalId, ignoredColumnNames);
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
 
-        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_CREATED, List.of(dataTableRow), environmentId);
+        List<DataTableRow> dataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, List.of(insertedDataTableRow), environmentId);
 
-        return dataTableRow;
+        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_CREATED, dataTableRows, environmentId);
+
+        return dataTableRows.getFirst();
     }
 
     @Override
@@ -577,7 +593,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             try {
                 insertedDataTableRows.add(
                     insertRowWithoutEvent(
-                        dataTableId, physicalName, columnSpecs, resolvedRowValues.get(index), null, environmentId,
+                        dataTableId, physicalName, columnSpecs, resolvedRowValues.get(index), null,
                         ignoredColumnNames));
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
@@ -598,9 +614,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
 
-        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_CREATED, insertedDataTableRows, environmentId);
+        List<DataTableRow> dataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, insertedDataTableRows, environmentId);
 
-        return insertedDataTableRows;
+        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_CREATED, dataTableRows, environmentId);
+
+        return dataTableRows;
     }
 
     @Override
@@ -623,9 +642,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         checkHasId(dataTableId, physicalName);
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
-        List<DataTableRow> dataTableRows = new ArrayList<>();
-        List<DataTableRow> createdDataTableRows = new ArrayList<>();
-        List<DataTableRow> updatedDataTableRows = new ArrayList<>();
+        List<UpsertResult> upsertResults = new ArrayList<>();
         Set<String> ignoredColumnNames = new LinkedHashSet<>();
 
         List<Map<String, Object>> resolvedRowValues = resolveLinkValues(
@@ -640,24 +657,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             try {
                 if (createStrategy == CreateStrategy.UPSERT) {
-                    UpsertResult upsertResult = upsertRowWithoutEvent(
-                        dataTableId, physicalName, columnSpecs, newRow.externalId(), resolvedValues, environmentId,
-                        ignoredColumnNames);
-
-                    dataTableRows.add(upsertResult.row());
-
-                    if (upsertResult.created()) {
-                        createdDataTableRows.add(upsertResult.row());
-                    } else {
-                        updatedDataTableRows.add(upsertResult.row());
-                    }
+                    upsertResults.add(
+                        upsertRowWithoutEvent(
+                            dataTableId, physicalName, columnSpecs, newRow.externalId(), resolvedValues,
+                            ignoredColumnNames));
                 } else {
                     DataTableRow dataTableRow = insertRowWithoutEvent(
-                        dataTableId, physicalName, columnSpecs, resolvedValues, newRow.externalId(), environmentId,
+                        dataTableId, physicalName, columnSpecs, resolvedValues, newRow.externalId(),
                         ignoredColumnNames);
 
-                    dataTableRows.add(dataTableRow);
-                    createdDataTableRows.add(dataTableRow);
+                    upsertResults.add(new UpsertResult(dataTableRow, true));
                 }
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
@@ -677,6 +686,25 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
+
+        List<DataTableRow> dataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, upsertResults.stream()
+                .map(UpsertResult::row)
+                .toList(),
+            environmentId);
+
+        List<DataTableRow> createdDataTableRows = new ArrayList<>();
+        List<DataTableRow> updatedDataTableRows = new ArrayList<>();
+
+        for (int index = 0; index < dataTableRows.size(); index++) {
+            UpsertResult upsertResult = upsertResults.get(index);
+
+            if (upsertResult.created()) {
+                createdDataTableRows.add(dataTableRows.get(index));
+            } else {
+                updatedDataTableRows.add(dataTableRows.get(index));
+            }
+        }
 
         publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_CREATED, createdDataTableRows, environmentId);
         publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_UPDATED, updatedDataTableRows, environmentId);
@@ -713,7 +741,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private DataTableRow insertRowWithoutEvent(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, Map<String, Object> values,
-        @Nullable String externalId, long environmentId, Set<String> ignoredColumnNames) {
+        @Nullable String externalId, Set<String> ignoredColumnNames) {
 
         List<String> allColumnNames = getColumnNames(columnSpecs);
 
@@ -747,7 +775,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                     physicalName, valuesClause, allColumnNames, preparedStatementSetter);
             } else {
                 result = insertRowAfterInserting(
-                    dataTableId, physicalName, valuesClause, environmentId, preparedStatementSetter);
+                    physicalName, valuesClause, getNonIdColumnNames(columnSpecs), preparedStatementSetter);
             }
         } catch (DuplicateKeyException duplicateKeyException) {
             throw toExternalIdConflict(externalId, duplicateKeyException);
@@ -906,13 +934,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
 
         if (columnValues.isEmpty()) {
-            DataTableRow dataTableRow = getRow(dataTableId, id, environmentId);
+            DataTableRow dataTableRow = selectRow(physicalName, getNonIdColumnNames(columnSpecs), id);
 
             if (dataTableRow == null) {
                 throw new IllegalArgumentException("Row not found: id=" + id);
             }
 
-            return dataTableRow;
+            List<DataTableRow> unchangedDataTableRows = toRowsWithFiles(
+                dataTableId, columnSpecs, List.of(dataTableRow), environmentId);
+
+            return unchangedDataTableRows.getFirst();
         }
 
         String setClause = buildSetClause(columnValues);
@@ -931,7 +962,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                     physicalName, setClause, allColumnNames, preparedStatementSetter);
             } else {
                 updatedDataTableRow = updateRowAfterUpdating(
-                    dataTableId, physicalName, setClause, id, environmentId, preparedStatementSetter);
+                    physicalName, setClause, getNonIdColumnNames(columnSpecs), id, preparedStatementSetter);
             }
         } catch (DuplicateKeyException duplicateKeyException) {
             throw toExternalIdConflict(
@@ -944,10 +975,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             throw new IllegalArgumentException("Row not found: id=" + id);
         }
 
-        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_UPDATED, List.of(updatedDataTableRow),
-            environmentId);
+        List<DataTableRow> updatedDataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, List.of(updatedDataTableRow), environmentId);
 
-        return updatedDataTableRow;
+        publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_UPDATED, updatedDataTableRows, environmentId);
+
+        return updatedDataTableRows.getFirst();
     }
 
     @Override
@@ -965,25 +998,28 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         UpsertResult upsertResult = upsertRowWithoutEvent(
             dataTableId, physicalName, columnSpecs, externalId, resolveLinkValues(columnSpecs, values, environmentId),
-            environmentId, ignoredColumnNames);
+            ignoredColumnNames);
 
         logIgnoredColumnNames(dataTableId, environmentId, ignoredColumnNames);
+
+        List<DataTableRow> dataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, List.of(upsertResult.row()), environmentId);
 
         publishWebhookEvent(
             dataTableId,
             upsertResult.created() ? DataTableWebhookType.RECORD_CREATED : DataTableWebhookType.RECORD_UPDATED,
-            List.of(upsertResult.row()), environmentId);
+            dataTableRows, environmentId);
 
-        return upsertResult;
+        return new UpsertResult(dataTableRows.getFirst(), upsertResult.created());
     }
 
     private UpsertResult upsertRowWithoutEvent(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, @Nullable String externalId,
-        Map<String, Object> values, long environmentId, Set<String> ignoredColumnNames) {
+        Map<String, Object> values, Set<String> ignoredColumnNames) {
 
         try {
             return upsertRowStatement(
-                dataTableId, physicalName, columnSpecs, externalId, values, environmentId, ignoredColumnNames);
+                dataTableId, physicalName, columnSpecs, externalId, values, ignoredColumnNames);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             throw toLinkedRowNotFound(dataTableId, columnSpecs, values, dataIntegrityViolationException);
         }
@@ -992,7 +1028,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private UpsertResult upsertRowStatement(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, @Nullable String externalId,
-        Map<String, Object> values, long environmentId, Set<String> ignoredColumnNames) {
+        Map<String, Object> values, Set<String> ignoredColumnNames) {
 
         if (externalId == null || externalId.isBlank()) {
             throw new DataTableException(
@@ -1004,15 +1040,17 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         List<ColumnValue> columnValues = getColumnValues(
             columnSpecs, values, ValuePolicy.SINGLE_ROW, ignoredColumnNames);
 
+        List<String> columnNames = getNonIdColumnNames(columnSpecs);
+
         if (!isReturningSupported()) {
-            Optional<DataTableRow> existingDataTableRow = findRows(
-                dataTableId, externalIdConditions(externalId), List.of(), 1, 0, environmentId).stream()
+            Optional<DataTableRow> existingDataTableRow = selectRows(
+                physicalName, columnSpecs, externalIdConditions(externalId), List.of(), 1, 0, NO_TIMEOUT).stream()
                     .findFirst();
 
             if (existingDataTableRow.isEmpty()) {
                 return new UpsertResult(
                     insertRowWithoutEvent(
-                        dataTableId, physicalName, columnSpecs, values, externalId, environmentId, ignoredColumnNames),
+                        dataTableId, physicalName, columnSpecs, values, externalId, ignoredColumnNames),
                     true);
             }
 
@@ -1025,7 +1063,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             String setClause = buildSetClause(columnValues);
 
             DataTableRow updatedDataTableRow = updateRowAfterUpdating(
-                dataTableId, physicalName, setClause, dataTableRow.id(), environmentId, preparedStatement -> {
+                physicalName, setClause, columnNames, dataTableRow.id(), preparedStatement -> {
                     int index = setColumnValues(preparedStatement, 1, columnValues);
 
                     preparedStatement.setLong(index, dataTableRow.id());
@@ -1058,8 +1096,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 return column + " = EXCLUDED." + column;
             })
             .collect(Collectors.joining(", "));
-
-        List<String> columnNames = getNonIdColumnNames(columnSpecs);
 
         String sql = "INSERT INTO " + escapeIdentifier(physicalName) + " (" + columnsClause + ") VALUES (" +
             buildPlaceholders(insertedColumnValues.size()) + ") ON CONFLICT (" +
@@ -1094,8 +1130,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        List<String> columnNames = getNonIdColumnNames(columnSpecs);
-
         WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
 
         Map<String, Object> resolvedValues = resolveLinkValues(columnSpecs, values, environmentId);
@@ -1112,7 +1146,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         try {
             return updateMatchingRows(
-                dataTableId, tableName, setClause, columnNames, whereClause, columnValues, environmentId);
+                dataTableId, tableName, setClause, columnSpecs, whereClause, columnValues, environmentId);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             throw toLinkedRowNotFound(dataTableId, columnSpecs, resolvedValues, dataIntegrityViolationException);
         }
@@ -1120,8 +1154,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private List<DataTableRow> updateMatchingRows(
-        long dataTableId, String tableName, String setClause, List<String> columnNames, WhereClause whereClause,
+        long dataTableId, String tableName, String setClause, List<ColumnSpec> columnSpecs, WhereClause whereClause,
         List<ColumnValue> columnValues, long environmentId) {
+
+        List<String> columnNames = getNonIdColumnNames(columnSpecs);
 
         List<DataTableRow> updatedDataTableRows;
 
@@ -1158,7 +1194,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
         }
 
-        List<DataTableRow> sortedDataTableRows = sortById(updatedDataTableRows);
+        List<DataTableRow> sortedDataTableRows = toRowsWithFiles(
+            dataTableId, columnSpecs, sortById(updatedDataTableRows), environmentId);
 
         publishWebhookEvent(dataTableId, DataTableWebhookType.RECORD_UPDATED, sortedDataTableRows, environmentId);
 
@@ -1167,7 +1204,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private List<DataTableRow> insertCsvRows(
         long dataTableId, String physicalName, List<ColumnSpec> columnSpecs, List<Map<String, Object>> rowValues,
-        List<@Nullable String> externalIds, List<Long> lineNumbers, long environmentId) {
+        List<@Nullable String> externalIds, List<Long> lineNumbers) {
 
         List<DataTableRow> insertedDataTableRows = new ArrayList<>();
 
@@ -1178,7 +1215,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 insertedDataTableRows.add(
                     insertRowWithoutEvent(
                         dataTableId, physicalName, columnSpecs, rowValues.get(index), externalIds.get(index),
-                        environmentId, new HashSet<>()));
+                        new HashSet<>()));
             } catch (DataTableException dataTableException) {
                 throw new DataTableException(
                     "CSV line %d: %s; no row was imported".formatted(lineNumber, dataTableException.getMessage()),
@@ -1590,6 +1627,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 DataTableErrorType.FILTER_INVALID);
         }
 
+        if (columnType == ColumnType.FILE && !FILE_FILTER_OPERATIONS.contains(operation)) {
+            throw new DataTableException(
+                "Filter operation %s is not supported on file column '%s'; use EMPTY or NOT_EMPTY".formatted(
+                    operation, columnSpec.name()),
+                DataTableErrorType.FILTER_INVALID);
+        }
+
         if (operation.textOnly() && columnType != ColumnType.STRING) {
             throw new DataTableColumnException(
                 columnSpec.name(),
@@ -1868,6 +1912,78 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return new DataTableRow(resultSet.getLong("id"), externalId, values);
     }
 
+    private List<DataTableRow> toRowsWithFiles(
+        long dataTableId, List<ColumnSpec> columnSpecs, List<DataTableRow> dataTableRows, long environmentId) {
+
+        List<String> fileColumnNames = columnSpecs.stream()
+            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
+            .map(ColumnSpec::name)
+            .toList();
+
+        if (fileColumnNames.isEmpty()) {
+            return dataTableRows;
+        }
+
+        Set<Long> fileIds = new LinkedHashSet<>();
+
+        for (DataTableRow dataTableRow : dataTableRows) {
+            Map<String, Object> values = dataTableRow.values();
+
+            for (String fileColumnName : fileColumnNames) {
+                if (values.get(fileColumnName) instanceof Number number) {
+                    fileIds.add(number.longValue());
+                }
+            }
+        }
+
+        if (fileIds.isEmpty()) {
+            return dataTableRows;
+        }
+
+        Map<Long, DataTableFileInfo> dataTableFileInfos = dataTableFileService.getFiles(
+            dataTableId, environmentId, fileIds);
+
+        Map<String, Integer> missingFileCounts = new LinkedHashMap<>();
+        List<DataTableRow> dataTableRowsWithFiles = new ArrayList<>(dataTableRows.size());
+
+        for (DataTableRow dataTableRow : dataTableRows) {
+            Map<String, Object> values = new HashMap<>(dataTableRow.values());
+
+            for (String fileColumnName : fileColumnNames) {
+                if (values.get(fileColumnName) instanceof Number number) {
+                    DataTableFileInfo dataTableFileInfo = dataTableFileInfos.get(number.longValue());
+
+                    if (dataTableFileInfo == null) {
+                        missingFileCounts.merge(fileColumnName, 1, Integer::sum);
+                    }
+
+                    values.put(fileColumnName, dataTableFileInfo == null ? null : toFileValue(dataTableFileInfo));
+                }
+            }
+
+            dataTableRowsWithFiles.add(new DataTableRow(dataTableRow.id(), dataTableRow.externalId(), values));
+        }
+
+        missingFileCounts.forEach(
+            (columnName, missingFileCount) -> log.warn(
+                "Column '{}' of data table {} in environment {} names {} file(s) that do not exist", columnName,
+                dataTableId, environmentId, missingFileCount));
+
+        return dataTableRowsWithFiles;
+    }
+
+    private static Map<String, Object> toFileValue(DataTableFileInfo dataTableFileInfo) {
+        Map<String, Object> fileValue = new LinkedHashMap<>();
+
+        fileValue.put("id", dataTableFileInfo.id());
+        fileValue.put("name", dataTableFileInfo.name());
+        fileValue.put("size", dataTableFileInfo.sizeBytes());
+        fileValue.put("type", dataTableFileInfo.mimeType());
+        fileValue.put("isPicture", dataTableFileInfo.picture());
+
+        return Collections.unmodifiableMap(fileValue);
+    }
+
     static @Nullable Object readValue(ResultSet resultSet, String columnName) throws SQLException {
         Object value = resultSet.getObject(columnName);
 
@@ -1881,8 +1997,41 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private List<ColumnSpec> listColumns(long dataTableId, String physicalName, long environmentId) {
         List<ColumnSpec> physicalColumnSpecs = listPhysicalColumns(physicalName);
 
-        List<DataTableLinkColumn> dataTableLinkColumns =
-            dataTableLinkColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId);
+        List<ColumnSpec> columnSpecs = overlayLinkColumns(
+            physicalColumnSpecs,
+            dataTableLinkColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+
+        return overlayFileColumns(
+            columnSpecs,
+            dataTableFileColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+    }
+
+    private static List<ColumnSpec> overlayFileColumns(
+        List<ColumnSpec> columnSpecs, List<DataTableFileColumn> dataTableFileColumns) {
+
+        if (dataTableFileColumns.isEmpty()) {
+            return columnSpecs;
+        }
+
+        Set<String> fileColumnNames = dataTableFileColumns.stream()
+            .map(DataTableFileColumn::getColumnName)
+            .collect(Collectors.toSet());
+
+        List<ColumnSpec> overlaidColumnSpecs = new ArrayList<>(columnSpecs.size());
+
+        for (ColumnSpec columnSpec : columnSpecs) {
+            if (fileColumnNames.contains(columnSpec.name()) && columnSpec.type() == ColumnType.INTEGER) {
+                overlaidColumnSpecs.add(new ColumnSpec(columnSpec.name(), ColumnType.FILE));
+            } else {
+                overlaidColumnSpecs.add(columnSpec);
+            }
+        }
+
+        return overlaidColumnSpecs;
+    }
+
+    private static List<ColumnSpec> overlayLinkColumns(
+        List<ColumnSpec> physicalColumnSpecs, List<DataTableLinkColumn> dataTableLinkColumns) {
 
         if (dataTableLinkColumns.isEmpty()) {
             return physicalColumnSpecs;
@@ -2274,16 +2423,27 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             String sourcePhysicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, sourceDataTableId);
 
-            List<String> columnNames =
-                getNonIdColumnNames(listColumns(sourceDataTableId, sourcePhysicalName, environmentId));
+            List<ColumnSpec> columnSpecs = listColumns(sourceDataTableId, sourcePhysicalName, environmentId);
 
-            List<Long> sourceRowIds = clearedLink.rowIds();
-
-            List<DataTableRow> sourceDataTableRows = selectRowsByIds(sourcePhysicalName, columnNames, sourceRowIds);
+            List<DataTableRow> sourceDataTableRows = selectRowsByIds(
+                sourcePhysicalName, getNonIdColumnNames(columnSpecs), clearedLink.rowIds());
 
             publishWebhookEvent(
-                sourceDataTableId, DataTableWebhookType.RECORD_UPDATED, sourceDataTableRows, environmentId);
+                sourceDataTableId, DataTableWebhookType.RECORD_UPDATED,
+                toRowsWithFiles(sourceDataTableId, columnSpecs, sourceDataTableRows, environmentId), environmentId);
         }
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private @Nullable DataTableRow selectRow(String physicalName, List<String> columnNames, long id) {
+        String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + escapeIdentifier(physicalName) +
+            " WHERE \"id\" = ?";
+
+        List<DataTableRow> dataTableRows = jdbcTemplate.query(
+            sql, preparedStatement -> preparedStatement.setLong(1, id),
+            (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
+
+        return dataTableRows.isEmpty() ? null : dataTableRows.getFirst();
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
@@ -2293,16 +2453,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 buildAnyCondition("\"id\"", rowIds.size()) + " ORDER BY \"id\"",
             (PreparedStatementSetter) preparedStatement -> setIds(preparedStatement, 1, rowIds),
             (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
-    }
-
-    private Map<String, LinkSpec> resolveExpandLinkSpecs(
-        long dataTableId, String physicalName, List<String> expand, long environmentId) {
-
-        if (expand.isEmpty()) {
-            return Map.of();
-        }
-
-        return resolveExpandLinkSpecs(listColumns(dataTableId, physicalName, environmentId), expand);
     }
 
     private static Map<String, LinkSpec> resolveExpandLinkSpecs(List<ColumnSpec> columnSpecs, List<String> expand) {
@@ -2359,14 +2509,20 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             Map<Long, DataTableRow> targetDataTableRows = new HashMap<>();
 
             if (!targetRowIds.isEmpty()) {
+                LinkSpec linkSpec = entry.getValue();
+
+                long targetDataTableId = linkSpec.targetDataTableId();
+
                 String targetPhysicalName = DataTablePhysicalNameUtils.getPhysicalName(
-                    environmentId, entry.getValue()
-                        .targetDataTableId());
+                    environmentId, targetDataTableId);
 
-                List<String> targetColumnNames = getNonIdColumnNames(listPhysicalColumns(targetPhysicalName));
+                List<ColumnSpec> targetColumnSpecs = listColumns(targetDataTableId, targetPhysicalName, environmentId);
 
-                for (DataTableRow targetDataTableRow : selectRowsByIds(
-                    targetPhysicalName, targetColumnNames, new ArrayList<>(targetRowIds))) {
+                List<DataTableRow> linkedDataTableRows = selectRowsByIds(
+                    targetPhysicalName, getNonIdColumnNames(targetColumnSpecs), new ArrayList<>(targetRowIds));
+
+                for (DataTableRow targetDataTableRow : toRowsWithFiles(
+                    targetDataTableId, targetColumnSpecs, linkedDataTableRows, environmentId)) {
 
                     targetDataTableRows.put(targetDataTableRow.id(), targetDataTableRow);
                 }
@@ -2567,18 +2723,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private DataTableRow deleteRowReturningValues(String physicalName, long id) {
-        List<String> columnNames = listPhysicalColumns(physicalName).stream()
-            .map(ColumnSpec::name)
-            .filter(name -> !"id".equalsIgnoreCase(name))
-            .toList();
-
-        String returningColumns = "\"id\"" + (columnNames.isEmpty() ? "" : ", " + columnNames.stream()
-            .map(this::escapeIdentifier)
-            .collect(Collectors.joining(", ")));
-
+    private DataTableRow deleteRowReturningValues(String physicalName, List<String> columnNames, long id) {
         String sql = "DELETE FROM " + escapeIdentifier(physicalName) + " WHERE \"id\" = ? RETURNING " +
-            returningColumns;
+            buildSelectColumns(columnNames);
 
         List<DataTableRow> deletedDataTableRows = jdbcTemplate.query(
             sql, preparedStatement -> preparedStatement.setLong(1, id),
@@ -2588,10 +2735,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private DataTableRow deleteRowAfterReadingValues(
-        long dataTableId, String physicalName, long id, long environmentId) {
-
-        DataTableRow dataTableRow = getRow(dataTableId, id, environmentId);
+    private DataTableRow deleteRowAfterReadingValues(String physicalName, List<String> columnNames, long id) {
+        DataTableRow dataTableRow = selectRow(physicalName, columnNames, id);
 
         if (dataTableRow == null) {
             return null;
@@ -2671,9 +2816,21 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        List<String> columnNames = getNonIdColumnNames(columnSpecs);
-
         Map<String, LinkSpec> expandLinkSpecs = resolveExpandLinkSpecs(columnSpecs, expand);
+
+        List<DataTableRow> dataTableRows = selectRows(
+            physicalName, columnSpecs, conditions, sorts, limit, offset, timeoutSeconds);
+
+        return expandLinks(
+            toRowsWithFiles(dataTableId, columnSpecs, dataTableRows, environmentId), expandLinkSpecs, environmentId);
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<DataTableRow> selectRows(
+        String physicalName, List<ColumnSpec> columnSpecs, DataTableRowConditions conditions,
+        List<DataTableRowSort> sorts, int limit, int offset, int timeoutSeconds) {
+
+        List<String> columnNames = getNonIdColumnNames(columnSpecs);
 
         WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
 
@@ -2682,6 +2839,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         for (DataTableRowSort sort : sorts) {
             ColumnSpec sortColumnSpec = getColumnSpec(columnSpecs, sort.column());
             DataTableRowSort.Direction direction = sort.direction();
+
+            if (sortColumnSpec.type() == ColumnType.FILE) {
+                throw new DataTableColumnException(
+                    sortColumnSpec.name(),
+                    "Column '%s' holds files and cannot be sorted".formatted(sortColumnSpec.name()));
+            }
 
             orderByClause.append(escapeIdentifier(sortColumnSpec.name()))
                 .append(' ')
@@ -2694,14 +2857,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + escapeIdentifier(physicalName) +
             whereClause.sql() + orderByClause + " LIMIT ? OFFSET ?";
 
-        List<DataTableRow> dataTableRows = queryRows(sql, timeoutSeconds, preparedStatement -> {
+        return queryRows(sql, timeoutSeconds, preparedStatement -> {
             int index = setFilterParameters(preparedStatement, 1, whereClause.filterParameters());
 
             preparedStatement.setInt(index++, limit);
             preparedStatement.setInt(index, offset);
         }, (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
-
-        return expandLinks(dataTableRows, expandLinkSpecs, environmentId);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
@@ -2797,7 +2958,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     }
 
     private DataTableRow insertRowAfterInserting(
-        long dataTableId, String physicalName, String valuesClause, long environmentId,
+        String physicalName, String valuesClause, List<String> columnNames,
         PreparedStatementSetter preparedStatementSetter) {
 
         String sql = "INSERT INTO " + escapeIdentifier(physicalName) + valuesClause;
@@ -2813,12 +2974,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return null;
         }
 
-        return getRow(dataTableId, generatedKey.longValue(), environmentId);
+        return selectRow(physicalName, columnNames, generatedKey.longValue());
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private DataTableRow updateRowAfterUpdating(
-        long dataTableId, String physicalName, String setClause, long id, long environmentId,
+        String physicalName, String setClause, List<String> columnNames, long id,
         PreparedStatementSetter preparedStatementSetter) {
 
         String sql = "UPDATE " + escapeIdentifier(physicalName) + " SET " + setClause + " WHERE \"id\" = ?";
@@ -2829,7 +2990,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return null;
         }
 
-        return getRow(dataTableId, id, environmentId);
+        return selectRow(physicalName, columnNames, id);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

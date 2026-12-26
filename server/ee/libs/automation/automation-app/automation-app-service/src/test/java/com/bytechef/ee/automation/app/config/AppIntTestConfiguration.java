@@ -204,11 +204,13 @@ public class AppIntTestConfiguration {
     @Bean
     DataTableRowService dataTableRowService(
         ApplicationEventPublisher applicationEventPublisher,
+        DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
         DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
         JdbcTemplate jdbcTemplate) {
 
         return new DataTableRowServiceImpl(
-            applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
+            applicationEventPublisher, dataTableFileColumnRepository, dataTableFileService,
+            dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
     }
 
     @Bean

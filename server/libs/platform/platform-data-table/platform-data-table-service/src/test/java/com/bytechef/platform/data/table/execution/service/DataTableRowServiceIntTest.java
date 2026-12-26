@@ -37,6 +37,7 @@ import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -60,6 +61,7 @@ import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
 import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -127,6 +129,9 @@ class DataTableRowServiceIntTest {
 
     @Autowired
     private ApplicationEvents applicationEvents;
+
+    @Autowired
+    private DataTableFileColumnRepository dataTableFileColumnRepository;
 
     @Autowired
     private DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -1869,7 +1874,8 @@ class DataTableRowServiceIntTest {
         };
 
         return new DataTableRowServiceImpl(
-            applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository,
+            applicationEventPublisher, dataTableFileColumnRepository,
+            mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
             new JdbcTemplate(h2ReportingDataSource));
     }
 
@@ -2127,7 +2133,8 @@ class DataTableRowServiceIntTest {
         void testSummarizeRowsReportsATimeZoneThatTheDatabaseDoesNotKnow() {
             DataTableRowSummaryCases.verifyUnknownTimeZone(
                 new DataTableRowServiceImpl(
-                    applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository,
+                    applicationEventPublisher, dataTableFileColumnRepository,
+                    mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
                     DataTableRowSummaryCases.createJdbcTemplateWithUnknownTimeZones(dataSource)),
                 summariesId);
         }
@@ -2187,7 +2194,9 @@ class DataTableRowServiceIntTest {
             };
 
             return new DataTableRowServiceImpl(
-                applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository, refusingJdbcTemplate);
+                applicationEventPublisher, dataTableFileColumnRepository,
+                mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
+                refusingJdbcTemplate);
         }
 
         private static DataTableRowSummary createSummary(List<String> columns) {

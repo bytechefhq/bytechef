@@ -30,6 +30,7 @@ import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -48,6 +49,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Mea
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -117,6 +119,9 @@ class DataTableRowServiceH2IntTest {
 
     @Autowired
     private DataTableRowService dataTableRowService;
+
+    @Autowired
+    private DataTableFileColumnRepository dataTableFileColumnRepository;
 
     @Autowired
     private DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -705,7 +710,8 @@ class DataTableRowServiceH2IntTest {
         };
 
         DataTableRowService transactionDataTableRowService = new DataTableRowServiceImpl(
-            mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+            mock(ApplicationEventPublisher.class), dataTableFileColumnRepository,
+            mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
             new JdbcTemplate(countingDataSource));
         TransactionTemplate transactionTemplate = new TransactionTemplate(
             new DataSourceTransactionManager(countingDataSource));
@@ -749,7 +755,8 @@ class DataTableRowServiceH2IntTest {
         };
 
         DataTableRowService failingDataTableRowService = new DataTableRowServiceImpl(
-            mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+            mock(ApplicationEventPublisher.class), dataTableFileColumnRepository,
+            mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
             new JdbcTemplate(failingDataSource));
 
         List<DataTableRow> firstInsertedDataTableRows = failingDataTableRowService.insertRows(
@@ -1272,7 +1279,8 @@ class DataTableRowServiceH2IntTest {
 
         private DataTableRowService createDataTableRowService(JdbcTemplate jdbcTemplate) {
             return new DataTableRowServiceImpl(
-                mock(ApplicationEventPublisher.class), dataTableLinkColumnRepository, dataTableRepository,
+                mock(ApplicationEventPublisher.class), dataTableFileColumnRepository,
+                mock(DataTableFileService.class), dataTableLinkColumnRepository, dataTableRepository,
                 jdbcTemplate);
         }
 

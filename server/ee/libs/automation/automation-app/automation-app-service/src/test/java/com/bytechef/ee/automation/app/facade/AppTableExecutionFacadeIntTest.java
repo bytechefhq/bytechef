@@ -3668,7 +3668,7 @@ class AppTableExecutionFacadeIntTest {
 
         int statementCountWithoutLinks = countListStatements();
 
-        assertThat(statementCountWithoutLinks).isEqualTo(24);
+        assertThat(statementCountWithoutLinks).isEqualTo(26);
         assertThat(emptyPageStatementCount).isEqualTo(statementCountWithoutLinks);
         assertThat(unlinkedPageStatementCount).isGreaterThan(statementCountWithoutLinks)
             .isLessThan(linkedPageStatementCount);
