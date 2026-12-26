@@ -66,6 +66,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -81,6 +83,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceDataTableFacadeImpl.class);
 
     private static final int DEFAULT_LINK_OPTIONS_LIMIT = 20;
     private static final int MAX_LINK_OPTIONS_LIMIT = 100;
@@ -639,6 +643,12 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
         try {
             dataTableRow = dataTableRowService.getRow(dataTableId, rowId, environmentId);
         } catch (BadSqlGrammarException | IllegalArgumentException exception) {
+            Class<?> exceptionClass = exception.getClass();
+
+            log.warn(
+                "Row {} of data table {} in environment {} could not be read: {}", rowId, dataTableId, environmentId,
+                exceptionClass.getName());
+
             return Optional.empty();
         }
 
