@@ -58,8 +58,11 @@ import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
@@ -72,6 +75,7 @@ import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
@@ -1345,6 +1349,88 @@ class AppTableExecutionFacadeTest {
         verifyNoInteractions(dataTableRowFacade);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+        "|The column is missing", "title|'title' does not hold files",
+        "secret|'secret' is not a column of the data table", "id|'id' is not a column of the data table",
+        "missing|'missing' is not a column of the data table",
+        "PHOTO|The column 'PHOTO' doesn't exist, use 'photo'"
+    })
+    void testFileIsRefusedForAColumnWithoutFiles(@Nullable String columnName, String message) {
+        reachPhotoUpload();
+
+        assertRefused(
+            () -> appTableExecutionFacade.getFile("requests", null, 8, columnName, null),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, message);
+
+        verifyNoInteractions(dataTableFileFacade, dataTableRowService);
+    }
+
+    @Test
+    void testFileComesFromTheNeedThatAnswersList() {
+        reachPhotoUpload();
+
+        TableReach photoTableReach = newPhotoReach(1, DATA_TABLE_ID, List.of(), AppDataTableOperation.READ);
+        TableReach titleTableReach = new TableReach(
+            2L, "requests",
+            new TableNeed(
+                "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ), "secret",
+                List.of(), Map.of()),
+            DATA_TABLE_ID);
+
+        reach(titleTableReach, photoTableReach);
+
+        assertRefused(
+            () -> appTableExecutionFacade.getFile("requests", null, 8, "photo", null),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'photo' is not a column of the data table");
+
+        reach(newPhotoReach(3, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.CREATE), photoTableReach);
+
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(9, "photo.png", "image/png", 3, true);
+        DataTableFileContent dataTableFileContent = new DataTableFileContent(dataTableFileInfo, new byte[3]);
+
+        whenPhotoIsRead(dataTableFileInfo);
+        when(dataTableFileFacade.fetchFileContent(DATA_TABLE_ID, 0, dataTableFileInfo)).thenReturn(
+            Optional.of(dataTableFileContent));
+
+        assertThat(appTableExecutionFacade.getFile("requests", null, 8, "photo", null)).isSameAs(
+            dataTableFileContent);
+
+        verifyNoInteractions(platformTransactionManager);
+    }
+
+    @Test
+    void testFileOfAStandaloneAppRecordsTheUse() {
+        reachPhotoUpload();
+
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(9, "photo.png", "image/png", 3, true);
+
+        whenPhotoIsRead(dataTableFileInfo);
+        when(dataTableFileFacade.fetchFileContent(DATA_TABLE_ID, 0, dataTableFileInfo)).thenReturn(
+            Optional.of(new DataTableFileContent(dataTableFileInfo, new byte[3])));
+
+        appTableExecutionFacade.getFile("requests", AppTableRows.ALL, 8, "photo", AppFilePurpose.SHOW);
+
+        verify(appInstanceUsageService).touchLastUsedDate(USER_ID, APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testFileIsUnavailableBeforeItsRowIsReadWithoutTheFileModule() {
+        beanFactory.addBean("dataTableRowService", dataTableRowService);
+        beanFactory.addBean("dataTableService", dataTableService);
+
+        whenDataTableHas(new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("title", ColumnType.STRING));
+        reach(newPhotoReach(1, DATA_TABLE_ID, List.of(), AppDataTableOperation.READ));
+
+        assertRefused(
+            () -> appTableExecutionFacade.getFile("requests", null, 8, "photo", null),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+
+        verifyNoInteractions(dataTableRowService);
+    }
+
     private void addDataTableModule() {
         beanFactory.addBean("dataTableFileFacade", dataTableFileFacade);
         beanFactory.addBean("dataTableRowFacade", dataTableRowFacade);
@@ -1715,6 +1801,15 @@ class AppTableExecutionFacadeTest {
     private void whenListed(RuntimeException runtimeException) {
         when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong()))
             .thenThrow(runtimeException);
+    }
+
+    private void whenPhotoIsRead(DataTableFileInfo dataTableFileInfo) {
+        Map<String, Object> photo = Map.of(
+            "id", dataTableFileInfo.id(), "name", dataTableFileInfo.name(), "size", dataTableFileInfo.sizeBytes(),
+            "type", dataTableFileInfo.mimeType(), "isPicture", dataTableFileInfo.picture());
+
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong())).thenReturn(
+            List.of(new DataTableRow(8, null, Map.of("photo", photo))));
     }
 
     private void whenSummarized(DataTableRowGroups dataTableRowGroups) {

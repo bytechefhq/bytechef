@@ -18,6 +18,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -40,7 +42,9 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
@@ -75,6 +79,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import javax.sql.DataSource;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -100,7 +105,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AppTableFileIntTest extends AppTableIntTestSupport {
 
     private static final byte[] CONTENT = "some text".getBytes(StandardCharsets.UTF_8);
+    private static final String FILE_NOT_FOUND_MESSAGE = "The file does not exist";
     private static final String KEY = "photos";
+    private static final byte[] OTHER_CONTENT = "another text".getBytes(StandardCharsets.UTF_8);
+    private static final String OWN_KEY = "own";
     private static final String UPLOAD_NOT_FOUND_MESSAGE = "The file is no longer there. Please choose it again.";
 
     @Autowired
@@ -233,15 +241,7 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     @Test
     void testAVisitorOfAStandaloneAppHasNoUpload() {
-        appInstanceId = insertAppInstance("standalone-app", AppHostingTarget.SELF_HOSTED);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        jdbcTemplate.update(
-            "UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), appInstance.getAppId());
-
-        confirmPhotos(appInstanceId, KEY, photosTableId, AppDataTableOperation.values());
-        authenticateAs(appInstanceId, USER_A_ID);
+        useStandaloneApp();
 
         AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
             KEY, AppTableRows.ALL, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(CONTENT));
@@ -297,21 +297,10 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     @Test
     void testUploadOfDevelopmentIsRefusedInProduction() {
-        DataTable dataTable = dataTableService.getDataTable(photosTableId);
-
-        dataTableService.createTable(
-            WORKSPACE_ID, dataTable.getName(), null, List.of(getPhotoColumns()), OTHER_ENVIRONMENT_ID);
+        createDevelopmentPhotosTable();
 
         try {
-            AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-            AppInstance developmentAppInstance = newAppTestFixture().insertAppInstance(
-                appInstance.getAppId(), Environment.DEVELOPMENT, AppHostingTarget.BYTECHEF);
-
-            long developmentAppInstanceId = Objects.requireNonNull(developmentAppInstance.getId());
-
-            confirmPhotos(developmentAppInstanceId, KEY, photosTableId, AppDataTableOperation.values());
-            authenticateInDevelopmentAs(developmentAppInstance);
+            authenticateInDevelopmentAs(insertDevelopmentAppInstance());
 
             AppFileUploadDTO appFileUpload = upload();
 
@@ -564,36 +553,12 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     @Test
     void testUploadIsRefusedAsAnInsertIs() {
-        assertUploadAndInsertRefusedAlike("missing");
+        whenTheTableCannotBeReached(this::assertUploadAndInsertRefusedAlike);
+    }
 
-        appDataTableService.getConfirmedRows(appInstanceId)
-            .forEach(
-                appDataTable -> appDataTableService.withdraw(appInstanceId, KEY, appDataTable.getNeedHash()));
-
-        assertUploadAndInsertRefusedAlike(KEY);
-
-        confirmPhotos(appInstanceId, KEY, photosTableId, AppDataTableOperation.values());
-
-        dataTableService.removeColumn(photosTableId, "amount", ENVIRONMENT_ID);
-
-        assertUploadAndInsertRefusedAlike(KEY);
-
-        dataTableService.dropTable(photosTableId, ENVIRONMENT_ID);
-        createdDataTableIds.clear();
-
-        assertUploadAndInsertRefusedAlike(KEY);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        appInstanceService.updateEnabled(appInstanceId, false);
-
-        assertUploadAndInsertRefusedAlike(KEY);
-
-        appInstanceService.updateEnabled(appInstanceId, true);
-        jdbcTemplate.update(
-            "UPDATE app SET status = ? WHERE id = ?", AppStatus.SUSPENDED.ordinal(), appInstance.getAppId());
-
-        assertUploadAndInsertRefusedAlike(KEY);
+    @Test
+    void testAFileIsRefusedAsTheRowsAre() {
+        whenTheTableCannotBeReached(this::assertFileAndRowsRefusedAlike);
     }
 
     @Test
@@ -702,21 +667,340 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
             .anyMatch(text::contains));
     }
 
-    private void assertUploadAndInsertRefusedAlike(String key) {
-        Throwable insertThrowable = catchThrowable(
-            () -> appTableExecutionFacade.insert(key, null, Map.of("title", "Desk")));
-        Throwable uploadThrowable = catchThrowable(
-            () -> appTableExecutionFacade.uploadFile(key, null, "photo", "photo.txt", OptionalLong.of(9),
-                newUnreadableStream()));
+    @Test
+    void testGetFileGivesTheSameAnswerForForeignMissingAndEmpty() {
+        createOwnPhotosTable();
 
-        assertThat(insertThrowable).isNotNull();
-        assertThat(uploadThrowable).hasSameClassAs(insertThrowable)
-            .hasMessage(insertThrowable.getMessage());
+        long foreignRowId = insertOwnRowWithFile();
 
-        if (insertThrowable instanceof ConfigurationException insertException) {
-            assertThat(((ConfigurationException) uploadThrowable).getErrorKey())
-                .isEqualTo(insertException.getErrorKey());
+        assertThat(appTableExecutionFacade.getFile(OWN_KEY, null, foreignRowId, "photo", null)
+            .content()).isEqualTo(CONTENT);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        long emptyRowId = insertOwnRow(Map.of("title", "Empty"));
+
+        Mockito.reset(externalInvocationRecorder, filesystemFileStorageService);
+
+        doThrow(new IllegalStateException("secret of the storage")).when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        List<List<String>> logs = new ArrayList<>();
+
+        for (long rowId : new long[] {
+            foreignRowId, emptyRowId, emptyRowId + 1000, 0, -1, Long.MAX_VALUE, Long.MIN_VALUE
+        }) {
+            logs.add(
+                toTexts(
+                    captureLog(
+                        () -> assertThatExceptionOfType(ConfigurationException.class)
+                            .isThrownBy(() -> appTableExecutionFacade.getFile(OWN_KEY, null, rowId, "photo", null))
+                            .withMessage(FILE_NOT_FOUND_MESSAGE)
+                            .withNoCause()
+                            .extracting(ConfigurationException::getErrorKey)
+                            .isEqualTo(AppErrorType.APP_FILE_NOT_FOUND.getErrorKey()))));
         }
+
+        assertThat(logs.getFirst()).isNotEmpty();
+        assertThat(Set.copyOf(logs)).hasSize(1);
+        assertThat(captureRecordedEvents()).hasSize(logs.size())
+            .allSatisfy(event -> {
+                assertThat(event.operationName()).isEqualTo("READ_FILE");
+                assertThat(event.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+                assertThat(event.errorMessage()).isEqualTo(FILE_NOT_FOUND_MESSAGE);
+            })
+            .usingRecursiveFieldByFieldElementComparatorIgnoringFields("durationMs")
+            .containsOnly(captureRecordedEvents().getFirst());
+
+        verify(filesystemFileStorageService, never()).readFileToBytes(anyString(), any(FileEntry.class));
+    }
+
+    @Test
+    void testFileFollowsTheOwnerOfItsRow() {
+        long dataTableId = createOwnPhotosTable();
+
+        long rowId = insertOwnRowWithFile();
+
+        dataTableRowService.updateRow(dataTableId, rowId, Map.of("requester", USER_B_ID), ENVIRONMENT_ID);
+
+        assertFileNotFound(OWN_KEY, rowId);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        DataTableFileContent dataTableFileContent = appTableExecutionFacade.getFile(
+            OWN_KEY, null, rowId, "photo", null);
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+    }
+
+    @Test
+    void testVisitorReadsFilesOfATableWithoutOwner() {
+        useStandaloneApp();
+        createOwnPhotosTable();
+
+        AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
+            KEY, AppTableRows.ALL, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(CONTENT));
+
+        long rowId = getId(
+            appTableExecutionFacade.insert(KEY, AppTableRows.ALL, Map.of("photo", toValue(appFileUpload))));
+
+        assertRefusedAlike(
+            () -> appTableExecutionFacade.getFile(OWN_KEY, AppTableRows.ALL, rowId, "photo", null),
+            () -> appTableExecutionFacade.list(
+                OWN_KEY, AppTableRows.ALL, new AppTableQueryDTO(null, null, 100, 0)));
+
+        authenticateAs(appInstanceId, null);
+
+        DataTableFileContent dataTableFileContent = appTableExecutionFacade.getFile(
+            KEY, AppTableRows.ALL, rowId, "photo", null);
+
+        DataTableFileInfo dataTableFileInfo = dataTableFileContent.file();
+
+        assertThat(dataTableFileInfo.name()).isEqualTo("photo.txt");
+        assertThat(dataTableFileInfo.mimeType()).isEqualTo("text/plain");
+        assertThat(dataTableFileInfo.sizeBytes()).isEqualTo(CONTENT.length);
+        assertThat(dataTableFileInfo.picture()).isFalse();
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+
+        assertRefusedWithExactMessage(
+            () -> appTableExecutionFacade.getFile(OWN_KEY, AppTableRows.OWN, rowId, "photo", null),
+            AppErrorType.APP_USER_REQUIRED, "The data table 'own' needs a signed-in person.");
+    }
+
+    @Test
+    void testAFileIsRefusedForAColumnThatHoldsNoFilesOrIsNotListed() {
+        confirmTable(
+            appInstanceId, newBinding(KEY, photosTableId, AppDataTableOperation.values()),
+            Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE));
+
+        assertFileRefused("title", AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'title' does not hold files");
+        assertFileRefused(
+            "receipt", AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'receipt' is not a column of the data table");
+        assertFileRefused(
+            "missing", AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'missing' is not a column of the data table");
+    }
+
+    @Test
+    void testAFileIsRefusedWithoutTheOperationRead() {
+        long rowId = getId(insert(upload()));
+
+        confirmPhotos(
+            appInstanceId, KEY, photosTableId, AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE,
+            AppDataTableOperation.DELETE);
+
+        assertRefusedWithExactMessage(
+            () -> getFile(rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED,
+            "The app may not use the operation READ on the data table 'photos'");
+    }
+
+    @Test
+    void testAFileOfDevelopmentIsNotFoundInProduction() {
+        createDevelopmentPhotosTable();
+
+        try {
+            authenticateInDevelopmentAs(insertDevelopmentAppInstance());
+
+            long rowId = getId(insert(upload()));
+
+            assertThat(getFile(rowId).content()).isEqualTo(CONTENT);
+
+            authenticateAs(appInstanceId, USER_A_ID);
+
+            assertFileNotFound(KEY, rowId);
+
+            long productionRowId = getId(appTableExecutionFacade.insert(KEY, null, Map.of("title", "Desk")));
+
+            assertThat(productionRowId).isEqualTo(rowId);
+            assertFileNotFound(KEY, rowId);
+        } finally {
+            dataTableService.dropTable(photosTableId, OTHER_ENVIRONMENT_ID);
+        }
+    }
+
+    @Test
+    void testReplacedDuringTheRead() {
+        long rowId = getId(insert(upload()));
+
+        doAnswer(invocation -> {
+            Object content = invocation.callRealMethod();
+
+            replaceFile(rowId);
+
+            return content;
+        }).doCallRealMethod()
+            .when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        DataTableFileContent dataTableFileContent = getFile(rowId);
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+        assertThat(dataTableFileContent.file()
+            .name()).isEqualTo("photo.txt");
+
+        DataTableFileContent newDataTableFileContent = getFile(rowId);
+
+        assertThat(newDataTableFileContent.content()).isEqualTo(OTHER_CONTENT);
+        assertThat(newDataTableFileContent.file()
+            .name()).isEqualTo("other.txt");
+    }
+
+    @Test
+    void testReplacedOrDeletedDuringAReadThatFails() {
+        long rowId = getId(insert(upload()));
+
+        for (Runnable change : List.<Runnable>of(
+            () -> replaceFile(rowId), () -> appTableExecutionFacade.delete(KEY, null, rowId))) {
+
+            doAnswer(invocation -> {
+                change.run();
+
+                throw new IllegalStateException("secret of the storage");
+            }).when(filesystemFileStorageService)
+                .readFileToBytes(anyString(), any(FileEntry.class));
+
+            List<ILoggingEvent> loggingEvents = captureLog(() -> assertFileNotFound(KEY, rowId));
+
+            assertThat(loggingEvents).extracting(ILoggingEvent::getLevel)
+                .isNotEmpty()
+                .doesNotContain(Level.ERROR);
+            assertThat(toTexts(loggingEvents)).noneMatch(text -> text.contains("secret of the storage"));
+        }
+    }
+
+    @Test
+    void testStorageFailure() {
+        long rowId = getId(insert(upload()));
+
+        Map<String, Object> storedFile = jdbcTemplate.queryForMap(
+            "SELECT storage_name, storage_url FROM data_table_file");
+
+        String storageName = String.valueOf(storedFile.get("storage_name"));
+        String storageUrl = String.valueOf(storedFile.get("storage_url"));
+
+        doThrow(new IllegalStateException("secret of the storage " + storageName + " " + storageUrl))
+            .when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        List<ILoggingEvent> loggingEvents = captureLog(
+            () -> assertThatExceptionOfType(ConfigurationException.class).isThrownBy(() -> getFile(rowId))
+                .withMessage("The file could not be read")
+                .withNoCause()
+                .extracting(ConfigurationException::getErrorKey)
+                .isEqualTo(AppErrorType.APP_FILE_NOT_READ.getErrorKey()));
+
+        List<ExternalInvocationEvent> events = getFileReadEvents();
+
+        assertThat(events).singleElement()
+            .satisfies(event -> assertThat(event.errorMessage()).isEqualTo("The file could not be read"));
+
+        List<String> texts = new ArrayList<>(toTexts(loggingEvents));
+
+        assertThat(texts).isNotEmpty();
+
+        texts.add(String.valueOf(events));
+
+        assertThat(texts).noneMatch(
+            text -> text.contains("secret of the storage") || text.contains(storageName) ||
+                text.contains(storageUrl));
+    }
+
+    @Test
+    void testAReadHoldsNoConnection() throws Exception {
+        long rowId = getId(insert(upload()));
+
+        CountDownLatch readingLatch = new CountDownLatch(1);
+        CountDownLatch readLatch = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            readingLatch.countDown();
+
+            await(readLatch);
+
+            return invocation.callRealMethod();
+        }).when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<DataTableFileContent> read = executorService.submit(() -> {
+                authenticateAs(appInstanceId, USER_A_ID);
+
+                return getFile(rowId);
+            });
+
+            try {
+                await(readingLatch);
+
+                assertThat(getActiveConnectionCount()).isZero();
+            } finally {
+                readLatch.countDown();
+            }
+
+            DataTableFileContent dataTableFileContent = read.get(30, TimeUnit.SECONDS);
+
+            assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+        }
+    }
+
+    @Test
+    void testEveryReadIsRecordedUnlessItOnlyShowsTheFile() {
+        long rowId = getId(insert(upload()));
+
+        assertThat(appTableExecutionFacade.getFile(KEY, null, rowId, "photo", AppFilePurpose.SHOW)).isNotNull();
+        assertThat(getFileReadEvents()).isEmpty();
+
+        assertThat(appTableExecutionFacade.getFile(KEY, null, rowId, "photo", AppFilePurpose.SAVE)).isNotNull();
+        assertThat(appTableExecutionFacade.getFile(KEY, null, rowId, "photo", null)).isNotNull();
+
+        assertRefused(
+            () -> appTableExecutionFacade.getFile(KEY, null, rowId, "receipt", AppFilePurpose.SHOW),
+            AppErrorType.APP_FILE_NOT_FOUND);
+        assertRefused(
+            () -> appTableExecutionFacade.getFile(KEY, null, rowId, "title", AppFilePurpose.SHOW),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+
+        assertThat(getFileReadEvents())
+            .extracting(ExternalInvocationEvent::status, ExternalInvocationEvent::errorMessage)
+            .containsExactly(
+                tuple(ExternalInvocationStatus.SUCCESS, null), tuple(ExternalInvocationStatus.SUCCESS, null),
+                tuple(ExternalInvocationStatus.ERROR, FILE_NOT_FOUND_MESSAGE),
+                tuple(ExternalInvocationStatus.ERROR, "'title' does not hold files"));
+    }
+
+    private void assertFileAndRowsRefusedAlike(String key) {
+        assertRefusedAlike(
+            () -> appTableExecutionFacade.getFile(key, null, 1, "photo", null),
+            () -> appTableExecutionFacade.list(key, null, new AppTableQueryDTO(null, null, 100, 0)));
+    }
+
+    private void assertFileNotFound(String key, long rowId) {
+        assertRefusedWithExactMessage(
+            () -> appTableExecutionFacade.getFile(key, null, rowId, "photo", null), AppErrorType.APP_FILE_NOT_FOUND,
+            FILE_NOT_FOUND_MESSAGE);
+    }
+
+    private void assertFileRefused(String columnName, AppErrorType appErrorType, String message) {
+        assertRefusedWithExactMessage(
+            () -> appTableExecutionFacade.getFile(KEY, null, 1, columnName, null), appErrorType, message);
+    }
+
+    private static void assertRefusedAlike(ThrowingCallable fileCall, ThrowingCallable rowCall) {
+        Throwable rowThrowable = catchThrowable(rowCall);
+        Throwable fileThrowable = catchThrowable(fileCall);
+
+        assertThat(rowThrowable).isNotNull();
+        assertThat(fileThrowable).hasSameClassAs(rowThrowable)
+            .hasMessage(rowThrowable.getMessage());
+
+        if (rowThrowable instanceof ConfigurationException rowException) {
+            assertThat(((ConfigurationException) fileThrowable).getErrorKey()).isEqualTo(rowException.getErrorKey());
+        }
+    }
+
+    private void assertUploadAndInsertRefusedAlike(String key) {
+        assertRefusedAlike(
+            () -> appTableExecutionFacade.uploadFile(key, null, "photo", "photo.txt", OptionalLong.of(9),
+                newUnreadableStream()),
+            () -> appTableExecutionFacade.insert(key, null, Map.of("title", "Desk")));
     }
 
     private void assertUploadNotFound(AppFileUploadDTO appFileUpload) {
@@ -788,6 +1072,28 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
             jdbcTemplate.queryForObject("SELECT count(*) FROM data_table_file", Long.class));
     }
 
+    private void createDevelopmentPhotosTable() {
+        DataTable dataTable = dataTableService.getDataTable(photosTableId);
+
+        dataTableService.createTable(
+            WORKSPACE_ID, dataTable.getName(), null, List.of(getPhotoColumns()), OTHER_ENVIRONMENT_ID);
+    }
+
+    private long createOwnPhotosTable() {
+        long dataTableId = createDataTable(
+            WORKSPACE_ID, new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE),
+            new ColumnSpec("requester", ColumnType.NUMBER));
+
+        confirmTable(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                OWN_KEY, dataTableId, Set.of(AppDataTableOperation.values()), "requester", List.of("title", "photo"),
+                Map.of()),
+            Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE));
+
+        return dataTableId;
+    }
+
     private long createPhotosTable() {
         return createDataTable(WORKSPACE_ID, getPhotoColumns());
     }
@@ -802,12 +1108,22 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
             .orElse(null);
     }
 
+    private DataTableFileContent getFile(long rowId) {
+        return appTableExecutionFacade.getFile(KEY, null, rowId, "photo", AppFilePurpose.SAVE);
+    }
+
     private int getActiveConnectionCount() throws SQLException {
         HikariDataSource hikariDataSource = dataSource.unwrap(HikariDataSource.class);
 
         HikariPoolMXBean hikariPoolMXBean = hikariDataSource.getHikariPoolMXBean();
 
         return hikariPoolMXBean.getActiveConnections();
+    }
+
+    private List<ExternalInvocationEvent> getFileReadEvents() {
+        return captureRecordedEvents().stream()
+            .filter(event -> "READ_FILE".equals(event.operationName()))
+            .toList();
     }
 
     private static long getId(Map<String, Object> row) {
@@ -838,6 +1154,30 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     private Map<String, Object> insert(AppFileUploadDTO appFileUpload, String title) {
         return appTableExecutionFacade.insert(KEY, null, Map.of("title", title, "photo", toValue(appFileUpload)));
+    }
+
+    private AppInstance insertDevelopmentAppInstance() {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstance developmentAppInstance = newAppTestFixture().insertAppInstance(
+            appInstance.getAppId(), Environment.DEVELOPMENT, AppHostingTarget.BYTECHEF);
+
+        confirmPhotos(
+            Objects.requireNonNull(developmentAppInstance.getId()), KEY, photosTableId,
+            AppDataTableOperation.values());
+
+        return developmentAppInstance;
+    }
+
+    private long insertOwnRow(Map<String, Object> values) {
+        return getId(appTableExecutionFacade.insert(OWN_KEY, null, values));
+    }
+
+    private long insertOwnRowWithFile() {
+        AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
+            OWN_KEY, null, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(CONTENT));
+
+        return insertOwnRow(Map.of("photo", toValue(appFileUpload)));
     }
 
     private List<Map<String, Object>> listRows() {
@@ -873,6 +1213,11 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     private byte[] readContent(Map<String, Object> photo) {
         return Objects.requireNonNull(fetchContent(photo));
+    }
+
+    private void replaceFile(long rowId) {
+        appTableExecutionFacade.update(
+            KEY, null, rowId, Map.of("photo", toValue(upload("photo", "other.txt", OTHER_CONTENT))));
     }
 
     private void setMaxFileSizeBytes(long maxFileSizeBytes) {
@@ -934,5 +1279,50 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
                         "wait_event_type = 'Lock' AND cardinality(pg_blocking_pids(pid)) > 0",
                     Long.class));
         }
+    }
+
+    private void useStandaloneApp() {
+        appInstanceId = insertAppInstance("standalone-app", AppHostingTarget.SELF_HOSTED);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        jdbcTemplate.update(
+            "UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), appInstance.getAppId());
+
+        confirmPhotos(appInstanceId, KEY, photosTableId, AppDataTableOperation.values());
+        authenticateAs(appInstanceId, USER_A_ID);
+    }
+
+    private void whenTheTableCannotBeReached(Consumer<String> refusalAssertion) {
+        refusalAssertion.accept("missing");
+
+        appDataTableService.getConfirmedRows(appInstanceId)
+            .forEach(
+                appDataTable -> appDataTableService.withdraw(appInstanceId, KEY, appDataTable.getNeedHash()));
+
+        refusalAssertion.accept(KEY);
+
+        confirmPhotos(appInstanceId, KEY, photosTableId, AppDataTableOperation.values());
+
+        dataTableService.removeColumn(photosTableId, "amount", ENVIRONMENT_ID);
+
+        refusalAssertion.accept(KEY);
+
+        dataTableService.dropTable(photosTableId, ENVIRONMENT_ID);
+        createdDataTableIds.clear();
+
+        refusalAssertion.accept(KEY);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        appInstanceService.updateEnabled(appInstanceId, false);
+
+        refusalAssertion.accept(KEY);
+
+        appInstanceService.updateEnabled(appInstanceId, true);
+        jdbcTemplate.update(
+            "UPDATE app SET status = ? WHERE id = ?", AppStatus.SUSPENDED.ordinal(), appInstance.getAppId());
+
+        refusalAssertion.accept(KEY);
     }
 }

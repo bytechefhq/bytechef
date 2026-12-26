@@ -15,6 +15,8 @@ import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +31,9 @@ import org.jspecify.annotations.Nullable;
 public interface AppTableExecutionFacade {
 
     void delete(String key, @Nullable AppTableRows rows, long rowId);
+
+    DataTableFileContent getFile(
+        String key, @Nullable AppTableRows rows, long rowId, String column, @Nullable AppFilePurpose purpose);
 
     List<AppTableDTO> getTables();
 

@@ -31,10 +31,13 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
@@ -83,6 +86,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -118,6 +122,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static final String DELETE_NOT_ALLOWED_MESSAGE =
         "Rows of this table cannot be deleted here, because other data would change.";
     private static final String FILE_NAME_MISSING_MESSAGE = "The name of the file is missing or not valid";
+    private static final String FILE_NOT_FOUND_MESSAGE = "The file does not exist";
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final int MAX_OPTIONS_LIMIT = 50;
@@ -125,6 +130,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static final int MAX_SEARCH_LENGTH = 200;
     private static final int MAX_UPLOAD_ID_LENGTH = 64;
     private static final String OPTIONS_OPERATION_NAME = "OPTIONS";
+    private static final String READ_FILE_OPERATION_NAME = "READ_FILE";
     private static final String ROW_IN_USE_MESSAGE = "This row is still used by other data and cannot be deleted.";
     private static final String SUMMARIZE_OPERATION_NAME = "SUMMARIZE";
     private static final String UPLOAD_ID_NAME = "uploadId";
@@ -193,6 +199,31 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
             return transactionTemplate.execute(status -> deleteRow(tableCall, rowId));
         });
+    }
+
+    @Override
+    public DataTableFileContent getFile(
+        String key, @Nullable AppTableRows rows, long rowId, String column, @Nullable AppFilePurpose purpose) {
+
+        return execute(
+            key, rows, READ_FILE_OPERATION_NAME, principal -> {},
+            tableReaches -> getAllowedTableReaches(
+                AppInvocationTexts.toName(key), AppDataTableOperation.READ, tableReaches),
+            tableCall -> {
+                checkDataTable(tableCall, Set.of());
+                checkFileColumn(tableCall, column);
+
+                DataTableFileFacade dataTableFileFacade = getAvailable(dataTableFileFacadeProvider, key);
+
+                return fetchFile(tableCall, rowId, column)
+                    .flatMap(
+                        dataTableFileInfo -> dataTableFileFacade.fetchFileContent(
+                            tableCall.dataTableId(), tableCall.environmentId(), dataTableFileInfo))
+                    .orElseThrow(
+                        () -> newFileRefusal(
+                            tableCall, FILE_NOT_FOUND_MESSAGE, AppErrorType.APP_FILE_NOT_FOUND));
+            },
+            dataTableFileContent -> purpose != AppFilePurpose.SHOW);
     }
 
     @Override
@@ -502,6 +533,18 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
     }
 
+    private static void checkFileColumn(TableCall tableCall, @Nullable String column) {
+        if (column == null) {
+            throw newRequestInvalidException("The column is missing");
+        }
+
+        String columnName = resolveColumnName(new AppDataTableColumnNames(getNamedColumnNames(tableCall)), column);
+
+        if (!tableCall.isFileColumn(columnName)) {
+            throw newNoFilesException(columnName);
+        }
+    }
+
     private void checkLabelColumns(TableCall tableCall, DataTableRowSummary rowSummary) {
         List<GroupColumn> groupColumns = rowSummary.groupColumns();
 
@@ -709,6 +752,29 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .environment(environment.ordinal())
             .operationName(operationName)
             .durationMs(duration.toMillis());
+    }
+
+    private Optional<DataTableFileInfo> fetchFile(TableCall tableCall, long rowId, String column) {
+        TableReach tableReach = tableCall.tableReach();
+
+        DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, tableReach.key());
+
+        List<DataTableRow> dataTableRows = readRows(
+            tableCall,
+            () -> dataTableRowService.findRows(
+                tableCall.dataTableId(), toRowConditions(tableCall, rowId), List.of(), 1, 0,
+                tableCall.environmentId()));
+
+        String columnKey = AppDataTableBindingRules.toColumnKey(column);
+
+        return dataTableRows.stream()
+            .map(DataTableRow::values)
+            .map(Map::entrySet)
+            .flatMap(Set::stream)
+            .filter(entry -> columnKey.equals(AppDataTableBindingRules.toColumnKey(entry.getKey())))
+            .filter(entry -> entry.getValue() instanceof Map<?, ?>)
+            .map(entry -> toFileInfo((Map<?, ?>) entry.getValue()))
+            .findFirst();
     }
 
     private List<DataTableRow> findOptionRows(
@@ -1462,6 +1528,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         return DataTableRowConditions.anyOf(conditionGroups);
+    }
+
+    private static DataTableFileInfo toFileInfo(Map<?, ?> fileValue) {
+        return new DataTableFileInfo(
+            (Long) fileValue.get("id"), (String) fileValue.get("name"), (String) fileValue.get("type"),
+            (Long) fileValue.get("size"), (Boolean) fileValue.get("isPicture"));
     }
 
     private static @Nullable Object toFileValue(TableCall tableCall, @Nullable Object value) {
