@@ -20,6 +20,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import java.time.Instant;
 import java.util.Collection;
@@ -45,6 +46,8 @@ public interface DataTableFileService {
     List<DataTableFile> getDeletedFiles(long afterId, int limit);
 
     Map<Long, DataTableFileInfo> getFiles(long dataTableId, long environmentId, Collection<Long> ids);
+
+    DataTableStorageUsage getUsage(long workspaceId, long environmentId);
 
     void markColumnDeleted(long dataTableId, long environmentId, String columnName);
 

@@ -41,6 +41,7 @@ import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository
 import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.audit.DataTableAuditEvents;
 import com.bytechef.platform.data.table.audit.DataTableAuditMapper;
@@ -51,6 +52,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
@@ -574,7 +576,8 @@ class WorkspaceDataTableFacadeAuditIntTest {
 
             DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
 
-            when(permissionService.hasResourceScope(dataTableId, "DataTable", DATA_TABLE_VIEW)).thenReturn(true);
+            when(permissionService.hasResourceScopeInEnvironment(
+                dataTableId, "DataTable", DATA_TABLE_VIEW, Environment.DEVELOPMENT)).thenReturn(true);
 
             DataTableFileContent dataTableFileContent = workspaceDataTableFacade.getFileContent(
                 dataTableId, dataTableRow.id(), "photo", ENVIRONMENT_ID);
@@ -588,7 +591,8 @@ class WorkspaceDataTableFacadeAuditIntTest {
 
             DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
 
-            when(permissionService.hasResourceScope(dataTableId + 1, "DataTable", DATA_TABLE_VIEW)).thenReturn(true);
+            when(permissionService.hasResourceScopeInEnvironment(
+                dataTableId + 1, "DataTable", DATA_TABLE_VIEW, Environment.DEVELOPMENT)).thenReturn(true);
 
             clearInvocations(dataTableFileStorage);
 
@@ -609,6 +613,23 @@ class WorkspaceDataTableFacadeAuditIntTest {
                 .containsEntry("columnName", "photo")
                 .containsEntry("environmentId", String.valueOf(ENVIRONMENT_ID))
                 .doesNotContainValue(FILE_NAME);
+        }
+
+        @Test
+        void testGetFileStorageUsageIsRefusedForAViewerOfAnotherWorkspace() {
+            when(permissionService.hasWorkspaceScope(
+                WORKSPACE_ID + 1, DATA_TABLE_VIEW, Environment.DEVELOPMENT)).thenReturn(true);
+
+            assertThatThrownBy(() -> workspaceDataTableFacade.getFileStorageUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+                .isInstanceOf(AccessDeniedException.class);
+
+            when(permissionService.hasWorkspaceScope(
+                WORKSPACE_ID, DATA_TABLE_VIEW, Environment.DEVELOPMENT)).thenReturn(true);
+
+            DataTableStorageUsage dataTableStorageUsage = workspaceDataTableFacade.getFileStorageUsage(
+                WORKSPACE_ID, ENVIRONMENT_ID);
+
+            assertThat(dataTableStorageUsage.usedBytes()).isZero();
         }
 
         @EnableMethodSecurity

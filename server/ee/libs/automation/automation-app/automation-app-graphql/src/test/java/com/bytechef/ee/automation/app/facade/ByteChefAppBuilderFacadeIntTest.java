@@ -4168,7 +4168,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             TagService tagService) {
 
             return new WorkspaceDataTableFacadeImpl(
-                mock(DataTableFileFacade.class),
+                mock(DataTableFileFacade.class), mock(DataTableFileService.class),
                 new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService), dataTableRowService,
                 dataTableService, dataTableStorageService, mock(DataTableTagService.class), dataTableWebhookService,
                 tagService);

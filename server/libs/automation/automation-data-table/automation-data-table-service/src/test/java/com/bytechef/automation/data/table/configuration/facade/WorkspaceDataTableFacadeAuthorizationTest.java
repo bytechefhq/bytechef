@@ -173,6 +173,7 @@ class WorkspaceDataTableFacadeAuthorizationTest {
                 workspaceCheck("DATA_TABLE_CREATE")),
             new GuardCase("listTables", workspaceArguments, workspaceCheck("DATA_TABLE_VIEW")),
             new GuardCase("getDataTableTags", workspaceArguments, workspaceCheck("DATA_TABLE_VIEW")),
+            new GuardCase("getFileStorageUsage", workspaceArguments, workspaceCheck("DATA_TABLE_VIEW")),
             new GuardCase("getTagsByTableId", workspaceArguments, workspaceCheck("DATA_TABLE_VIEW")),
             new GuardCase("addColumn", tableArguments, tableCheck("DATA_TABLE_EDIT")),
             new GuardCase("dropTable", tableArguments, tableCheck("DATA_TABLE_DELETE")),

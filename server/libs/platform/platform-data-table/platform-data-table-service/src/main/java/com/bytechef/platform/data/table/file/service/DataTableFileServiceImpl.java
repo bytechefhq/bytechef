@@ -28,6 +28,7 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableFileRe
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.event.DataTableFilesDeletedEvent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -40,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -175,6 +177,18 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public DataTableStorageUsage getUsage(long workspaceId, long environmentId) {
+        long maxTotalSizeBytes = getMaxTotalSizeBytes();
+        long usedBytes = getUsedBytes(workspaceId, environmentId);
+
+        boolean unlimited = maxTotalSizeBytes <= 0;
+        double percentage = unlimited ? 0.0 : usedBytes * 100.0 / maxTotalSizeBytes;
+
+        return new DataTableStorageUsage(usedBytes, maxTotalSizeBytes, percentage, unlimited);
+    }
+
+    @Override
     public void markColumnDeleted(long dataTableId, long environmentId, String columnName) {
         String normalizedColumnName = normalizeColumnName(columnName);
 
@@ -239,9 +253,7 @@ public class DataTableFileServiceImpl implements DataTableFileService {
             throw new DataTableException("The file is empty", DataTableErrorType.FILE_EMPTY);
         }
 
-        ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
-
-        ApplicationProperties.DataTable.File fileProperties = dataTableProperties.getFile();
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
 
         long maxSizeBytes = fileProperties.getMaxSizeBytes();
 
@@ -250,25 +262,41 @@ public class DataTableFileServiceImpl implements DataTableFileService {
                 "The file is larger than " + formatSize(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
         }
 
-        long maxTotalSizeBytes = fileProperties.getMaxTotalSizeBytes();
+        long maxTotalSizeBytes = getMaxTotalSizeBytes();
 
-        if (maxTotalSizeBytes > 0 && getUsedBytes(dataTableId, environmentId) + sizeBytes > maxTotalSizeBytes) {
+        if (maxTotalSizeBytes > 0 &&
+            getUsedBytes(getWorkspaceId(dataTableId), environmentId) + sizeBytes > maxTotalSizeBytes) {
+
             throw new DataTableException("The space for files is used up", DataTableErrorType.FILE_SPACE_EXCEEDED);
         }
     }
 
-    private long getUsedBytes(long dataTableId, long environmentId) {
-        DataTable dataTable = dataTableRepository.findById(dataTableId)
-            .orElseThrow(() -> new DataTableException(
-                "Data table " + dataTableId + " not found", DataTableErrorType.DATA_TABLE_NOT_FOUND));
+    private ApplicationProperties.DataTable.File getFileProperties() {
+        ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
 
-        Long workspaceId = dataTable.getWorkspaceId();
+        return dataTableProperties.getFile();
+    }
 
+    private long getMaxTotalSizeBytes() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        return fileProperties.getMaxTotalSizeBytes();
+    }
+
+    private long getUsedBytes(@Nullable Long workspaceId, long environmentId) {
         if (workspaceId == null) {
             return dataTableFileRepository.sumSizeBytesWithoutWorkspace(environmentId, LIVE_STATES);
         }
 
         return dataTableFileRepository.sumSizeBytesByWorkspaceId(workspaceId, environmentId, LIVE_STATES);
+    }
+
+    private @Nullable Long getWorkspaceId(long dataTableId) {
+        DataTable dataTable = dataTableRepository.findById(dataTableId)
+            .orElseThrow(() -> new DataTableException(
+                "Data table " + dataTableId + " not found", DataTableErrorType.DATA_TABLE_NOT_FOUND));
+
+        return dataTable.getWorkspaceId();
     }
 
     private void markDeleted(List<Long> ids) {

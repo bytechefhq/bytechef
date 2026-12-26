@@ -51,6 +51,7 @@ import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -91,6 +92,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     private static final Pattern ROW_ID_SEARCH_PATTERN = Pattern.compile("#?(\\d{1,18})");
 
     private final DataTableFileFacade dataTableFileFacade;
+    private final DataTableFileService dataTableFileService;
     private final DataTableRowFacade dataTableRowFacade;
     private final DataTableRowService dataTableRowService;
     private final DataTableService dataTableService;
@@ -101,12 +103,14 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @SuppressFBWarnings("EI")
     public WorkspaceDataTableFacadeImpl(
-        DataTableFileFacade dataTableFileFacade, DataTableRowFacade dataTableRowFacade,
-        DataTableRowService dataTableRowService, DataTableService dataTableService,
-        DataTableStorageService dataTableStorageService, DataTableTagService dataTableTagService,
-        DataTableWebhookService dataTableWebhookService, TagService tagService) {
+        DataTableFileFacade dataTableFileFacade, DataTableFileService dataTableFileService,
+        DataTableRowFacade dataTableRowFacade, DataTableRowService dataTableRowService,
+        DataTableService dataTableService, DataTableStorageService dataTableStorageService,
+        DataTableTagService dataTableTagService, DataTableWebhookService dataTableWebhookService,
+        TagService tagService) {
 
         this.dataTableFileFacade = dataTableFileFacade;
+        this.dataTableFileService = dataTableFileService;
         this.dataTableRowFacade = dataTableRowFacade;
         this.dataTableRowService = dataTableRowService;
         this.dataTableService = dataTableService;
@@ -231,6 +235,13 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
             .flatMap(file -> dataTableFileFacade.fetchFileContent(dataTableId, environmentId, file))
             .orElseThrow(() -> new NotFoundException(
                 "The file does not exist", WorkspaceDataTableErrorType.FILE_NOT_FOUND));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'DATA_TABLE_VIEW', #environmentId)")
+    public DataTableStorageUsage getFileStorageUsage(long workspaceId, long environmentId) {
+        return dataTableFileService.getUsage(workspaceId, environmentId);
     }
 
     @Override

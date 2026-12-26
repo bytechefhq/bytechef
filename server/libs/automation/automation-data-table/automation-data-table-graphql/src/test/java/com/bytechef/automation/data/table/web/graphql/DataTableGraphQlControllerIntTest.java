@@ -250,6 +250,29 @@ class DataTableGraphQlControllerIntTest {
     }
 
     @Test
+    void testDataTableFileStorageUsage() {
+        when(workspaceDataTableFacade.getFileStorageUsage(7L, 1L))
+            .thenReturn(new DataTableStorageUsage(10L, 100L, 10.0, false));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                query {
+                    dataTableFileStorageUsage(workspaceId: 7, environmentId: 1) {
+                        usedBytes
+                        limitBytes
+                        percentage
+                        unlimited
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("dataTableFileStorageUsage")
+            .entity(DataTableStorageUsage.class)
+            .isEqualTo(new DataTableStorageUsage(10L, 100L, 10.0, false));
+    }
+
+    @Test
     void testDataTableStorageUsageUnlimited() {
         when(workspaceDataTableFacade.getStorageUsage())
             .thenReturn(new DataTableStorageUsage(26_214_400L, 0L, 0.0, true));

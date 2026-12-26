@@ -60,6 +60,8 @@ public interface WorkspaceDataTableFacade {
 
     DataTableFileContent getFileContent(long dataTableId, long rowId, String columnName, long environmentId);
 
+    DataTableStorageUsage getFileStorageUsage(long workspaceId, long environmentId);
+
     List<DataTableInfo> listTables(long workspaceId, long environmentId);
 
     DataTableStorageUsage getStorageUsage();

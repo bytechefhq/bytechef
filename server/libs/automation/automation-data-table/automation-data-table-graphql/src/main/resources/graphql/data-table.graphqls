@@ -1,5 +1,6 @@
 extend type Query {
     dataTables(environmentId: ID!, workspaceId: ID!): [DataTable!]!
+    dataTableFileStorageUsage(workspaceId: ID!, environmentId: ID!): DataTableStorageUsage!
     dataTableStorageUsage: DataTableStorageUsage!
     dataTableTags(environmentId: ID!, workspaceId: ID!): [Tag!]!
     dataTableTagsByTable(environmentId: ID!, workspaceId: ID!): [DataTableTagsEntry!]!

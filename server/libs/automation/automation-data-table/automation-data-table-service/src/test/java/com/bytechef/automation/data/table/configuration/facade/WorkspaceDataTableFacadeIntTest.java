@@ -47,6 +47,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
@@ -721,6 +722,28 @@ class WorkspaceDataTableFacadeIntTest {
             () -> workspaceDataTableFacade.getFileContent(
                 dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID))
                     .isInstanceOf(QueryTimeoutException.class);
+    }
+
+    @Test
+    void testGetFileStorageUsageCountsTheFilesOfTheWorkspaceAndEnvironment() {
+        long dataTableId = createFileTable("products");
+
+        insertRowWithPhoto(dataTableId);
+
+        DataTableStorageUsage dataTableStorageUsage = workspaceDataTableFacade.getFileStorageUsage(
+            WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        assertThat(dataTableStorageUsage).isEqualTo(new DataTableStorageUsage(FILE_CONTENT.length, 0, 0.0, true));
+
+        DataTableStorageUsage stageDataTableStorageUsage = workspaceDataTableFacade.getFileStorageUsage(
+            WORKSPACE_ID, STAGE_ENVIRONMENT_ID);
+
+        assertThat(stageDataTableStorageUsage.usedBytes()).isZero();
+
+        DataTableStorageUsage secondDataTableStorageUsage = workspaceDataTableFacade.getFileStorageUsage(
+            SECOND_WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        assertThat(secondDataTableStorageUsage.usedBytes()).isZero();
     }
 
     private void assertFileNotFound(long dataTableId, long rowId, String columnName, long environmentId) {

@@ -46,6 +46,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
@@ -262,6 +263,50 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertSpaceExceeded(firstDataTableId, ENVIRONMENT_ID, 3);
 
         storeUpload(firstDataTableId, ENVIRONMENT_ID, "photo", new byte[2]);
+    }
+
+    @Test
+    void testGetUsageCountsLiveFilesOfTheWorkspaceAndEnvironment() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(40);
+
+        long secondDataTableId = createTable(WORKSPACE_ID, "orders", ENVIRONMENT_ID);
+        long otherWorkspaceDataTableId = createTable(2, "products", ENVIRONMENT_ID);
+        long withoutWorkspaceDataTableId = createTable(WORKSPACE_ID, "without_workspace", ENVIRONMENT_ID);
+
+        createTable(WORKSPACE_ID, "products", OTHER_ENVIRONMENT_ID);
+
+        jdbcTemplate.update("UPDATE data_table SET workspace_id = NULL WHERE id = ?", withoutWorkspaceDataTableId);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(0, 40, 0.0, false));
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 4);
+        saveFile(secondDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 6);
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.DELETED, 100);
+        saveFile(dataTableId, OTHER_ENVIRONMENT_ID, DataTableFileState.ATTACHED, 20);
+        saveFile(otherWorkspaceDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 30);
+        saveFile(withoutWorkspaceDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 50);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(10, 40, 25.0, false));
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, OTHER_ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(20, 40, 50.0, false));
+        assertThat(dataTableFileService.getUsage(2, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(30, 40, 75.0, false));
+    }
+
+    @Test
+    void testGetUsageWithoutALimitIsUnlimited() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(0);
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 4);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(4, 0, 0.0, true));
     }
 
     @Test
