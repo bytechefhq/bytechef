@@ -89,7 +89,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_CREATE', #environment)")
     public long createProjectDeployment(
         long workspaceId, Environment environment, long projectId, @Nullable Integer projectVersion,
         @Nullable String name, @Nullable String description, boolean enabled,
@@ -122,7 +122,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_EDIT', #environment)")
     @Transactional(propagation = Propagation.NEVER)
     public long createWorkflowExecution(
         long workspaceId, Environment environment, long projectDeploymentId, String workflowId) {
@@ -157,7 +157,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_DELETE', #environment)")
     public void deleteProjectDeployment(long workspaceId, Environment environment, long projectDeploymentId) {
         getEnvironmentProjectDeployment(workspaceId, environment, projectDeploymentId);
 
@@ -165,7 +165,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_EDIT', #environment)")
     public void enableProjectDeployment(
         long workspaceId, Environment environment, long projectDeploymentId, boolean enable) {
 
@@ -180,7 +180,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_VIEW', #environment)")
     @Transactional(readOnly = true)
     public ProjectDeploymentDTO getProjectDeployment(
         long workspaceId, Environment environment, long projectDeploymentId) {
@@ -191,7 +191,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_VIEW', #environment)")
     @Transactional(readOnly = true)
     public List<ProjectDeploymentDTO> getProjectDeployments(
         long workspaceId, Environment environment, @Nullable Long projectId) {
@@ -201,7 +201,7 @@ public class EnvironmentProjectDeploymentFacadeImpl implements EnvironmentProjec
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_CREATE', #environment)")
     public void updateProjectDeploymentVersion(
         long workspaceId, Environment environment, long projectDeploymentId, int projectVersion,
         List<WorkflowConfigurationDTO> workflowConfigurations) {

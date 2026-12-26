@@ -22,6 +22,8 @@ public interface CustomComponentFacade {
 
     void delete(Long id);
 
+    void enableCustomComponent(long id, boolean enable);
+
     CustomComponent getCustomComponent(long id);
 
     CustomComponentDefinitionRecord getCustomComponentDefinition(Long id);

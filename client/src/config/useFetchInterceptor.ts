@@ -50,7 +50,8 @@ function handlesErrorInline(url: string): boolean {
         AI_HUB_CHAT_URL_PATTERN.test(url) ||
         url.includes('/ai/chat/ai_hub/status') ||
         url.includes('/internal/ai/transcribe') ||
-        /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url)
+        /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url) ||
+        /\/automation\/internal\/apps\/[^/]+\/icon(\?|$)/.test(url)
     );
 }
 

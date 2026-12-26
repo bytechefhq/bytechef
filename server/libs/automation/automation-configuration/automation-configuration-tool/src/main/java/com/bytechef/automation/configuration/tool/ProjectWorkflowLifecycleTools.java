@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -119,7 +120,7 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "Update a workflow: replace its whole definition, or change parameters and add, replace or remove tasks and cluster elements with operations. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and the error says what to read again. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version."
+        description = "Update a workflow: replace its whole definition, or change parameters and add, replace or remove tasks and cluster elements with operations. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and the error says what to read again. Only the DRAFT workflow of a project can be updated: a workflow of a published version is refused and the refusal names the DRAFT workflow to update instead. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version."
             +
             ProjectWorkflowTools.UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public WorkflowSaveInfo updateWorkflow(
@@ -134,9 +135,11 @@ public class ProjectWorkflowLifecycleTools {
         @ToolParam(
             required = false,
             description = ProjectWorkflowTools.OPERATIONS_DESCRIPTION) @Nullable List<WorkflowOperationInput> operations,
+        @ToolParam(
+            required = false, description = ProjectWorkflowTools.KIND_DESCRIPTION) @Nullable WorkflowKind kind,
         ToolContext toolContext) {
 
-        return delegate.updateWorkflow(workflowId, definition, version, operations, toolContext);
+        return delegate.updateWorkflow(workflowId, definition, version, operations, kind, toolContext);
     }
 
     @Tool(description = "Delete a workflow. Returns a confirmation message.")

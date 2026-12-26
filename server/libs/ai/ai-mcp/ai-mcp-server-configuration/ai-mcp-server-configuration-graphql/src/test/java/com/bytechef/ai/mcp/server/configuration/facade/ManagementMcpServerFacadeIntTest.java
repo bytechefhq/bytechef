@@ -17,8 +17,12 @@
 package com.bytechef.ai.mcp.server.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolAreaDTO;
 import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolDTO;
@@ -28,6 +32,8 @@ import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSettings;
 import com.bytechef.ai.mcp.server.service.ManagementMcpToolService;
+import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
@@ -40,6 +46,7 @@ import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -56,13 +63,18 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
@@ -82,8 +94,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockReset;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -703,6 +718,79 @@ class ManagementMcpServerFacadeIntTest {
 
         private static ManagementMcpTool createTool(String name, ManagementMcpToolArea area) {
             return new ManagementMcpTool(name, name, null, area, false, Set.of(PlatformType.AUTOMATION));
+        }
+    }
+
+    @Nested
+    @ContextConfiguration(classes = MethodSecurityEnforcement.MethodSecurityConfiguration.class)
+    class MethodSecurityEnforcement {
+
+        @Autowired
+        private PermissionService permissionService;
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @ParameterizedTest
+        @MethodSource("managementMcpServerOperations")
+        void testManagementMcpServerDeniesACallerWhoIsNotTheTenantAdmin(GuardedOperation guardedOperation) {
+            authenticate(AuthorityConstants.USER);
+
+            when(permissionService.isTenantAdmin()).thenReturn(false);
+
+            assertThatThrownBy(() -> guardedOperation.invoke(managementMcpServerFacade))
+                .isInstanceOf(AccessDeniedException.class);
+
+            assertThat(propertyRepository.findAll()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @MethodSource("managementMcpServerOperations")
+        void testManagementMcpServerAllowsTheTenantAdmin(GuardedOperation guardedOperation) {
+            authenticate(AuthorityConstants.ADMIN);
+
+            when(permissionService.isTenantAdmin()).thenReturn(true);
+
+            assertThatCode(() -> guardedOperation.invoke(managementMcpServerFacade))
+                .doesNotThrowAnyException();
+        }
+
+        static Stream<Named<GuardedOperation>> managementMcpServerOperations() {
+            return Stream.of(
+                Named.of(
+                    "getManagementMcpServerUrl",
+                    (GuardedOperation) ManagementMcpServerFacade::getManagementMcpServerUrl),
+                Named.of(
+                    "updateManagementMcpServerUrl",
+                    (GuardedOperation) ManagementMcpServerFacade::updateManagementMcpServerUrl));
+        }
+
+        private static void authenticate(String authority) {
+            SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+            securityContext.setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "alice", "credentials", List.of(new SimpleGrantedAuthority(authority))));
+
+            SecurityContextHolder.setContext(securityContext);
+        }
+
+        @FunctionalInterface
+        interface GuardedOperation {
+
+            void invoke(ManagementMcpServerFacade managementMcpServerFacade);
+        }
+
+        @EnableMethodSecurity
+        @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
+        static class MethodSecurityConfiguration {
+
+            @Bean
+            PermissionService permissionService() {
+                return mock(PermissionService.class, MockReset.withSettings(MockReset.AFTER));
+            }
         }
     }
 }

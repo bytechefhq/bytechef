@@ -111,7 +111,7 @@ class ProjectWorkflowTestFacadeTest {
             .getAnnotation(PreAuthorize.class);
 
         assertThat(preAuthorize).isNotNull();
-        assertThat(preAuthorize.value()).isEqualTo("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')");
+        assertThat(preAuthorize.value()).isEqualTo("hasWorkflowScope(#workflowId, 'WORKFLOW_EDIT')");
         assertThat(ProjectWorkflowTestFacadeImpl.class.isAnnotationPresent(Transactional.class)).isFalse();
     }
 }

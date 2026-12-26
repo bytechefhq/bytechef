@@ -7,6 +7,7 @@ import {
 } from '@/components/DropdownMenu/DropdownMenu';
 import {ButtonGroup} from '@/components/ui/button-group';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {AutomationProjectConfigurationsQuery, AutomationProjectsQuery} from '@/shared/middleware/graphql';
 import {ChevronDownIcon, PlusIcon, UploadIcon} from 'lucide-react';
 
@@ -46,84 +47,94 @@ const AutomationProjectListItemPanel = ({
     onTabChange,
     onUpdateConfigurationVersion,
     project,
-}: AutomationProjectListItemPanelProps) => (
-    <AutomationProjectListItemTabs
-        actions={
-            activeTab === 'workflows'
-                ? !project.codeWorkflowProject &&
-                  project.workflowTemplates.length > 0 && (
-                      <ButtonGroup aria-label="Workflow Creation Actions">
+}: AutomationProjectListItemPanelProps) => {
+    const canCreateConfiguration = useHasEmbeddedScope(
+        'INTEGRATION_INSTANCE_CONFIGURATION_CREATE',
+        DEVELOPMENT_ENVIRONMENT
+    );
+    const canCreateWorkflow = useHasEmbeddedScope('WORKFLOW_CREATE', DEVELOPMENT_ENVIRONMENT);
+
+    return (
+        <AutomationProjectListItemTabs
+            actions={
+                activeTab === 'workflows'
+                    ? !project.codeWorkflowProject &&
+                      project.workflowTemplates.length > 0 &&
+                      canCreateWorkflow && (
+                          <ButtonGroup aria-label="Workflow Creation Actions">
+                              <Button
+                                  aria-label="Create Workflow"
+                                  onClick={() => onCreateWorkflow(project.id)}
+                                  size="sm"
+                                  variant="secondary"
+                              >
+                                  <PlusIcon />
+                                  New Workflow
+                              </Button>
+
+                              <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                      <Button
+                                          aria-label="More Workflow Creation Actions"
+                                          icon={<ChevronDownIcon />}
+                                          size="sm"
+                                          variant="secondary"
+                                      >
+                                          <> </>
+                                      </Button>
+                                  </DropdownMenuTrigger>
+
+                                  <DropdownMenuContent align="end">
+                                      <DropdownMenuItem
+                                          aria-label="Import Workflow"
+                                          icon={<UploadIcon />}
+                                          label="Import Workflow"
+                                          onClick={() => onImportWorkflow(project.id)}
+                                      />
+                                  </DropdownMenuContent>
+                              </DropdownMenu>
+                          </ButtonGroup>
+                      )
+                    : canCreateConfiguration &&
+                      project.published &&
+                      project.configurationCount > 0 && (
                           <Button
-                              aria-label="Create Workflow"
-                              onClick={() => onCreateWorkflow(project.id)}
+                              aria-label="Create Configuration"
+                              onClick={onCreateConfiguration}
                               size="sm"
                               variant="secondary"
                           >
                               <PlusIcon />
-                              New Workflow
+                              New Configuration
                           </Button>
-
-                          <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                  <Button
-                                      aria-label="More Workflow Creation Actions"
-                                      icon={<ChevronDownIcon />}
-                                      size="sm"
-                                      variant="secondary"
-                                  >
-                                      <> </>
-                                  </Button>
-                              </DropdownMenuTrigger>
-
-                              <DropdownMenuContent align="end">
-                                  <DropdownMenuItem
-                                      aria-label="Import Workflow"
-                                      icon={<UploadIcon />}
-                                      label="Import Workflow"
-                                      onClick={() => onImportWorkflow(project.id)}
-                                  />
-                              </DropdownMenuContent>
-                          </DropdownMenu>
-                      </ButtonGroup>
-                  )
-                : project.published &&
-                  project.configurationCount > 0 && (
-                      <Button
-                          aria-label="Create Configuration"
-                          onClick={onCreateConfiguration}
-                          size="sm"
-                          variant="secondary"
-                      >
-                          <PlusIcon />
-                          New Configuration
-                      </Button>
-                  )
-        }
-        activeTab={activeTab}
-        configurationsContent={
-            <AutomationProjectConfigurationList
-                divided
-                environmentId={DEVELOPMENT_ENVIRONMENT}
-                onCreate={onCreateConfiguration}
-                onEdit={onEditConfiguration}
-                onPublishProject={onPublishProject}
-                onUpdateVersion={onUpdateConfigurationVersion}
-                project={project}
-                showOpenInProject
-            />
-        }
-        onTabChange={onTabChange}
-        workflowsContent={
-            <AutomationProjectWorkflowList
-                onCreateWorkflow={onCreateWorkflow}
-                onDeleteWorkflow={onDeleteWorkflow}
-                onEditWorkflow={onEditWorkflow}
-                onImportWorkflow={onImportWorkflow}
-                onSelectWorkflow={onSelectWorkflow}
-                project={project}
-            />
-        }
-    />
-);
+                      )
+            }
+            activeTab={activeTab}
+            configurationsContent={
+                <AutomationProjectConfigurationList
+                    divided
+                    environmentId={DEVELOPMENT_ENVIRONMENT}
+                    onCreate={onCreateConfiguration}
+                    onEdit={onEditConfiguration}
+                    onPublishProject={onPublishProject}
+                    onUpdateVersion={onUpdateConfigurationVersion}
+                    project={project}
+                    showOpenInProject
+                />
+            }
+            onTabChange={onTabChange}
+            workflowsContent={
+                <AutomationProjectWorkflowList
+                    onCreateWorkflow={onCreateWorkflow}
+                    onDeleteWorkflow={onDeleteWorkflow}
+                    onEditWorkflow={onEditWorkflow}
+                    onImportWorkflow={onImportWorkflow}
+                    onSelectWorkflow={onSelectWorkflow}
+                    project={project}
+                />
+            }
+        />
+    );
+};
 
 export default AutomationProjectListItemPanel;

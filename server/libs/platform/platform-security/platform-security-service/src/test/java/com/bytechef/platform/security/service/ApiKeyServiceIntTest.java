@@ -88,6 +88,18 @@ class ApiKeyServiceIntTest {
     }
 
     @Test
+    void testExistsMatchesOnlyAKeyOfTheRequestedType() {
+        ApiKey createdApiKey = apiKeyService.create(newApiKey("typed key"));
+
+        Environment environment = createdApiKey.getEnvironment();
+
+        assertThat(apiKeyService.exists(createdApiKey.getSecretKey(), environment.ordinal(), PlatformType.EMBEDDED))
+            .isFalse();
+        assertThat(apiKeyService.exists(createdApiKey.getSecretKey(), environment.ordinal(), PlatformType.AUTOMATION))
+            .isTrue();
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheDateOnFirstUse() {
         ApiKey apiKey = apiKeyService.create(newApiKey("first use key"));
 

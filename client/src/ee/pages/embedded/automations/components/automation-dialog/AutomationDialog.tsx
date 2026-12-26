@@ -12,6 +12,7 @@ import {Input} from '@/components/Input/Input';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useForm} from 'react-hook-form';
 
 export interface AutomationFormValuesI {
@@ -43,6 +44,8 @@ const AutomationDialog = ({
     showReferencesAllowed = false,
     workflow,
 }: AutomationDialogProps) => {
+    const canManageSettings = useHasEmbeddedScope('INTEGRATION_SETTINGS', UNION_ENVIRONMENT_ID);
+
     const isEditMode = workflow !== undefined;
 
     const form = useForm<AutomationFormValuesI>({
@@ -117,27 +120,29 @@ const AutomationDialog = ({
                                     )}
                                 />
 
-                                <FormField
-                                    control={control}
-                                    name="permissionExpression"
-                                    render={({field}) => (
-                                        <FormItem>
-                                            <FormLabel>Permission Expression</FormLabel>
+                                {canManageSettings && (
+                                    <FormField
+                                        control={control}
+                                        name="permissionExpression"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Permission Expression</FormLabel>
 
-                                            <FormControl>
-                                                <Textarea
-                                                    placeholder="e.g. metadata['tier'] == 'gold'"
-                                                    rows={3}
-                                                    {...field}
-                                                />
-                                            </FormControl>
+                                                <FormControl>
+                                                    <Textarea
+                                                        placeholder="e.g. metadata['tier'] == 'gold'"
+                                                        rows={3}
+                                                        {...field}
+                                                    />
+                                                </FormControl>
 
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
 
-                                {showMultipleCopiesAllowed && (
+                                {canManageSettings && showMultipleCopiesAllowed && (
                                     <FormField
                                         control={control}
                                         name="multipleCopiesAllowed"
@@ -159,7 +164,7 @@ const AutomationDialog = ({
                                     />
                                 )}
 
-                                {showReferencesAllowed && (
+                                {canManageSettings && showReferencesAllowed && (
                                     <FormField
                                         control={control}
                                         name="referencesAllowed"

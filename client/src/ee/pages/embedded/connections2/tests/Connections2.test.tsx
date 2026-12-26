@@ -78,7 +78,13 @@ const hoisted = vi.hoisted(() => ({
     connectedUser: undefined as unknown,
     connectedUserConnections: [] as unknown[],
     connections: [] as unknown[],
+    hasScope: true,
     integrationConnectionWorkflows: [] as unknown[],
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/queries/embedded/componentDefinitions.queries', () => ({
@@ -166,6 +172,8 @@ const getRowNames = (container: HTMLElement = document.body) =>
 
 describe('Connections2 (Embedded)', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.connectedUser = undefined;
         hoisted.connectedUserConnections = CONNECTED_USER_CONNECTIONS;
         hoisted.connections = CONNECTIONS;
@@ -193,6 +201,14 @@ describe('Connections2 (Embedded)', () => {
                 workflowUuid: null,
             },
         ];
+    });
+
+    it('hides the create button from a member who may not create a connection', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New Connection'})).not.toBeInTheDocument();
     });
 
     it('pins the broken connection above the rest and marks the shared one', () => {

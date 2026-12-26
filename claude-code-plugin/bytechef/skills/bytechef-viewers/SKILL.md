@@ -14,7 +14,6 @@ connected yet, use the `bytechef-mcp-setup` skill first.
 
 ## Which tool opens which viewer
 
-<!-- transport: mcp uses: getWorkflow, queryDataTable, getAssetFileContent, getCodeWorkflowSource, getCustomComponentSource -->
 | The user wants to see | Read tool | How to find the id |
 |---|---|---|
 | A workflow (its canvas) | `getWorkflow` | `listWorkflows` with a `query`, or `searchWorkflows` across a workspace |
@@ -24,8 +23,11 @@ connected yet, use the `bytechef-mcp-setup` skill first.
 | A custom component's source | `getCustomComponentSource` | `listCustomComponents`, then match the name |
 
 `queryDataTable` and `getAssetFileContent` also take a `workspaceId` (from `listWorkspaces`) and an
-`environment` (default `DEVELOPMENT`). The code workflow and custom component tools exist only on
-ByteChef editions that serve them; if a tool is missing, say so instead of guessing.
+`environment` (default `DEVELOPMENT`).
+
+<!-- transport: mcp uses: getWorkflow, queryDataTable, getAssetFileContent -->
+The code workflow and custom component viewers exist only on ByteChef editions that serve them; if one is
+missing, say so instead of guessing the content.
 
 `getWorkflow` draws the whole canvas in every form, so to show a workflow call it with
 `view: "OUTLINE"`: the user sees the same viewer and you read a short outline instead of the definition.
@@ -33,7 +35,6 @@ ByteChef editions that serve them; if a tool is missing, say so instead of guess
 
 ## How to answer
 
-<!-- transport: mcp uses: general -->
 - Resolve names to ids yourself with the list tools. Ask the user only when no list tool covers the
   object or when several matches fit the name.
 - Call the read tool even when you could describe the object from earlier output; the viewer shows
@@ -44,4 +45,3 @@ ByteChef editions that serve them; if a tool is missing, say so instead of guess
   quote only the part the user asked about.
 - These tools are read-only. To change what the viewer shows, use the authoring tools (see the
   `bytechef-workflow-builder` skill) and call the read tool again afterwards.
-<!-- /transport -->

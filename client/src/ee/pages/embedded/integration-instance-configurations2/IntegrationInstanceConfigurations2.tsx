@@ -21,6 +21,7 @@ import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -63,6 +64,8 @@ const UNIFIED_API_CATEGORIES = [
 ];
 
 const IntegrationInstanceConfigurations2 = () => {
+    const canCreateConfiguration = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_CREATE');
+
     const [searchParams] = useSearchParams();
 
     const [listSearchText, setListSearchText] = useState('');
@@ -355,12 +358,14 @@ const IntegrationInstanceConfigurations2 = () => {
                             />
                         )}
 
-                        <IntegrationInstanceConfigurationDialog
-                            integrationInstanceConfiguration={
-                                {environmentId: currentEnvironmentId} as IntegrationInstanceConfiguration
-                            }
-                            triggerNode={<Button label="New Configuration" />}
-                        />
+                        {canCreateConfiguration && (
+                            <IntegrationInstanceConfigurationDialog
+                                integrationInstanceConfiguration={
+                                    {environmentId: currentEnvironmentId} as IntegrationInstanceConfiguration
+                                }
+                                triggerNode={<Button label="New Configuration" />}
+                            />
+                        )}
                     </div>
                 }
                 title={

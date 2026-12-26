@@ -23,6 +23,7 @@ import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacadeImpl;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
+import com.bytechef.automation.ai.mcp.service.McpProjectWorkspaceGuard;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
@@ -74,6 +75,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 })
 @MockitoBean(types = {
     McpComponentService.class, McpProjectFacade.class, McpProjectService.class, McpProjectWorkflowService.class,
+    McpProjectWorkspaceGuard.class,
     McpServerFacade.class, McpServerService.class, McpToolService.class, ProjectDeploymentWorkflowService.class,
     ProjectWorkflowService.class, WorkflowService.class,
     ProjectDeploymentFacade.class, TagService.class, WorkspaceMcpServerService.class

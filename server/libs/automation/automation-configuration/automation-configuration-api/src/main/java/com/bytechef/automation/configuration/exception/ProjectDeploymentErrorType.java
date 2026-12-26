@@ -32,6 +32,9 @@ public class ProjectDeploymentErrorType extends AbstractErrorType {
     public static final ProjectDeploymentErrorType CALLED_WORKFLOW_NOT_AVAILABLE = new ProjectDeploymentErrorType(104);
     public static final ProjectDeploymentErrorType AMBIGUOUS_DEPLOYMENT_LINEAGE = new ProjectDeploymentErrorType(105);
     public static final ProjectDeploymentErrorType DEPLOYMENT_OF_ANOTHER_PROJECT = new ProjectDeploymentErrorType(106);
+    public static final ProjectDeploymentErrorType UNPUBLISHED_CHANGES = new ProjectDeploymentErrorType(107);
+    public static final ProjectDeploymentErrorType INVALID_DEPLOYMENT = new ProjectDeploymentErrorType(108);
+    public static final ProjectDeploymentErrorType INVALID_CONNECTION_CHOICE = new ProjectDeploymentErrorType(109);
 
     private ProjectDeploymentErrorType(int errorKey) {
         super(ProjectDeployment.class, errorKey);

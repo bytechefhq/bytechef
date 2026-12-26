@@ -29,15 +29,21 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
+import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
+import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
+import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
@@ -47,6 +53,8 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.component.util.AllowedComponentUtils;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
@@ -66,6 +74,7 @@ import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateAuthor;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateSummary;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.WorkflowValidationResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -73,6 +82,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -87,12 +97,16 @@ import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
@@ -105,9 +119,11 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectWorkflowFacadeImpl.class);
 
+    private static final String DEVELOPMENT = "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT";
     private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 
     private final ComponentDefinitionHelper componentDefinitionHelper;
+    private final ComponentDefinitionService componentDefinitionService;
     private final EnvironmentService environmentService;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final List<ProjectContentContributor> projectContentContributors;
@@ -115,6 +131,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade;
+    private final ProjectWorkflowCreator projectWorkflowCreator;
     private final ProjectWorkflowService projectWorkflowService;
     private final String publicUrl;
     private final SharedTemplateFileStorage sharedTemplateFileStorage;
@@ -123,11 +140,12 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final WorkflowFacade workflowFacade;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
+    private final ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider;
     private final ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider;
     private final ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final List<WorkflowUpdateGuard> workflowUpdateGuards;
-    private final WorkflowValidatorFacade workflowValidatorFacade;
+    private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
 
     @SuppressFBWarnings("EI")
     public ProjectWorkflowFacadeImpl(
@@ -143,10 +161,14 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider,
         ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        WorkflowValidatorFacade workflowValidatorFacade, List<ProjectContentContributor> projectContentContributors,
+        ProjectWorkflowCreator projectWorkflowCreator, ComponentDefinitionService componentDefinitionService,
+        ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider,
+        ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider,
+        List<ProjectContentContributor> projectContentContributors,
         List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.componentDefinitionHelper = componentDefinitionHelper;
+        this.componentDefinitionService = componentDefinitionService;
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectContentContributors = projectContentContributors;
         this.environmentService = environmentService;
@@ -165,8 +187,10 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.workflowNodeTestOutputFacadeProvider = workflowNodeTestOutputFacadeProvider;
         this.workflowTestConfigurationFacadeProvider = workflowTestConfigurationFacadeProvider;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.projectWorkflowCreator = projectWorkflowCreator;
+        this.workflowKindCheckerProvider = workflowKindCheckerProvider;
         this.workflowUpdateGuards = workflowUpdateGuards;
-        this.workflowValidatorFacade = workflowValidatorFacade;
+        this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
     }
 
     @Override
@@ -174,26 +198,80 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "workflowId", value = "#result?.workflowId")
     })
-    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_CREATE', " + DEVELOPMENT + ")")
     public ProjectWorkflow addWorkflow(long projectId, String definition) {
-        String jsonDefinition = toJsonDefinition(definition);
-
-        workflowValidatorFacade.validateNoDuplicateNodeNames(jsonDefinition);
-        workflowValidatorFacade.validateHasEnabledTrigger(jsonDefinition);
-
-        Project project = projectService.getProject(projectId);
-
-        Workflow workflow = workflowService.create(jsonDefinition, Workflow.Format.JSON, Workflow.SourceType.JDBC);
-
-        ProjectWorkflow projectWorkflow = projectWorkflowService.addWorkflow(
-            projectId, project.getLastProjectVersion(), workflow.getId());
-
-        projectService.updateLastModified(projectId, workflow.getCreatedBy(), workflow.getCreatedDate());
-
-        return projectWorkflow;
+        return projectWorkflowCreator.addWorkflow(projectId, toJsonDefinition(definition));
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
+    public WorkflowApplyResultDTO applyWorkflow(
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, long environmentId,
+        @Nullable Set<String> allowedComponentNames) {
+
+        if (allowedComponentNames != null) {
+            checkAllowedComponents(definition, allowedComponentNames);
+        }
+
+        checkDraft(workflowId);
+
+        Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
+
+        if (currentWorkflow.getVersion() != version) {
+            throw createVersionConflictException(workflowId, version, currentWorkflow.getVersion());
+        }
+
+        List<String> warnings = validateBeforeApply(definition, workflowId, environmentId);
+
+        WorkflowKindChecker workflowKindChecker = kind == null ? null : getWorkflowKindChecker(kind);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new WorkflowCacheRollbackSynchronization(workflowId));
+        }
+
+        ProjectWorkflowDTO projectWorkflowDTO;
+
+        try {
+            projectWorkflowDTO = updateWorkflow(workflowId, definition, version);
+        } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            Workflow concurrentWorkflow = workflowService.getWorkflow(workflowId);
+
+            throw createVersionConflictException(workflowId, version, concurrentWorkflow.getVersion());
+        }
+
+        if (workflowKindChecker != null) {
+            checkKind(workflowKindChecker, workflowId);
+        }
+
+        return new WorkflowApplyResultDTO(projectWorkflowDTO, warnings);
+    }
+
+    @Override
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public void checkDraft(String workflowId) {
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+        Project project = projectService.getProject(projectWorkflow.getProjectId());
+
+        if (projectWorkflow.getProjectVersion() == project.getLastProjectVersion()) {
+            return;
+        }
+
+        String draftWorkflowId = projectWorkflowService.getLastWorkflowId(projectWorkflow.getUuidAsString());
+
+        throw new WorkflowApplyException(
+            WorkflowApplyException.Reason.NOT_DRAFT,
+            ("Workflow %s belongs to published version %d of project %d and cannot be edited; edit the DRAFT " +
+                "workflow %s instead").formatted(
+                    workflowId, projectWorkflow.getProjectVersion(), projectWorkflow.getProjectId(), draftWorkflowId));
+    }
+
+    @Override
+    @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_UNSHARED, data = {
+        @AuditData(key = "workflowId", value = "#workflowId")
+    })
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_DELETE', " + DEVELOPMENT + ")")
     public void deleteSharedWorkflow(String workflowId) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
 
@@ -210,7 +288,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_DELETED, data = {
         @AuditData(key = "workflowId", value = "#workflowId")
     })
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_DELETE')")
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_DELETE', " + DEVELOPMENT + ")")
     public void deleteWorkflow(String workflowId) {
         checkAccessible(workflowId);
 
@@ -258,7 +336,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         @AuditData(key = "sourceWorkflowId", value = "#workflowId"),
         @AuditData(key = "workflowId", value = "#result")
     })
-    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_CREATE', " + DEVELOPMENT + ") and "
+        + "hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_VIEW', " + DEVELOPMENT + ")")
     public String duplicateWorkflow(long projectId, String workflowId) {
         checkAccessible(workflowId);
 
@@ -284,6 +363,19 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_EXPORTED, data = {
+        @AuditData(key = "workflowId", value = "#workflowId")
+    })
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
+    public Workflow exportWorkflow(String workflowId) {
+        return workflowService.getWorkflow(workflowId);
+    }
+
+    @Override
+    @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_SHARED, data = {
+        @AuditData(key = "workflowId", value = "#workflowId")
+    })
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
     public void exportSharedWorkflow(String workflowId, String description) {
         checkAccessible(workflowId);
 
@@ -386,6 +478,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#projectWorkflowId, 'ProjectWorkflow', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public ProjectWorkflowDTO getProjectWorkflow(long projectWorkflowId) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getProjectWorkflow(projectWorkflowId);
@@ -396,6 +489,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public ProjectWorkflowDTO getProjectWorkflow(String workflowId) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
@@ -406,7 +500,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public long getWorkflowProjectId(String workflowId) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
@@ -415,6 +509,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("isTenantAdmin()")
     @Transactional(readOnly = true)
     public List<ProjectWorkflowDTO> getProjectWorkflows() {
         return projectWorkflowService.getProjectWorkflows()
@@ -430,6 +525,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public List<ProjectWorkflowDTO> getProjectWorkflows(long projectId) {
         Project project = projectService.getProject(projectId);
@@ -456,6 +552,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public List<ProjectWorkflowDTO> getProjectVersionWorkflows(
         long projectId, int projectVersion, boolean includeAllFields) {
@@ -582,7 +679,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_EDIT')")
     public SampleOutputSaveResult saveWorkflowNodeSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId) {
 
@@ -593,7 +690,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_EDIT')")
     public void saveWorkflowTestConnection(
         String workflowId, String workflowNodeName, String connectionKey, long connectionId, long environmentId) {
 
@@ -605,6 +702,13 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_TEMPLATE_IMPORTED, data = {
+        @AuditData(key = "projectId", value = "#projectId"),
+        @AuditData(key = "templateId", value = "#id"),
+        @AuditData(key = "sharedWorkflow", value = "#sharedWorkflow"),
+        @AuditData(key = "projectWorkflowId", value = "#result")
+    })
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_CREATE', " + DEVELOPMENT + ")")
     public long importWorkflowTemplate(long projectId, String id, boolean sharedWorkflow) {
         if (!sharedWorkflow) {
             WorkflowTemplate workflowTemplate = preBuiltTemplateService.getWorkflowTemplate(id);
@@ -639,7 +743,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         @AuditData(key = "projectVersion", value = "#projectVersion"),
         @AuditData(key = "workflowUuid", value = "#workflowUuid")
     })
-    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
     public void restoreProjectVersionWorkflow(long projectId, int projectVersion, String workflowUuid) {
         projectService.getPublishedProjectVersion(projectId, projectVersion);
 
@@ -686,6 +790,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
     public ProjectWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
         checkUpdatable(workflowId);
 
@@ -712,6 +817,81 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         }
 
         return getProjectWorkflow(workflowId);
+    }
+
+    private void checkAllowedComponents(String definition, Set<String> allowedComponentNames) {
+        List<String> disallowedComponentNames = AllowedComponentUtils.getDisallowedComponentNames(
+            definition, allowedComponentNames,
+            componentName -> componentDefinitionService.fetchComponentDefinition(componentName, null));
+
+        if (!disallowedComponentNames.isEmpty()) {
+            throw new WorkflowApplyException(
+                WorkflowApplyException.Reason.DISALLOWED_COMPONENTS,
+                AllowedComponentUtils.getNotAllowedMessage(disallowedComponentNames), disallowedComponentNames);
+        }
+    }
+
+    private static WorkflowApplyException createVersionConflictException(
+        String workflowId, int version, int currentVersion) {
+
+        return new WorkflowApplyException(
+            WorkflowApplyException.Reason.VERSION_CONFLICT,
+            ("Workflow %s was modified after version %d was read (current version %d), so nothing was written. " +
+                "Call getWorkflow to re-read it, re-apply your changes to the current definition and retry " +
+                "updateWorkflow with the current version.").formatted(workflowId, version, currentVersion));
+    }
+
+    private static void checkKind(WorkflowKindChecker workflowKindChecker, String workflowId) {
+        CallableWorkflowCheck callableWorkflowCheck = workflowKindChecker.check(workflowId);
+
+        if (callableWorkflowCheck.callable()) {
+            return;
+        }
+
+        List<String> problems = callableWorkflowCheck.problems();
+
+        throw new WorkflowApplyException(
+            WorkflowApplyException.Reason.KIND,
+            "Nothing was saved: workflow %s is not a %s workflow: %s".formatted(
+                workflowId, workflowKindChecker.kind(), String.join("; ", problems)),
+            problems);
+    }
+
+    private WorkflowKindChecker getWorkflowKindChecker(WorkflowKind kind) {
+        return workflowKindCheckerProvider.orderedStream()
+            .filter(workflowKindChecker -> workflowKindChecker.kind() == kind)
+            .findFirst()
+            .orElseThrow(() -> new WorkflowApplyException(
+                WorkflowApplyException.Reason.KIND,
+                "Workflow kind %s is not available on this server".formatted(kind)));
+    }
+
+    private List<String> validateBeforeApply(String definition, String workflowId, long environmentId) {
+        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
+
+        if (workflowValidatorFacade == null) {
+            return List.of();
+        }
+
+        WorkflowValidationResult workflowValidationResult = workflowValidatorFacade.validateWorkflow(
+            definition, workflowId, environmentId);
+
+        List<String> savingErrors = workflowValidationResult.savingErrors();
+
+        if (!savingErrors.isEmpty()) {
+            throw new WorkflowApplyException(
+                WorkflowApplyException.Reason.VALIDATION,
+                "Nothing was saved: the workflow definition has " + savingErrors.size() + " validation error(s). " +
+                    "Fix every one of them and save the complete definition again.\n- " +
+                    String.join("\n- ", savingErrors),
+                savingErrors);
+        }
+
+        List<String> warnings = new ArrayList<>(workflowValidationResult.warnings());
+
+        warnings.addAll(workflowValidationResult.errors());
+
+        return warnings;
     }
 
     private WorkflowTemplateDTO toWorkflowTemplateDTO(WorkflowTemplate workflowTemplate) {
@@ -811,5 +991,21 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     private record TemplateFiles(String templateJson, String workflowJson) {
+    }
+
+    private final class WorkflowCacheRollbackSynchronization implements TransactionSynchronization {
+
+        private final String workflowId;
+
+        private WorkflowCacheRollbackSynchronization(String workflowId) {
+            this.workflowId = workflowId;
+        }
+
+        @Override
+        public void afterCompletion(int status) {
+            if (status == STATUS_ROLLED_BACK) {
+                workflowService.refreshCache(workflowId);
+            }
+        }
     }
 }

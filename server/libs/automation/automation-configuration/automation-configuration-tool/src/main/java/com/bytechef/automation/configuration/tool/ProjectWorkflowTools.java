@@ -25,7 +25,9 @@ import com.bytechef.automation.ai.tool.WorkspaceNotAccessibleException;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
+import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
@@ -39,8 +41,10 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
+import com.bytechef.automation.configuration.tool.util.WorkflowApplyToolUtils;
 import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
@@ -102,6 +106,10 @@ public class ProjectWorkflowTools {
     static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
         WorkflowNodeSampleOutputToolUtils.DESCRIPTION_PREFIX + "createProjectWorkflow or updateWorkflow" +
             WorkflowNodeSampleOutputToolUtils.DESCRIPTION_SUFFIX;
+
+    static final String KIND_DESCRIPTION =
+        "API_ENDPOINT, SCHEDULED or APP_CALLABLE, from the workflow's entry in project.json; omit for a workflow " +
+            "without a kind";
 
     private static final String AGENT_TOOL_ENVIRONMENT_ID_KEY = "bytechef.agentTool.environmentId";
     private static final String PERSISTED_WORKFLOW_CAPTURE_KEY = "bytechef.workflowEditor.persistedWorkflows";
@@ -336,8 +344,7 @@ public class ProjectWorkflowTools {
         scopedProjectGuard.checkProject(projectId, ScopedProjectGuard.WORKFLOW_CREATE, toolContext,
             ProjectWorkflowErrorType.CREATE_WORKFLOW);
         checkAllowedComponents(definition, toolContext, ProjectWorkflowErrorType.CREATE_WORKFLOW);
-        List<String> warnings = validateBeforeSave(
-            definition, null, ProjectWorkflowErrorType.CREATE_WORKFLOW, toolContext);
+        List<String> warnings = validateNewDefinition(definition, toolContext);
 
         ProjectWorkflowInfo filledProjectWorkflowInfo = fillEmptyTargetWorkflow(
             projectId, definition, warnings, toolContext);
@@ -416,16 +423,14 @@ public class ProjectWorkflowTools {
             updatedProjectWorkflowDTO.getLastModifiedDate(), warnings);
     }
 
-    private List<String> validateBeforeSave(
-        String definition, @Nullable String workflowId, ProjectWorkflowErrorType projectWorkflowErrorType,
-        @Nullable ToolContext toolContext) {
-
+    private List<String> validateNewDefinition(String definition, @Nullable ToolContext toolContext) {
         return workflowDefinitionEditor.validateBeforeSave(
-            definition, workflowId, () -> resolveValidationEnvironmentId(toolContext), projectWorkflowErrorType);
+            definition, null, () -> resolveValidationEnvironmentId(toolContext),
+            ProjectWorkflowErrorType.CREATE_WORKFLOW);
     }
 
-    private static int resolveValidationEnvironmentId(@Nullable ToolContext toolContext) {
-        return Math.toIntExact(AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext));
+    private static long resolveValidationEnvironmentId(@Nullable ToolContext toolContext) {
+        return AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext);
     }
 
     private static boolean hasTasks(@Nullable String definition) {
@@ -447,9 +452,15 @@ public class ProjectWorkflowTools {
         try {
             ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
 
+            if (WorkflowApplyToolUtils.isAppCallable(toolContext)) {
+                projectWorkflowFacade.checkDraft(workflowId);
+            }
+
             String workflowName = projectWorkflowDTO.getLabel();
 
             projectWorkflowFacade.deleteWorkflow(projectWorkflowDTO.getId());
+
+            releaseCapturedWorkflow(toolContext, workflowId);
 
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -457,6 +468,9 @@ public class ProjectWorkflowTools {
             }
 
             return "Workflow '" + workflowName + "' (ID: " + workflowId + ") has been successfully deleted.";
+        } catch (WorkflowApplyException workflowApplyException) {
+            throw WorkflowApplyToolUtils.toExecutionException(
+                workflowApplyException, ProjectWorkflowErrorType.DELETE_WORKFLOW);
         } catch (Exception e) {
             log.error("deleteWorkflow({}): Failed to delete workflow {}", workflowId, workflowId, e);
 
@@ -465,7 +479,7 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the error says what to read again. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it."
+        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the error says what to read again. Only the DRAFT workflow of a project can be updated: a workflow of a published version is refused and the refusal names the DRAFT workflow to update instead. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it."
             +
             UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public WorkflowSaveInfo updateWorkflow(
@@ -480,6 +494,7 @@ public class ProjectWorkflowTools {
         @ToolParam(
             required = false,
             description = OPERATIONS_DESCRIPTION) @Nullable List<WorkflowOperationInput> operations,
+        @ToolParam(required = false, description = KIND_DESCRIPTION) @Nullable WorkflowKind kind,
         ToolContext toolContext) {
 
         scopedProjectGuard.checkWorkflow(workflowId, ScopedProjectGuard.WORKFLOW_EDIT, toolContext,
@@ -495,14 +510,13 @@ public class ProjectWorkflowTools {
                 ProjectWorkflowErrorType.UPDATE_WORKFLOW);
         }
 
-        if (hasDefinition) {
-            checkAllowedComponents(definition, toolContext, ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-        }
-
         try {
             return hasOperations
-                ? applyOperations(workflowId, version, operations, toolContext)
-                : replaceDefinition(workflowId, definition, version, toolContext);
+                ? applyOperations(workflowId, version, operations, kind, toolContext)
+                : replaceDefinition(workflowId, definition, version, kind, toolContext);
+        } catch (WorkflowApplyException workflowApplyException) {
+            throw WorkflowApplyToolUtils.toExecutionException(
+                workflowApplyException, ProjectWorkflowErrorType.UPDATE_WORKFLOW);
         } catch (ExecutionException executionException) {
             throw executionException;
         } catch (Exception e) {
@@ -513,32 +527,24 @@ public class ProjectWorkflowTools {
     }
 
     private WorkflowSaveInfo replaceDefinition(
-        String workflowId, String definition, int version, ToolContext toolContext) {
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, ToolContext toolContext) {
 
-        ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
+        WorkflowApplyResultDTO workflowApplyResultDTO = saveDefinition(
+            workflowId, definition, version, kind, toolContext);
 
-        if (projectWorkflowDTO.getVersion() != version) {
-            throw new ExecutionException(
-                ("Workflow %s was modified after version %d was read (current version %d), so nothing was " +
-                    "written. Call getWorkflow to re-read it, re-apply your changes to the current definition " +
-                    "and retry updateWorkflow with the current version.")
-                        .formatted(workflowId, version, projectWorkflowDTO.getVersion()),
-                ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-        }
-
-        List<String> warnings = validateBeforeSave(
-            definition, workflowId, ProjectWorkflowErrorType.UPDATE_WORKFLOW, toolContext);
-
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = saveDefinition(
-            workflowId, projectWorkflowDTO, definition, version, toolContext);
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = workflowApplyResultDTO.projectWorkflow();
 
         return new WorkflowSaveInfo(
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
-            updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), warnings);
+            updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(),
+            workflowApplyResultDTO.warnings());
     }
 
     private WorkflowSaveInfo applyOperations(
-        String workflowId, int version, List<WorkflowOperationInput> operations, ToolContext toolContext) {
+        String workflowId, int version, List<WorkflowOperationInput> operations, @Nullable WorkflowKind kind,
+        ToolContext toolContext) {
+
+        projectWorkflowFacade.checkDraft(workflowId);
 
         ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
 
@@ -547,9 +553,14 @@ public class ProjectWorkflowTools {
             definition -> checkAllowedComponents(definition, toolContext, ProjectWorkflowErrorType.UPDATE_WORKFLOW),
             () -> resolveValidationEnvironmentId(toolContext), ProjectWorkflowErrorType.UPDATE_WORKFLOW);
 
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = editedDefinition.modified()
-            ? saveDefinition(workflowId, projectWorkflowDTO, editedDefinition.definition(), version, toolContext)
-            : projectWorkflowDTO;
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = projectWorkflowDTO;
+
+        if (editedDefinition.modified() || kind != null) {
+            WorkflowApplyResultDTO workflowApplyResultDTO = saveDefinition(
+                workflowId, editedDefinition.definition(), version, kind, toolContext);
+
+            updatedProjectWorkflowDTO = workflowApplyResultDTO.projectWorkflow();
+        }
 
         return new WorkflowSaveInfo(
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
@@ -558,12 +569,14 @@ public class ProjectWorkflowTools {
             editedDefinition.otherWarnings());
     }
 
-    private ProjectWorkflowDTO saveDefinition(
-        String workflowId, ProjectWorkflowDTO projectWorkflowDTO, String definition, int version,
-        ToolContext toolContext) {
+    private WorkflowApplyResultDTO saveDefinition(
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, ToolContext toolContext) {
 
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = projectWorkflowFacade.updateWorkflow(
-            projectWorkflowDTO.getId(), definition, version);
+        WorkflowApplyResultDTO workflowApplyResultDTO = projectWorkflowFacade.applyWorkflow(
+            workflowId, definition, version, kind, resolveValidationEnvironmentId(toolContext),
+            AllowedComponentNamesUtils.getAllowedComponentNames(toolContext));
+
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = workflowApplyResultDTO.projectWorkflow();
 
         if (log.isDebugEnabled()) {
             log.debug(
@@ -573,7 +586,7 @@ public class ProjectWorkflowTools {
 
         captureUpdatedWorkflow(toolContext, workflowId, updatedProjectWorkflowDTO, definition);
 
-        return updatedProjectWorkflowDTO;
+        return workflowApplyResultDTO;
     }
 
     @Tool(
@@ -757,6 +770,10 @@ public class ProjectWorkflowTools {
 
         Map<String, Object> context = toolContext.getContext();
 
+        if (context == null) {
+            return null;
+        }
+
         Long environmentId = asLong(context.get(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY));
 
         if (environmentId == null) {
@@ -845,6 +862,21 @@ public class ProjectWorkflowTools {
         entry.put("name", workflowName);
 
         captures.add(entry);
+    }
+
+    private static void releaseCapturedWorkflow(@Nullable ToolContext toolContext, String workflowId) {
+        if (toolContext == null) {
+            return;
+        }
+
+        Map<String, Object> context = toolContext.getContext();
+
+        if (context == null || !(context.get(PERSISTED_WORKFLOW_CAPTURE_KEY) instanceof List<?> captures)) {
+            return;
+        }
+
+        captures.removeIf(
+            capture -> capture instanceof Map<?, ?> entry && workflowId.equals(entry.get("workflowId")));
     }
 
     private static String extractWorkflowName(String definition) {

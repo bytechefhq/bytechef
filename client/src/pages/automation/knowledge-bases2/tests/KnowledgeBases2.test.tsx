@@ -34,8 +34,13 @@ const KNOWLEDGE_BASES = [
 
 const hoisted = vi.hoisted(() => ({
     embeddingState: {embeddingActive: true, isLoading: false},
+    hasScope: true,
     knowledgeBasesState: {} as Record<string, unknown>,
     sidebarState: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBases', () => ({
@@ -115,6 +120,8 @@ const getRowIds = () =>
 
 describe('KnowledgeBases2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.embeddingState = {embeddingActive: true, isLoading: false};
         hoisted.knowledgeBasesState = {
             allTags: [{id: '7', name: 'support'}],
@@ -126,6 +133,14 @@ describe('KnowledgeBases2', () => {
             tagsByKnowledgeBaseData: [],
         };
         hoisted.sidebarState = {isLoading: false, tagId: null, tags: [{id: '7', name: 'support'}]};
+    });
+
+    it('hides the create button from a member who may not create a knowledge base', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New Knowledge Base'})).not.toBeInTheDocument();
     });
 
     it('lets the header create dialog claim the create knowledge base command', () => {

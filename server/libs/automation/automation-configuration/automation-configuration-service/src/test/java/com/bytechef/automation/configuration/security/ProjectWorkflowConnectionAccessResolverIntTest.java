@@ -436,8 +436,8 @@ class ProjectWorkflowConnectionAccessResolverIntTest {
             WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
 
             return new WorkflowTestConfigurationFacadeImpl(
-                connectionService, componentConnectionFacade, workflowConnectionAccessResolvers, workflowService,
-                workflowTestConfigurationService);
+                connectionService, componentConnectionFacade, workflowConnectionAccessResolvers, List.of(),
+                workflowService, workflowTestConfigurationService);
         }
     }
 }

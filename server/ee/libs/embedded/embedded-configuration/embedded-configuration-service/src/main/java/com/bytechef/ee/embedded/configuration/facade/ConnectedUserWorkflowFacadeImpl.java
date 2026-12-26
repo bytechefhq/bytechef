@@ -12,7 +12,6 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
-import com.bytechef.automation.configuration.security.SkipAutomationAuthorization;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -82,7 +81,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @ConditionalOnEEVersion
-@SkipAutomationAuthorization
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class ConnectedUserWorkflowFacadeImpl implements ConnectedUserWorkflowFacade {
 

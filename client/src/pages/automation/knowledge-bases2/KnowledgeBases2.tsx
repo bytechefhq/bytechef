@@ -12,6 +12,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import StorageUsageBanner from '@/shared/components/StorageUsageBanner';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {KnowledgeBase, Tag, useKnowledgeBaseStorageUsageQuery} from '@/shared/middleware/graphql';
@@ -28,7 +29,9 @@ interface KnowledgeBaseEntryI extends ServerListEntryI {
 }
 
 const KnowledgeBases2 = () => {
-    const currentWorkspaceId = String(useWorkspaceStore((state) => state.currentWorkspaceId));
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canCreateKnowledgeBase = useHasWorkspaceScope(currentWorkspaceId, 'KNOWLEDGE_BASE_CREATE');
 
     const {allTags, error, filteredKnowledgeBases, isLoading, knowledgeBases, tagId, tagsByKnowledgeBaseData} =
         useKnowledgeBases();
@@ -115,11 +118,13 @@ const KnowledgeBases2 = () => {
                         />
                     )}
 
-                    <CreateKnowledgeBaseDialog
-                        claimsCreateIntent={true}
-                        trigger={<Button>New Knowledge Base</Button>}
-                        workspaceId={currentWorkspaceId}
-                    />
+                    {canCreateKnowledgeBase && (
+                        <CreateKnowledgeBaseDialog
+                            claimsCreateIntent={true}
+                            trigger={<Button>New Knowledge Base</Button>}
+                            workspaceId={String(currentWorkspaceId)}
+                        />
+                    )}
                 </div>
             }
             title={
@@ -150,7 +155,13 @@ const KnowledgeBases2 = () => {
     if (loading) {
         content = <KnowledgeBaseListSkeleton />;
     } else if (isFirstRun) {
-        content = <KnowledgeBasesEmptyState embeddingActive={embeddingActive} workspaceId={currentWorkspaceId} />;
+        content = (
+            <KnowledgeBasesEmptyState
+                canCreateKnowledgeBase={canCreateKnowledgeBase}
+                embeddingActive={embeddingActive}
+                workspaceId={String(currentWorkspaceId)}
+            />
+        );
     } else if (embeddingMissing) {
         content = <KnowledgeBaseEmbeddingInactiveEmptyState />;
     } else if (showList) {

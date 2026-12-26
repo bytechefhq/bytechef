@@ -22,7 +22,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "WorkflowReference", description = "The workflow a workflow execution ran.")
 @JsonTypeName("WorkflowReference")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:38:56.240215+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class WorkflowReferenceModel {
 
   private @Nullable String id;

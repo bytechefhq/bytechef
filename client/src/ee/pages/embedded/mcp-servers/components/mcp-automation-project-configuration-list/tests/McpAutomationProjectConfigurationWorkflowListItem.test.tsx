@@ -8,7 +8,12 @@ import McpAutomationProjectConfigurationWorkflowListItem from '../McpAutomationP
 import {McpAutomationProjectConfigurationWorkflowItemType} from '../hooks/useMcpAutomationProjectConfigurationList';
 
 const hoisted = vi.hoisted(() => ({
+    canEditMcpServer: true,
     enabledMutate: vi.fn(),
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', () => ({
+    useHasEmbeddedScope: (scope: string) => scope === 'MCP_EDIT' && hoisted.canEditMcpServer,
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
@@ -50,6 +55,7 @@ const renderListItem = (listItemWorkflow = workflow, environmentId: string | und
 
 describe('McpAutomationProjectConfigurationWorkflowListItem', () => {
     beforeEach(() => {
+        hoisted.canEditMcpServer = true;
         hoisted.enabledMutate.mockReset();
 
         useAutomationExecutionsSheetStore.setState({
@@ -74,6 +80,17 @@ describe('McpAutomationProjectConfigurationWorkflowListItem', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Configure Workflow One'}));
 
         expect(await screen.findByTestId('properties-popover')).toBeInTheDocument();
+    });
+
+    it('viewerSeesTheWorkflowWithoutItsControls', () => {
+        hoisted.canEditMcpServer = false;
+
+        renderListItem();
+
+        expect(screen.getByRole('button', {name: 'Workflow One'})).toBeEnabled();
+        expect(screen.getByRole('switch', {name: 'Enable Workflow One'})).toBeDisabled();
+        expect(screen.queryByRole('button', {name: 'Configure Workflow One'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Workflow One actions'})).not.toBeInTheDocument();
     });
 
     it('workflowNameOpensTheExecutionsSheet', async () => {

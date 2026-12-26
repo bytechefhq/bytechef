@@ -33,6 +33,7 @@ import BetaBadge from '@/shared/components/BetaBadge';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
@@ -95,6 +96,8 @@ const Integrations2 = () => {
             ? Number(searchParams.get('integrationId')) || undefined
             : undefined
     );
+
+    const canCreateIntegration = useHasEmbeddedScope('INTEGRATION_CREATE', UNION_ENVIRONMENT_ID);
 
     const ff_743 = useFeatureFlagsStore()('ff-743');
 
@@ -266,21 +269,22 @@ const Integrations2 = () => {
         </>
     );
 
-    const renderCreateButton = (label: string, className?: string) => (
-        <ButtonGroup className={className}>
-            <Button aria-label="Create Integration" label={label} onClick={() => setShowIntegrationDialog(true)} />
+    const renderCreateButton = (label: string, className?: string) =>
+        canCreateIntegration && (
+            <ButtonGroup className={className}>
+                <Button aria-label="Create Integration" label={label} onClick={() => setShowIntegrationDialog(true)} />
 
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button aria-label="More ways to create an integration">
-                        <ChevronDownIcon />
-                    </Button>
-                </DropdownMenuTrigger>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button aria-label="More ways to create an integration">
+                            <ChevronDownIcon />
+                        </Button>
+                    </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-            </DropdownMenu>
-        </ButtonGroup>
-    );
+                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                </DropdownMenu>
+            </ButtonGroup>
+        );
 
     const renderIntegrationRow = (integration: Integration) => {
         const integrationTagIds = integration.tags?.map((tag) => tag.id);

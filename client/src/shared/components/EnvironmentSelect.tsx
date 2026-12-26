@@ -25,9 +25,14 @@ interface EnvironmentOptionI {
 interface EnvironmentSelectPropsI {
     getSwitchPath?: (environmentId: number) => string | undefined;
     variant?: 'compact' | 'default' | 'icon';
+    visibleEnvironmentIds?: number[];
 }
 
-const EnvironmentSelect = ({getSwitchPath, variant = 'default'}: EnvironmentSelectPropsI = {}) => {
+const EnvironmentSelect = ({
+    getSwitchPath,
+    variant = 'default',
+    visibleEnvironmentIds,
+}: EnvironmentSelectPropsI = {}) => {
     const application = useApplicationInfoStore((state) => state.application);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -45,6 +50,10 @@ const EnvironmentSelect = ({getSwitchPath, variant = 'default'}: EnvironmentSele
                 return options;
             }
 
+            if (visibleEnvironmentIds && !visibleEnvironmentIds.includes(+environment.id)) {
+                return options;
+            }
+
             const config = ENVIRONMENT_CONFIGS[+environment.id];
 
             if (config) {
@@ -53,7 +62,7 @@ const EnvironmentSelect = ({getSwitchPath, variant = 'default'}: EnvironmentSele
 
             return options;
         }, []);
-    }, [environmentsData?.environments]);
+    }, [environmentsData?.environments, visibleEnvironmentIds]);
 
     if (application?.edition === 'EE' && environmentsIsLoading && variant === 'icon') {
         return (

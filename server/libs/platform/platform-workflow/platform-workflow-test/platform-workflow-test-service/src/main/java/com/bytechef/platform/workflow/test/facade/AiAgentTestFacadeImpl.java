@@ -48,6 +48,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * @author Ivica Cardic
@@ -83,6 +84,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public Object executeAiAgentAction(
         String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
         List<Object> attachments, Map<String, Map<String, String>> toolSimulations) {
@@ -150,6 +152,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public void startAiAgentTest(
         String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
         List<Object> attachments, Function<String, SseStreamBridge> sseStreamBridgeFactory,

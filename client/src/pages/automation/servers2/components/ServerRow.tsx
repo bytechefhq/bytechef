@@ -28,6 +28,7 @@ const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 interface ServerRowProps {
     arrived?: boolean;
     description?: string | null;
+    enableDisabled?: boolean;
     enabled: boolean;
     enablePending?: boolean;
     id: string;
@@ -47,6 +48,7 @@ interface ServerRowProps {
 const ServerRow = ({
     arrived = false,
     description,
+    enableDisabled = false,
     enablePending = false,
     enabled,
     id,
@@ -163,7 +165,7 @@ const ServerRow = ({
                     <Switch
                         aria-label={`Enable ${name}`}
                         checked={enabled}
-                        disabled={enablePending}
+                        disabled={enableDisabled || enablePending}
                         onCheckedChange={onEnabledChange}
                     />
                 </div>

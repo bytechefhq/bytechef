@@ -60,6 +60,7 @@ Field <com.bytechef.ee.automation.apiplatform.configuration.web.rest.mapper.ApiC
 Field <com.bytechef.ee.automation.apiplatform.configuration.web.rest.mapper.ApiCollectionMapperImpl.dateTimeMapper> is annotated with @Autowired in (ApiCollectionMapperImpl.java:0)
 Field <com.bytechef.ee.automation.apiplatform.configuration.web.rest.mapper.ApiCollectionMapperImpl.environmentMapper> is annotated with @Autowired in (ApiCollectionMapperImpl.java:0)
 Field <com.bytechef.ee.automation.apiplatform.configuration.web.rest.mapper.ApiCollectionTagMapperImpl.dateTimeMapper> is annotated with @Autowired in (ApiCollectionTagMapperImpl.java:0)
+Field <com.bytechef.ee.automation.configuration.facade.ConnectionReassignmentFacadeImpl.self> is annotated with @Autowired in (ConnectionReassignmentFacadeImpl.java:0)
 Field <com.bytechef.ee.automation.configuration.web.rest.mapper.ProjectGitConfigurationMapperImpl.dateTimeMapper> is annotated with @Autowired in (ProjectGitConfigurationMapperImpl.java:0)
 Field <com.bytechef.ee.discovery.redis.registry.RedisRegistration.instanceId> is annotated with @Value in (RedisRegistration.java:0)
 Field <com.bytechef.ee.discovery.redis.registry.RedisRegistration.port> is annotated with @Value in (RedisRegistration.java:0)

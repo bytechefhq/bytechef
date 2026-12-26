@@ -23,7 +23,7 @@ public enum ManagementMcpToolArea {
 
     CORE("Projects and workflows", "Projects, workflows, runs, deployments, connections and components."),
     AI_AGENTS("AI agents", "Agents, their evaluations and Agent Rules."),
-    API_PLATFORM("API Platform", "API collections and API connectors."),
+    API_PLATFORM("API Platform", "Apps, API collections and API connectors."),
     ASSET_FILES("Asset files", "Files you upload for workflows to use."),
     DATA_TABLES("Data tables", "Data tables and their records."),
     KNOWLEDGE_BASES("Knowledge bases", "Knowledge bases and their documents."),

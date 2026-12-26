@@ -7,11 +7,13 @@
 
 package com.bytechef.ee.embedded.security.config;
 
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.ee.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.ee.embedded.security.facade.SigningKeyFacadeImpl;
 import com.bytechef.ee.embedded.security.service.SigningKeyServiceImpl;
+import com.bytechef.platform.connection.config.ResourceVisibilityConfiguration;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +30,8 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 @EnableMethodSecurity
 @Import({
     EmbeddedOwnerContributorsTestConfiguration.class, CurrentUserResolverImpl.class, PermissionServiceImpl.class,
-    ProjectServiceImpl.class, SigningKeyFacadeImpl.class, SigningKeyServiceImpl.class
+    ProjectServiceImpl.class, ProjectVisibilityPolicy.class, ResourceVisibilityConfiguration.class,
+    SigningKeyFacadeImpl.class, SigningKeyServiceImpl.class
 })
 @Configuration
 public class EmbeddedSecurityIntTestConfiguration {

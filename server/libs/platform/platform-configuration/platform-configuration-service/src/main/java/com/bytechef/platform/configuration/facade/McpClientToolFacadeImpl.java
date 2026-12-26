@@ -69,7 +69,7 @@ public class McpClientToolFacadeImpl implements McpClientToolFacade {
 
     @Override
     @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT') " +
-        "and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW') " +
+        "and hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW') " +
         "and @mcpComponentConnectionAccess.isMcpServerConnection(#mcpServerId, #connectionId)")
     public List<McpClientToolDTO> getMcpServerMcpClientTools(long mcpServerId, long connectionId) {
         Connection connection = connectionService.getConnection(connectionId);
@@ -86,7 +86,7 @@ public class McpClientToolFacadeImpl implements McpClientToolFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public List<McpClientToolDTO> getWorkflowNodeMcpClientTools(
         String workflowId, String workflowNodeName, String clusterElementWorkflowNodeName, long environmentId) {
 

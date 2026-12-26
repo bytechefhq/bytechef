@@ -31,7 +31,12 @@ const TABLES = [
 
 const hoisted = vi.hoisted(() => ({
     dataTablesState: {} as Record<string, unknown>,
+    hasScope: true,
     sidebarState: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/pages/automation/datatables/components/hooks/useDataTables', () => ({
@@ -111,6 +116,8 @@ const getRowIds = () =>
 
 describe('DataTables2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.dataTablesState = {
             allTags: [{id: '7', name: 'finance'}],
             error: null,
@@ -121,6 +128,14 @@ describe('DataTables2', () => {
             tagsByTableData: [],
         };
         hoisted.sidebarState = {isLoading: false, tagId: null, tags: [{id: '7', name: 'finance'}]};
+    });
+
+    it('hides the create button from a member who may not create a data table', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New Table'})).not.toBeInTheDocument();
     });
 
     it('lets the header create dialog claim the create data table command', () => {

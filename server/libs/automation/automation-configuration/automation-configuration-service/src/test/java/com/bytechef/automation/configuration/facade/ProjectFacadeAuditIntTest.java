@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -30,10 +31,12 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.SharedTemplateRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
@@ -67,6 +70,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * @author Ivica Cardic
@@ -91,6 +95,9 @@ class ProjectFacadeAuditIntTest {
 
     @Autowired
     private PersistenceAuditEventRepository persistenceAuditEventRepository;
+
+    @MockitoSpyBean
+    private PermissionService permissionService;
 
     @Autowired
     private ProjectFacade projectFacade;
@@ -216,6 +223,9 @@ class ProjectFacadeAuditIntTest {
 
         authenticate(AuthorityConstants.USER);
 
+        doReturn(false).when(permissionService)
+            .hasResourceScope(projectId, "Project", "PROJECT_DELETE");
+
         assertThatThrownBy(() -> projectFacade.deleteProject(projectId))
             .isInstanceOf(AccessDeniedException.class);
 
@@ -243,6 +253,23 @@ class ProjectFacadeAuditIntTest {
                 "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
                 String.valueOf(projectVersion), "syncWithGit", "false"));
         assertThat(persistentAuditEvent.getData()).doesNotContainValue("first release");
+    }
+
+    @Test
+    void testPublishProjectWithDraftWorkflowsRecordsTheNewVersion() {
+        long projectId = createProjectWithWorkflow();
+
+        ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
+            projectId, "first release", false);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_PUBLISHED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, "publishProjectWithDraftWorkflows",
+            Map.of(
+                "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
+                String.valueOf(projectPublishResultDTO.draftProjectVersion()), "syncWithGit", "false"));
     }
 
     @Test

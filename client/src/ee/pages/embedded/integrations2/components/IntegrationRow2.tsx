@@ -53,14 +53,15 @@ const IntegrationRow2 = ({
 }: IntegrationRow2Props) => {
     const [searchParams] = useSearchParams();
 
-    const {defaultTab, dialogs, menu, tabs, updateIntegrationTagsMutation} = useIntegrationListItemActions({
-        activeTab,
-        componentVersion,
-        configurationsContent,
-        integration,
-        onTabChange,
-        workflowsContent,
-    });
+    const {canEditIntegration, defaultTab, dialogs, menu, tabs, updateIntegrationTagsMutation} =
+        useIntegrationListItemActions({
+            activeTab,
+            componentVersion,
+            configurationsContent,
+            integration,
+            onTabChange,
+            workflowsContent,
+        });
 
     const open = !!activeTab;
     const publishState = getIntegrationPublishState(integration);
@@ -180,6 +181,7 @@ const IntegrationRow2 = ({
                                         },
                                     })}
                                     id={integration.id}
+                                    readOnly={!canEditIntegration}
                                     remainingTags={remainingTags}
                                     tags={integration.tags}
                                     updateTagsMutation={updateIntegrationTagsMutation}

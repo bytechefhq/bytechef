@@ -17,7 +17,7 @@
 package com.bytechef.ai.copilot.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
+import com.bytechef.ai.tool.context.LookupPropertyTracker;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;

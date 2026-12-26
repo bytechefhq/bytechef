@@ -29,7 +29,10 @@ public interface ApiCollectionService {
         String name, long workspaceId, Environment environment, @Nullable Long excludeId);
 
     /**
-     * Retrieves an API collection by id without throwing when it does not exist.
+     * Retrieves an API collection by id without throwing when it does not exist. The fail-soft counterpart of
+     * {@link #getApiCollection(long)}, for authorization callers: an ownership resolver must fail closed on an absent
+     * collection rather than throw, and the throw would cross this service's transactional proxy and mark the caller's
+     * own participating transaction rollback-only.
      *
      * @param id the API collection id
      * @return the API collection, if one exists

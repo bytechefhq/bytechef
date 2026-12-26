@@ -2,7 +2,9 @@ import Badge from '@/components/Badge/Badge';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ApiCollection, Tag} from '@/ee/shared/middleware/automation/api-platform';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import TagList from '@/shared/components/TagList';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useCallback} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -16,6 +18,11 @@ interface ApiCollectionListItemProps {
 }
 
 const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCollectionListItemProps) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canEditApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_EDIT');
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
+
     const {apiCollectionTagIds, dialogs, handleEnabledChange, menu, updateApiCollectionTagsMutation} =
         useApiCollectionListItemActions(apiCollection, '/automation/api-platform/api-collections');
 
@@ -95,6 +102,7 @@ const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCol
                                                 },
                                             })}
                                             id={apiCollection.id!}
+                                            readOnly={!canEditApiCollection}
                                             remainingTags={tags?.filter(
                                                 (tag) => !apiCollectionTagIds?.includes(tag.id)
                                             )}
@@ -123,7 +131,12 @@ const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCol
 
                         <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div>
-                                <Switch checked={apiCollection.enabled} onCheckedChange={handleEnabledChange} />
+                                <Switch
+                                    aria-label="Enable API Collection"
+                                    checked={apiCollection.enabled}
+                                    disabled={!canEditDeployment}
+                                    onCheckedChange={handleEnabledChange}
+                                />
                             </div>
 
                             <Tooltip>

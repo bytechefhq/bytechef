@@ -33,6 +33,12 @@ const APP_EVENTS = [
 const hoisted = vi.hoisted(() => ({
     appEvents: [] as unknown[],
     currentEnvironmentId: 0,
+    hasScope: true,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/queries/embedded/appEvents.queries', () => ({
@@ -86,8 +92,18 @@ const getRowNames = () =>
 
 describe('AppEvents2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.appEvents = APP_EVENTS;
         hoisted.currentEnvironmentId = 0;
+    });
+
+    it('hides the create button from a member who may not create an app event', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New App Event'})).not.toBeInTheDocument();
     });
 
     it('lists the app events by name with their payload field counts and no sidebar', () => {

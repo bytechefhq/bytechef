@@ -24,6 +24,7 @@ import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.ai.mcp.dto.McpProjectWorkflowSummaryDTO;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
+import com.bytechef.automation.ai.mcp.service.McpProjectWorkspaceGuard;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -62,6 +63,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
         "Invalid projectDeploymentWorkflowId for the given MCP project";
 
     private final McpProjectService mcpProjectService;
+    private final McpProjectWorkspaceGuard mcpProjectWorkspaceGuard;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -70,12 +72,13 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
 
     @SuppressFBWarnings("EI")
     public McpProjectWorkflowFacadeImpl(
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
-        ProjectDeploymentFacade projectDeploymentFacade,
+        McpProjectService mcpProjectService, McpProjectWorkspaceGuard mcpProjectWorkspaceGuard,
+        McpProjectWorkflowService mcpProjectWorkflowService, ProjectDeploymentFacade projectDeploymentFacade,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.mcpProjectService = mcpProjectService;
+        this.mcpProjectWorkspaceGuard = mcpProjectWorkspaceGuard;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -227,6 +230,8 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
         if (!owned) {
             throw new IllegalArgumentException(INVALID_PROJECT_DEPLOYMENT_WORKFLOW);
         }
+
+        mcpProjectWorkspaceGuard.requireDeploymentInServerWorkspace(mcpProject.getMcpServerId(), projectDeploymentId);
     }
 
     @Override

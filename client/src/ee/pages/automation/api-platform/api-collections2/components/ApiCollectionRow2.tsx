@@ -4,7 +4,9 @@ import ApiCollectionSheet from '@/ee/pages/automation/api-platform/api-collectio
 import useApiCollectionListItemActions from '@/ee/pages/automation/api-platform/api-collections/components/hooks/useApiCollectionListItemActions';
 import {ApiCollection, Tag} from '@/ee/shared/middleware/automation/api-platform';
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import TagList from '@/shared/components/TagList';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useEffect, useState} from 'react';
 
 interface ApiCollectionRow2Props {
@@ -20,6 +22,11 @@ const ApiCollectionRow2 = ({apiCollection, arrived = false, needsAttention, tags
     const {apiCollectionTagIds, dialogs, handleEnabledChange, isEnablePending, menu, updateApiCollectionTagsMutation} =
         useApiCollectionListItemActions(apiCollection, '/automation/api-platform/api-collections2');
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canEditApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_EDIT');
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
+
     const endpointCount = apiCollection.endpoints?.length ?? 0;
 
     useEffect(() => {
@@ -32,6 +39,7 @@ const ApiCollectionRow2 = ({apiCollection, arrived = false, needsAttention, tags
         <>
             <ServerRow
                 description={apiCollection.description}
+                enableDisabled={!canEditDeployment}
                 enablePending={isEnablePending}
                 enabled={apiCollection.enabled}
                 id={String(apiCollection.id)}
@@ -60,6 +68,7 @@ const ApiCollectionRow2 = ({apiCollection, arrived = false, needsAttention, tags
                             },
                         })}
                         id={apiCollection.id!}
+                        readOnly={!canEditApiCollection}
                         remainingTags={tags?.filter((tag) => !apiCollectionTagIds?.includes(tag.id))}
                         tags={apiCollection.tags ?? []}
                         updateTagsMutation={updateApiCollectionTagsMutation}

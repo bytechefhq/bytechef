@@ -50,7 +50,7 @@ public class ProjectWorkflowTestFacadeImpl implements ProjectWorkflowTestFacade 
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_EDIT')")
     public WorkflowTestRunDTO testWorkflow(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName) {
 

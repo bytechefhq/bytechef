@@ -9,6 +9,8 @@ package com.bytechef.ee.embedded.ai.auto.memory.facade;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -159,6 +161,10 @@ class EmbeddedAiAutoMemoryFacadeMethodSecurityTest {
             PermissionService permissionService = mock(PermissionService.class);
 
             when(permissionService.isTenantAdmin())
+                .thenAnswer(invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
+            when(permissionService.hasEmbeddedScope(anyString(), any(Environment.class)))
+                .thenAnswer(invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
+            when(permissionService.hasEmbeddedScopeInEveryEnvironment(anyString()))
                 .thenAnswer(invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
 
             return permissionService;

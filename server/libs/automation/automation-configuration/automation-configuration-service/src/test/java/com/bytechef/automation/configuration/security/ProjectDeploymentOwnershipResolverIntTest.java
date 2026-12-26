@@ -121,14 +121,14 @@ class ProjectDeploymentOwnershipResolverIntTest {
     void testResolvesTheWorkspaceOfTheDeploymentsProject() {
         assertThat(projectDeploymentOwnershipResolver.resolveOwner(projectDeploymentId))
             .isEqualTo(ResourceOwner.ofWorkspace(workspaceId));
-        assertThat(permissionService.hasResourceScope(projectDeploymentId, "ProjectDeployment", "DEPLOYMENT_PUSH"))
+        assertThat(permissionService.hasResourceScope(projectDeploymentId, "ProjectDeployment", "DEPLOYMENT_EDIT"))
             .isTrue();
     }
 
     @Test
     void testAnUnknownDeploymentHasNoOwner() {
         assertThat(projectDeploymentOwnershipResolver.resolveOwner(Long.MAX_VALUE)).isEqualTo(ResourceOwner.unknown());
-        assertThat(permissionService.hasResourceScope(Long.MAX_VALUE, "ProjectDeployment", "DEPLOYMENT_PUSH"))
+        assertThat(permissionService.hasResourceScope(Long.MAX_VALUE, "ProjectDeployment", "DEPLOYMENT_EDIT"))
             .isFalse();
     }
 }

@@ -44,9 +44,14 @@ const MCP_SERVERS = [
 ];
 
 const hoisted = vi.hoisted(() => ({
+    hasScope: true,
     mcpProjectsByServerId: {} as Record<string, unknown>,
     mcpServersState: {} as Record<string, unknown>,
     toast: vi.fn(),
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.hasScope,
 }));
 
 vi.mock('sonner', () => ({toast: hoisted.toast}));
@@ -126,6 +131,8 @@ const getRowIds = () =>
 
 describe('McpServers2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         useCopilotPostTurnRegistry.setState({callbacks: {}});
 
         hoisted.mcpProjectsByServerId = {
@@ -147,6 +154,14 @@ describe('McpServers2', () => {
             uniqueProjects: [],
             validMcpServers: MCP_SERVERS,
         };
+    });
+
+    it('hides the create button from a member who may not create an MCP server', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New MCP Server'})).not.toBeInTheDocument();
     });
 
     it('lists the servers by name with their component and workflow tools counted together', async () => {

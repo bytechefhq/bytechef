@@ -220,7 +220,7 @@ class AiAgentFacadeAuthorizationTest {
     @Test
     void testGetAgentMcpClientToolsRequiresAgentEditAndAVisibleConnection() {
         assertExpression(
-            AGENT_EDIT_BY_AGENT_ID + " and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')",
+            AGENT_EDIT_BY_AGENT_ID + " and hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW')",
             "getAgentMcpClientTools", long.class, long.class);
     }
 

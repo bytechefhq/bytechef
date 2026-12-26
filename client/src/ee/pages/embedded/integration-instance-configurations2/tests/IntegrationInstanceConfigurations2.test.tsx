@@ -51,6 +51,12 @@ const CONFIGURATIONS = [
 const hoisted = vi.hoisted(() => ({
     configurations: undefined as unknown[] | undefined,
     configurationsLoading: false,
+    hasScope: true,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries', () => ({
@@ -105,6 +111,7 @@ vi.mock(
     '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-list/useIntegrationInstanceConfigurationListItemActions',
     () => ({
         useIntegrationInstanceConfigurationListItemActions: (configuration: {name: string}) => ({
+            canEditConfiguration: hoisted.hasScope,
             dialogs: null,
             enabledSwitch: null,
             menu: <button aria-label={`More actions for ${configuration.name}`} />,
@@ -179,9 +186,19 @@ const getRow = (configurationId: string) =>
 
 describe('IntegrationInstanceConfigurations2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         environmentStore.setState({currentEnvironmentId: 2});
         hoisted.configurations = CONFIGURATIONS;
         hoisted.configurationsLoading = false;
+    });
+
+    it('hides the create button from a member who may not create a configuration', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New Configuration'})).not.toBeInTheDocument();
     });
 
     it('groups the configurations by integration', () => {
@@ -208,6 +225,15 @@ describe('IntegrationInstanceConfigurations2', () => {
         expect(within(productionRow).getByText('V2')).toBeInTheDocument();
         expect(within(productionRow).getByRole('button', {name: 'Update Production to V3'})).toBeInTheDocument();
         expect(within(getRow('2')).queryByRole('button', {name: /^Update/})).not.toBeInTheDocument();
+    });
+
+    it('offers no update to a member who may not edit the configuration', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(within(getRow('1')).getByText('V2')).toBeInTheDocument();
+        expect(within(getRow('1')).queryByRole('button', {name: /^Update/})).not.toBeInTheDocument();
     });
 
     it('filters by status from the URL', () => {

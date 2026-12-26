@@ -57,7 +57,7 @@ public class EnvironmentConnectionFacadeImpl implements EnvironmentConnectionFac
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'CONNECTION_CREATE', #environment)")
     public long createConnection(
         long workspaceId, Environment environment, String name, String componentName,
         @Nullable Integer connectionVersion, @Nullable AuthorizationType authorizationType,
@@ -87,7 +87,7 @@ public class EnvironmentConnectionFacadeImpl implements EnvironmentConnectionFac
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_EDIT')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'CONNECTION_DELETE', #environment)")
     public void deleteConnection(long workspaceId, Environment environment, long connectionId) {
         List<Long> environmentConnectionIds = workspaceConnectionFacade.getConnectionIds(
             workspaceId, environment.ordinal());

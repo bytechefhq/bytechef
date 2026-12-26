@@ -30,7 +30,7 @@ public interface ApiKeyService {
 
     void delete(long id);
 
-    boolean exists(String secretKey, long environmentId);
+    boolean exists(String secretKey, long environmentId, PlatformType type);
 
     Optional<ApiKey> fetchApiKey(String secretKey);
 
@@ -47,6 +47,11 @@ public interface ApiKeyService {
     List<ApiKey> getAdminApiKeys();
 
     List<ApiKey> getApiKeys(long environmentId, PlatformType type);
+
+    /**
+     * Every key a user owns, across environments and types.
+     */
+    List<ApiKey> getUserApiKeys(long userId);
 
     ApiKey update(ApiKey apiKey);
 

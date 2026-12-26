@@ -318,8 +318,8 @@ class WorkflowTestConfigurationFacadeConnectionAccessTest {
 
         return new WorkflowTestConfigurationFacadeImpl(
             connectionService, componentConnectionFacade,
-            staticListableBeanFactory.getBeanProvider(WorkflowConnectionAccessResolver.class), workflowService,
-            workflowTestConfigurationService);
+            staticListableBeanFactory.getBeanProvider(WorkflowConnectionAccessResolver.class), List.of(),
+            workflowService, workflowTestConfigurationService);
     }
 
     private void verifyNothingSaved() {

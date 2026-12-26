@@ -19,6 +19,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
@@ -80,12 +81,20 @@ public class CodeWorkflowTools {
     }
 
     @Tool(
-        description = "Update the source code of an existing code workflow project. Returns a confirmation message.")
-    public String updateCodeWorkflowSource(
+        description = "Update the source code of an existing code workflow project. The source must load as a " +
+            "project definition; if it does not, nothing is saved and the error says why. Returns the project id " +
+            "and the new version of the source.")
+    public CodeWorkflowSourceSaveInfo updateCodeWorkflowSource(
         @ToolParam(
             required = false, description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) Long workspaceId,
         @ToolParam(description = "The ID of the code workflow project to update") long projectId,
         @ToolParam(description = "The new source code content of the code workflow") String content,
+        @ToolParam(
+            required = false,
+            description = "The version returned by the getCodeWorkflowSource or updateCodeWorkflowSource call this " +
+                "source is based on. Send it to avoid overwriting someone else's edit: if the source changed since " +
+                "that version, nothing is saved and you read the source again with getCodeWorkflowSource. Without " +
+                "it the save replaces whatever the current source is.") @Nullable Integer version,
         ToolContext toolContext) {
 
         long resolvedWorkspaceId = CodeWorkflowWorkspaceScope.requireWorkspaceId(
@@ -95,13 +104,15 @@ public class CodeWorkflowTools {
             CodeWorkflowWorkspaceScope.checkWorkspaceCodeWorkflowProject(
                 projectCodeWorkflowFacade, projectId, resolvedWorkspaceId);
 
-            projectCodeWorkflowFacade.updateCodeWorkflowSource(projectId, content);
+            int savedVersion = projectCodeWorkflowFacade.updateCodeWorkflowSource(projectId, content, version);
 
             if (log.isDebugEnabled()) {
-                log.debug("updateCodeWorkflowSource({}): Updated code workflow source", projectId);
+                log.debug(
+                    "updateCodeWorkflowSource({}): Updated code workflow source to version {}", projectId,
+                    savedVersion);
             }
 
-            return "Updated code workflow project " + projectId + ".";
+            return new CodeWorkflowSourceSaveInfo(projectId, savedVersion);
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "updateCodeWorkflowSource(" + projectId + ")", "Failed to update code workflow source", exception,
@@ -135,5 +146,8 @@ public class CodeWorkflowTools {
         }
 
         return resolvedLanguage;
+    }
+
+    public record CodeWorkflowSourceSaveInfo(long projectId, int version) {
     }
 }
