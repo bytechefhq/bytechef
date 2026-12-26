@@ -656,13 +656,14 @@ abstract class AbstractDataTableFileStoreIntTest {
             .storeFileContent(anyString(), anyString(), any(byte[].class), anyBoolean());
 
         assertRefused(
-            () -> storeUpload("photo"), DataTableErrorType.FILE_NOT_STORED, "The file could not be stored");
+            () -> storeUpload("photo"), DataTableErrorType.FILE_UPLOAD_NOT_FOUND,
+            "The file is no longer there. Please choose it again.");
         assertNothingLeft();
-        assertThat(capturedOutput).doesNotContain(storageName.get(), DIRECTORY);
+        assertThat(capturedOutput).doesNotContain(storageName.get(), DIRECTORY, "ERROR");
     }
 
     @Test
-    void testStoreUploadIsRefusedWhenItsRowWasMarkedMeanwhile() {
+    void testStoreUploadIsRefusedWhenItsRowWasMarkedMeanwhile(CapturedOutput capturedOutput) {
         doAnswer(invocation -> {
             jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
 
@@ -672,7 +673,9 @@ abstract class AbstractDataTableFileStoreIntTest {
             .storeFileContent(anyString(), anyString(), any(byte[].class), anyBoolean());
 
         assertRefused(
-            () -> storeUpload("photo"), DataTableErrorType.FILE_NOT_STORED, "The file could not be stored");
+            () -> storeUpload("photo"), DataTableErrorType.FILE_UPLOAD_NOT_FOUND,
+            "The file is no longer there. Please choose it again.");
+        assertThat(capturedOutput).doesNotContain("ERROR");
 
         DataTableFile dataTableFile = getOnlyFile();
 

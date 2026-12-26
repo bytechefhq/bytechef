@@ -229,6 +229,11 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
         return currentThread.isInterrupted();
     }
 
+    private static boolean isUploadNotFound(RuntimeException runtimeException) {
+        return runtimeException instanceof DataTableException dataTableException &&
+            dataTableException.getErrorType() == DataTableErrorType.FILE_UPLOAD_NOT_FOUND;
+    }
+
     private void logFailure(String format, long fileId, RuntimeException runtimeException) {
         String exceptionClassNames = ExceptionUtils.getThrowableList(runtimeException)
             .stream()
@@ -273,6 +278,12 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
 
             dataTableFileService.saveStorageUrl(dataTableFile.getId(), fileEntry.getUrl());
         } catch (RuntimeException runtimeException) {
+            if (isUploadNotFound(runtimeException)) {
+                discardUpload(dataTableFile);
+
+                throw runtimeException;
+            }
+
             logFailure("File {} could not be stored: {}", dataTableFile.getId(), runtimeException);
 
             discardUpload(dataTableFile);
