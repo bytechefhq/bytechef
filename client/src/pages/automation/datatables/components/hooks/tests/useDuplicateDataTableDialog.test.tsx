@@ -15,6 +15,14 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 
     return {
         ...actual,
+        useDataTablesQuery: () => ({
+            data: {
+                dataTables: [
+                    {baseName: 'albums', columns: [{id: '1', name: 'photo', type: 'FILE'}], id: 'table-files'},
+                    {baseName: 'TestTable', columns: [{id: '2', name: 'name', type: 'STRING'}], id: 'table-123'},
+                ],
+            },
+        }),
         useDuplicateDataTableMutation: vi.fn((options: {onSuccess: () => void}) => ({
             mutate: (vars: unknown) => {
                 hoisted.duplicateMutate(vars);
@@ -102,6 +110,26 @@ describe('useDuplicateDataTableDialog', () => {
             });
 
             expect(result.current.duplicateValue).toBe('CopyName');
+        });
+    });
+
+    describe('hasFileColumn', () => {
+        it('looks only at the table that is copied', () => {
+            const {result} = renderHook(() => useDuplicateDataTableDialog());
+
+            expect(result.current.hasFileColumn).toBe(false);
+
+            act(() => {
+                result.current.handleOpen('table-123', 'TestTable');
+            });
+
+            expect(result.current.hasFileColumn).toBe(false);
+
+            act(() => {
+                result.current.handleOpen('table-files', 'albums');
+            });
+
+            expect(result.current.hasFileColumn).toBe(true);
         });
     });
 

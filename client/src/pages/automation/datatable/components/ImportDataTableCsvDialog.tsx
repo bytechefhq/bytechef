@@ -18,7 +18,8 @@ import useImportDataTableCsvDialog from '../hooks/useImportDataTableCsvDialog';
 const ImportDataTableCsvDialog = () => {
     const [importFile, setImportFile] = useState<File | null>(null);
 
-    const {handleImport, handleOpenChange, isPending, linkColumnNames, open} = useImportDataTableCsvDialog();
+    const {fileColumnNames, handleImport, handleOpenChange, isPending, linkColumnNames, open} =
+        useImportDataTableCsvDialog();
 
     const handleDialogOpenChange = (nextOpen: boolean) => {
         handleOpenChange(nextOpen);
@@ -81,6 +82,12 @@ const ImportDataTableCsvDialog = () => {
                                         />
                                     </div>
                                 </div>
+                            )}
+
+                            {fileColumnNames.length > 0 && (
+                                <p className="pt-1 text-sm text-muted-foreground">
+                                    {`Leave out these file columns: ${fileColumnNames.join(', ')}`}
+                                </p>
                             )}
 
                             {linkColumnNames.length > 0 && (

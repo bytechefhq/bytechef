@@ -134,6 +134,8 @@ const CreateDataTableDialog = ({claimsCreateIntent = false, trigger}: CreateData
                                                         <SelectItem value={ColumnType.DateTime}>DATE_TIME</SelectItem>
 
                                                         <SelectItem value={ColumnType.Boolean}>BOOLEAN</SelectItem>
+
+                                                        <SelectItem value={ColumnType.File}>FILE</SelectItem>
                                                     </SelectContent>
                                                 </Select>
                                             </div>
@@ -151,6 +153,12 @@ const CreateDataTableDialog = ({claimsCreateIntent = false, trigger}: CreateData
                                         </div>
                                     ))}
                                 </div>
+
+                                {columns.some((column) => column.type === ColumnType.File) && (
+                                    <p className="text-sm text-muted-foreground">
+                                        Files are added by apps. Here you can save and remove them.
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </DialogBody>
