@@ -533,6 +533,7 @@ class AppApiPlatformLoopToolsTest {
                 .getAnnotation(ToolParam.class);
 
         assertThat(description).contains(columnTypes)
+            .contains("Only an app can add files to a FILE column, a workflow cannot.")
             .doesNotContain("LINK");
         assertThat(typeToolParam.description()).contains(columnTypes)
             .doesNotContain("LINK");

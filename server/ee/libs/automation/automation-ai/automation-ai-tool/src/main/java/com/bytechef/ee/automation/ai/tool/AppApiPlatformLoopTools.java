@@ -468,8 +468,9 @@ public class AppApiPlatformLoopTools {
 
     @Tool(
         description = "Create an empty DEVELOPMENT data table of the workspace with an explicit column schema. " +
-            "Column types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE. Workflow dataTable/v1/* actions " +
-            "take table = the baseName the result returns.")
+            "Column types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE. Only an app can add files to a " +
+            "FILE column, a workflow cannot. Workflow dataTable/v1/* actions take table = the baseName the " +
+            "result returns.")
     public DataTableResult createAppDataTable(
         @ToolParam(description = "A snake_case identifier for the table") String baseName,
         @ToolParam(description = "The columns of the table, at least one") List<DataTableColumnInput> columns,
