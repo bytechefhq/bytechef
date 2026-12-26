@@ -44,7 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T15:57:58.970624+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T18:51:07.170334+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "data-table-row", description = "Data table rows.")
 public interface DataTableRowApi {
@@ -490,7 +490,7 @@ public interface DataTableRowApi {
     String PATH_EXPORT_ROWS = "/workspaces/{workspaceId}/data-tables/{name}/rows/export";
     /**
      * GET /workspaces/{workspaceId}/data-tables/{name}/rows/export : Export rows as CSV
-     * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included.
+     * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included. A File column is exported as the file name, and an import refuses it.
      *
      * @param workspaceId The id of a workspace. (required)
      * @param name The table name. (required)
@@ -501,7 +501,7 @@ public interface DataTableRowApi {
     @Operation(
         operationId = "exportRows",
         summary = "Export rows as CSV",
-        description = "Export every row as CSV. `external_id` is the first column; `id` is not included.",
+        description = "Export every row as CSV. `external_id` is the first column; `id` is not included. A File column is exported as the file name, and an import refuses it.",
         tags = { "data-table-row" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The CSV document.", content = {
@@ -677,7 +677,7 @@ public interface DataTableRowApi {
     String PATH_IMPORT_ROWS = "/workspaces/{workspaceId}/data-tables/{name}/rows/import";
     /**
      * POST /workspaces/{workspaceId}/data-tables/{name}/rows/import : Import rows from CSV
-     * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null.
+     * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.
      *
      * @param workspaceId The id of a workspace. (required)
      * @param name The table name. (required)
@@ -692,7 +692,7 @@ public interface DataTableRowApi {
     @Operation(
         operationId = "importRows",
         summary = "Import rows from CSV",
-        description = "Insert rows from CSV. The header names existing columns; an optional `external_id` column sets each row's external id. Empty fields are null.",
+        description = "Insert rows from CSV. The header names existing columns; an optional `external_id` column sets each row's external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.",
         tags = { "data-table-row" },
         responses = {
             @ApiResponse(responseCode = "200", description = "How many rows were inserted.", content = {

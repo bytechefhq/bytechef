@@ -1020,7 +1020,7 @@ public class DataTableRowApi {
 
   /**
    * Export rows as CSV
-   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included.
+   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included. A File column is exported as the file name, and an import refuses it.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param xEnvironment The environment whose physical table is addressed. PRODUCTION when omitted. (optional)
@@ -1033,7 +1033,7 @@ public class DataTableRowApi {
 
   /**
    * Export rows as CSV
-   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included.
+   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included. A File column is exported as the file name, and an import refuses it.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param xEnvironment The environment whose physical table is addressed. PRODUCTION when omitted. (optional)
@@ -1048,7 +1048,7 @@ public class DataTableRowApi {
 
   /**
    * Export rows as CSV
-   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included.
+   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included. A File column is exported as the file name, and an import refuses it.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param xEnvironment The environment whose physical table is addressed. PRODUCTION when omitted. (optional)
@@ -1061,7 +1061,7 @@ public class DataTableRowApi {
 
   /**
    * Export rows as CSV
-   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included.
+   * Export every row as CSV. &#x60;external_id&#x60; is the first column; &#x60;id&#x60; is not included. A File column is exported as the file name, and an import refuses it.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param xEnvironment The environment whose physical table is addressed. PRODUCTION when omitted. (optional)
@@ -1478,7 +1478,7 @@ public class DataTableRowApi {
 
   /**
    * Import rows from CSV
-   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null.
+   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param body  (required)
@@ -1492,7 +1492,7 @@ public class DataTableRowApi {
 
   /**
    * Import rows from CSV
-   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null.
+   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param body  (required)
@@ -1508,7 +1508,7 @@ public class DataTableRowApi {
 
   /**
    * Import rows from CSV
-   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null.
+   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param body  (required)
@@ -1522,7 +1522,7 @@ public class DataTableRowApi {
 
   /**
    * Import rows from CSV
-   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null.
+   * Insert rows from CSV. The header names existing columns; an optional &#x60;external_id&#x60; column sets each row&#39;s external id. Empty fields are null. A File column is refused, also when its cells are empty: remove it from the CSV first.
    * @param workspaceId The id of a workspace. (required)
    * @param name The table name. (required)
    * @param body  (required)
