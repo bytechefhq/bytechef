@@ -1,9 +1,10 @@
 import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
+import LoadingIcon from '@/components/LoadingIcon';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
-import {formatBytes} from '@/pages/automation/asset-files/utils/assetFileFormat';
 import {DownloadIcon, Trash2Icon} from 'lucide-react';
 
+import {formatDataTableFile, formatDataTableFileSize} from '../../utils/formatDataTableFile';
 import useFileCell from './hooks/useFileCell';
 
 import type {FileCellRendererProps, GridRowType} from './types';
@@ -25,22 +26,25 @@ export const FileCell = ({
     const {
         file,
         fileButtonRef,
+        handleOpenChange,
         handleRemoveCancel,
         handleRemoveClick,
         handleRemoveConfirm,
         handleSaveClick,
         isOpen,
         isRemoveDialogOpen,
-        setIsOpen,
+        isSaving,
     } = useFileCell({columnName, dataTableId, environmentId, onRemove, row});
 
     if (!file) {
         return null;
     }
 
+    const fileSize = formatDataTableFileSize(file);
+
     return (
         <div className="flex h-full w-full items-center">
-            <Popover onOpenChange={setIsOpen} open={isOpen}>
+            <Popover onOpenChange={handleOpenChange} open={isOpen}>
                 <PopoverTrigger asChild>
                     <Button
                         className="max-w-full min-w-0 justify-start font-normal"
@@ -53,14 +57,15 @@ export const FileCell = ({
                             {file.name}
                         </span>
 
-                        <span className="shrink-0 text-muted-foreground">{formatBytes(file.size)}</span>
+                        {fileSize && <span className="shrink-0 text-muted-foreground">{fileSize}</span>}
                     </Button>
                 </PopoverTrigger>
 
-                <PopoverContent align="start" aria-label={file.name} className="flex w-40 flex-col p-1">
+                <PopoverContent align="start" aria-label={formatDataTableFile(file)} className="flex w-40 flex-col p-1">
                     <Button
                         className="justify-start"
-                        icon={<DownloadIcon />}
+                        disabled={isSaving}
+                        icon={isSaving ? <LoadingIcon className="mx-0" /> : <DownloadIcon />}
                         label="Save"
                         onClick={handleSaveClick}
                         size="sm"

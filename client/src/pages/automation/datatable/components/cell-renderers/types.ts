@@ -15,7 +15,7 @@ export interface FileCellRendererProps {
     columnName: string;
     dataTableId: string;
     environmentId: string;
-    onRemove: (rowId: string, columnName: string) => void;
+    onRemove: (rowId: string, columnName: string) => Promise<void>;
     readOnly?: boolean;
 }
 
@@ -23,7 +23,7 @@ export interface FileValueI {
     id: string;
     isPicture: boolean;
     name: string;
-    size: number;
+    size?: number | null;
     type: string;
 }
 

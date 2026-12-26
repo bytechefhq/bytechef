@@ -80,7 +80,7 @@ interface BuildUserColumnParamsI {
     isFirstNonFrozenColumn: boolean;
     onBooleanToggle: (rowId: string, columnName: string, value: boolean) => void;
     onDeleteColumn: (columnId: string, columnName: string) => void;
-    onFileRemove: (rowId: string, columnName: string) => void;
+    onFileRemove: (rowId: string, columnName: string) => Promise<void>;
     onRenameColumn: (columnId: string, columnName: string) => void;
     readOnly: boolean;
     setLocalRows: Dispatch<SetStateAction<GridRowType[]>>;
@@ -103,7 +103,7 @@ interface BuildGridColumnsParamsI {
     isFetchingNextPage: boolean;
     localRowCount: number;
     onBooleanToggle: (rowId: string, columnName: string, value: boolean) => void;
-    onFileRemove: (rowId: string, columnName: string) => void;
+    onFileRemove: (rowId: string, columnName: string) => Promise<void>;
     readOnly: boolean;
     selectedRows: ReadonlySet<string>;
     setAddColumnDialogOpen: (open: boolean) => void;
@@ -666,10 +666,10 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
     );
 
     const handleFileRemove = useCallback(
-        (rowId: string, columnName: string) => {
+        async (rowId: string, columnName: string) => {
             if (!dataTable?.id) return;
 
-            updateRowMutation.mutate({
+            await updateRowMutation.mutateAsync({
                 input: {
                     environmentId: String(environmentId),
                     id: rowId,

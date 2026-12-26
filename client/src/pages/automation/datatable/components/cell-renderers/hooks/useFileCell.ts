@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import downloadDataTableFile from '../../../utils/downloadDataTableFile';
+import {isDataTableFile} from '../../../utils/formatDataTableFile';
 
 import type {RefObject} from 'react';
 
@@ -14,17 +15,19 @@ interface UseFileCellProps extends Omit<FileCellRendererProps, 'readOnly'> {
 interface UseFileCellI {
     file: FileValueI | null;
     fileButtonRef: RefObject<HTMLButtonElement | null>;
+    handleOpenChange: (isOpen: boolean) => void;
     handleRemoveCancel: () => void;
     handleRemoveClick: () => void;
-    handleRemoveConfirm: () => void;
+    handleRemoveConfirm: () => Promise<void>;
     handleSaveClick: () => Promise<void>;
     isOpen: boolean;
     isRemoveDialogOpen: boolean;
-    setIsOpen: (isOpen: boolean) => void;
+    isSaving: boolean;
 }
 
-const toFileValue = (value: unknown): FileValueI | null =>
-    typeof value === 'object' && value !== null && 'name' in value ? (value as FileValueI) : null;
+type FileViewType = {fileId: string; name: 'popover' | 'removeDialog'};
+
+const toFileValue = (value: unknown): FileValueI | null => (isDataTableFile(value) ? value : null);
 
 export default function useFileCell({
     columnName,
@@ -33,42 +36,72 @@ export default function useFileCell({
     onRemove,
     row,
 }: UseFileCellProps): UseFileCellI {
-    const [isOpen, setIsOpen] = useState(false);
-    const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [openView, setOpenView] = useState<FileViewType | null>(null);
 
     const fileButtonRef = useRef<HTMLButtonElement>(null);
     const gridCellRef = useRef<HTMLElement | null>(null);
-    const isFocusReturnPendingRef = useRef(false);
+    const wasRemoveDialogOpenRef = useRef(false);
 
     const file = toFileValue((row as Record<string, unknown>)[columnName]);
-    const hasFile = file !== null;
+    const fileId = file?.id ?? null;
+    const isViewOfFile = openView !== null && openView.fileId === fileId;
+    const isOpen = isViewOfFile && openView.name === 'popover';
+    const isRemoveDialogOpen = isViewOfFile && openView.name === 'removeDialog';
 
-    const handleRemoveCancel = () => {
-        isFocusReturnPendingRef.current = true;
+    if (openView !== null && !isViewOfFile) {
+        setOpenView(null);
+    }
 
-        setIsRemoveDialogOpen(false);
-    };
-
-    const handleRemoveClick = () => {
-        setIsOpen(false);
-        setIsRemoveDialogOpen(true);
-    };
-
-    const handleRemoveConfirm = () => {
-        gridCellRef.current = fileButtonRef.current?.closest<HTMLElement>('[role="gridcell"]') ?? null;
-        isFocusReturnPendingRef.current = true;
-
-        setIsRemoveDialogOpen(false);
-
-        onRemove(row.id, columnName);
-    };
-
-    const handleSaveClick = async () => {
-        if (!file) {
+    const showView = (name: FileViewType['name']) => {
+        if (fileId === null) {
             return;
         }
 
-        setIsOpen(false);
+        gridCellRef.current = fileButtonRef.current?.closest<HTMLElement>('[role="gridcell"]') ?? null;
+
+        setOpenView({fileId, name});
+    };
+
+    const closeView = () => {
+        gridCellRef.current = null;
+
+        setOpenView(null);
+    };
+
+    const handleOpenChange = (nextIsOpen: boolean) => {
+        if (nextIsOpen) {
+            showView('popover');
+        } else if (isOpen) {
+            closeView();
+        }
+    };
+
+    const handleRemoveCancel = () => {
+        closeView();
+    };
+
+    const handleRemoveClick = () => {
+        showView('removeDialog');
+    };
+
+    const handleRemoveConfirm = async () => {
+        setOpenView(null);
+
+        try {
+            await onRemove(row.id, columnName);
+        } catch {
+            gridCellRef.current = null;
+        }
+    };
+
+    const handleSaveClick = async () => {
+        if (!file || isSaving) {
+            return;
+        }
+
+        closeView();
+        setIsSaving(true);
 
         try {
             await downloadDataTableFile({
@@ -80,40 +113,47 @@ export default function useFileCell({
             });
         } catch (error) {
             toast.error((error as Error).message);
+        } finally {
+            setIsSaving(false);
         }
     };
 
     useEffect(() => {
-        if (isRemoveDialogOpen || !isFocusReturnPendingRef.current) {
+        if (isRemoveDialogOpen) {
+            wasRemoveDialogOpenRef.current = true;
+
             return;
         }
 
-        isFocusReturnPendingRef.current = false;
+        if (!wasRemoveDialogOpenRef.current) {
+            return;
+        }
+
+        wasRemoveDialogOpenRef.current = false;
 
         fileButtonRef.current?.focus();
     }, [isRemoveDialogOpen]);
 
     useEffect(() => {
-        if (hasFile || !gridCellRef.current) {
-            return;
-        }
-
-        if (document.activeElement === document.body) {
-            gridCellRef.current.focus();
-        }
+        const gridCell = gridCellRef.current;
 
         gridCellRef.current = null;
-    }, [hasFile]);
+
+        if (fileId === null && document.activeElement === document.body) {
+            gridCell?.focus();
+        }
+    }, [fileId]);
 
     return {
         file,
         fileButtonRef,
+        handleOpenChange,
         handleRemoveCancel,
         handleRemoveClick,
         handleRemoveConfirm,
         handleSaveClick,
         isOpen,
         isRemoveDialogOpen,
-        setIsOpen,
+        isSaving,
     };
 }
