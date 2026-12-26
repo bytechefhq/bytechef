@@ -778,7 +778,12 @@ a type.
 **Mark, then remove.** A transaction only marks files as `DELETED`. The content goes after the commit, on
 `webhookDeliveryExecutor`: at most 100 files per change, and by default at most 4 changes at once on each node. What is
 left, also after an error of the storage, is removed by the daily job `DataTableFileCleanupScheduler` (02:50 by
-default).
+default). If the storage has no content under the name, the row of the file is deleted all the same, with a warning.
+That is normal after a failed upload, but also happens when `bytechef.file-storage.provider` was changed while files
+existed: their content stays in the old storage, and nothing knows of it any more. After a change to `jdbc` there is no
+warning, because files stored in the database have no name to look up.
+
+**A copy of a table has empty file cells.** A file belongs to one cell.
 
 **One lock order: the table first, then its files.**
 
