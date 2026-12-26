@@ -69,6 +69,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -633,7 +634,13 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
             return Optional.empty();
         }
 
-        DataTableRow dataTableRow = dataTableRowService.getRow(dataTableId, rowId, environmentId);
+        DataTableRow dataTableRow;
+
+        try {
+            dataTableRow = dataTableRowService.getRow(dataTableId, rowId, environmentId);
+        } catch (BadSqlGrammarException | IllegalArgumentException exception) {
+            return Optional.empty();
+        }
 
         if (dataTableRow == null) {
             return Optional.empty();

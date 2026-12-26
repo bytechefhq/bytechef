@@ -20,8 +20,10 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -31,7 +33,7 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,8 +64,7 @@ public class DataTableFileApiController {
         @PathVariable long id, @PathVariable long rowId, @PathVariable String columnName,
         @RequestParam long environmentId) {
 
-        DataTableFileContent dataTableFileContent = workspaceDataTableFacade.getFileContent(
-            id, rowId, columnName, environmentId);
+        DataTableFileContent dataTableFileContent = getFileContent(id, rowId, columnName, environmentId);
 
         DataTableFileInfo dataTableFileInfo = dataTableFileContent.file();
 
@@ -81,27 +82,49 @@ public class DataTableFileApiController {
             .body(dataTableFileContent.content());
     }
 
-    @ExceptionHandler(DataTableException.class)
-    ProblemDetail handleDataTableException(DataTableException exception) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.INTERNAL_SERVER_ERROR, exception.getMessage());
+    private DataTableFileContent getFileContent(long id, long rowId, String columnName, long environmentId) {
+        try {
+            return workspaceDataTableFacade.getFileContent(id, rowId, columnName, environmentId);
+        } catch (DataTableException dataTableException) {
+            if (dataTableException.getErrorType() != DataTableErrorType.FILE_NOT_READ) {
+                throw dataTableException;
+            }
 
-        Class<?> entityClass = exception.getEntityClass();
-
-        problemDetail.setTitle("Error");
-        problemDetail.setProperty("entityClass", entityClass.getSimpleName());
-        problemDetail.setProperty("errorKey", exception.getErrorKey());
-
-        return problemDetail;
+            throw new ErrorResponseException(
+                HttpStatus.INTERNAL_SERVER_ERROR, toProblemDetail(dataTableException), null);
+        }
     }
 
     private static MediaType toMediaType(String mimeType) {
         try {
             MediaType mediaType = MediaType.parseMediaType(mimeType);
 
-            return mediaType.isConcrete() ? mediaType : MediaType.APPLICATION_OCTET_STREAM;
+            if (!mediaType.isConcrete()) {
+                return MediaType.APPLICATION_OCTET_STREAM;
+            }
+
+            Charset charset = mediaType.getCharset();
+
+            if (charset == null) {
+                return new MediaType(mediaType.getType(), mediaType.getSubtype());
+            }
+
+            return new MediaType(mediaType.getType(), mediaType.getSubtype(), charset);
         } catch (InvalidMediaTypeException invalidMediaTypeException) {
             return MediaType.APPLICATION_OCTET_STREAM;
         }
+    }
+
+    private static ProblemDetail toProblemDetail(DataTableException dataTableException) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+            HttpStatus.INTERNAL_SERVER_ERROR, dataTableException.getMessage());
+
+        Class<?> entityClass = dataTableException.getEntityClass();
+
+        problemDetail.setTitle("Error");
+        problemDetail.setProperty("entityClass", entityClass.getSimpleName());
+        problemDetail.setProperty("errorKey", dataTableException.getErrorKey());
+
+        return problemDetail;
     }
 }

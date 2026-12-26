@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,6 +65,7 @@ import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -74,6 +76,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -103,7 +107,7 @@ class WorkspaceDataTableFacadeIntTest {
     @Autowired
     private DataTableFileStorage dataTableFileStorage;
 
-    @Autowired
+    @MockitoSpyBean
     private DataTableRowService dataTableRowService;
 
     @Autowired
@@ -671,6 +675,52 @@ class WorkspaceDataTableFacadeIntTest {
             .readFile(anyString(), anyString());
 
         assertFileNotFound(dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+    }
+
+    @Test
+    void testGetFileContentOfATableThatIsDroppedMeanwhileIsNotFound() {
+        long dataTableId = createFileTable("products");
+
+        DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
+
+        doAnswer(invocation -> {
+            dataTableService.dropTable(dataTableId, DEV_ENVIRONMENT_ID);
+
+            return invocation.callRealMethod();
+        })
+            .when(dataTableRowService)
+            .getRow(dataTableId, dataTableRow.id(), DEV_ENVIRONMENT_ID);
+
+        assertFileNotFound(dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+    }
+
+    @Test
+    void testGetFileContentOfAColumnThatIsDroppedWhileTheRowIsReadIsNotFound() {
+        long dataTableId = createFileTable("products");
+
+        DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
+
+        doThrow(new BadSqlGrammarException("query", "SELECT photo", new SQLException("column photo does not exist")))
+            .when(dataTableRowService)
+            .getRow(dataTableId, dataTableRow.id(), DEV_ENVIRONMENT_ID);
+
+        assertFileNotFound(dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID);
+    }
+
+    @Test
+    void testGetFileContentKeepsOtherErrorsOfTheDatabase() {
+        long dataTableId = createFileTable("products");
+
+        DataTableRow dataTableRow = insertRowWithPhoto(dataTableId);
+
+        doThrow(new QueryTimeoutException("Timeout"))
+            .when(dataTableRowService)
+            .getRow(dataTableId, dataTableRow.id(), DEV_ENVIRONMENT_ID);
+
+        assertThatThrownBy(
+            () -> workspaceDataTableFacade.getFileContent(
+                dataTableId, dataTableRow.id(), "photo", DEV_ENVIRONMENT_ID))
+                    .isInstanceOf(QueryTimeoutException.class);
     }
 
     private void assertFileNotFound(long dataTableId, long rowId, String columnName, long environmentId) {

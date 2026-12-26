@@ -35,6 +35,7 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -61,7 +62,8 @@ class DataTableFileApiControllerIntTest {
     private static final byte[] CONTENT = {
         0, 1, -1
     };
-    private static final String URL = "/api/automation/internal/data-tables/5/rows/8/files/photo/content?environmentId=2";
+    private static final String URL =
+        "/api/automation/internal/data-tables/5/rows/8/files/photo/content?environmentId=2";
 
     @Autowired
     private MockMvc mockMvc;
@@ -100,7 +102,7 @@ class DataTableFileApiControllerIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "", "image", "image/*", "not a type", "image/png\r\nX: y"
+        "", "image", "image/*", "not a type", "image/png\r\nX: y", "text/plain;charset=unknown"
     })
     void testGetFileWithAnUnusableTypeAnswersWithOctetStream(String mimeType) throws Exception {
         stubFile("cat.png", mimeType);
@@ -109,6 +111,29 @@ class DataTableFileApiControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(header().stringValues("Content-Type", "application/octet-stream"))
             .andExpect(content().bytes(CONTENT));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "text/plain;a=b, text/plain", "text/plain;charset=UTF-8;a=b, text/plain;charset=UTF-8"
+    })
+    void testGetFileSendsNoOtherParameterOfTheTypeThanTheCharset(String mimeType, String contentType)
+        throws Exception {
+
+        stubFile("notes.txt", mimeType);
+
+        mockMvc.perform(get(URL))
+            .andExpect(status().isOk())
+            .andExpect(header().stringValues("Content-Type", contentType));
+    }
+
+    @Test
+    void testGetFileSendsNoLineBreakOfTheType() throws Exception {
+        stubFile("notes.txt", "text/plain;a=\"b\r\nX: y\"");
+
+        mockMvc.perform(get(URL))
+            .andExpect(status().isOk())
+            .andExpect(header().stringValues("Content-Type", "text/plain"));
     }
 
     @Test
@@ -140,6 +165,17 @@ class DataTableFileApiControllerIntTest {
             .andExpect(jsonPath("$.detail").value("The file could not be read"))
             .andExpect(jsonPath("$.entityClass").value("DataTableErrorType"))
             .andExpect(jsonPath("$.errorKey").value(126));
+    }
+
+    @Test
+    void testGetFileLeavesOtherErrorsToTheGlobalHandling() throws Exception {
+        when(workspaceDataTableFacade.getFileContent(5, 8, "photo", 2)).thenThrow(
+            new DataTableException("The column does not exist", DataTableErrorType.COLUMN_NOT_FOUND));
+
+        mockMvc.perform(get(URL))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("The column does not exist"))
+            .andExpect(jsonPath("$.errorKey").value(105));
     }
 
     private ContentDisposition getContentDisposition() throws Exception {
