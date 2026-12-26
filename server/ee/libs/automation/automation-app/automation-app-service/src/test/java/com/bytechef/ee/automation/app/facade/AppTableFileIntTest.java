@@ -67,6 +67,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -243,13 +244,13 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
         authenticateAs(appInstanceId, USER_A_ID);
 
         AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
-            KEY, AppTableRows.ALL, "photo", "photo.txt", -1, new ByteArrayInputStream(CONTENT));
+            KEY, AppTableRows.ALL, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(CONTENT));
 
         authenticateAs(appInstanceId, null);
 
         assertRefusedWithExactMessage(
             () -> appTableExecutionFacade.uploadFile(
-                KEY, AppTableRows.ALL, "photo", "photo.txt", -1, newUnreadableStream()),
+                KEY, AppTableRows.ALL, "photo", "photo.txt", OptionalLong.empty(), newUnreadableStream()),
             AppErrorType.APP_USER_REQUIRED, "The data table 'photos' needs a signed-in person.");
 
         Map<String, Object> values = Map.of("photo", toValue(appFileUpload));
@@ -496,7 +497,8 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
             Future<AppFileUploadDTO> upload = executorService.submit(() -> {
                 authenticateAs(appInstanceId, USER_A_ID);
 
-                return appTableExecutionFacade.uploadFile(KEY, null, "photo", "photo.txt", -1, inputStream);
+                return appTableExecutionFacade.uploadFile(KEY, null, "photo", "photo.txt", OptionalLong.empty(),
+                    inputStream);
             });
 
             try {
@@ -598,20 +600,25 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     void testTheLimitCountsTheBytesThatCome() {
         setMaxFileSizeBytes(CONTENT.length);
 
-        for (long announcedLength : List.of(-1L, 1L, (long) CONTENT.length)) {
+        for (OptionalLong announcedLength : List.of(
+            OptionalLong.empty(), OptionalLong.of(-1), OptionalLong.of(1), OptionalLong.of(CONTENT.length))) {
+
             assertThat(uploadAnnouncedAs(announcedLength, CONTENT)).isNotNull();
         }
 
         byte[] longContent = new byte[CONTENT.length + 1];
 
-        for (long announcedLength : List.of(-1L, 1L, (long) longContent.length)) {
+        for (OptionalLong announcedLength : List.of(
+            OptionalLong.empty(), OptionalLong.of(-1), OptionalLong.of(1), OptionalLong.of(longContent.length))) {
+
             assertRefusedWithExactMessage(
                 () -> uploadAnnouncedAs(announcedLength, longContent), AppErrorType.APP_FILE_TOO_LARGE,
                 "The file is larger than 9 bytes");
         }
 
         assertRefusedWithExactMessage(
-            () -> uploadAnnouncedAs(-1, new byte[0]), AppErrorType.APP_FILE_EMPTY, "The file is empty");
+            () -> uploadAnnouncedAs(OptionalLong.empty(), new byte[0]), AppErrorType.APP_FILE_EMPTY,
+            "The file is empty");
         assertRefusedWithExactMessage(
             () -> upload("photo", "n".repeat(256), CONTENT), AppErrorType.APP_FILE_NAME_INVALID,
             "The name of the file is longer than 255 characters");
@@ -620,7 +627,7 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
         assertUploadRefused("photo", AppErrorType.APP_FILE_TOO_LARGE, "Files cannot be uploaded on this server");
 
-        assertThat(countFiles()).isEqualTo(3);
+        assertThat(countFiles()).isEqualTo(4);
     }
 
     @Test
@@ -699,7 +706,8 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
         Throwable insertThrowable = catchThrowable(
             () -> appTableExecutionFacade.insert(key, null, Map.of("title", "Desk")));
         Throwable uploadThrowable = catchThrowable(
-            () -> appTableExecutionFacade.uploadFile(key, null, "photo", "photo.txt", 9, newUnreadableStream()));
+            () -> appTableExecutionFacade.uploadFile(key, null, "photo", "photo.txt", OptionalLong.of(9),
+                newUnreadableStream()));
 
         assertThat(insertThrowable).isNotNull();
         assertThat(uploadThrowable).hasSameClassAs(insertThrowable)
@@ -718,7 +726,7 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     private void assertUploadRefused(String columnName, AppErrorType appErrorType, String message) {
         ThrowingCallable call = () -> appTableExecutionFacade.uploadFile(
-            KEY, null, columnName, "photo.txt", CONTENT.length, newUnreadableStream());
+            KEY, null, columnName, "photo.txt", OptionalLong.of(CONTENT.length), newUnreadableStream());
 
         assertRefusedWithExactMessage(call, appErrorType, message);
     }
@@ -901,10 +909,10 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     private AppFileUploadDTO upload(String columnName, String name, byte[] content) {
         return appTableExecutionFacade.uploadFile(
-            KEY, null, columnName, name, content.length, new ByteArrayInputStream(content));
+            KEY, null, columnName, name, OptionalLong.of(content.length), new ByteArrayInputStream(content));
     }
 
-    private AppFileUploadDTO uploadAnnouncedAs(long announcedLength, byte[] content) {
+    private AppFileUploadDTO uploadAnnouncedAs(OptionalLong announcedLength, byte[] content) {
         return appTableExecutionFacade.uploadFile(
             KEY, null, "photo", "photo.txt", announcedLength, new ByteArrayInputStream(content));
     }

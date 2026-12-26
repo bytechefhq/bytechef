@@ -83,6 +83,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -403,7 +404,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     @Override
     public AppFileUploadDTO uploadFile(
-        String key, @Nullable AppTableRows rows, String column, String name, long announcedLength,
+        String key, @Nullable AppTableRows rows, String column, String name, OptionalLong announcedLength,
         InputStream inputStream) {
 
         return execute(
@@ -414,7 +415,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
                 return appFileUploadLimiter.runWithPlace(
                     AppPrincipal.getCurrent(),
-                    () -> storeUpload(tableCall, column, name, announcedLength, inputStream));
+                    () -> storeUpload(tableCall, column, name, announcedLength.orElse(-1), inputStream));
             },
             appFileUpload -> true);
     }

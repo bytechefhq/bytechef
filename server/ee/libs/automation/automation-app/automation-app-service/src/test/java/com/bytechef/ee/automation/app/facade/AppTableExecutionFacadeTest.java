@@ -101,6 +101,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1066,7 +1067,7 @@ class AppTableExecutionFacadeTest {
         when(dataTableFileFacade.getMaxFileSizeBytes()).thenReturn(5L);
 
         ThrowingCallable call = () -> appTableExecutionFacade.uploadFile(
-            "requests", null, "photo", "photo.png", 6, UNREADABLE);
+            "requests", null, "photo", "photo.png", OptionalLong.of(6), UNREADABLE);
 
         authenticateAs(null);
 
@@ -1122,7 +1123,7 @@ class AppTableExecutionFacadeTest {
         };
 
         AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
-            "requests", null, "photo", "../photo.png", -1, new ByteArrayInputStream(content));
+            "requests", null, "photo", "../photo.png", OptionalLong.empty(), new ByteArrayInputStream(content));
 
         assertThat(appFileUpload).isEqualTo(new AppFileUploadDTO("upload-1", "photo.png", 3, "image/png", true));
 
@@ -1197,7 +1198,8 @@ class AppTableExecutionFacadeTest {
         reachPhotoUpload();
 
         assertRefused(
-            () -> appTableExecutionFacade.uploadFile("requests", null, columnName, "photo.png", 3, UNREADABLE),
+            () -> appTableExecutionFacade.uploadFile("requests", null, columnName, "photo.png", OptionalLong.of(3),
+                UNREADABLE),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, message);
 
         verifyNoInteractions(dataTableFileFacade);
@@ -1269,7 +1271,8 @@ class AppTableExecutionFacadeTest {
         when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
 
         appTableExecutionFacade.uploadFile(
-            "requests", AppTableRows.ALL, "photo", "photo.png", 1, new ByteArrayInputStream(new byte[1]));
+            "requests", AppTableRows.ALL, "photo", "photo.png", OptionalLong.of(1),
+            new ByteArrayInputStream(new byte[1]));
 
         verify(appInstanceUsageService).touchLastUsedDate(USER_ID, APP_INSTANCE_ID);
     }
@@ -1596,7 +1599,7 @@ class AppTableExecutionFacadeTest {
 
     private AppFileUploadDTO uploadPhoto() {
         return appTableExecutionFacade.uploadFile(
-            "requests", null, "photo", "photo.png", 1, new ByteArrayInputStream(new byte[1]));
+            "requests", null, "photo", "photo.png", OptionalLong.of(1), new ByteArrayInputStream(new byte[1]));
     }
 
     private ExternalInvocationEvent captureRecordedEvent() {

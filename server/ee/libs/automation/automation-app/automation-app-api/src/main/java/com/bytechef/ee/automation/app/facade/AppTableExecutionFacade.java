@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,6 +44,6 @@ public interface AppTableExecutionFacade {
     Map<String, Object> update(String key, @Nullable AppTableRows rows, long rowId, Map<String, Object> values);
 
     AppFileUploadDTO uploadFile(
-        String key, @Nullable AppTableRows rows, String column, String name, long announcedLength,
+        String key, @Nullable AppTableRows rows, String column, String name, OptionalLong announcedLength,
         InputStream inputStream);
 }
