@@ -78,9 +78,12 @@ class AddDataTableColumnToolCallbackIntTest extends AbstractDataTableToolIntTest
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-        String columnTypes = "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK, FILE";
+        String columnTypes = "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE";
 
-        assertThat(toolDefinition.description()).contains(columnTypes, "A FILE column holds one uploaded file per row");
-        assertThat(toolDefinition.inputSchema()).contains(columnTypes);
+        assertThat(toolDefinition.description()).contains(
+            columnTypes, "A FILE column holds one uploaded file per row",
+            "A LINK column cannot be added here; the user adds it on the data table page.");
+        assertThat(toolDefinition.inputSchema()).contains(columnTypes)
+            .doesNotContain("LINK");
     }
 }

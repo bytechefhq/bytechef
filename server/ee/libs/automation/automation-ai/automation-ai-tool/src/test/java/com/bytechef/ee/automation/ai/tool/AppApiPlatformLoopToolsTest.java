@@ -518,7 +518,8 @@ class AppApiPlatformLoopToolsTest {
             toolContext(Environment.DEVELOPMENT));
 
         assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
-        assertThat(dataTableResult.message()).contains("money", "STRING", "FILE");
+        assertThat(dataTableResult.message()).contains("money", "STRING")
+            .doesNotContain("FILE", "LINK");
 
         verifyNoInteractions(workspaceDataTableFacade);
     }

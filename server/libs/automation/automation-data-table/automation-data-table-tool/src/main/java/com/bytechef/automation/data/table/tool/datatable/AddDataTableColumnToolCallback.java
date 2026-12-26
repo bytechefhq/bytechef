@@ -47,15 +47,17 @@ public class AddDataTableColumnToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "addDataTableColumn";
 
     private static final String SUPPORTED_TYPES = Arrays.stream(ColumnType.values())
+        .filter(columnType -> columnType != ColumnType.LINK)
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
 
     private static final String DESCRIPTION = """
         Add a new column to an existing data table. Supply the dataTableId (from listDataTables), a columnName,
         and a columnType. Supported types: %s. A FILE column holds one uploaded file per row, for example a photo; its
-        cells start empty and no tool can put a file into them. The column is added immediately. To rename or
-        remove a column use renameDataTableColumn or deleteDataTableColumn. The dataTableId must belong to the
-        current workspace."""
+        cells start empty and no tool can put a file into them.
+        A LINK column cannot be added here; the user adds it on the data table page.
+        The column is added immediately. To rename or remove a column use renameDataTableColumn or
+        deleteDataTableColumn. The dataTableId must belong to the current workspace."""
         .formatted(SUPPORTED_TYPES);
 
     private static final String INPUT_SCHEMA =

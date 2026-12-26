@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -130,6 +131,16 @@ class DataTableToolsTest {
 
         assertThat(jsonPropertyDescription.value()).contains(columnTypes)
             .contains("A FILE column holds one uploaded file per row");
+    }
+
+    @Test
+    void testListDataTablesDescribesTheValueOfAFileColumn() throws Exception {
+        Method method = DataTableTools.class.getMethod("listDataTables", Long.class, ToolContext.class);
+
+        Tool tool = method.getAnnotation(Tool.class);
+
+        assertThat(tool.description())
+            .contains("The value of a FILE column is {id, name, size, type, isPicture} or null.");
     }
 
     @Test

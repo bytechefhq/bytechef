@@ -63,7 +63,8 @@ public class DataTableTools {
 
     @Tool(
         description = "List the data tables of the workspace with their columns. A dataTable task's table property " +
-            "takes a table's name exactly as listed here.")
+            "takes a table's name exactly as listed here. The value of a FILE column is {id, name, size, type, " +
+            "isPicture} or null.")
     public List<DataTableSummary> listDataTables(
         @ToolParam(
             required = false,

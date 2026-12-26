@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVer
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVersionUpdateDTO.MissingInput;
 import com.bytechef.ee.automation.apiplatform.configuration.exception.ApiCollectionErrorType;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.exception.AbstractException;
@@ -81,7 +82,8 @@ public class AppApiPlatformLoopTools {
     private static final String API_PLATFORM_COMPONENT_NAME = "apiPlatform";
     private static final String API_PLATFORM_TRIGGER_TYPE = "apiPlatform/v1/newApiRequest";
     private static final String APP_API_URL_PREFIX = "/api/app/v1/api/v";
-    private static final String COLUMN_TYPES = Arrays.stream(ColumnType.values())
+    private static final String COLUMN_TYPES = AppColumnTypes.TYPES.stream()
+        .filter(columnType -> columnType != ColumnType.LINK)
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
     private static final String CREATE_API_COLLECTION_PERMISSIONS =
