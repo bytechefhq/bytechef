@@ -112,16 +112,18 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
             dataTableFile.getSizeBytes(), dataTableFile.isPicture());
     }
 
-    private void discardUpload(DataTableFile dataTableFile, boolean contentStored) {
+    private void discardUpload(DataTableFile dataTableFile) {
         try {
             dataTableFileService.markFilesDeleted(
                 dataTableFile.getDataTableId(), dataTableFile.getEnvironmentId(), List.of(dataTableFile.getId()));
-
-            if (contentStored) {
-                dataTableFileStorage.deleteFile(dataTableFile.getStorageName());
-            }
         } catch (RuntimeException runtimeException) {
-            logFailure("File {} could not be discarded: {}", dataTableFile, runtimeException);
+            logFailure("File {} could not be marked as deleted: {}", dataTableFile, runtimeException);
+        }
+
+        try {
+            dataTableFileStorage.deleteFile(dataTableFile.getStorageName());
+        } catch (RuntimeException runtimeException) {
+            logFailure("File {} could not be removed: {}", dataTableFile, runtimeException);
         }
     }
 
@@ -176,18 +178,14 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
     }
 
     private void storeContent(DataTableFile dataTableFile, byte[] content) {
-        boolean contentStored = false;
-
         try {
             FileEntry fileEntry = dataTableFileStorage.storeFile(dataTableFile.getStorageName(), content);
-
-            contentStored = true;
 
             dataTableFileService.saveStorageUrl(dataTableFile.getId(), fileEntry.getUrl());
         } catch (RuntimeException runtimeException) {
             logFailure("File {} could not be stored: {}", dataTableFile, runtimeException);
 
-            discardUpload(dataTableFile, contentStored);
+            discardUpload(dataTableFile);
 
             throw new DataTableException("The file could not be stored", DataTableErrorType.FILE_NOT_STORED);
         }

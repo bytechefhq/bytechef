@@ -16,10 +16,18 @@
 
 package com.bytechef.platform.data.table.domain;
 
+import java.util.Objects;
+
 /**
  * @author Ivica Cardic
  */
 public record NewDataTableFile(
     long dataTableId, long environmentId, String columnName, String name, String mimeType, boolean picture,
     long uploadedBy, long appInstanceId) {
+
+    public NewDataTableFile {
+        Objects.requireNonNull(columnName, "'columnName' must not be null");
+        Objects.requireNonNull(name, "'name' must not be null");
+        Objects.requireNonNull(mimeType, "'mimeType' must not be null");
+    }
 }
