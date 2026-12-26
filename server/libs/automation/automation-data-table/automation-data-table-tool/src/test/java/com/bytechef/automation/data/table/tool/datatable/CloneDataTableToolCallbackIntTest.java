@@ -26,6 +26,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -57,6 +58,28 @@ class CloneDataTableToolCallbackIntTest extends AbstractDataTableToolIntTest {
         assertThat(listRows(copyDataTableId))
             .extracting(DataTableRow::values)
             .containsExactly(Map.of("vendor", "Acme"));
+        assertThat(resultNode.has("emptyFileColumns")).isFalse();
+    }
+
+    @Test
+    void testCloningNamesTheFileColumnsThatAreEmptyInTheCopy() throws Exception {
+        long sourceDataTableId = createTable(
+            "orders",
+            List.of(
+                new ColumnSpec("vendor", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE),
+                new ColumnSpec("receipt", ColumnType.FILE)));
+
+        workspaceDataTableFacade.insertRow(sourceDataTableId, Map.of("vendor", "Acme"), ENVIRONMENT_ID);
+
+        CloneDataTableToolCallback toolCallback = new CloneDataTableToolCallback(workspaceDataTableFacade);
+
+        JsonNode resultNode = jsonMapper.readTree(toolCallback.call(cloneInput(sourceDataTableId), toolContext()));
+
+        assertThat(resultNode.get("emptyFileColumns")).isEqualTo(jsonMapper.readTree("[\"photo\", \"receipt\"]"));
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("FILE", "empty in the copy", "emptyFileColumns");
     }
 
     @Test

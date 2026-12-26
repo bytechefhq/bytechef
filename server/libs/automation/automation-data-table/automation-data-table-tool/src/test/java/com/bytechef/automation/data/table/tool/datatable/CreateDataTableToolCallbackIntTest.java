@@ -132,4 +132,21 @@ class CreateDataTableToolCallbackIntTest extends AbstractDataTableToolIntTest {
             "thread-1", 5L, DataTableArtifacts.ARTIFACT_TYPE, ToolArtifactAction.CREATED, String.valueOf(dataTableId),
             "Orders", Map.of("environmentId", ENVIRONMENT_ID));
     }
+
+    @Test
+    void testCreatesATableWithAFileColumn() throws Exception {
+        CreateDataTableToolCallback toolCallback = new CreateDataTableToolCallback(workspaceDataTableFacade);
+
+        JsonNode resultNode = jsonMapper.readTree(
+            toolCallback.call(
+                """
+                    {"baseName": "products", "columns": [{"name": "photo", "type": "FILE"}]}""",
+                toolContext()));
+
+        JsonNode dataTableIdNode = resultNode.get("dataTableId");
+
+        DataTableInfo dataTableInfo = workspaceDataTableFacade.getTable(dataTableIdNode.asLong(), ENVIRONMENT_ID);
+
+        assertThat(dataTableInfo.columns()).containsExactly(new ColumnSpec("photo", ColumnType.FILE));
+    }
 }

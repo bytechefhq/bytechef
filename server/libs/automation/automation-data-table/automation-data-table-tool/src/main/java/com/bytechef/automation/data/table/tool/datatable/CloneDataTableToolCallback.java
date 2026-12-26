@@ -25,7 +25,11 @@ import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTabl
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -44,7 +48,9 @@ public class CloneDataTableToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         Duplicate a data table (column schema + rows) under a new base name in the same environment. Pass the
         source table's dataTableId (from listDataTables) and a newBaseName for the copy. It cannot copy to
-        another environment. Returns {dataTableId, baseName} for the new table.""";
+        another environment. Files are not copied: the cells of FILE columns are empty in the copy. Returns
+        {dataTableId, baseName} for the new table, and emptyFileColumns with the names of its FILE columns when
+        it has any; tell the user about them.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -144,12 +150,22 @@ public class CloneDataTableToolCallback implements ToolCallback {
                 artifactRecorder, invocationContext, ToolArtifactAction.CREATED, newId, input.newBaseName(),
                 environmentId);
 
-            return JsonUtils.write(new CloneDataTableOutput(newId, input.newBaseName()));
+            return JsonUtils.write(
+                new CloneDataTableOutput(newId, input.newBaseName(), getFileColumnNames(tableInfo)));
         } catch (JacksonException exception) {
             return toolError("Invalid tool input: " + exception.getMessage());
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(CloneDataTableToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private static List<String> getFileColumnNames(DataTableInfo dataTableInfo) {
+        List<ColumnSpec> columnSpecs = dataTableInfo.columns();
+
+        return columnSpecs.stream()
+            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
+            .map(ColumnSpec::name)
+            .toList();
     }
 
     private String toolError(String message) {
@@ -159,6 +175,12 @@ public class CloneDataTableToolCallback implements ToolCallback {
     public record CloneDataTableInput(String dataTableId, String newBaseName) {
     }
 
-    public record CloneDataTableOutput(long dataTableId, String baseName) {
+    public record CloneDataTableOutput(
+        long dataTableId, String baseName,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> emptyFileColumns) {
+
+        public CloneDataTableOutput {
+            emptyFileColumns = List.copyOf(emptyFileColumns);
+        }
     }
 }

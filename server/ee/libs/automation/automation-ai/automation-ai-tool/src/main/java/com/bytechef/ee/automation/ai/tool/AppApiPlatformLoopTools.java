@@ -464,8 +464,10 @@ public class AppApiPlatformLoopTools {
 
     @Tool(
         description = "Create an empty DEVELOPMENT data table of the workspace with an explicit column schema. " +
-            "Column types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN. Workflow dataTable/v1/* actions take " +
-            "table = the baseName the result returns.")
+            "Column types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE. A FILE column holds one " +
+            "uploaded file per row; its cells start empty and no tool can put a file into them. An app cannot use " +
+            "FILE columns yet, so do not create one for an app. Workflow dataTable/v1/* actions take table = the " +
+            "baseName the result returns.")
     public DataTableResult createAppDataTable(
         @ToolParam(description = "A snake_case identifier for the table") String baseName,
         @ToolParam(description = "The columns of the table, at least one") List<DataTableColumnInput> columns,
@@ -803,7 +805,7 @@ public class AppApiPlatformLoopTools {
         @ToolParam(required = true, description = "A snake_case column name") @Nullable String name,
         @ToolParam(
             required = true,
-            description = "One of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN") @Nullable String type) {
+            description = "One of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE; an app cannot use FILE yet") @Nullable String type) {
     }
 
     public record DataTableResult(String status, @Nullable String message, @Nullable String baseName) {

@@ -443,8 +443,9 @@ table need with `READ` alone, or through an API endpoint whose workflow queries 
 first. The app never starts a scheduled workflow.
 
 1. Create the table with `createAppDataTable` (`baseName` in snake_case, `columns: [{name, type}]`; types `STRING`,
-   `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`, `BOOLEAN`). It refuses a `baseName` that already exists; on a re-run,
-   reuse that table.
+   `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`, `BOOLEAN`). It also accepts `FILE`, a column that holds one
+   uploaded file per row, but an app, standalone or not, can't use File columns yet: a need that names one is refused,
+   so don't create one for the app. It refuses a `baseName` that already exists; on a re-run, reuse that table.
 2. Write the scheduled workflow as a file with `"kind": "SCHEDULED"`: a schedule trigger, then
    `dataTable/v1/createRecords` or `dataTable/v1/updateRecord` with `table` = the `baseName`.
 3. With a table need, declare and fill it ([The app's needs](#the-app)) and skip step 6. With an endpoint, write the read

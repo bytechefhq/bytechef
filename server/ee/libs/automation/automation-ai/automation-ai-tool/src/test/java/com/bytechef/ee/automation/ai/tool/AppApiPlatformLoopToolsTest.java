@@ -59,6 +59,7 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +70,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -489,6 +491,24 @@ class AppApiPlatformLoopToolsTest {
         verify(workspaceDataTableFacade).createTable(
             "products", "", List.of(new ColumnSpec("photo", ColumnType.FILE)), WORKSPACE_ID,
             Environment.DEVELOPMENT.ordinal());
+    }
+
+    @Test
+    void testCreateAppDataTableDescribesFileColumnsAsClosedToApps() {
+        String description = Arrays.stream(AppApiPlatformLoopTools.class.getMethods())
+            .filter(method -> "createAppDataTable".equals(method.getName()))
+            .map(method -> method.getAnnotation(Tool.class))
+            .map(Tool::description)
+            .findFirst()
+            .orElseThrow();
+
+        String[] columnTypes = Arrays.stream(ColumnType.values())
+            .filter(columnType -> columnType != ColumnType.LINK)
+            .map(ColumnType::name)
+            .toArray(String[]::new);
+
+        assertThat(description).contains(columnTypes)
+            .contains("A FILE column holds one uploaded file per row", "An app cannot use FILE columns yet");
     }
 
     @Test

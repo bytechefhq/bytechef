@@ -23,6 +23,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
@@ -64,6 +65,7 @@ public class AggregateDataTableToolCallback implements ToolCallback {
         that require totals, averages, distributions, or groupings.
 
         - groupBy (optional): column name to group results by. Omit for a single-row overall result.
+          A FILE column cannot be grouped.
         - aggregations: list of {column, fn} objects where fn is one of: sum, avg, count, min, max.
           For count-all, set column to "*".
 
@@ -202,6 +204,12 @@ public class AggregateDataTableToolCallback implements ToolCallback {
                 return toolError(unknownColumnsError);
             }
 
+            String fileGroupError = getFileGroupError(dataTableInfo, groupBy);
+
+            if (fileGroupError != null) {
+                return toolError(fileGroupError);
+            }
+
             List<DataTableRow> rows =
                 workspaceDataTableFacade.listRows(dataTableId, MAX_ROW_LIMIT, 0, environmentId);
 
@@ -230,6 +238,18 @@ public class AggregateDataTableToolCallback implements ToolCallback {
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(AggregateDataTableToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private static @Nullable String getFileGroupError(DataTableInfo dataTableInfo, @Nullable String groupBy) {
+        List<ColumnSpec> columnSpecs = dataTableInfo.columns();
+
+        return columnSpecs.stream()
+            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
+            .map(ColumnSpec::name)
+            .filter(columnName -> columnName.equalsIgnoreCase(groupBy))
+            .map("Column '%s' holds files and cannot be grouped"::formatted)
+            .findFirst()
+            .orElse(null);
     }
 
     private static @Nullable String getUnknownColumnsError(

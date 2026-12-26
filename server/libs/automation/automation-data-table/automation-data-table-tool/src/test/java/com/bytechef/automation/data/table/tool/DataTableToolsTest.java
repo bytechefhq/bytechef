@@ -33,7 +33,10 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import java.lang.reflect.Method;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -107,10 +110,26 @@ class DataTableToolsTest {
 
         assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", badColumns, null, null, toolContext))
             .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("Unknown column type 'MONEY'");
+            .hasMessageContaining("Unknown column type 'MONEY'")
+            .hasMessageContaining("Use STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE");
 
         verify(workspaceDataTableFacade, never()).createTable(anyString(), anyString(), anyList(), anyLong(),
             anyLong());
+    }
+
+    @Test
+    void testColumnTypeDescriptionNamesEveryTypeOfANewTable() throws Exception {
+        Method accessor = DataTableTools.DataTableColumn.class.getMethod("type");
+
+        JsonPropertyDescription jsonPropertyDescription = accessor.getAnnotation(JsonPropertyDescription.class);
+
+        String[] columnTypes = Arrays.stream(ColumnType.values())
+            .filter(columnType -> columnType != ColumnType.LINK)
+            .map(ColumnType::name)
+            .toArray(String[]::new);
+
+        assertThat(jsonPropertyDescription.value()).contains(columnTypes)
+            .contains("A FILE column holds one uploaded file per row");
     }
 
     @Test

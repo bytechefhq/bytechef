@@ -94,6 +94,23 @@ class ListDataTablesToolCallbackTest {
             .description()).contains("linksTo");
     }
 
+    @Test
+    void testExplainsTheValueOfAFileColumn() throws Exception {
+        when(workspaceDataTableFacade.listTables(1L, 0L)).thenReturn(
+            List.of(newDataTableInfo(5L, "products", new ColumnSpec("photo", ColumnType.FILE))));
+
+        ListDataTablesToolCallback toolCallback = new ListDataTablesToolCallback(workspaceDataTableFacade);
+
+        JsonNode resultNode = jsonMapper.readTree(toolCallback.call("{}", newToolContext()));
+
+        assertThat(resultNode.at("/0/columns/0")).isEqualTo(
+            jsonMapper.readTree("{\"name\":\"photo\",\"type\":\"FILE\"}"));
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("FILE", "{id, name, size, type, isPicture}", "null");
+    }
+
     private static DataTableInfo newDataTableInfo(long id, String name, ColumnSpec... columnSpecs) {
         return new DataTableInfo(id, name, 1L, null, List.of(columnSpecs), Instant.EPOCH);
     }

@@ -46,7 +46,8 @@ public class UpdateDataTableRowToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         Update an existing row in a data table. Supply the dataTableId (from listDataTables), the
         rowId of the row to update, and a values object with the columns to change (only provided
-        columns are updated). The row is updated immediately. The dataTableId must belong to the
+        columns are updated). In a FILE column null removes the file, which cannot be undone;
+        a file cannot be set. The row is updated immediately. The dataTableId must belong to the
         current workspace.""";
 
     private static final String INPUT_SCHEMA =

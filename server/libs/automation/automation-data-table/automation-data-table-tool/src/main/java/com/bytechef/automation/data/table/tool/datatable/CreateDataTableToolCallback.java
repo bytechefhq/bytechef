@@ -29,6 +29,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
@@ -41,16 +42,26 @@ import tools.jackson.core.JacksonException;
 /**
  * @author Ivica Cardic
  */
+@SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")
 public class CreateDataTableToolCallback implements ToolCallback {
 
     private static final String TOOL_NAME = "createDataTable";
 
+    private static final List<String> SUPPORTED_TYPE_NAMES = Arrays.stream(ColumnType.values())
+        .filter(columnType -> columnType != ColumnType.LINK)
+        .map(ColumnType::name)
+        .toList();
+
+    private static final String SUPPORTED_TYPES = String.join(", ", SUPPORTED_TYPE_NAMES);
+
     private static final String DESCRIPTION = """
         Create a new, EMPTY data table with an explicit column schema, for example as the storage target of a
         workflow. Supply baseName (snake_case identifier) and a columns array of {name, type}; supported
-        types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN. NEVER insert placeholder rows to establish a
-        schema. Use createDataTableFromCsv only when the user provides actual CSV data to import. Returns the
-        created table's id, base name, and column schema.""";
+        types: %s. A FILE column holds one uploaded file per row, for example a photo; its cells start empty and
+        no tool can put a file into them. NEVER insert placeholder rows to establish a schema. Use
+        createDataTableFromCsv only when the user provides actual CSV data to import. Returns the created table's
+        id, base name, and column schema."""
+        .formatted(SUPPORTED_TYPES);
 
     private static final String INPUT_SCHEMA =
         """
@@ -68,7 +79,7 @@ public class CreateDataTableToolCallback implements ToolCallback {
                                 "name": {"type": "string", "description": "Snake_case column name"},
                                 "type": {
                                     "type": "string",
-                                    "enum": ["STRING", "NUMBER", "INTEGER", "DATE", "DATE_TIME", "BOOLEAN"],
+                                    "enum": ["%s"],
                                     "description": "Column type"
                                 }
                             },
@@ -78,7 +89,7 @@ public class CreateDataTableToolCallback implements ToolCallback {
                     }
                 },
                 "required": ["baseName", "columns"]
-            }""";
+            }""".formatted(String.join("\", \"", SUPPORTED_TYPE_NAMES));
 
     private final WorkspaceDataTableFacade workspaceDataTableFacade;
     private final @Nullable ToolArtifactRecorder artifactRecorder;
@@ -176,7 +187,7 @@ public class CreateDataTableToolCallback implements ToolCallback {
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException(
                     "Unsupported column type '" + column.type() + "' for column '" + column.name()
-                        + "'; supported types: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
+                        + "'; supported types: " + SUPPORTED_TYPES);
             }
 
             String columnName = column.name();

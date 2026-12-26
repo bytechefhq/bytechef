@@ -23,6 +23,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -69,5 +70,17 @@ class AddDataTableColumnToolCallbackIntTest extends AbstractDataTableToolIntTest
 
         assertThat(dataTableInfo.columns()).containsExactly(
             new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+    }
+
+    @Test
+    void testExplainsFileColumnsAndNamesTheSameTypesEverywhere() {
+        AddDataTableColumnToolCallback toolCallback = new AddDataTableColumnToolCallback(workspaceDataTableFacade);
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        String columnTypes = "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK, FILE";
+
+        assertThat(toolDefinition.description()).contains(columnTypes, "A FILE column holds one uploaded file per row");
+        assertThat(toolDefinition.inputSchema()).contains(columnTypes);
     }
 }

@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -43,6 +44,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DataTableTools {
+
+    private static final String SUPPORTED_TYPES = Arrays.stream(ColumnType.values())
+        .filter(columnType -> columnType != ColumnType.LINK)
+        .map(ColumnType::name)
+        .collect(Collectors.joining(", "));
 
     private final ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider;
     private final WorkspaceFacade workspaceFacade;
@@ -148,8 +154,7 @@ public class DataTableTools {
             .filter(knownType -> columnTypeName.equals(knownType.name()))
             .findFirst()
             .orElseThrow(() -> new ExecutionException(
-                "Unknown column type '" + dataTableColumn.type() + "'. Use STRING, NUMBER, INTEGER, DATE, DATE_TIME " +
-                    "or BOOLEAN.",
+                "Unknown column type '" + dataTableColumn.type() + "'. Use " + SUPPORTED_TYPES + ".",
                 WorkspaceDataTableErrorType.CREATE_DATA_TABLE));
 
         return new ColumnSpec(dataTableColumn.name()
@@ -198,7 +203,9 @@ public class DataTableTools {
     @SuppressFBWarnings("EI")
     public record DataTableColumn(
         @JsonPropertyDescription("The column name") String name,
-        @JsonPropertyDescription("STRING, NUMBER, INTEGER, DATE, DATE_TIME or BOOLEAN; STRING when omitted") @Nullable String type) {
+        @JsonPropertyDescription("STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or FILE; STRING when omitted. " +
+            "A FILE column holds one uploaded file per row; its cells start empty and no tool can put a file into " +
+            "them") @Nullable String type) {
     }
 
     @SuppressFBWarnings("EI")

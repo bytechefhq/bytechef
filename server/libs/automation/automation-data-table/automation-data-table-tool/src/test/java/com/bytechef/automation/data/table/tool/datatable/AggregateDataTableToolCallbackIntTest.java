@@ -86,6 +86,20 @@ class AggregateDataTableToolCallbackIntTest extends AbstractDataTableToolIntTest
     }
 
     @Test
+    void testCallRefusesToGroupByAFileColumn() throws Exception {
+        long dataTableId = createTable(
+            "products", List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)));
+
+        insertRows(dataTableId, Map.of("title", "Plum"));
+
+        JsonNode resultNode = aggregate(dataTableId, "Photo", aggregation("*", "count"));
+
+        JsonNode errorNode = resultNode.get("error");
+
+        assertThat(errorNode.asString()).isEqualTo("Column 'photo' holds files and cannot be grouped");
+    }
+
+    @Test
     void testCallMatchesColumnsRegardlessOfCase() throws Exception {
         long dataTableId = createTable("sales", COLUMN_SPECS);
 

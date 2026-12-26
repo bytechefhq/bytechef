@@ -52,8 +52,10 @@ public class AddDataTableColumnToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Add a new column to an existing data table. Supply the dataTableId (from listDataTables), a columnName,
-        and a columnType. Supported types: %s. The column is added immediately. To rename or remove a column use
-        renameDataTableColumn or deleteDataTableColumn. The dataTableId must belong to the current workspace."""
+        and a columnType. Supported types: %s. A FILE column holds one uploaded file per row, for example a photo; its
+        cells start empty and no tool can put a file into them. The column is added immediately. To rename or
+        remove a column use renameDataTableColumn or deleteDataTableColumn. The dataTableId must belong to the
+        current workspace."""
         .formatted(SUPPORTED_TYPES);
 
     private static final String INPUT_SCHEMA =
@@ -63,10 +65,10 @@ public class AddDataTableColumnToolCallback implements ToolCallback {
                 "properties": {
                     "dataTableId": {"type": "string", "description": "Data table id obtained from listDataTables"},
                     "columnName": {"type": "string", "description": "Name of the new column to add"},
-                    "columnType": {"type": "string", "description": "Column type: STRING, NUMBER, INTEGER, DATE, DATE_TIME, or BOOLEAN"}
+                    "columnType": {"type": "string", "description": "Column type: %s"}
                 },
                 "required": ["dataTableId", "columnName", "columnType"]
-            }""";
+            }""".formatted(SUPPORTED_TYPES);
 
     private final WorkspaceDataTableFacade workspaceDataTableFacade;
     private final @Nullable ToolArtifactRecorder artifactRecorder;
