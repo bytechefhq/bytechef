@@ -32,7 +32,6 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
@@ -45,6 +44,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.security.AppUserAuthenticator;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -156,6 +156,9 @@ class ByteChefAppCallApiControllerIntTest {
 
     @MockitoBean
     private AppInstanceService appInstanceService;
+
+    @MockitoBean
+    private AppProjectAccess appProjectAccess;
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -1072,7 +1075,10 @@ class ByteChefAppCallApiControllerIntTest {
         appInstance.setEnvironment(Environment.PRODUCTION);
         appInstance.setHostingTarget(hostingTarget);
         appInstance.setId(id);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
         appInstance.setWorkspaceId(7L);
 
         return appInstance;

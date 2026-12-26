@@ -123,8 +123,6 @@ const KnowledgeBases2 = lazy(() => import('@/pages/automation/knowledge-bases2/K
 const KnowledgeBase2 = lazy(() => import('@/pages/automation/knowledge-bases2/KnowledgeBase2'));
 const McpServer = lazy(() => import('@/pages/settings/platform/mcp-server/McpServer'));
 const AppDetail = lazy(() => import('@/pages/automation/apps/App'));
-const AppInstanceDetail = lazy(() => import('@/pages/automation/apps/AppInstance'));
-const Apps = lazy(() => import('@/pages/automation/apps/Apps'));
 const A2aServers = lazy(() => import('@/pages/automation/a2a-servers/A2aServers'));
 const A2aServers2 = lazy(() => import('@/pages/automation/a2a-servers2/A2aServers2'));
 const McpServers = lazy(() => import('@/pages/automation/mcp-servers/McpServers'));
@@ -1202,6 +1200,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper>
+                                                    <AppDetail />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'projects/:projectId/apps/:appId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <PrebuiltTemplatesRoute>
                                                 <LazyLoadWrapper>
                                                     <ProjectTemplates />
@@ -1612,18 +1622,6 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <Apps />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'apps',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <LazyLoadWrapper>
                                                 <AssetFiles />
                                             </LazyLoadWrapper>
@@ -1631,30 +1629,6 @@ export const getRouter = (queryClient: QueryClient) =>
                                     ),
                                     loader: redirectWhenAssetFilesDisabled,
                                     path: 'asset-files/:fileId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <AppDetail />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'apps/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <AppInstanceDetail />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'apps/instances/:id',
                                 },
                                 {
                                     element: (

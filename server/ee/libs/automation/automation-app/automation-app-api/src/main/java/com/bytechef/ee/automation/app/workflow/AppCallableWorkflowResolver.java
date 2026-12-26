@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.workflow;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -24,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 public interface AppCallableWorkflowResolver {
 
     List<BindableWorkflow> getBindableWorkflows(long workspaceId, Environment environment);
+
+    CallableWorkflow getCallableWorkflow(long workspaceId, Environment environment, WorkflowReach workflowReach);
 
     Optional<CallableWorkflow> resolve(
         long workspaceId, Environment environment, long projectDeploymentId, String workflowUuid);

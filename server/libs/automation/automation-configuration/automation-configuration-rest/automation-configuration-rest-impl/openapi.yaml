@@ -636,6 +636,11 @@ paths:
             schema:
               type: object
               properties:
+                acknowledgedContentKeys:
+                  description: "The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have."
+                  type: "array"
+                  items:
+                    type: "string"
                 description:
                   description: The description of a project version.
                   type: "string"
@@ -1422,6 +1427,10 @@ components:
               items:
                 type: "integer"
                 format: "int64"
+            publishable:
+              description: "If the project's draft version has something to publish: a workflow or other content, such as an accepted app."
+              type: "boolean"
+              readOnly: true
             tags:
               type: "array"
               items:

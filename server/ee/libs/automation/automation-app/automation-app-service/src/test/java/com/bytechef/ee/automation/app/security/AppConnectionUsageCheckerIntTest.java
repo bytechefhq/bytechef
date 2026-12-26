@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,12 +20,15 @@ import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.repository.AppConnectionRepository;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
 import com.bytechef.ee.automation.app.repository.AppRepository;
@@ -51,7 +55,6 @@ import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -74,10 +77,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -109,6 +114,9 @@ import tools.jackson.databind.ObjectMapper;
 class AppConnectionUsageCheckerIntTest {
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private AppConnectionRepository appConnectionRepository;
 
     @Autowired
@@ -116,6 +124,9 @@ class AppConnectionUsageCheckerIntTest {
 
     @Autowired
     private AppInstanceRepository appInstanceRepository;
+
+    @MockitoBean
+    private AppProjectAccess appProjectAccess;
 
     @Autowired
     private AppRepository appRepository;
@@ -128,6 +139,11 @@ class AppConnectionUsageCheckerIntTest {
 
     @Autowired
     private ObjectProvider<ConnectionUsageChecker> connectionUsageCheckerProvider;
+
+    @BeforeEach
+    void beforeEach() {
+        when(appProjectAccess.isAppInstanceAccessible(any())).thenReturn(true);
+    }
 
     @AfterEach
     void afterEach() {
@@ -151,6 +167,21 @@ class AppConnectionUsageCheckerIntTest {
                 .containsExactlyInAnyOrder(
                     "app 'crm-dashboard' instance 'Production' (binding 'sales-slack')",
                     "app 'support-portal' instance 'Production' (binding 'alerts')");
+        }
+
+        @Test
+        void testDescribeUsagesNamesNothingOfAnAppWhoseProjectTheCallerCannotSee() {
+            long connectionId = saveConnection("slack");
+
+            saveBinding(saveAppInstance("crm-dashboard", AppStatus.ACTIVE), connectionId, "sales-slack");
+            saveBinding(saveAppInstance("secret-app", AppStatus.ACTIVE), connectionId, "secret-key");
+            saveBinding(saveAppInstance("other-secret-app", AppStatus.ACTIVE), connectionId, "secret-key");
+
+            hideAllAppsExcept("crm-dashboard");
+
+            assertThat(appConnectionUsageChecker.describeUsages(connectionId))
+                .containsExactlyInAnyOrder(
+                    "app 'crm-dashboard' instance 'Production' (binding 'sales-slack')", "an app you cannot access");
         }
 
         @Test
@@ -215,6 +246,23 @@ class AppConnectionUsageCheckerIntTest {
         void testTheRealCheckerIsTheRegisteredConnectionUsageChecker() {
             assertThat(connectionUsageCheckerProvider.orderedStream()
                 .toList()).containsExactly(appConnectionUsageChecker);
+        }
+
+        @Test
+        void testDeleteIsRefusedWithoutNamesWhileAHiddenAppBindsTheConnection() {
+            long connectionId = saveConnection("slack");
+
+            saveBinding(saveAppInstance("secret-app", AppStatus.ACTIVE), connectionId, "secret-key");
+
+            hideAllAppsExcept("crm-dashboard");
+
+            assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+                .isInstanceOfSatisfying(ConfigurationException.class, exception -> assertThat(
+                    exception.getErrorKey()).isEqualTo(ConnectionErrorType.CONNECTION_IS_USED.getErrorKey()))
+                .hasMessageContaining("is used by an app you cannot access")
+                .hasMessageNotContainingAny("secret", "Production");
+
+            assertThat(connectionRepository.findById(connectionId)).isPresent();
         }
 
         @Test
@@ -288,10 +336,9 @@ class AppConnectionUsageCheckerIntTest {
         app.setUuid(UUID.randomUUID()
             .toString());
         app.setName(name);
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
         app.setStatus(status);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         App savedApp = appRepository.save(app);
 
@@ -302,7 +349,6 @@ class AppConnectionUsageCheckerIntTest {
             .replace("-", "")
             .repeat(2);
 
-        appInstance.setLineageUuid(UUID.randomUUID());
         appInstance.setUuid(UUID.randomUUID()
             .toString());
         appInstance.setAppId(savedApp.getId());
@@ -310,12 +356,27 @@ class AppConnectionUsageCheckerIntTest {
         appInstance.setWorkspaceId(1L);
         appInstance.setOwnerUserId(1L);
         appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(
+            AppTestFixture.insertProjectDeployment(jdbcTemplate, 1L, Environment.PRODUCTION, "Production"));
         appInstance.setHostingTarget(AppHostingTarget.VERCEL);
         appInstance.setSecretKeyHash(secretKeyHash);
         appInstance.setSecretKeyHint(secretKeyHash.substring(0, 8));
 
         return appInstanceRepository.save(appInstance);
+    }
+
+    private void hideAllAppsExcept(String appName) {
+        when(appProjectAccess.isAppInstanceAccessible(any())).thenAnswer(invocation -> {
+            AppInstance appInstance = invocation.getArgument(0);
+
+            return appRepository.findById(appInstance.getAppId())
+                .map(App::getName)
+                .filter(appName::equals)
+                .isPresent();
+        });
     }
 
     private AppConnection saveBinding(AppInstance appInstance, long connectionId, String bindingKey) {
@@ -324,6 +385,10 @@ class AppConnectionUsageCheckerIntTest {
         appConnection.setAppInstanceId(appInstance.getId());
         appConnection.setConnectionId(connectionId);
         appConnection.setBindingKey(bindingKey);
+
+        ConnectionNeed need = new ConnectionNeed("salesforce", 1, List.of(), List.of(), false, List.of());
+
+        appConnection.setNeed(JsonUtils.write(need), AppNeedRules.hash(need));
 
         return appConnectionRepository.save(appConnection);
     }

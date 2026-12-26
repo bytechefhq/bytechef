@@ -25,12 +25,16 @@ interface ProjectItemProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    appCount?: number;
+    appsActions?: ReactNode;
+    appsContent?: ReactNode;
     dataSyncCount: number;
     dataSyncsActions?: ReactNode;
     dataSyncsContent: ReactNode;
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     firstAgentPath?: string;
+    firstAppPath?: string;
     firstDataSyncPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
@@ -44,12 +48,16 @@ const ProjectListItem = ({
     agentCount,
     agentsActions,
     agentsContent,
+    appCount,
+    appsActions,
+    appsContent,
     dataSyncCount,
     dataSyncsActions,
     dataSyncsContent,
     defaultTab = 'workflows',
     deploymentsContent,
     firstAgentPath,
+    firstAppPath,
     firstDataSyncPath,
     onTabChange,
     project,
@@ -78,7 +86,7 @@ const ProjectListItem = ({
         ? javaCodeWorkflow
             ? undefined
             : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}?${searchParams}`
-        : firstAgentPath || firstDataSyncPath;
+        : firstAgentPath || firstDataSyncPath || firstAppPath;
 
     const handleProjectListItemClick = useCallback(
         (event: MouseEvent) => {
@@ -311,6 +319,10 @@ const ProjectListItem = ({
                             <div onClick={(event) => event.stopPropagation()} role="presentation">
                                 {agentsActions}
                             </div>
+                        ) : activeTab === 'apps' ? (
+                            <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                {appsActions}
+                            </div>
                         ) : activeTab === 'dataSyncs' ? (
                             <div onClick={(event) => event.stopPropagation()} role="presentation">
                                 {dataSyncsActions}
@@ -322,6 +334,8 @@ const ProjectListItem = ({
                     activeTab={activeTab ?? defaultTab}
                     agentCount={agentCount}
                     agentsContent={agentsContent}
+                    appCount={appCount}
+                    appsContent={appsContent}
                     dataSyncCount={dataSyncCount}
                     dataSyncsContent={dataSyncsContent}
                     deploymentsContent={deploymentsContent}

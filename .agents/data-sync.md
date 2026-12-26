@@ -65,10 +65,10 @@ reverse. `createDataSync`, `importDataSync` and `copyProjectDataSyncs` need `DAT
 workspace plus `WORKFLOW_CREATE` on the target project. Both are checked on the facade methods, because
 `ProjectWorkflowService.addWorkflow` carries no check; with a `null` `projectId` only `DATA_SYNC_CREATE`
 applies. `DATA_SYNC_PUBLISH` gates `prepareProjectPublish(projectId)`, called by the pre-listener only for
-projects that contain syncs, so publishing such a project needs `WORKFLOW_EDIT` and `DEPLOYMENT_PUSH` (on
+projects that contain syncs, so publishing such a project needs `WORKFLOW_EDIT` and `PROJECT_PUBLISH` (on
 `ProjectFacadeImpl.publishProject`) plus `DATA_SYNC_PUBLISH`; publishing any other project is unaffected.
 There is no per-sync visibility: a sync is listed and opened under its workspace. `runDataSyncDeployment`
-needs `DATA_SYNC_EDIT` on the sync and, through `createProjectDeploymentWorkflowJob`, `DEPLOYMENT_PUSH` on the
+needs `DATA_SYNC_EDIT` on the sync and, through `createProjectDeploymentWorkflowJob`, `DEPLOYMENT_EDIT` on the
 deployment.
 
 ## Facade surface

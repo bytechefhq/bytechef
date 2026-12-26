@@ -10,7 +10,6 @@ package com.bytechef.ee.automation.app.dto;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -21,9 +20,8 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The management view of an app instance with a read-only summary of its app. It never carries the secret key hash,
- * only the hint (the key's last characters). An instance seen from the app's owning workspace when it lives in another
- * workspace is a {@link ForeignAppInstanceDTO} instead.
+ * The management view of an app in a project deployment, or of an app's preview, with a read-only summary of its app.
+ * It never carries the secret key hash, only the hint (the key's last characters).
  *
  * @version ee
  *
@@ -32,7 +30,8 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record AppInstanceDTO(
     long id, String uuid, AppSummary app, long workspaceId, Environment environment, String name, long ownerUserId,
-    AppInstanceStatus status, ResourceVisibility visibility, AppHostingTarget hostingTarget, @Nullable String url,
+    @Nullable Long projectDeploymentId, boolean enabled, boolean inVersion, @Nullable Integer projectVersion,
+    ResourceVisibility visibility, AppHostingTarget hostingTarget, @Nullable String url,
     @Nullable String secretKeyHint, @Nullable Instant secretKeyLastUsedDate, AppUserAuthMode userAuthMode,
     Map<String, ?> configuration, @Nullable Long currentAppDeploymentId, @Nullable Long deploymentConnectionId,
     Map<String, ?> deploymentSettings, String createdBy, Instant createdDate,
@@ -42,7 +41,9 @@ public record AppInstanceDTO(
     public static AppInstanceDTO of(App app, AppInstance appInstance) {
         return new AppInstanceDTO(
             appInstance.getId(), appInstance.getUuid(), AppSummary.of(app), appInstance.getWorkspaceId(),
-            appInstance.getEnvironment(), appInstance.getName(), appInstance.getOwnerUserId(), appInstance.getStatus(),
+            appInstance.getEnvironment(), appInstance.getName(), appInstance.getOwnerUserId(),
+            appInstance.getProjectDeploymentId(), appInstance.isEnabled(), appInstance.isInVersion(),
+            appInstance.getProjectVersion(),
             appInstance.getVisibility(), appInstance.getHostingTarget(), appInstance.getUrl(),
             appInstance.getSecretKeyHint(), appInstance.getSecretKeyLastUsedDate(), appInstance.getUserAuthMode(),
             appInstance.getConfiguration(), appInstance.getCurrentAppDeploymentId(),

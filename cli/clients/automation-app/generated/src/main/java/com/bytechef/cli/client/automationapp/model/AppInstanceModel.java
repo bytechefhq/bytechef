@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
 import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
-import com.bytechef.cli.client.automationapp.model.AppInstanceStatusModel;
 import com.bytechef.cli.client.automationapp.model.AppStatusModel;
 import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
 import com.bytechef.cli.client.automationapp.model.AppVisibilityModel;
@@ -48,7 +47,10 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   AppInstanceModel.JSON_PROPERTY_ENVIRONMENT,
   AppInstanceModel.JSON_PROPERTY_NAME,
   AppInstanceModel.JSON_PROPERTY_OWNER_USER_ID,
-  AppInstanceModel.JSON_PROPERTY_STATUS,
+  AppInstanceModel.JSON_PROPERTY_PROJECT_DEPLOYMENT_ID,
+  AppInstanceModel.JSON_PROPERTY_ENABLED,
+  AppInstanceModel.JSON_PROPERTY_IN_VERSION,
+  AppInstanceModel.JSON_PROPERTY_PROJECT_VERSION,
   AppInstanceModel.JSON_PROPERTY_VISIBILITY,
   AppInstanceModel.JSON_PROPERTY_HOSTING_TARGET,
   AppInstanceModel.JSON_PROPERTY_URL,
@@ -107,9 +109,21 @@ public class AppInstanceModel {
   @jakarta.annotation.Nullable
   private Long ownerUserId;
 
-  public static final String JSON_PROPERTY_STATUS = "status";
+  public static final String JSON_PROPERTY_PROJECT_DEPLOYMENT_ID = "projectDeploymentId";
   @jakarta.annotation.Nullable
-  private AppInstanceStatusModel status;
+  private Long projectDeploymentId;
+
+  public static final String JSON_PROPERTY_ENABLED = "enabled";
+  @jakarta.annotation.Nullable
+  private Boolean enabled;
+
+  public static final String JSON_PROPERTY_IN_VERSION = "inVersion";
+  @jakarta.annotation.Nullable
+  private Boolean inVersion;
+
+  public static final String JSON_PROPERTY_PROJECT_VERSION = "projectVersion";
+  @jakarta.annotation.Nullable
+  private Integer projectVersion;
 
   public static final String JSON_PROPERTY_VISIBILITY = "visibility";
   @jakarta.annotation.Nullable
@@ -414,27 +428,99 @@ public class AppInstanceModel {
   }
 
 
-  public AppInstanceModel status(@jakarta.annotation.Nullable AppInstanceStatusModel status) {
-    this.status = status;
+  public AppInstanceModel projectDeploymentId(@jakarta.annotation.Nullable Long projectDeploymentId) {
+    this.projectDeploymentId = projectDeploymentId;
     return this;
   }
 
   /**
-   * Get status
-   * @return status
+   * The project deployment the app is in.
+   * @return projectDeploymentId
    */
   @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_STATUS, required = false)
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_DEPLOYMENT_ID, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public AppInstanceStatusModel getStatus() {
-    return status;
+  public Long getProjectDeploymentId() {
+    return projectDeploymentId;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_STATUS, required = false)
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_DEPLOYMENT_ID, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setStatus(@jakarta.annotation.Nullable AppInstanceStatusModel status) {
-    this.status = status;
+  public void setProjectDeploymentId(@jakarta.annotation.Nullable Long projectDeploymentId) {
+    this.projectDeploymentId = projectDeploymentId;
+  }
+
+
+  public AppInstanceModel enabled(@jakarta.annotation.Nullable Boolean enabled) {
+    this.enabled = enabled;
+    return this;
+  }
+
+  /**
+   * Whether the app is switched on in its project deployment.
+   * @return enabled
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_ENABLED, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Boolean getEnabled() {
+    return enabled;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_ENABLED, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setEnabled(@jakarta.annotation.Nullable Boolean enabled) {
+    this.enabled = enabled;
+  }
+
+
+  public AppInstanceModel inVersion(@jakarta.annotation.Nullable Boolean inVersion) {
+    this.inVersion = inVersion;
+    return this;
+  }
+
+  /**
+   * Whether the version the project deployment is on has the app.
+   * @return inVersion
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_IN_VERSION, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Boolean getInVersion() {
+    return inVersion;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_IN_VERSION, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setInVersion(@jakarta.annotation.Nullable Boolean inVersion) {
+    this.inVersion = inVersion;
+  }
+
+
+  public AppInstanceModel projectVersion(@jakarta.annotation.Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
+    return this;
+  }
+
+  /**
+   * The project version the instance runs.
+   * @return projectVersion
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_VERSION, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Integer getProjectVersion() {
+    return projectVersion;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_VERSION, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setProjectVersion(@jakarta.annotation.Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
   }
 
 
@@ -836,7 +922,10 @@ public class AppInstanceModel {
         Objects.equals(this.environment, appInstance.environment) &&
         Objects.equals(this.name, appInstance.name) &&
         Objects.equals(this.ownerUserId, appInstance.ownerUserId) &&
-        Objects.equals(this.status, appInstance.status) &&
+        Objects.equals(this.projectDeploymentId, appInstance.projectDeploymentId) &&
+        Objects.equals(this.enabled, appInstance.enabled) &&
+        Objects.equals(this.inVersion, appInstance.inVersion) &&
+        Objects.equals(this.projectVersion, appInstance.projectVersion) &&
         Objects.equals(this.visibility, appInstance.visibility) &&
         Objects.equals(this.hostingTarget, appInstance.hostingTarget) &&
         Objects.equals(this.url, appInstance.url) &&
@@ -856,7 +945,7 @@ public class AppInstanceModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, uuid, appId, appName, appHasIcon, appStatus, workspaceId, environment, name, ownerUserId, status, visibility, hostingTarget, url, secretKeyHint, secretKeyLastUsedDate, userAuthMode, _configuration, currentAppDeploymentId, deploymentConnectionId, deploymentSettings, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
+    return Objects.hash(id, uuid, appId, appName, appHasIcon, appStatus, workspaceId, environment, name, ownerUserId, projectDeploymentId, enabled, inVersion, projectVersion, visibility, hostingTarget, url, secretKeyHint, secretKeyLastUsedDate, userAuthMode, _configuration, currentAppDeploymentId, deploymentConnectionId, deploymentSettings, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
   }
 
   @Override
@@ -873,7 +962,10 @@ public class AppInstanceModel {
     sb.append("    environment: ").append(toIndentedString(environment)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    ownerUserId: ").append(toIndentedString(ownerUserId)).append("\n");
-    sb.append("    status: ").append(toIndentedString(status)).append("\n");
+    sb.append("    projectDeploymentId: ").append(toIndentedString(projectDeploymentId)).append("\n");
+    sb.append("    enabled: ").append(toIndentedString(enabled)).append("\n");
+    sb.append("    inVersion: ").append(toIndentedString(inVersion)).append("\n");
+    sb.append("    projectVersion: ").append(toIndentedString(projectVersion)).append("\n");
     sb.append("    visibility: ").append(toIndentedString(visibility)).append("\n");
     sb.append("    hostingTarget: ").append(toIndentedString(hostingTarget)).append("\n");
     sb.append("    url: ").append(toIndentedString(url)).append("\n");

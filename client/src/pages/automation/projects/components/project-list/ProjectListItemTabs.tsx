@@ -2,13 +2,15 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import BetaBadge from '@/shared/components/BetaBadge';
 import {ReactNode} from 'react';
 
-export type ProjectListItemTabType = 'agents' | 'dataSyncs' | 'deployments' | 'workflows';
+export type ProjectListItemTabType = 'agents' | 'apps' | 'dataSyncs' | 'deployments' | 'workflows';
 
 interface ProjectListItemTabsProps {
     actions?: ReactNode;
     activeTab: ProjectListItemTabType;
     agentCount?: number;
     agentsContent?: ReactNode;
+    appCount?: number;
+    appsContent?: ReactNode;
     dataSyncCount?: number;
     dataSyncsContent?: ReactNode;
     deploymentsContent: ReactNode;
@@ -22,6 +24,8 @@ const ProjectListItemTabs = ({
     activeTab,
     agentCount,
     agentsContent,
+    appCount,
+    appsContent,
     dataSyncCount,
     dataSyncsContent,
     deploymentsContent,
@@ -52,6 +56,8 @@ const ProjectListItemTabs = ({
                     </TabsTrigger>
                 )}
 
+                {appCount !== undefined && <TabsTrigger value="apps">{`Apps (${appCount})`}</TabsTrigger>}
+
                 <TabsTrigger value="deployments">Deployments</TabsTrigger>
             </TabsList>
 
@@ -71,6 +77,12 @@ const ProjectListItemTabs = ({
         {dataSyncCount !== undefined && (
             <TabsContent className="pt-2" value="dataSyncs">
                 {dataSyncsContent}
+            </TabsContent>
+        )}
+
+        {appCount !== undefined && (
+            <TabsContent className="pt-2" value="apps">
+                {appsContent}
             </TabsContent>
         )}
 

@@ -7,37 +7,29 @@ import {
     DialogFooter,
     DialogHeader,
     DialogMain,
-    DialogTrigger,
 } from '@/components/Dialog';
 import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
-import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
 import AppUserAuthModeSelect from '@/pages/automation/apps/components/AppUserAuthModeSelect';
 import {HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
-import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
     AppHostingTarget,
     AppInstance,
     AppUserAuthMode,
-    useCreateAppInstanceMutation,
     useUpdateAppInstanceMutation,
     useUpdateAppInstanceUserAuthMutation,
 } from '@/shared/middleware/graphql';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {ReactNode, useEffect, useMemo, useState} from 'react';
+import {useMemo} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {z} from 'zod';
 
 const HTTP_PROTOCOL_PATTERN = /^https?$/;
 
 const formSchema = z.object({
-    environmentId: z.string().min(1, 'Environment is required'),
     hostingTarget: z.enum(AppHostingTarget),
-    name: z.string().min(1, 'Name is required').max(256, 'Name cannot be longer than 256 characters'),
     url: z
         .string()
         .optional()
@@ -46,79 +38,41 @@ const formSchema = z.object({
             'URL must be an http or https URL'
         ),
     userAuthMode: z.enum(AppUserAuthMode),
-    workspaceId: z.string(),
 });
 
 type AppInstanceFormType = z.infer<typeof formSchema>;
 
-type AppInstanceDialogInstanceType = Pick<
-    AppInstance,
-    'environmentId' | 'hostingTarget' | 'id' | 'name' | 'url' | 'userAuthMode' | 'workspaceId'
->;
+type AppInstanceDialogInstanceType = Pick<AppInstance, 'hostingTarget' | 'id' | 'url' | 'userAuthMode'>;
 
 interface AppInstanceDialogProps {
-    appId: string;
-    appInstance?: AppInstanceDialogInstanceType;
-    onOpenChange?: (open: boolean) => void;
-    open?: boolean;
-    triggerNode?: ReactNode;
+    appInstance: AppInstanceDialogInstanceType;
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
 }
 
-const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}: AppInstanceDialogProps) => {
-    const [isOpen, setIsOpen] = useState(!triggerNode && open === undefined);
-    const [secretKey, setSecretKey] = useState<string | undefined>();
-
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-
+const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogProps) => {
     const queryClient = useQueryClient();
 
-    const dialogOpen = open ?? isOpen;
-
-    const getFormValues = (userAuthMode: AppUserAuthMode = AppUserAuthMode.Required): AppInstanceFormType => ({
-        environmentId: appInstance?.environmentId ?? String(currentEnvironmentId),
-        hostingTarget: appInstance?.hostingTarget || AppHostingTarget.Vercel,
-        name: appInstance?.name || '',
-        url: appInstance?.url || '',
-        userAuthMode: appInstance?.userAuthMode || userAuthMode,
-        workspaceId: appInstance?.workspaceId ?? String(currentWorkspaceId),
-    });
-
     const form = useForm<AppInstanceFormType>({
-        defaultValues: getFormValues(),
+        defaultValues: {
+            hostingTarget: appInstance.hostingTarget,
+            url: appInstance.url || '',
+            userAuthMode: appInstance.userAuthMode,
+        },
         resolver: zodResolver(formSchema),
     });
 
-    const {control, getFieldState, getValues, handleSubmit, reset, setValue} = form;
+    const {control, getValues, handleSubmit} = form;
 
     const selectedHostingTarget = useWatch({control, name: 'hostingTarget'});
-    const selectedWorkspaceId = useWatch({control, name: 'workspaceId'});
-
-    const {defaultUserAuthMode, userAuthAvailabilityLoading, userAuthAvailable} = useAppUserAuthAvailability(
-        selectedWorkspaceId ?? '',
-        dialogOpen && !appInstance?.id
-    );
-
-    const createAppInstanceMutation = useCreateAppInstanceMutation({
-        onSuccess: (data) => {
-            void queryClient.invalidateQueries({queryKey: ['app']});
-            void queryClient.invalidateQueries({queryKey: ['apps']});
-
-            if (data.createAppInstance.secretKey) {
-                setSecretKey(data.createAppInstance.secretKey);
-            } else {
-                closeDialog();
-            }
-        },
-    });
 
     const updateAppInstanceUserAuthMutation = useUpdateAppInstanceUserAuthMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ['app']});
             void queryClient.invalidateQueries({queryKey: ['apps']});
-            void queryClient.invalidateQueries({queryKey: ['hostedAppInstances']});
+            void queryClient.invalidateQueries({queryKey: ['projectDeploymentApps']});
 
-            closeDialog();
+            onOpenChange(false);
         },
     });
 
@@ -126,214 +80,134 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ['app']});
             void queryClient.invalidateQueries({queryKey: ['apps']});
-            void queryClient.invalidateQueries({queryKey: ['hostedAppInstances']});
+            void queryClient.invalidateQueries({queryKey: ['projectDeploymentApps']});
 
             const userAuthMode = getValues('userAuthMode');
 
-            if (appInstance?.id && userAuthMode !== appInstance.userAuthMode) {
+            if (userAuthMode !== appInstance.userAuthMode) {
                 updateAppInstanceUserAuthMutation.mutate({id: appInstance.id, userAuthMode});
 
                 return;
             }
 
-            closeDialog();
+            onOpenChange(false);
         },
     });
 
     const byteChefSelected = selectedHostingTarget === AppHostingTarget.Bytechef;
 
-    const editingByteChefInstance = !!appInstance?.id && appInstance.hostingTarget === AppHostingTarget.Bytechef;
+    const editingByteChefInstance = appInstance.hostingTarget === AppHostingTarget.Bytechef;
 
     const hostingTargetOptions = useMemo(
         () =>
             Object.values(AppHostingTarget).filter(
-                (hostingTarget) =>
-                    !appInstance?.id || editingByteChefInstance || hostingTarget !== AppHostingTarget.Bytechef
+                (hostingTarget) => editingByteChefInstance || hostingTarget !== AppHostingTarget.Bytechef
             ),
-        [appInstance?.id, editingByteChefInstance]
+        [editingByteChefInstance]
     );
 
-    function closeDialog() {
-        reset(getFormValues(defaultUserAuthMode));
-
-        setSecretKey(undefined);
-        setIsOpen(false);
-
-        onOpenChange?.(false);
-    }
-
     function saveAppInstance(values: AppInstanceFormType) {
-        if (appInstance?.id) {
-            updateAppInstanceMutation.mutate({
-                id: appInstance.id,
-                input: {
-                    hostingTarget: values.hostingTarget,
-                    name: values.name,
-                    url: values.url ?? '',
-                },
-            });
-
-            return;
-        }
-
-        createAppInstanceMutation.mutate({
-            appId,
-            environmentId: values.environmentId,
+        updateAppInstanceMutation.mutate({
+            id: appInstance.id,
             input: {
                 hostingTarget: values.hostingTarget,
-                name: values.name,
-                userAuthMode: byteChefSelected ? AppUserAuthMode.Required : values.userAuthMode,
+                url: values.url ?? '',
             },
-            workspaceId: values.workspaceId,
         });
     }
 
-    useEffect(() => {
-        if (appInstance?.id || userAuthAvailable === undefined || getFieldState('userAuthMode').isDirty) {
-            return;
-        }
-
-        setValue('userAuthMode', defaultUserAuthMode);
-    }, [appInstance?.id, defaultUserAuthMode, getFieldState, setValue, userAuthAvailable]);
-
     return (
-        <Dialog
-            onOpenChange={(nextOpen) => {
-                if (nextOpen) {
-                    reset(getFormValues(defaultUserAuthMode));
-
-                    setIsOpen(true);
-
-                    onOpenChange?.(true);
-                } else {
-                    closeDialog();
-                }
-            }}
-            open={dialogOpen}
-        >
-            {triggerNode && <DialogTrigger asChild>{triggerNode}</DialogTrigger>}
-
+        <Dialog onOpenChange={onOpenChange} open={open}>
             <DialogContent aria-describedby={undefined} size="md">
                 <DialogMain>
-                    <DialogHeader
-                        title={
-                            secretKey ? 'Save your instance key' : appInstance?.id ? 'Edit Instance' : 'New Instance'
-                        }
-                    />
+                    <DialogHeader title="Edit Instance" />
 
                     <Form {...form}>
                         <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit(saveAppInstance)}>
                             <DialogBody>
-                                {secretKey ? (
-                                    <AppSecretKeyView secretKey={secretKey} />
-                                ) : (
-                                    <fieldset className="space-y-4 border-0 p-0">
+                                <fieldset className="space-y-4 border-0 p-0">
+                                    <FormField
+                                        control={control}
+                                        name="hostingTarget"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Hosting target</FormLabel>
+
+                                                <Select
+                                                    disabled={editingByteChefInstance}
+                                                    onValueChange={field.onChange}
+                                                    value={field.value}
+                                                >
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+
+                                                    <SelectContent>
+                                                        {hostingTargetOptions.map((hostingTarget) => (
+                                                            <SelectItem key={hostingTarget} value={hostingTarget}>
+                                                                {HOSTING_TARGET_LABELS[hostingTarget]}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    {!byteChefSelected && (
                                         <FormField
                                             control={control}
-                                            name="name"
+                                            name="userAuthMode"
                                             render={({field}) => (
                                                 <FormItem>
-                                                    <FormLabel>Name</FormLabel>
+                                                    <FormLabel>Sign-in</FormLabel>
+
+                                                    <AppUserAuthModeSelect
+                                                        onValueChange={field.onChange}
+                                                        value={field.value}
+                                                    />
+
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
+
+                                    {!byteChefSelected && (
+                                        <FormField
+                                            control={control}
+                                            name="url"
+                                            render={({field}) => (
+                                                <FormItem>
+                                                    <FormLabel>URL</FormLabel>
 
                                                     <FormControl>
-                                                        <Input {...field} />
+                                                        <Input placeholder="https://my-app.vercel.app" {...field} />
                                                     </FormControl>
 
                                                     <FormMessage />
                                                 </FormItem>
                                             )}
                                         />
-
-                                        <FormField
-                                            control={control}
-                                            name="hostingTarget"
-                                            render={({field}) => (
-                                                <FormItem>
-                                                    <FormLabel>Hosting target</FormLabel>
-
-                                                    <Select
-                                                        disabled={editingByteChefInstance}
-                                                        onValueChange={field.onChange}
-                                                        value={field.value}
-                                                    >
-                                                        <FormControl>
-                                                            <SelectTrigger>
-                                                                <SelectValue />
-                                                            </SelectTrigger>
-                                                        </FormControl>
-
-                                                        <SelectContent>
-                                                            {hostingTargetOptions.map((hostingTarget) => (
-                                                                <SelectItem key={hostingTarget} value={hostingTarget}>
-                                                                    {HOSTING_TARGET_LABELS[hostingTarget]}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-
-                                        {!byteChefSelected && (
-                                            <FormField
-                                                control={control}
-                                                name="userAuthMode"
-                                                render={({field}) => (
-                                                    <FormItem>
-                                                        <FormLabel>Sign-in</FormLabel>
-
-                                                        <AppUserAuthModeSelect
-                                                            onValueChange={field.onChange}
-                                                            userAuthAvailable={
-                                                                appInstance?.id ? undefined : userAuthAvailable
-                                                            }
-                                                            value={field.value}
-                                                        />
-
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        )}
-
-                                        {appInstance?.id && !byteChefSelected && (
-                                            <FormField
-                                                control={control}
-                                                name="url"
-                                                render={({field}) => (
-                                                    <FormItem>
-                                                        <FormLabel>URL</FormLabel>
-
-                                                        <FormControl>
-                                                            <Input placeholder="https://my-app.vercel.app" {...field} />
-                                                        </FormControl>
-
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        )}
-                                    </fieldset>
-                                )}
+                                    )}
+                                </fieldset>
                             </DialogBody>
 
                             <DialogFooter>
-                                <DialogCancelButton label={secretKey ? 'Done' : 'Cancel'} />
+                                <DialogCancelButton label="Cancel" />
 
-                                {!secretKey && (
-                                    <Button
-                                        disabled={
-                                            createAppInstanceMutation.isPending ||
-                                            updateAppInstanceMutation.isPending ||
-                                            updateAppInstanceUserAuthMutation.isPending ||
-                                            userAuthAvailabilityLoading
-                                        }
-                                        label={appInstance?.id ? 'Save' : 'Create Instance'}
-                                        type="submit"
-                                    />
-                                )}
+                                <Button
+                                    disabled={
+                                        updateAppInstanceMutation.isPending ||
+                                        updateAppInstanceUserAuthMutation.isPending
+                                    }
+                                    label="Save"
+                                    type="submit"
+                                />
                             </DialogFooter>
                         </form>
                     </Form>

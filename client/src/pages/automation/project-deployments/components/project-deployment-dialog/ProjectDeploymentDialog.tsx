@@ -20,6 +20,7 @@ import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Form} from '@/components/ui/form';
+import ProjectDeploymentAppsReview from '@/pages/automation/apps/components/ProjectDeploymentAppsReview';
 import {useWorkflowsEnabledStore} from '@/pages/automation/project-deployments/stores/useWorkflowsEnabledStore';
 import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -68,9 +69,9 @@ interface ProjectDeploymentDialogStepContentProps {
 
 interface ProjectDeploymentDialogFooterProps {
     connectionsGrouped: boolean;
-    hasEnabledWorkflows: boolean;
     hasVisibleConnections?: boolean;
     isDeploymentPending: boolean;
+    isWorkflowSelectionValid: boolean;
     onConnectionsGroupedChange: (grouped: boolean) => void;
 }
 
@@ -100,9 +101,9 @@ ProjectDeploymentDialogStepContent.displayName = 'ProjectDeploymentDialogStepCon
 
 const ProjectDeploymentDialogFooter = ({
     connectionsGrouped,
-    hasEnabledWorkflows,
     hasVisibleConnections,
     isDeploymentPending,
+    isWorkflowSelectionValid,
     onConnectionsGroupedChange,
 }: ProjectDeploymentDialogFooterProps) => {
     const {isLastStep} = useDialogSteps();
@@ -135,7 +136,7 @@ const ProjectDeploymentDialogFooter = ({
         >
             <DialogPreviousButton className="lg:hidden" />
 
-            {isLastStep && !hasEnabledWorkflows ? (
+            {isLastStep && !isWorkflowSelectionValid ? (
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <span className="inline-flex">
@@ -191,6 +192,7 @@ const ProjectDeploymentDialog = ({
     showTabs,
     triggerNode,
 }: ProjectDeploymentDialogProps) => {
+    const [appsBlocked, setAppsBlocked] = useState(false);
     const [basicStepTab, setBasicStepTab] = useState<'new-deployment' | 'change-version'>(
         changeProjectVersion ? 'change-version' : 'new-deployment'
     );
@@ -255,7 +257,7 @@ const ProjectDeploymentDialog = ({
     );
 
     const watchedProjectDeploymentWorkflows = watch('projectDeploymentWorkflows');
-    const hasEnabledWorkflows = watchedProjectDeploymentWorkflows?.some((workflow) => workflow.enabled) ?? false;
+    const watchedProjectVersion = watch('projectVersion');
 
     const {data: projectVersionWorkflows, isPending: isWorkflowsPending} = useGetProjectVersionWorkflowsQuery(
         getValues().projectId!,
@@ -264,6 +266,11 @@ const ProjectDeploymentDialog = ({
         !!getValues().projectId && !!getValues().projectVersion,
         false
     );
+
+    const versionHasNoWorkflows = projectVersionWorkflows?.length === 0;
+
+    const isWorkflowSelectionValid =
+        versionHasNoWorkflows || !!watchedProjectDeploymentWorkflows?.some((workflow) => workflow.enabled);
 
     const workflows = useMemo(() => {
         if (!projectVersionWorkflows) {
@@ -379,7 +386,13 @@ const ProjectDeploymentDialog = ({
 
     const isDeploymentPending = createProjectDeploymentMutation.isPending || updateProjectDeploymentMutation.isPending;
 
-    const isSaveDisabled = !hasEnabledWorkflows || isDeploymentPending;
+    const reviewsApps =
+        effectiveChangeProjectVersion &&
+        effectiveProjectDeployment?.id !== undefined &&
+        watchedProjectVersion !== undefined &&
+        watchedProjectVersion !== effectiveProjectDeployment.projectVersion;
+
+    const isSaveDisabled = !isWorkflowSelectionValid || isDeploymentPending || (reviewsApps && appsBlocked);
 
     const handleBasicStepTabChange = (tab: 'new-deployment' | 'change-version') => {
         setTabInitialized(true);
@@ -451,16 +464,43 @@ const ProjectDeploymentDialog = ({
             />
         );
 
+    const disabledWorkflowUuids = (projectVersionWorkflows ?? []).flatMap((workflow) => {
+        const projectDeploymentWorkflow = watchedProjectDeploymentWorkflows?.find(
+            (watchedProjectDeploymentWorkflow) => watchedProjectDeploymentWorkflow.workflowId === workflow.id
+        );
+
+        return workflow.workflowUuid && projectDeploymentWorkflow && !projectDeploymentWorkflow.enabled
+            ? [workflow.workflowUuid]
+            : [];
+    });
+
     const workflowsStepContent = workflows && (
-        <ProjectDeploymentDialogWorkflowsStep
-            connections={connections}
-            connectionsGrouped={connectionsGrouped}
-            control={control}
-            filterQuery={workflowsFilterQuery}
-            formState={formState}
-            setValue={setValue}
-            workflows={workflows}
-        />
+        <>
+            {reviewsApps && (
+                <ProjectDeploymentAppsReview
+                    disabledWorkflowUuids={disabledWorkflowUuids}
+                    newProjectVersion={watchedProjectVersion!}
+                    onBlockedChange={setAppsBlocked}
+                    projectDeployment={effectiveProjectDeployment!}
+                    projectUuid={project?.uuid}
+                    workflows={projectVersionWorkflows ?? []}
+                />
+            )}
+
+            {versionHasNoWorkflows ? (
+                <p className="text-sm text-content-neutral-secondary">This version has no workflows.</p>
+            ) : (
+                <ProjectDeploymentDialogWorkflowsStep
+                    connections={connections}
+                    connectionsGrouped={connectionsGrouped}
+                    control={control}
+                    filterQuery={workflowsFilterQuery}
+                    formState={formState}
+                    setValue={setValue}
+                    workflows={workflows}
+                />
+            )}
+        </>
     );
 
     const isBasicStepBlocked =
@@ -807,9 +847,9 @@ const ProjectDeploymentDialog = ({
                         footer={
                             <ProjectDeploymentDialogFooter
                                 connectionsGrouped={connectionsGrouped}
-                                hasEnabledWorkflows={hasEnabledWorkflows}
                                 hasVisibleConnections={hasVisibleConnections}
                                 isDeploymentPending={isDeploymentPending}
+                                isWorkflowSelectionValid={isWorkflowSelectionValid}
                                 onConnectionsGroupedChange={handleConnectionsGroupedChange}
                             />
                         }
@@ -858,7 +898,7 @@ const ProjectDeploymentDialog = ({
                         <DialogFooter>
                             <DialogCancelButton />
 
-                            {hasEnabledWorkflows ? (
+                            {isWorkflowSelectionValid ? (
                                 <Button
                                     disabled={isSaveDisabled}
                                     icon={isDeploymentPending ? <LoadingIcon /> : undefined}

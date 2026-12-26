@@ -17,12 +17,12 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * A workflow bound to an app instance under a workflow key.
+ * A workflow that fills a need of an app instance. workflowKey is the key of the need.
  */
 
-@Schema(name = "AppWorkflowBinding", description = "A workflow bound to an app instance under a workflow key.")
+@Schema(name = "AppWorkflowBinding", description = "A workflow that fills a need of an app instance. workflowKey is the key of the need.")
 @JsonTypeName("AppWorkflowBinding")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppWorkflowBindingModel {
 
   private @Nullable Long id;

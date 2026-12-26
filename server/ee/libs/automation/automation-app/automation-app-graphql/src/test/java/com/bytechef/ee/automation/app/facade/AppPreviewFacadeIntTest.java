@@ -1,0 +1,340 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
+import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.oauth2.authorizationserver.domain.ClientRegistrationRequest;
+import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+/**
+ * @version ee
+ */
+class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
+
+    @MockitoSpyBean
+    private AppCallableWorkflowResolver appCallableWorkflowResolver;
+
+    @MockitoBean
+    private RegisteredClientService registeredClientService;
+
+    @Test
+    void testCreatingAnAppCreatesItsPreviewInDevelopmentSwitchedOnAndWithoutAKey() {
+        long appId = createStandaloneApp("Chat");
+
+        AppPreviewDTO appPreview = appPreviewFacade.getPreview(appId);
+
+        AppInstanceDTO preview = appPreview.appInstance();
+
+        assertThat(preview.projectDeploymentId()).isNull();
+        assertThat(preview.environment()).isEqualTo(Environment.DEVELOPMENT);
+        assertThat(preview.workspaceId()).isEqualTo(workspaceId);
+        assertThat(preview.enabled()).isTrue();
+        assertThat(preview.secretKeyHint()).isNull();
+        assertThat(appInstanceService.getAppInstances(appId)).singleElement()
+            .extracting(AppInstance::getId)
+            .isEqualTo(preview.id());
+    }
+
+    @Test
+    void testRotateKeyCreatesTheFirstKeyOnlyForAStandaloneAppInTheDraft() {
+        long appId = createStandaloneApp("Chat");
+
+        AppSecretKeyDTO appSecretKey = appPreviewFacade.rotateKey(appId);
+
+        assertThat(appSecretKey.secretKey()).isNotBlank();
+        assertThat(appInstanceService.fetchAppInstanceBySecretKey(appSecretKey.secretKey())).get()
+            .extracting(AppInstance::isPreview)
+            .isEqualTo(true);
+
+        long byteChefAppId = createByteChefApp("Requests");
+
+        assertErrorType(() -> appPreviewFacade.rotateKey(byteChefAppId), AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
+
+        appFacade.updateAppStatus(appId, AppStatus.SUSPENDED);
+
+        assertErrorType(() -> appPreviewFacade.rotateKey(appId), AppErrorType.APP_DISABLED);
+
+        appFacade.updateAppStatus(appId, AppStatus.ACTIVE);
+
+        publishProject();
+
+        appFacade.deleteApp(appId);
+
+        assertErrorType(() -> appPreviewFacade.rotateKey(appId), AppErrorType.APP_NOT_FOUND);
+    }
+
+    @Test
+    void testThePreviewUsesOnlyWhatTheAcceptedNeedsName() {
+        long appId = createStandaloneApp("Chat");
+        long connectionId = createConnection(Environment.DEVELOPMENT);
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage"), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        assertErrorType(
+            () -> appPreviewFacade.setChoices(appId, chatChoice(connectionId), null), AppErrorType.APP_NEEDS_INVALID);
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage"));
+
+        AppPreviewDTO appPreview = appPreviewFacade.setChoices(appId, chatChoice(connectionId), null);
+
+        assertThat(appPreview.missingNeeds()).isEmpty();
+        assertThat(appPreview.choices()
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactly(connectionId);
+
+        appDraftFacade.updateNeeds(
+            appId, chatNeeds("sendMessage", "deleteMessage"), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        assertThat(getPreviewActionNames(appId)).isEqualTo("[sendMessage]");
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage", "deleteMessage"));
+
+        assertThat(getPreviewActionNames(appId)).isEqualTo("[sendMessage, deleteMessage]");
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .choices()
+            .needs()).isEmpty();
+    }
+
+    @Test
+    void testAConnectionOfAnotherEnvironmentCannotFillThePreview() {
+        long appId = createAcceptedStandaloneApp("Chat");
+
+        long productionConnectionId = createConnection(Environment.PRODUCTION);
+
+        assertErrorType(
+            () -> appPreviewFacade.setChoices(appId, chatChoice(productionConnectionId), null),
+            AppErrorType.APP_CONNECTION_NOT_BINDABLE);
+    }
+
+    @Test
+    void testThePreviewNeedsAppManageInDevelopment() {
+        long appId = createStandaloneApp("Chat");
+
+        when(permissionService.hasResourceScopeInEnvironment(
+            eq(appId), anyString(), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
+
+        List<Runnable> previewCalls = List.of(
+            () -> appPreviewFacade.getPreview(appId), () -> appPreviewFacade.rotateKey(appId),
+            () -> appPreviewFacade.setChoices(appId, chatChoice(1L), null));
+
+        for (Runnable previewCall : previewCalls) {
+            assertThatThrownBy(previewCall::run).isInstanceOf(AccessDeniedException.class);
+        }
+
+        when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), anyString(), any()))
+            .thenReturn(true);
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .appInstance()
+            .id()).isPositive();
+    }
+
+    @Test
+    void testThePreviewIsNotADeployedAppForTheInstanceCalls() {
+        long appId = createStandaloneApp("Chat");
+
+        long previewId = appPreviewFacade.getPreview(appId)
+            .appInstance()
+            .id();
+
+        assertErrorType(() -> appInstanceFacade.enableAppInstance(previewId, false),
+            AppErrorType.APP_PREVIEW_NOT_SUPPORTED);
+        assertErrorType(() -> appInstanceFacade.rotateSecretKey(previewId), AppErrorType.APP_PREVIEW_NOT_SUPPORTED);
+        assertErrorType(() -> appInstanceFacade.deleteAppInstance(previewId), AppErrorType.APP_PREVIEW_NOT_SUPPORTED);
+    }
+
+    @Test
+    void testPreviewSignInRegistersTheLocalhostCallback() {
+        long appId = createStandaloneApp("Chat");
+
+        appPreviewFacade.updateUserAuth(appId, AppUserAuthMode.NONE);
+        appPreviewFacade.updateUserAuth(appId, AppUserAuthMode.REQUIRED);
+
+        ArgumentCaptor<ClientRegistrationRequest> clientRegistrationRequestCaptor = ArgumentCaptor.forClass(
+            ClientRegistrationRequest.class);
+
+        verify(registeredClientService).registerClient(clientRegistrationRequestCaptor.capture());
+
+        ClientRegistrationRequest clientRegistrationRequest = clientRegistrationRequestCaptor.getValue();
+
+        assertThat(clientRegistrationRequest.redirectUris()).containsExactly("http://localhost:3000/auth/callback");
+    }
+
+    @Test
+    void testRotatingTheKeyMakesTheOldKeyUseless() {
+        long appId = createStandaloneApp("Chat");
+
+        String oldSecretKey = appPreviewFacade.rotateKey(appId)
+            .secretKey();
+        String newSecretKey = appPreviewFacade.rotateKey(appId)
+            .secretKey();
+
+        assertThat(newSecretKey).isNotEqualTo(oldSecretKey);
+        assertThat(appInstanceService.fetchAppInstanceBySecretKey(oldSecretKey)).isEmpty();
+        assertThat(appInstanceService.fetchAppInstanceBySecretKey(newSecretKey)).isPresent();
+    }
+
+    @Test
+    void testChoicesFromAnotherWorkspaceOrWithAnotherColumnTypeAreRefused() {
+        long appId = createAcceptedStandaloneApp("Chat");
+
+        assertErrorType(
+            () -> appPreviewFacade.setChoices(
+                appId, chatChoice(createConnectionOfAnotherWorkspace(Environment.DEVELOPMENT)), null),
+            AppErrorType.APP_CONNECTION_NOT_BINDABLE);
+
+        long tablesAppId = createByteChefAppNeedingItems();
+
+        stubDataTable(41L, workspaceId, ColumnType.NUMBER);
+        stubDataTable(42L, createWorkspace(), ColumnType.STRING);
+
+        assertErrorType(
+            () -> appPreviewFacade.setChoices(tablesAppId, itemsChoice(41L), null),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        assertErrorType(
+            () -> appPreviewFacade.setChoices(tablesAppId, itemsChoice(42L), null),
+            AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+
+        stubDataTable(43L, workspaceId, ColumnType.STRING);
+
+        assertThat(appPreviewFacade.setChoices(tablesAppId, itemsChoice(43L), null)
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testAppManageOnlyInStagingIsRefusedAndInDevelopmentPasses() {
+        long appId = createAcceptedStandaloneApp("Chat");
+        long connectionId = createConnection(Environment.DEVELOPMENT);
+
+        when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), eq("APP_MANAGE"), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3) == Environment.STAGING);
+
+        assertThatThrownBy(() -> appPreviewFacade.setChoices(appId, chatChoice(connectionId), null))
+            .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), eq("APP_MANAGE"), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3) == Environment.DEVELOPMENT);
+
+        assertThat(appPreviewFacade.setChoices(appId, chatChoice(connectionId), null)
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testADraftSaveKeepsTheChoicesTheSaverCouldNotMakeAndTheNextDevelopmentRowCopiesThem() {
+        long otherProjectId = createProject("Other");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(otherProjectId, "Approve", CLOSED_SCHEMA);
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        long otherProjectDeploymentId = projectDeploymentFacade
+            .deployProject(otherProjectId, 1, Environment.DEVELOPMENT, "Other", null)
+            .projectDeploymentId();
+
+        doReturn(
+            Optional.of(
+                new CallableWorkflow("workflow-id", "trigger_1", "Approve", null, CLOSED_SCHEMA, null, Map.of())))
+                    .when(appCallableWorkflowResolver)
+                    .resolve(anyLong(), any(Environment.class), anyLong(), any(String.class));
+
+        AppNeeds needs = new AppNeeds(
+            Map.of(
+                "approve",
+                new WorkflowNeed(getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString(), null, null)),
+            Map.of(),
+            Map.of(CHAT, new ConnectionNeed("slack", 1, List.of("sendMessage"), List.of(), false, List.of())),
+            Map.of());
+
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        long connectionId = createConnection(Environment.DEVELOPMENT);
+
+        appPreviewFacade.setChoices(
+            appId,
+            new AppNeedChoices(
+                Map.of(), Map.of(CHAT, connectionId), Map.of("approve", otherProjectDeploymentId), Map.of()),
+            null);
+
+        when(permissionService.hasResourceScope(eq(connectionId), anyString(), eq("CONNECTION_EDIT")))
+            .thenReturn(false);
+        doReturn(Optional.empty()).when(appCallableWorkflowResolver)
+            .resolve(anyLong(), any(Environment.class), anyLong(), any(String.class));
+
+        appDraftFacade.updateNeeds(appId, needs, NeedsAcceptance.LEAVE_UNACCEPTED);
+        appDraftFacade.updateNeeds(appId, needs);
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .choices()
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactlyInAnyOrder(connectionId, otherProjectDeploymentId);
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.DEVELOPMENT)).getId();
+
+        assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactlyInAnyOrder(connectionId, otherProjectDeploymentId);
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage"));
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .choices()
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactly(connectionId);
+    }
+
+    private String getPreviewActionNames(long appId) {
+        ConfirmedNeedDTO confirmedNeed = appPreviewFacade.getPreview(appId)
+            .choices()
+            .needs()
+            .getFirst();
+
+        return String.valueOf(confirmedNeed.need()
+            .get("actionNames"));
+    }
+}

@@ -5,3 +5,4 @@ src/main/java/com/bytechef/ee/automation/configuration/web/rest/ProjectCodeWorkf
 src/main/java/com/bytechef/ee/automation/configuration/web/rest/ProjectGitApi.java
 src/main/java/com/bytechef/ee/automation/configuration/web/rest/WorkspaceApi.java
 src/main/java/com/bytechef/ee/automation/configuration/web/rest/model/ProjectGitConfigurationModel.java
+src/main/java/com/bytechef/ee/automation/configuration/web/rest/model/ProjectPullResultModel.java

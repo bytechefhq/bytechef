@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_OWNER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.FOREIGN_APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_ONLY_VIEWER;
@@ -20,7 +19,6 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORK
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_B;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newApp;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newAppInstance;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.userId;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,15 +26,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
@@ -69,11 +66,6 @@ import org.springframework.test.context.ActiveProfiles;
  * workspace and environment still decides the scope, and the bulk filter of {@link AppFacade#getApp} agrees with the
  * per-id check.
  *
- * <p>
- * {@link #CROSS_WORKSPACE_APP} belongs to workspace A and its owner {@link AppAuthorizationFixture#APP_OWNER} is not a
- * member of workspace B, where {@link AppAuthorizationFixture#OUTSIDER}, B's admin, created
- * {@link #CROSS_WORKSPACE_APP_INSTANCE}.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -85,9 +77,6 @@ class AppInstancePermissionIntTest {
     private static final String APP_INSTANCE_RESOURCE = "AppInstance";
     private static final String APP_USE = "APP_USE";
     private static final String APP_VIEW = "APP_VIEW";
-
-    private static final long CROSS_WORKSPACE_APP = 12L;
-    private static final long CROSS_WORKSPACE_APP_INSTANCE = 35L;
     private static final long DEVELOPMENT_APP_INSTANCE = 36L;
     private static final long PRIVATE_INSTANCE_OF_APP = 37L;
 
@@ -110,6 +99,12 @@ class AppInstancePermissionIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private PermissionService permissionService;
 
     @Autowired
@@ -130,8 +125,8 @@ class AppInstancePermissionIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
         AppAuthorizationFixture.stubMembership(workspaceUserService);
         AppAuthorizationFixture.stubGrants(resourceGrantService);
 
@@ -146,12 +141,7 @@ class AppInstancePermissionIntTest {
         developmentAppInstance.setName("Development");
         developmentAppInstance.setEnvironment(Environment.DEVELOPMENT);
 
-        AppInstance crossWorkspaceAppInstance = newAppInstance(
-            CROSS_WORKSPACE_APP_INSTANCE, CROSS_WORKSPACE_APP, WORKSPACE_B, OUTSIDER);
-
-        for (AppInstance appInstance : List.of(
-            privateInstanceOfApp, developmentAppInstance, crossWorkspaceAppInstance)) {
-
+        for (AppInstance appInstance : List.of(privateInstanceOfApp, developmentAppInstance)) {
             when(appInstanceService.fetchAppInstance(appInstance.getId())).thenReturn(Optional.of(appInstance));
             when(appInstanceService.getAppInstance(appInstance.getId())).thenReturn(appInstance);
         }
@@ -160,15 +150,6 @@ class AppInstancePermissionIntTest {
             appInstanceService.getAppInstance(APP_INSTANCE), privateInstanceOfApp);
 
         when(appInstanceService.getAppInstances(APP)).thenReturn(appInstances);
-
-        App crossWorkspaceApp = newApp(CROSS_WORKSPACE_APP, ResourceVisibility.WORKSPACE);
-
-        crossWorkspaceApp.setOwnerUserId(userId(APP_OWNER));
-        crossWorkspaceApp.setCreatedBy(APP_OWNER);
-
-        when(appService.fetchApp(CROSS_WORKSPACE_APP)).thenReturn(Optional.of(crossWorkspaceApp));
-        when(appService.getApp(CROSS_WORKSPACE_APP)).thenReturn(crossWorkspaceApp);
-        when(appInstanceService.getAppInstances(CROSS_WORKSPACE_APP)).thenReturn(List.of(crossWorkspaceAppInstance));
     }
 
     @AfterEach
@@ -219,51 +200,19 @@ class AppInstancePermissionIntTest {
     }
 
     @Test
-    void testTargetWorkspaceAdminWhoCreatedForeignInstanceCanShareIt() {
+    void testWorkspaceAdminWhoCreatedAnInstanceCanShareIt() {
         authenticate(OUTSIDER);
 
-        assertThat(permissionService.isResourceOwner(APP_INSTANCE_RESOURCE, CROSS_WORKSPACE_APP_INSTANCE)).isTrue();
+        assertThat(permissionService.isResourceOwner(APP_INSTANCE_RESOURCE, FOREIGN_APP_INSTANCE)).isTrue();
 
         appSharingFacade.setAppInstanceVisibility(
-            WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE, ResourceVisibility.PRIVATE);
-        appSharingFacade.grantAppInstanceAccess(WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE, userId(TWO_WORKSPACE_ADMIN));
+            WORKSPACE_B, FOREIGN_APP_INSTANCE, ResourceVisibility.PRIVATE);
+        appSharingFacade.grantAppInstanceAccess(WORKSPACE_B, FOREIGN_APP_INSTANCE, userId(TWO_WORKSPACE_ADMIN));
 
-        assertThat(appSharingFacade.getAppInstanceGrants(WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE))
+        assertThat(appSharingFacade.getAppInstanceGrants(WORKSPACE_B, FOREIGN_APP_INSTANCE))
             .containsExactly(userId(TWO_WORKSPACE_ADMIN));
 
-        verify(appInstanceService).updateVisibility(CROSS_WORKSPACE_APP_INSTANCE, ResourceVisibility.PRIVATE);
-    }
-
-    @Test
-    void testAppOwnerWhoIsNotMemberOfInstanceWorkspaceCannotShareIt() {
-        assertThat(workspaceUserRepository.existsByUserIdAndWorkspaceId(userId(APP_OWNER), WORKSPACE_B))
-            .as("the app's owner has no workspace_user row in the instance's workspace")
-            .isFalse();
-
-        authenticate(APP_OWNER);
-
-        assertThat(permissionService.isResourceOwner("App", CROSS_WORKSPACE_APP)).isTrue();
-        assertThat(permissionService.isResourceOwner(APP_INSTANCE_RESOURCE, CROSS_WORKSPACE_APP_INSTANCE)).isFalse();
-        assertThat(
-            permissionService.hasResourceScope(CROSS_WORKSPACE_APP_INSTANCE, APP_INSTANCE_RESOURCE, "APP_MANAGE"))
-                .isFalse();
-
-        assertThatThrownBy(
-            () -> appSharingFacade.setAppInstanceVisibility(
-                WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE, ResourceVisibility.PRIVATE))
-                    .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(
-            () -> appSharingFacade.grantAppInstanceAccess(WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE, userId(OUTSIDER)))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.getAppInstanceGrants(WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appInstanceService, never()).updateVisibility(anyLong(), any());
-        verify(resourceGrantService, never()).grant(anyString(), eq(CROSS_WORKSPACE_APP_INSTANCE), anyLong());
-
-        appSharingFacade.setAppVisibility(WORKSPACE_A, CROSS_WORKSPACE_APP, ResourceVisibility.PRIVATE);
-
-        verify(appService).updateVisibility(CROSS_WORKSPACE_APP, ResourceVisibility.PRIVATE);
+        verify(appInstanceService).updateVisibility(FOREIGN_APP_INSTANCE, ResourceVisibility.PRIVATE);
     }
 
     @Test
@@ -334,28 +283,6 @@ class AppInstancePermissionIntTest {
     }
 
     @Test
-    void testAppOwnerLeavingAppWorkspaceLeavesForeignInstanceOwnerIntact() {
-        ownerLeaves(APP_OWNER, WORKSPACE_A);
-
-        authenticate(APP_OWNER);
-
-        assertThat(permissionService.isResourceOwner("App", CROSS_WORKSPACE_APP))
-            .as("the app's owner left the app's workspace")
-            .isFalse();
-
-        authenticate(OUTSIDER);
-
-        assertThat(permissionService.isResourceOwner(APP_INSTANCE_RESOURCE, CROSS_WORKSPACE_APP_INSTANCE))
-            .as("the instance has its own owner and workspace, both untouched")
-            .isTrue();
-
-        appSharingFacade.setAppInstanceVisibility(
-            WORKSPACE_B, CROSS_WORKSPACE_APP_INSTANCE, ResourceVisibility.PRIVATE);
-
-        verify(appInstanceService).updateVisibility(CROSS_WORKSPACE_APP_INSTANCE, ResourceVisibility.PRIVATE);
-    }
-
-    @Test
     void testInstanceOfAnotherWorkspaceAnswersLikeAnUnknownOne() {
         authenticate(OUTSIDER);
 
@@ -386,10 +313,10 @@ class AppInstancePermissionIntTest {
 
         appInstanceFacade.requireAppInstanceInEnvironment(APP_INSTANCE, Environment.PRODUCTION);
 
-        assertThatThrownBy(() -> appInstanceFacade.updateAppInstance(APP_INSTANCE, "Renamed", null, null))
+        assertThatThrownBy(() -> appInstanceFacade.updateAppInstance(APP_INSTANCE, null, "https://crm.test"))
             .isInstanceOf(AccessDeniedException.class);
 
-        verify(appInstanceService, never()).update(anyLong(), any(), any(), any());
+        verify(appInstanceService, never()).update(anyLong(), any(), any());
     }
 
     private ConfigurationException requireInEnvironmentFailure(long appInstanceId) {

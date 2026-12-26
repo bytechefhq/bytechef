@@ -19,13 +19,11 @@ import com.bytechef.cli.client.automationapp.Configuration;
 import com.bytechef.cli.client.automationapp.Pair;
 
 import com.bytechef.cli.client.automationapp.model.AppBindableConnectionModel;
-import com.bytechef.cli.client.automationapp.model.AppBindingInputModel;
 import com.bytechef.cli.client.automationapp.model.AppBindingModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceDeploymentSettingsUpdateModel;
-import com.bytechef.cli.client.automationapp.model.AppInstanceInputModel;
+import com.bytechef.cli.client.automationapp.model.AppInstanceEnabledUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceSecretKeyModel;
-import com.bytechef.cli.client.automationapp.model.AppInstanceStatusUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceUserAuthUpdateModel;
 import com.bytechef.cli.client.automationapp.model.EnvironmentModel;
@@ -174,295 +172,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Bind a connection to an app instance
-   * Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppBindingModel bindAppInstanceConnection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nonnull AppBindingInputModel appBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceConnection(id, bindingKey, appBindingInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Bind a connection to an app instance
-   * Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return AppBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppBindingModel bindAppInstanceConnection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nonnull AppBindingInputModel appBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppBindingModel> localVarResponse = bindAppInstanceConnectionWithHttpInfo(id, bindingKey, appBindingInputModel, xEnvironment, headers);
-    return localVarResponse.getData();
-  }
-
-  /**
-   * Bind a connection to an app instance
-   * Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppBindingModel> bindAppInstanceConnectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nonnull AppBindingInputModel appBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceConnectionWithHttpInfo(id, bindingKey, appBindingInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Bind a connection to an app instance
-   * Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppBindingModel> bindAppInstanceConnectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nonnull AppBindingInputModel appBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = bindAppInstanceConnectionRequestBuilder(id, bindingKey, appBindingInputModel, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("bindAppInstanceConnection", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody == null) {
-          return new ApiResponse<AppBindingModel>(
-              localVarResponse.statusCode(),
-              localVarResponse.headers().map(),
-              null
-          );
-        }
-
-        
-        
-        String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppBindingModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppBindingModel>() {});
-        
-
-        return new ApiResponse<AppBindingModel>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            responseValue
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder bindAppInstanceConnectionRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nonnull AppBindingInputModel appBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling bindAppInstanceConnection");
-    }
-    // verify the required parameter 'bindingKey' is set
-    if (bindingKey == null) {
-      throw new ApiException(400, "Missing the required parameter 'bindingKey' when calling bindAppInstanceConnection");
-    }
-    // verify the required parameter 'appBindingInputModel' is set
-    if (appBindingInputModel == null) {
-      throw new ApiException(400, "Missing the required parameter 'appBindingInputModel' when calling bindAppInstanceConnection");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/connections/{bindingKey}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{bindingKey}", ApiClient.urlEncode(bindingKey.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Content-Type", "application/json");
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    try {
-      byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(appBindingInputModel);
-      localVarRequestBuilder.method("PUT", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
-   * Create an instance of an app
-   * Create an instance of an app in a workspace in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app. (required)
-   * @param appInstanceInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppInstanceSecretKeyModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppInstanceSecretKeyModel createAppInstance(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceInputModel appInstanceInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return createAppInstance(id, appInstanceInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Create an instance of an app
-   * Create an instance of an app in a workspace in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app. (required)
-   * @param appInstanceInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return AppInstanceSecretKeyModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppInstanceSecretKeyModel createAppInstance(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceInputModel appInstanceInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppInstanceSecretKeyModel> localVarResponse = createAppInstanceWithHttpInfo(id, appInstanceInputModel, xEnvironment, headers);
-    return localVarResponse.getData();
-  }
-
-  /**
-   * Create an instance of an app
-   * Create an instance of an app in a workspace in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app. (required)
-   * @param appInstanceInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppInstanceSecretKeyModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppInstanceSecretKeyModel> createAppInstanceWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceInputModel appInstanceInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return createAppInstanceWithHttpInfo(id, appInstanceInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Create an instance of an app
-   * Create an instance of an app in a workspace in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app. (required)
-   * @param appInstanceInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppInstanceSecretKeyModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppInstanceSecretKeyModel> createAppInstanceWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceInputModel appInstanceInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = createAppInstanceRequestBuilder(id, appInstanceInputModel, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("createAppInstance", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody == null) {
-          return new ApiResponse<AppInstanceSecretKeyModel>(
-              localVarResponse.statusCode(),
-              localVarResponse.headers().map(),
-              null
-          );
-        }
-
-        
-        
-        String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppInstanceSecretKeyModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppInstanceSecretKeyModel>() {});
-        
-
-        return new ApiResponse<AppInstanceSecretKeyModel>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            responseValue
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder createAppInstanceRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceInputModel appInstanceInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling createAppInstance");
-    }
-    // verify the required parameter 'appInstanceInputModel' is set
-    if (appInstanceInputModel == null) {
-      throw new ApiException(400, "Missing the required parameter 'appInstanceInputModel' when calling createAppInstance");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/apps/{id}/instances"
-        .replace("{id}", ApiClient.urlEncode(id.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Content-Type", "application/json");
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    try {
-      byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(appInstanceInputModel);
-      localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
    * Delete an app instance
-   * Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment&#39;s environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @throws ApiException if fails to make API call
@@ -473,7 +184,7 @@ public class AppInstanceApi {
 
   /**
    * Delete an app instance
-   * Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment&#39;s environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -485,7 +196,7 @@ public class AppInstanceApi {
 
   /**
    * Delete an app instance
-   * Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment&#39;s environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;Void&gt;
@@ -497,7 +208,7 @@ public class AppInstanceApi {
 
   /**
    * Delete an app instance
-   * Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment&#39;s environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -560,6 +271,145 @@ public class AppInstanceApi {
     localVarRequestBuilder.header("Accept", "application/json");
 
     localVarRequestBuilder.method("DELETE", HttpRequest.BodyPublishers.noBody());
+    if (memberVarReadTimeout != null) {
+      localVarRequestBuilder.timeout(memberVarReadTimeout);
+    }
+    // Add custom headers if provided
+    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
+    if (memberVarInterceptor != null) {
+      memberVarInterceptor.accept(localVarRequestBuilder);
+    }
+    return localVarRequestBuilder;
+  }
+
+  /**
+   * Switch an app on or off
+   * Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment&#39;s environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.
+   * @param id The id of an app instance. (required)
+   * @param appInstanceEnabledUpdateModel  (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return AppInstanceModel
+   * @throws ApiException if fails to make API call
+   */
+  public AppInstanceModel enableAppInstance(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return enableAppInstance(id, appInstanceEnabledUpdateModel, xEnvironment, null);
+  }
+
+  /**
+   * Switch an app on or off
+   * Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment&#39;s environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.
+   * @param id The id of an app instance. (required)
+   * @param appInstanceEnabledUpdateModel  (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return AppInstanceModel
+   * @throws ApiException if fails to make API call
+   */
+  public AppInstanceModel enableAppInstance(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    ApiResponse<AppInstanceModel> localVarResponse = enableAppInstanceWithHttpInfo(id, appInstanceEnabledUpdateModel, xEnvironment, headers);
+    return localVarResponse.getData();
+  }
+
+  /**
+   * Switch an app on or off
+   * Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment&#39;s environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.
+   * @param id The id of an app instance. (required)
+   * @param appInstanceEnabledUpdateModel  (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return ApiResponse&lt;AppInstanceModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<AppInstanceModel> enableAppInstanceWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return enableAppInstanceWithHttpInfo(id, appInstanceEnabledUpdateModel, xEnvironment, null);
+  }
+
+  /**
+   * Switch an app on or off
+   * Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment&#39;s environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.
+   * @param id The id of an app instance. (required)
+   * @param appInstanceEnabledUpdateModel  (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return ApiResponse&lt;AppInstanceModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<AppInstanceModel> enableAppInstanceWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = enableAppInstanceRequestBuilder(id, appInstanceEnabledUpdateModel, xEnvironment, headers);
+    try {
+      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
+          localVarRequestBuilder.build(),
+          HttpResponse.BodyHandlers.ofInputStream());
+      if (memberVarResponseInterceptor != null) {
+        memberVarResponseInterceptor.accept(localVarResponse);
+      }
+      InputStream localVarResponseBody = null;
+      try {
+        if (localVarResponse.statusCode()/ 100 != 2) {
+          throw getApiException("enableAppInstance", localVarResponse);
+        }
+        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
+        if (localVarResponseBody == null) {
+          return new ApiResponse<AppInstanceModel>(
+              localVarResponse.statusCode(),
+              localVarResponse.headers().map(),
+              null
+          );
+        }
+
+        
+        
+        String responseBody = new String(localVarResponseBody.readAllBytes());
+        AppInstanceModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppInstanceModel>() {});
+        
+
+        return new ApiResponse<AppInstanceModel>(
+            localVarResponse.statusCode(),
+            localVarResponse.headers().map(),
+            responseValue
+        );
+      } finally {
+        if (localVarResponseBody != null) {
+          localVarResponseBody.close();
+        }
+      }
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ApiException(e);
+    }
+  }
+
+  private HttpRequest.Builder enableAppInstanceRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'id' is set
+    if (id == null) {
+      throw new ApiException(400, "Missing the required parameter 'id' when calling enableAppInstance");
+    }
+    // verify the required parameter 'appInstanceEnabledUpdateModel' is set
+    if (appInstanceEnabledUpdateModel == null) {
+      throw new ApiException(400, "Missing the required parameter 'appInstanceEnabledUpdateModel' when calling enableAppInstance");
+    }
+
+    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
+
+    String localVarPath = "/app-instances/{id}/enabled"
+        .replace("{id}", ApiClient.urlEncode(id.toString()));
+
+    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
+
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
+    localVarRequestBuilder.header("Content-Type", "application/json");
+    localVarRequestBuilder.header("Accept", "application/json");
+
+    try {
+      byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(appInstanceEnabledUpdateModel);
+      localVarRequestBuilder.method("PUT", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
     if (memberVarReadTimeout != null) {
       localVarRequestBuilder.timeout(memberVarReadTimeout);
     }
@@ -697,8 +547,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the bindable connections of an app instance
-   * Get the connections that can be bound to an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
+   * Get the connections an app instance can use
+   * Get the connections that can fill a connection need of an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
    * @param id The id of an app instance. (required)
    * @param componentName Only connections of this component. (optional)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -710,8 +560,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the bindable connections of an app instance
-   * Get the connections that can be bound to an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
+   * Get the connections an app instance can use
+   * Get the connections that can fill a connection need of an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
    * @param id The id of an app instance. (required)
    * @param componentName Only connections of this component. (optional)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -725,8 +575,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the bindable connections of an app instance
-   * Get the connections that can be bound to an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
+   * Get the connections an app instance can use
+   * Get the connections that can fill a connection need of an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
    * @param id The id of an app instance. (required)
    * @param componentName Only connections of this component. (optional)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -738,8 +588,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the bindable connections of an app instance
-   * Get the connections that can be bound to an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
+   * Get the connections an app instance can use
+   * Get the connections that can fill a connection need of an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
    * @param id The id of an app instance. (required)
    * @param componentName Only connections of this component. (optional)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -841,8 +691,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the connection bindings of an app instance
-   * Get the connection bindings of an app instance.
+   * Get the connections of an app instance
+   * Get the connections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return List&lt;AppBindingModel&gt;
@@ -853,8 +703,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the connection bindings of an app instance
-   * Get the connection bindings of an app instance.
+   * Get the connections of an app instance
+   * Get the connections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -867,8 +717,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the connection bindings of an app instance
-   * Get the connection bindings of an app instance.
+   * Get the connections of an app instance
+   * Get the connections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;List&lt;AppBindingModel&gt;&gt;
@@ -879,8 +729,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Get the connection bindings of an app instance
-   * Get the connection bindings of an app instance.
+   * Get the connections of an app instance
+   * Get the connections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -1091,8 +941,133 @@ public class AppInstanceApi {
   }
 
   /**
+   * Get the apps of a project deployment
+   * Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment&#39;s environment. A deployment of another environment than the request&#39;s is not found.
+   * @param id The id of a project deployment. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return List&lt;AppInstanceModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<AppInstanceModel> getProjectDeploymentApps(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getProjectDeploymentApps(id, xEnvironment, null);
+  }
+
+  /**
+   * Get the apps of a project deployment
+   * Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment&#39;s environment. A deployment of another environment than the request&#39;s is not found.
+   * @param id The id of a project deployment. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return List&lt;AppInstanceModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<AppInstanceModel> getProjectDeploymentApps(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    ApiResponse<List<AppInstanceModel>> localVarResponse = getProjectDeploymentAppsWithHttpInfo(id, xEnvironment, headers);
+    return localVarResponse.getData();
+  }
+
+  /**
+   * Get the apps of a project deployment
+   * Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment&#39;s environment. A deployment of another environment than the request&#39;s is not found.
+   * @param id The id of a project deployment. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return ApiResponse&lt;List&lt;AppInstanceModel&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<AppInstanceModel>> getProjectDeploymentAppsWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getProjectDeploymentAppsWithHttpInfo(id, xEnvironment, null);
+  }
+
+  /**
+   * Get the apps of a project deployment
+   * Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment&#39;s environment. A deployment of another environment than the request&#39;s is not found.
+   * @param id The id of a project deployment. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return ApiResponse&lt;List&lt;AppInstanceModel&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<AppInstanceModel>> getProjectDeploymentAppsWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = getProjectDeploymentAppsRequestBuilder(id, xEnvironment, headers);
+    try {
+      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
+          localVarRequestBuilder.build(),
+          HttpResponse.BodyHandlers.ofInputStream());
+      if (memberVarResponseInterceptor != null) {
+        memberVarResponseInterceptor.accept(localVarResponse);
+      }
+      InputStream localVarResponseBody = null;
+      try {
+        if (localVarResponse.statusCode()/ 100 != 2) {
+          throw getApiException("getProjectDeploymentApps", localVarResponse);
+        }
+        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
+        if (localVarResponseBody == null) {
+          return new ApiResponse<List<AppInstanceModel>>(
+              localVarResponse.statusCode(),
+              localVarResponse.headers().map(),
+              null
+          );
+        }
+
+        
+        
+        String responseBody = new String(localVarResponseBody.readAllBytes());
+        List<AppInstanceModel> responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<List<AppInstanceModel>>() {});
+        
+
+        return new ApiResponse<List<AppInstanceModel>>(
+            localVarResponse.statusCode(),
+            localVarResponse.headers().map(),
+            responseValue
+        );
+      } finally {
+        if (localVarResponseBody != null) {
+          localVarResponseBody.close();
+        }
+      }
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ApiException(e);
+    }
+  }
+
+  private HttpRequest.Builder getProjectDeploymentAppsRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'id' is set
+    if (id == null) {
+      throw new ApiException(400, "Missing the required parameter 'id' when calling getProjectDeploymentApps");
+    }
+
+    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
+
+    String localVarPath = "/project-deployments/{id}/apps"
+        .replace("{id}", ApiClient.urlEncode(id.toString()));
+
+    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
+
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
+    localVarRequestBuilder.header("Accept", "application/json");
+
+    localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
+    if (memberVarReadTimeout != null) {
+      localVarRequestBuilder.timeout(memberVarReadTimeout);
+    }
+    // Add custom headers if provided
+    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
+    if (memberVarInterceptor != null) {
+      memberVarInterceptor.accept(localVarRequestBuilder);
+    }
+    return localVarRequestBuilder;
+  }
+
+  /**
    * Rotate the secret key of an app instance
-   * Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return AppInstanceSecretKeyModel
@@ -1104,7 +1079,7 @@ public class AppInstanceApi {
 
   /**
    * Rotate the secret key of an app instance
-   * Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -1118,7 +1093,7 @@ public class AppInstanceApi {
 
   /**
    * Rotate the secret key of an app instance
-   * Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;AppInstanceSecretKeyModel&gt;
@@ -1130,7 +1105,7 @@ public class AppInstanceApi {
 
   /**
    * Rotate the secret key of an app instance
-   * Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -1216,128 +1191,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Unbind a connection from an app instance
-   * Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceConnection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    unbindAppInstanceConnection(id, bindingKey, xEnvironment, null);
-  }
-
-  /**
-   * Unbind a connection from an app instance
-   * Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceConnection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    unbindAppInstanceConnectionWithHttpInfo(id, bindingKey, xEnvironment, headers);
-  }
-
-  /**
-   * Unbind a connection from an app instance
-   * Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceConnectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return unbindAppInstanceConnectionWithHttpInfo(id, bindingKey, xEnvironment, null);
-  }
-
-  /**
-   * Unbind a connection from an app instance
-   * Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceConnectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = unbindAppInstanceConnectionRequestBuilder(id, bindingKey, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("unbindAppInstanceConnection", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody != null) {
-          localVarResponseBody.readAllBytes();
-        }
-        return new ApiResponse<>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            null
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder unbindAppInstanceConnectionRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String bindingKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling unbindAppInstanceConnection");
-    }
-    // verify the required parameter 'bindingKey' is set
-    if (bindingKey == null) {
-      throw new ApiException(400, "Missing the required parameter 'bindingKey' when calling unbindAppInstanceConnection");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/connections/{bindingKey}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{bindingKey}", ApiClient.urlEncode(bindingKey.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    localVarRequestBuilder.method("DELETE", HttpRequest.BodyPublishers.noBody());
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
    * Update an app instance
-   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1350,7 +1205,7 @@ public class AppInstanceApi {
 
   /**
    * Update an app instance
-   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1365,7 +1220,7 @@ public class AppInstanceApi {
 
   /**
    * Update an app instance
-   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1378,7 +1233,7 @@ public class AppInstanceApi {
 
   /**
    * Update an app instance
-   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1476,7 +1331,7 @@ public class AppInstanceApi {
 
   /**
    * Set the deployment connection and settings of an app instance
-   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceDeploymentSettingsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1489,7 +1344,7 @@ public class AppInstanceApi {
 
   /**
    * Set the deployment connection and settings of an app instance
-   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceDeploymentSettingsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1504,7 +1359,7 @@ public class AppInstanceApi {
 
   /**
    * Set the deployment connection and settings of an app instance
-   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceDeploymentSettingsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1517,7 +1372,7 @@ public class AppInstanceApi {
 
   /**
    * Set the deployment connection and settings of an app instance
-   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceDeploymentSettingsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1614,147 +1469,8 @@ public class AppInstanceApi {
   }
 
   /**
-   * Change the status of an app instance
-   * Change the status of an app instance. TERMINATED is final and removes the instance&#39;s bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param appInstanceStatusUpdateModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppInstanceModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppInstanceModel updateAppInstanceStatus(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return updateAppInstanceStatus(id, appInstanceStatusUpdateModel, xEnvironment, null);
-  }
-
-  /**
-   * Change the status of an app instance
-   * Change the status of an app instance. TERMINATED is final and removes the instance&#39;s bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param appInstanceStatusUpdateModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return AppInstanceModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppInstanceModel updateAppInstanceStatus(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppInstanceModel> localVarResponse = updateAppInstanceStatusWithHttpInfo(id, appInstanceStatusUpdateModel, xEnvironment, headers);
-    return localVarResponse.getData();
-  }
-
-  /**
-   * Change the status of an app instance
-   * Change the status of an app instance. TERMINATED is final and removes the instance&#39;s bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param appInstanceStatusUpdateModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppInstanceModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppInstanceModel> updateAppInstanceStatusWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return updateAppInstanceStatusWithHttpInfo(id, appInstanceStatusUpdateModel, xEnvironment, null);
-  }
-
-  /**
-   * Change the status of an app instance
-   * Change the status of an app instance. TERMINATED is final and removes the instance&#39;s bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param appInstanceStatusUpdateModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppInstanceModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppInstanceModel> updateAppInstanceStatusWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = updateAppInstanceStatusRequestBuilder(id, appInstanceStatusUpdateModel, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("updateAppInstanceStatus", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody == null) {
-          return new ApiResponse<AppInstanceModel>(
-              localVarResponse.statusCode(),
-              localVarResponse.headers().map(),
-              null
-          );
-        }
-
-        
-        
-        String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppInstanceModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppInstanceModel>() {});
-        
-
-        return new ApiResponse<AppInstanceModel>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            responseValue
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder updateAppInstanceStatusRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling updateAppInstanceStatus");
-    }
-    // verify the required parameter 'appInstanceStatusUpdateModel' is set
-    if (appInstanceStatusUpdateModel == null) {
-      throw new ApiException(400, "Missing the required parameter 'appInstanceStatusUpdateModel' when calling updateAppInstanceStatus");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/status"
-        .replace("{id}", ApiClient.urlEncode(id.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Content-Type", "application/json");
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    try {
-      byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(appInstanceStatusUpdateModel);
-      localVarRequestBuilder.method("PUT", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
    * Change the sign-in mode of an app instance
-   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUserAuthUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1767,7 +1483,7 @@ public class AppInstanceApi {
 
   /**
    * Change the sign-in mode of an app instance
-   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUserAuthUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1782,7 +1498,7 @@ public class AppInstanceApi {
 
   /**
    * Change the sign-in mode of an app instance
-   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUserAuthUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -1795,7 +1511,7 @@ public class AppInstanceApi {
 
   /**
    * Change the sign-in mode of an app instance
-   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment&#39;s environment.
    * @param id The id of an app instance. (required)
    * @param appInstanceUserAuthUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)

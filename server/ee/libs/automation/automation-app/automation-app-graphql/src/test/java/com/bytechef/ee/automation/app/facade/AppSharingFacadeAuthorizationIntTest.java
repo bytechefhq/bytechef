@@ -15,6 +15,7 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TENA
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newAppInstance;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.userId;
@@ -27,8 +28,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
@@ -66,11 +70,10 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
 class AppSharingFacadeAuthorizationIntTest {
 
-    private static final String APP_EXPRESSION = "@permissionService.isResourceOwner('App', #appId) || " +
-        "hasPermission(#appId, 'App', 'APP_MANAGE')";
     private static final String APP_INSTANCE_EXPRESSION =
-        "@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
-            "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')";
+        "@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+            "(@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
+            "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE'))";
 
     private static final long EDITOR_OWNED_APP_INSTANCE = 40L;
 
@@ -85,6 +88,12 @@ class AppSharingFacadeAuthorizationIntTest {
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
 
     @Autowired
     private ResourceGrantService resourceGrantService;
@@ -104,8 +113,8 @@ class AppSharingFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
         AppAuthorizationFixture.stubMembership(workspaceUserService);
         AppAuthorizationFixture.stubGrants(resourceGrantService);
 
@@ -123,8 +132,7 @@ class AppSharingFacadeAuthorizationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "getAppGrants", "grantAppAccess", "revokeAppAccess", "setAppVisibility", "getAppInstanceGrants",
-        "grantAppInstanceAccess", "revokeAppInstanceAccess", "setAppInstanceVisibility"
+        "getAppInstanceGrants", "grantAppInstanceAccess", "revokeAppInstanceAccess", "setAppInstanceVisibility"
     })
     void testOwnerOrAppManageHolderMayShare(String methodName) {
         PreAuthorize preAuthorize = findMethod(methodName).getAnnotation(PreAuthorize.class);
@@ -134,7 +142,7 @@ class AppSharingFacadeAuthorizationIntTest {
             .isNotNull();
         assertThat(preAuthorize.value())
             .as("Method '%s' must be owner or APP_MANAGE holder", methodName)
-            .isEqualTo(methodName.contains("AppInstance") ? APP_INSTANCE_EXPRESSION : APP_EXPRESSION);
+            .isEqualTo(APP_INSTANCE_EXPRESSION);
     }
 
     @Test
@@ -147,8 +155,7 @@ class AppSharingFacadeAuthorizationIntTest {
             .toList();
 
         assertThat(guardedMethodNames).containsExactly(
-            "getAppGrants", "getAppInstanceGrants", "grantAppAccess", "grantAppInstanceAccess", "revokeAppAccess",
-            "revokeAppInstanceAccess", "setAppInstanceVisibility", "setAppVisibility");
+            "getAppInstanceGrants", "grantAppInstanceAccess", "revokeAppInstanceAccess", "setAppInstanceVisibility");
     }
 
     @Test
@@ -194,26 +201,17 @@ class AppSharingFacadeAuthorizationIntTest {
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> appSharingFacade.getAppInstanceGrants(WORKSPACE_A, APP_INSTANCE))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.setAppVisibility(WORKSPACE_A, APP, ResourceVisibility.PRIVATE))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.grantAppAccess(WORKSPACE_A, APP, userId(VIEWER)))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.revokeAppAccess(WORKSPACE_A, APP, userId(VIEWER)))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.getAppGrants(WORKSPACE_A, APP))
-            .isInstanceOf(AccessDeniedException.class);
 
         verify(appInstanceService, never()).updateVisibility(anyLong(), any());
-        verify(appService, never()).updateVisibility(anyLong(), any());
         verify(resourceGrantService, never()).grant(anyString(), anyLong(), anyLong());
         verify(resourceGrantService, never()).revoke(anyString(), anyLong(), anyLong());
         verify(resourceGrantService, never()).getGrantedUserIds(anyString(), anyLong());
 
         authenticate(WORKSPACE_ADMIN);
 
-        appSharingFacade.setAppVisibility(WORKSPACE_A, APP, ResourceVisibility.PRIVATE);
+        appSharingFacade.setAppInstanceVisibility(WORKSPACE_A, APP_INSTANCE, ResourceVisibility.PRIVATE);
 
-        verify(appService).updateVisibility(APP, ResourceVisibility.PRIVATE);
+        verify(appInstanceService).updateVisibility(APP_INSTANCE, ResourceVisibility.PRIVATE);
     }
 
     @Test
@@ -227,11 +225,10 @@ class AppSharingFacadeAuthorizationIntTest {
 
         authenticate(VIEWER);
 
-        assertThatThrownBy(() -> appSharingFacade.getAppInstanceGrants(WORKSPACE_A, PRIVATE_APP_INSTANCE))
-            .isInstanceOf(AccessDeniedException.class);
+        assertErrorType(
+            () -> appSharingFacade.getAppInstanceGrants(WORKSPACE_A, PRIVATE_APP_INSTANCE),
+            AppErrorType.APP_INSTANCE_NOT_FOUND);
         assertThatThrownBy(() -> appSharingFacade.getAppInstanceGrants(WORKSPACE_A, APP_INSTANCE))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appSharingFacade.getAppGrants(WORKSPACE_A, APP))
             .isInstanceOf(AccessDeniedException.class);
 
         authenticate(TENANT_ADMIN);

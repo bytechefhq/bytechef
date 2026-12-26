@@ -1,59 +1,123 @@
 ---
 title: Apps
-description: Manage apps built outside ByteChef, and see what an administrator does in the UI and what a coding agent does with the CLI and the MCP server.
+description: Manage the apps of a project, and see what an administrator does in the UI and what a coding agent does with the CLI and the MCP server.
 ee: true
 ---
 
-An app is a web application built outside ByteChef, often by a coding agent, that reaches third-party systems only
-through ByteChef. The app never holds a credential: it calls ByteChef with the secret key of its instance, and ByteChef
-runs the actions, tools, API endpoints and workflows the instance is bound to.
+An app is a web application, often built by a coding agent, that reaches third-party systems only through ByteChef. The
+app never holds a credential. ByteChef runs the actions, tools, API endpoints and workflows the app needs.
 
-An app has one or more **instances**. Each instance has its own environment, URL, secret key, sign-in mode, hosting
-target and bindings, so one app can run in Development, Staging and Production with different connections in each.
+An app belongs to a **project**. It ships with the project's versions and runs wherever the project is deployed:
+
+- **The draft** is the app's current state in Development. It holds the app's **needs**: the workflows, data tables,
+  connections and API collections its code calls, each under a key. It also holds the git commit of the app's code, or
+  the source of an app that runs in ByteChef. Publishing the project writes a version of the app from the accepted draft.
+- **The preview** is the app's instance in Development. It fills each need with a workflow deployment, data table,
+  connection or API collection of Development, so the app can be built and tried before it is published.
+- **Every deployment of the project** has its own instance of the app, with its own sign-in mode and filled needs. An
+  app that runs on its own host also has its own URL, secret key and hosting there.
+
 Members open apps from the **App Portal**, in the ByteChef logo menu at the top of the sidebar, below **Approval Tasks**.
 
 Apps are managed in two places:
 
-- **The ByteChef UI**, under **Apps** in the left sidebar, by workspace members.
+- **The ByteChef UI**: an app's own page, the **Apps** of its project, and the **Apps** tab of a project deployment.
 - **The `bytechef` CLI and the ByteChef management MCP server**, by a coding agent working in the app's repository.
   The app template's `AGENTS.md` tells the agent which commands to run.
 
+## Where an app runs
+
+You choose **Where it runs** when you create the app, and it cannot be changed later:
+
+| Choice | What it means | What the app can need |
+|---|---|---|
+| **Runs on its own host** | You host the app yourself. It calls ByteChef with the secret key of its instance. | Workflows, connections and API collections |
+| **Runs in ByteChef** | ByteChef serves the app and runs its source. It has no key, no URL to set and no releases. | Workflows and data tables |
+
+The host of an app that runs on its own host is set later, for each project deployment. See
+[Set up the provider once](#set-up-the-provider-once).
+
 ## Who can do what
 
-Access is decided per instance. Each instance has four scopes, and a member holds them through their workspace role
-in the instance's environment:
+A member holds four scopes through their workspace role in an environment:
 
 | Scope | Granted from | Allows |
 |---|---|---|
-| `APP_VIEW` | Viewer | Seeing the instance, its bindings, deployments and activity |
+| `APP_VIEW` | Viewer | Seeing the app and its published versions, and its needs, configuration and releases in a project deployment |
 | `APP_USE` | Viewer | Opening the app from the App Portal |
-| `APP_DEPLOY` | Editor | Creating versions, and deploying, rolling back, cancelling and recording deployments |
-| `APP_MANAGE` | Admin | Everything else: instances, bindings, configuration, deployment settings, sharing, keys |
+| `APP_DEPLOY` | Editor | Deploying a project version that has apps, switching an app on or off in a deployment, recording, retrying and cancelling releases, and setting the commit of an app |
+| `APP_MANAGE` | Admin | Creating, editing and deleting apps, accepting needs, the preview, confirming and withdrawing needs in a deployment, address and sign-in, configuration, deployment settings, sharing and keys |
 
-A role applies to one environment, so the same member can manage an instance in Development and only view one in
-Production. A coding agent acts with the rights of the user who owns its API key.
+A role applies to one environment, so the same member can manage an app in Development and only view it in Production.
+Creating an app needs `APP_MANAGE` in Development. Suspending or activating one needs it in every environment. A coding
+agent acts with the rights of the user who owns its API key.
+
+The draft, the needs, the preview and the activity on the app page are shown only to members with `APP_MANAGE` in
+Development. Everyone else sees the published versions there.
 
 <Callout title="The agent stays in Development">
-    The CLI refuses writes outside Development: creating and linking apps, creating and updating instances, binding and
-    unbinding, rotating keys and changing deployment settings. Reads and the version and deployment commands work in
-    every environment. The app template tells the agent that deploying outside Development is a person's decision.
+    The CLI changes an app's draft and preview only in Development: creating and linking apps, setting needs and the
+    commit, filling the preview's needs and rotating its key. Publishing the project, deploying it outside
+    Development, confirming needs there and switching an app on are a person's decision.
 </Callout>
 
 ## The app page
 
-Open **Apps** and select an app. The header holds the **Active** switch and the actions menu (**Edit**, **Delete**),
-both shown only with `APP_MANAGE`.
-
-The **Connections**, **API Collections**, **Workflows**, **Deployments** and **Activity** tabs belong to one instance.
-When the app has more than one instance, an instance selector appears next to the tabs. Each instance also has its own
-page, opened from the **Instances** tab, with the same tabs and **Configure**, **Deployment** and **Share** in its
-header.
+Open the app from its project. The page has the **Draft**, **Needs**, **Preview**, **Versions** and **Activity** tabs.
 
 ### New App and Edit
 
-The dialog sets the app's name, description, hosting target (**Vercel** or **Self-hosted**), the sign-in mode of its
-first instance and **Show in App Portal**. An app appears in the App Portal only when it is active and has an instance
-the member can open.
+The **New App** dialog sets the app's name, description, category, [where it runs](#where-an-app-runs) and **Show in App
+Portal**. To change an app, open the **⋮** menu on its page and click **Edit**. An app appears in the App Portal only when
+it is active and has an instance the member can open.
+
+- **Administrator:** creates, edits and deletes apps, and switches them active.
+- **Agent:** `bytechef automation app create --project <id or name> --name <name> --env-file .env.local` creates the
+  app in that project, and the project when no project has that name, and writes `BYTECHEF_URL` and the preview's
+  `BYTECHEF_APP_KEY` into `.env.local`. `bytechef automation app link --app-id <id>` writes the ids into
+  `.bytechef/app.json`. The first `bytechef automation workflow apply` takes `--project-id <id>`, the project id that
+  `app create` printed, so the workflows and the app ship together. For code workflows,
+  `bytechef automation project deploy` comes first, then `app create --project <id>`. The agent cannot suspend or delete
+  an app.
+
+### Draft
+
+The **Draft** tab shows what changed since the draft was last accepted. When an agent or an import left a draft that is not
+accepted, review it and click **Accept**. The preview and the next project version use only what was accepted.
+
+For an app that runs on its own host, the **Commit** section sets the **Ref** (a branch or tag) and the **Commit** of its
+code. The commit must be the full hash of 40 or 64 characters. Click **Save commit**. An empty **Ref** clears the stored
+one. Saving the commit needs `APP_DEPLOY`.
+
+<Callout title="Accept first, then set the commit">
+    The next version ships the accepted needs with the accepted commit. A commit set while the needs are not accepted
+    waits in the draft until someone accepts them.
+</Callout>
+
+### Needs
+
+The needs of the app's draft, one per key:
+
+- A **connection** need names the component, the actions the app's code may run, the tools its own AI may call, and
+  whether the app may call the connection's API through ByteChef.
+- An **API collection** need names the collection and the endpoints the app may call. An endpoint that is not named cannot
+  be called, and a need without endpoints allows none.
+- A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
+  and the row's `id`.
+- A **workflow** need names the Call-workflow workflow the app starts.
+
+**Save and accept needs** saves the needs and accepts them in one step.
+
+- **Administrator:** edits and accepts the needs.
+- **Agent:** sets them with `bytechef automation app needs set`, and reads them with `bytechef automation app needs list`.
+  Both need `APP_MANAGE`. The needs stay unaccepted unless the agent passes `--accept`.
+
+### Preview
+
+What the preview uses for each need in Development, and its sign-in. An app that runs on its own host also has a
+Development key here: click **Create Development key**, or **Rotate Development key** to replace it. The key is shown once.
+
+The **Sign-in** modes are:
 
 | Sign-in | Meaning |
 |---|---|
@@ -61,165 +125,171 @@ the member can open.
 | **Optional** | A user may sign in with ByteChef; the app can act for them when they do. |
 | **Required** | Every user signs in with ByteChef before using the app. |
 
-When the authorization server is off, sign-in is unavailable and the instance is created with **None**.
+A new preview, and a new app in a project deployment, start with **Required**. When the authorization server is off,
+sign-in is unavailable and they start with **None**. An app that runs in ByteChef always requires sign-in.
 
-- **Administrator:** creates, edits and deletes apps, and switches them active. Switching an app off stops every one
-  of its instances at once; suspending an instance stops only that instance.
-- **Agent:** `bytechef automation app create --name <name>` creates the app and its first instance, writes
-  `BYTECHEF_URL` and `BYTECHEF_APP_KEY` into `.env.local` and the ids into `.bytechef/app.json`. For an app that
-  already exists, `bytechef automation app link --app-id <id>`. The agent cannot edit, suspend or delete an app.
+The preview has no address and no deployment settings: users sign in to it through `http://localhost:3000`, where
+`npm run dev` runs the app.
 
-### Overview
+- **Agent:** `bytechef automation app preview set` fills the needs by key and sets the sign-in, and
+  `bytechef automation app key rotate --preview --env-file .env.local` writes a new key without printing it.
 
-The app's description, owner and status. It is read-only. The agent reads the same information with
-`bytechef automation app status`.
+### Versions and Activity
 
-### Instances
+**Versions** lists the versions publishing the project wrote, with their commits. **Activity** lists the calls the
+preview made through ByteChef, with the user each call was made for. For the calls of a deployed app, open **External
+Invocations** in that environment and filter by **App**. The agent checks what the app may call with
+`npm run bytechef:status` and `bytechef automation app status`.
 
-Lists the app's instances with their environment, URL, key hint and hosting target. Instances of the app in other
-workspaces are listed read-only, without their key or bindings.
+## Publishing with the project
 
-The actions menu of an instance offers:
+Publishing the project reviews its apps first:
 
-| Action | What it does | Agent equivalent |
+| The app | What happens |
+|---|---|
+| Its draft is accepted | It is published with the project. |
+| It was never accepted | It is left out of the version. The publish goes on, and the review names the app. |
+| Its draft changed since it was accepted | The publish stops until you select **Publish with the last accepted version**. The later changes are left out. |
+| It needs a workflow the version does not have | The publish stops until you select **Publish anyway**. Its calls to that workflow fail. |
+
+To publish the changes of a changed app, accept its draft first. The review also warns when an app's needs were accepted
+after its source, because the last accepted version may not fit together then.
+
+A project without workflows can be published and deployed too, once one of its apps was accepted.
+
+A pull from Git publishes the project too, but it never accepts a draft. When an app stops that publish, the pulled files
+are saved, nothing is published, and a warning names the app.
+
+- **Agent:** accepts the needs first, then sets the commit with
+  `bytechef automation app commit set --sha <full hash> --ref <branch>`, or with `--app-commit <full hash>` and
+  `--app-ref <branch>` on `bytechef automation project publish`. A release on Vercel needs the ref. Without one, the ref
+  stored on the draft is kept. `--allow-outdated-content` and `--allow-missing-workflows` on the publish list each
+  affected app and acknowledge exactly those.
+
+## Apps in a project deployment
+
+The **Apps** tab of a project deployment lists the deployment's apps. Each row has a switch, the app's state, and a
+button for the next step: **Set up**, **Retry** or **Open**.
+
+### Confirm the needs and switch the app on
+
+An app runs in a deployment only after a person confirmed its needs for the deployed version and switched it on:
+
+1. Click **Set up** on the app's row. It is shown while a need is missing.
+2. Choose what fills each need in the deployment's environment, and click **Confirm**. This needs `APP_MANAGE`.
+3. Turn on the switch on the row. This needs `APP_DEPLOY`. The switch stays disabled until every need is confirmed.
+4. Turn on the deployment too, if it is off.
+
+A new deployment in Development starts with the choices of the preview.
+
+When you move the deployment to another version, the dialog checks the apps that are switched on. You cannot save while one
+of them has a need the new version added or widened and nobody confirmed. Click **Confirm needs** in the dialog to confirm
+it. The dialog also warns, without stopping you, when an app is not in the new version, or when a workflow an app calls is
+missing, switched off or takes a different input.
+
+The agent's equivalent of confirming is
+`bytechef automation app confirm --app-id <id> --project-deployment <id> --version <version>`. There is no command for the
+switch.
+
+### Settings of a deployed app
+
+Click the app's name to open its panel. It shows the app's address, sign-in, confirmed needs and releases, and has these
+buttons, which all need `APP_MANAGE`. **Rotate key** and **Deployment settings** are only there for an app that runs on
+its own host.
+
+| Button | What it does | Agent equivalent |
 |---|---|---|
-| **Suspend** / **Activate** | Stops or resumes every call the instance makes | None |
-| **Edit** | Name, URL, hosting target, sign-in mode | `app instance update --url <url>` |
+| **Edit** | The app's hosting target, URL and sign-in mode in this deployment | `app instance update --app-id <id> --project-deployment <id> --url <url>`, for the URL |
+| **Rotate key** | Creates or replaces the secret key | `app key rotate --app-id <id> --project-deployment <id>` |
+| **Share** | Who in the workspace may use the app | None |
 | **Configure** | Non-secret JSON settings the app reads | None |
-| **Deployment settings** | The connection and settings a hosting provider deploys with | `app instance deployment-settings set`, `get`, `clear` |
-| **Share** | Who in the workspace may use the instance | None |
-| **Rotate key** | Replaces the secret key | `app key rotate` |
-| **Delete** | Removes the instance | None |
-
-**New Instance** adds an instance; the agent uses `bytechef automation app instance create`, and
-`app instance list --app-id <id>` to list them. Set the instance URL before the first sign-in: a sign-in client is
-created only once the URL is set, and sign-in returns to `<URL>/auth/callback`.
+| **Deployment settings** | The connection and settings a hosting provider releases with | `app instance deployment-settings set --app-id <id> --project-deployment <id>` |
+| **Withdraw** | Withdraws a confirmed need | None |
+| **Delete** | Deletes the app from this deployment. Only for an app that is not in the deployed version. | None |
 
 #### Configure
 
-A JSON object of at most 64 KB that the app reads at run time. Everyone who can view the instance can see it, so it
+A JSON object of at most 64 KB that the app reads at run time. Everyone who can view the instance can read it, so it
 must not hold secrets; credentials belong in connections.
-
-#### Share
-
-Decides which members of the instance's workspace can use the instance.
 
 #### Rotate key
 
-Issues a new secret key and shows it once, with a copy button for the key and for the environment variables. The old key
-stops working, so update the variable on the host and redeploy the app. The agent's `app key rotate` writes the new key
-into `.env.local` and never prints it.
+Issues a new secret key and shows it once, with a copy button for the key and for the environment variables. A newly
+deployed app has no key until you click it. The old key stops working, so update the variable on the host and redeploy
+the app.
 
-### Connections
+#### Withdraw
 
-Binds a connection so the app can run its actions and tools, or call its API through the proxy. The app never sees the
-credentials.
+The app can no longer use the need. When another confirmed need covers the same thing, calls keep working, and the dialog
+says so.
 
-**Bind Connection** sets:
+## Releasing an app
 
-- **Binding key**: the name the app's code uses, for example `sales_slack`.
-- **Connection**: a connection the instance may use.
-- **Allowed actions**: actions the app's code may run.
-- **Allowed tools**: tools the app's own AI may call.
-- **Proxy** and **Allowed proxy methods**: whether the app may call the connection's API directly, and with which HTTP
-  methods.
+An app that runs in ByteChef has no releases: it is online with the deployed version as soon as it is switched on.
 
-- **Administrator:** binds, edits and unbinds connections, and creates the sign-in (OAuth) connections they use.
-- **Agent:** `bytechef automation connection list --component-name <name>` lists connections; those marked `usable`
-  can be bound with `bytechef automation app bind connection --binding-key <key> --component-name <name> --actions <names> --tools <names>`.
-  A binding becomes exactly what the command names, so a change repeats every action and tool to keep. The agent
-  cannot create sign-in connections; it asks a person.
-
-### API Collections
-
-Binds an API collection so the app can call its endpoints with its secret key, at
-`v{collectionVersion}/{contextPath}/{path}`. Each binding lists its endpoints, and **Open in project** opens an
-endpoint's workflow. A collection whose deployment or project is gone or disabled is marked **Unavailable**.
-
-- **Administrator:** binds and unbinds collections. A collection or endpoint the agent created may come back
-  disabled when it could not be armed; a person enables it (`DEPLOYMENT_EDIT` on the collection, plus
-  `API_PLATFORM_EDIT` on an endpoint). Until then its calls answer 409.
-- **Agent:** builds the endpoint workflows with the MCP server, then calls `createAppApiCollection` and
-  `createAppApiEndpoint`, and runs the `bytechef automation app bind api-collection --api-collection-id <id>` command
-  the first returns. After changing a workflow it republishes and calls `updateAppApiCollectionVersion`; the binding
-  stays valid.
-
-### Workflows
-
-Binds a deployed workflow so the app can run it by its **workflow key**, for long-running, approval or background
-work. Only workflows triggered by **Call workflow** can be bound.
-
-- **Administrator:** **Bind Workflow** picks the workflow and sets its key, for example `approve_refund`.
-- **Agent:** deploys the project with the MCP server's `deployProject` and runs the
-  `bytechef automation app bind workflow --workflow-key <key> --deployment-id <id> --workflow-uuid <uuid>` command it
-  prints. The key is what the app's code passes to `workflows.execute`.
-
-### Deployments
-
-The instance's deployment history, newest first: version, status (**Queued**, **Building**, **Ready**, **Failed**,
-**Canceled**), provider, who recorded it, when it was created and finished, and its URL. See
-[Deploying an instance](#deploying-an-instance).
-
-### Activity
-
-Every call the instance made through ByteChef in its environment: actions, tools, proxy requests and workflow runs,
-with the user each call was made for. Selecting a workflow run opens its execution. The agent has no equivalent; it
-checks what the app may call with `npm run bytechef:status` and `bytechef automation app status`.
-
-## Deploying an instance
-
-ByteChef can deploy an instance through its hosting provider: Vercel for a **Vercel** instance, or a deploy hook on
-your own server or CI for a **Self-hosted** instance. A deployment made outside ByteChef can be recorded instead.
+An app that runs on its own host is released with the commit of the deployed version, when it is switched on and when its
+project deployment moves to another version. ByteChef starts the release at the hosting provider, or your own pipeline
+releases the app and records the release. When the commit of the new version is already online, nothing is built again.
 
 ### Set up the provider once
 
-A member with `APP_MANAGE` on the instance opens **Deployment settings** from the instance's actions menu, or the
-**Deployment** button on the instance page:
+Do this once for each project deployment. It needs `APP_MANAGE`.
 
-1. Select the **Connection** that holds the provider's credential. Setting it also needs `CONNECTION_EDIT` on that
-   connection.
-2. Fill in the provider's settings, such as the Vercel **Target**, or the `deployUrl` of a deploy hook. Outside
-   Development an `http` deploy URL is refused.
-3. Click **Save**.
+1. Click the app's name on the **Apps** tab of the deployment, and click **Edit**. Set the **Hosting target** to **Vercel**
+   or **Self-hosted**, and save. A new app starts with **Self-hosted**. Changing the target clears the deployment
+   settings, and it is refused while a release is waiting or running.
+2. Click **Deployment settings** in the same panel.
+3. Select the **Connection** that holds the provider's credential: a Vercel connection for **Vercel**, an HTTP Client
+   connection for **Self-hosted**. You need `CONNECTION_EDIT` on that connection, and you must be its owner or a tenant
+   administrator.
+4. Fill in the provider's settings:
+   - **Vercel**: the project ID and the repository as `owner/name`, and optionally the team ID and the **Target**. Only a
+     Production deployment can release to the Vercel production target.
+   - **Self-hosted**: the deploy URL of your deploy hook, and optionally its status and cancel URLs. Outside Development
+     the deploy URL must use `https`.
+5. Click **Save**.
 
-The settings are not secret and everyone who can view the instance sees them; the credential stays in the connection.
-**Remove deployment configuration** clears both. The agent does the same in Development with
-`bytechef automation app instance deployment-settings set`.
+The settings are not secret and everyone who can view the instance can read them; the credential stays in the connection.
+**Remove deployment configuration** clears both. The CLI does the same with
+`bytechef automation app instance deployment-settings set --app-id <id> --project-deployment <id>` and `clear`, in the
+environment of its key. The CLI cannot set the hosting target.
 
 The app template's `scripts/deploy-agent.mjs` is a reference deploy hook for one app on one machine.
 
-### Deploy, roll back and cancel
+### Record, retry and cancel
 
-Everything here needs `APP_DEPLOY` on the instance, which Editors and Admins of its environment hold.
+Recording, retrying and cancelling need `APP_DEPLOY` in the deployment's environment. The list needs `APP_VIEW`.
 
 | Step | In the UI | With the CLI |
 |---|---|---|
-| Create a version (a name and a commit) | Not available | `bytechef automation app version create` |
-| Deploy a version | **Deploy** on the **Deployments** tab, then pick a version | `bytechef automation app deployment deploy` |
-| Roll back | **Roll back** on an earlier **Ready** deployment | `bytechef automation app deployment rollback` |
-| Cancel a running deployment | **Cancel** on a **Queued** or **Building** deployment | `bytechef automation app deployment cancel` |
-| Record a deployment made elsewhere | Not available | `bytechef automation app deployment record --version <name> --commit <sha> --url <url>` |
-| List deployments | The **Deployments** tab | `bytechef automation app deployment list` |
+| Record a release | Not available | `bytechef automation app release record --app-id <id> --project-deployment <id> --commit <full hash> --url <url>` |
+| Release the deployed version again | **Retry** on an app whose release failed | `bytechef automation app release retry --app-id <id> --project-deployment <id>` |
+| Cancel a running release | **Cancel** on a **Queued** or **Building** release | `bytechef automation app release cancel --app-id <id> --project-deployment <id>` |
+| List releases | **Releases** in the app's panel | `bytechef automation app release list --app-id <id> --project-deployment <id>` |
 
-**Deploy** is disabled, with the reason shown below it, while:
+A cancel asks the provider to stop the build. Moving the deployment back to an earlier version releases that version's
+commit again.
 
-- no deployment provider exists for the instance's hosting target,
-- the instance has no deployment connection,
-- a deployment is in progress,
-- the app has no versions yet.
+A failed release shows why it failed:
 
-A roll back deploys the chosen version again as a new deployment. A cancel asks the provider to stop the build.
+- **The hosting provider refused the connection:** check its credentials and what they may access.
+- **The version has no Git ref:** Vercel needs one. Set the commit with its ref, then publish and deploy again.
+- **The provider did not find the project or its repository:** check the deployment settings.
+- **The provider gave no answer:** it may still have started the release. Check at the provider before you retry.
 
 <Callout title="Who promotes to Staging and Production">
-    The agent builds and deploys in Development. Promoting the app to Staging and Production is meant for a person: from
-    the **Deployments** tab, or from CI with that person's own API key and `app deployment deploy` or
-    `app deployment record`.
+    The agent builds in Development. Bringing the app to Staging and Production is meant for a person, or for CI with
+    that person's own API key and `app release record`.
 </Callout>
 
 ## What only a person does
 
 - Creating sign-in (OAuth) connections.
-- Sharing an instance, and suspending or deleting an instance or the app.
+- Accepting an app's needs, unless they asked the agent to.
+- Publishing the project and deploying it outside Development.
+- Confirming an app's needs in a deployment outside Development.
+- Switching an app on in a deployment.
+- Choosing the hosting target of a deployed app.
+- Sharing an app, and suspending or deleting it.
 - Editing an instance's **Configure** JSON.
 - Enabling an API collection or endpoint that could not be armed.
-- Deploying outside Development.

@@ -34,13 +34,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -64,24 +61,22 @@ public class AppLoopTools {
 
     private static final Logger log = LoggerFactory.getLogger(AppLoopTools.class);
 
+    static final String ACCEPT_AND_FILL_NEEDS =
+        "a person accepts the app's needs and fills them for its preview, in ByteChef or with 'bytechef automation " +
+            "app needs set --accept' and 'bytechef automation app preview set'";
     static final String DEVELOPMENT_ONLY = "The app loop runs in DEVELOPMENT only";
     static final String STATUS_ARMING_FAILED = "arming failed";
     static final String STATUS_DEPLOYED = "deployed";
     static final String STATUS_REFUSED = "refused";
     static final String STATUS_UNRESOLVED = "unresolved";
 
-    private static final String BIND_COMMAND =
-        "bytechef automation app bind workflow --workflow-key %s --deployment-id %d --workflow-uuid %s";
     private static final String DEPLOY_PROJECT_PERMISSIONS =
         "WORKFLOW_EDIT on the project in DEVELOPMENT, DEPLOYMENT_VIEW in DEVELOPMENT, DEPLOYMENT_EDIT on the " +
             "project's DEVELOPMENT deployment, CONNECTION_VIEW in DEVELOPMENT";
-    private static final Pattern EDGE_UNDERSCORES = Pattern.compile("^_+|_+$");
-    private static final Pattern NON_KEY_CHARACTERS = Pattern.compile("[^a-z0-9]+");
     private static final String UNRESOLVED_MESSAGE =
         "Nothing was written. Pass connections (one {workflowUuid, workflowNodeName, key, connectionId} per " +
             "unresolved slot, chosen from its candidates) and inputs for the missing ones, then call deployProject " +
             "again.";
-    private static final int WORKFLOW_KEY_MAX_LENGTH = 64;
 
     private final AppFacade appFacade;
     private final AppWorkflowFacade appWorkflowFacade;
@@ -106,14 +101,15 @@ public class AppLoopTools {
 
     @Tool(
         description = "Deploy a project's latest published version to its single DEVELOPMENT deployment (created " +
-            "the first time, updated in place after that, so app bindings stay valid) and enable it. Every workflow " +
+            "the first time, updated in place after that, so confirmed app needs stay valid) and enable it. Every workflow "
+            +
             "of the version gets a deployment row: enabledWorkflows (workflow uuids) are enabled, the others keep " +
             "their state, and when enabledWorkflows is omitted the app-callable workflows are enabled. A connection " +
             "slot gets the only usable connection that fits; otherwise pass connections " +
             "[{workflowUuid, workflowNodeName, key, connectionId}] from the candidates the result lists. inputs " +
-            "maps a workflow uuid to its deployment inputs. Call publishProject first. Each enabled app-callable " +
-            "workflow in the result carries bindCommand, the bytechef CLI command that binds it to an app, and " +
-            "every workflow carries draftWorkflowId, the id of its new DRAFT. For a visual workflow the next " +
+            "maps a workflow uuid to its deployment inputs. Call publishProject first. An app calls an enabled " +
+            "app-callable workflow once " + ACCEPT_AND_FILL_NEEDS + ". Every workflow " +
+            "carries draftWorkflowId, the id of its new DRAFT. For a visual workflow the next " +
             "change goes to that DRAFT (updateWorkflow, or, in an app repository, the workflow file applied with " +
             "the bytechef CLI); a code project changes only through its source (updateCodeWorkflowSource, or its " +
             "file deployed again), never a workflow tool, even though it lists draftWorkflowId too.")
@@ -245,7 +241,7 @@ public class AppLoopTools {
         description = "List the DEVELOPMENT connections of the workspace: id, name, componentName, " +
             "connectionVersion, authorizationType, credentialStatus, aiProvider and usable (valid credentials and " +
             "the caller may use it). Never parameters or credentials. Use it to choose connectionId values for " +
-            "deployProject and for app connection bindings; AI-provider connections never fill a deployment slot.")
+            "deployProject and for confirming an app's connection needs; AI-provider connections never fill a deployment slot.")
     public ConnectionListResult listAppConnections(
         @ToolParam(
             required = false,
@@ -270,9 +266,9 @@ public class AppLoopTools {
     @Tool(
         description = "List the workflows an app can call in DEVELOPMENT: enabled Call-workflow workflows of " +
             "enabled deployments of the workspace, optionally of one project. Each: projectDeploymentId, " +
-            "workflowUuid, workflowName, projectId, projectName, inputSchema. Bind one with " +
-            "bytechef automation app bind workflow --workflow-key <KEY> --deployment-id <projectDeploymentId> " +
-            "--workflow-uuid <workflowUuid>.")
+            "workflowUuid, workflowName, projectId, projectUuid, projectName, inputSchema. A workflow need in the " +
+            "app's needs file takes projectUuid and workflowUuid. The app can call the workflow once " +
+            ACCEPT_AND_FILL_NEEDS + ".")
     public CallableWorkflowListResult listAppCallableWorkflows(
         @ToolParam(required = false, description = "Only workflows of this project") @Nullable Long projectId,
         ToolContext toolContext) {
@@ -290,29 +286,6 @@ public class AppLoopTools {
             return new CallableWorkflowListResult(
                 getAccessDeniedMessage(accessDeniedException, "DEPLOYMENT_VIEW in DEVELOPMENT"), List.of());
         }
-    }
-
-    static String suggestWorkflowKey(String workflowName) {
-        String lowerCaseName = workflowName.toLowerCase(Locale.ROOT);
-
-        Matcher nonKeyCharactersMatcher = NON_KEY_CHARACTERS.matcher(lowerCaseName);
-
-        String underscored = nonKeyCharactersMatcher.replaceAll("_");
-
-        Matcher edgeUnderscoresMatcher = EDGE_UNDERSCORES.matcher(underscored);
-
-        String workflowKey = edgeUnderscoresMatcher.replaceAll("");
-
-        if (workflowKey.isEmpty()) {
-            return "workflow";
-        }
-
-        if (!Character.isLetter(workflowKey.charAt(0))) {
-            workflowKey = "workflow_" + workflowKey;
-        }
-
-        return workflowKey.length() > WORKFLOW_KEY_MAX_LENGTH
-            ? workflowKey.substring(0, WORKFLOW_KEY_MAX_LENGTH) : workflowKey;
     }
 
     static String getAccessDeniedMessage(AccessDeniedException accessDeniedException, String permissions) {
@@ -341,9 +314,9 @@ public class AppLoopTools {
     }
 
     private static String getDeployedMessage(DeployProjectResultDTO deployProjectResultDTO) {
-        String message = "Deployed and enabled. Bind each app-callable workflow with its bindCommand; each " +
-            "draftWorkflowId is the DRAFT that takes a visual workflow's next change (a code project changes only " +
-            "through its source).";
+        String message = "Deployed and enabled. An app calls an app-callable workflow once " + ACCEPT_AND_FILL_NEEDS +
+            "; each draftWorkflowId is the DRAFT that takes a visual workflow's next change (a code project changes " +
+            "only through its source).";
 
         if (deployProjectResultDTO.removedWorkflows()
             .isEmpty()) {
@@ -357,7 +330,8 @@ public class AppLoopTools {
             .collect(Collectors.joining(", "));
 
         return message + " Workflows removed since the previous deployment: " + removedWorkflows +
-            ". App bindings to them are now unavailable; check `bytechef automation app status`.";
+            ". App needs that name them can no longer be filled: change the app's needs with 'bytechef automation " +
+            "app needs set', then " + ACCEPT_AND_FILL_NEEDS + ".";
     }
 
     /**
@@ -468,19 +442,11 @@ public class AppLoopTools {
         for (DeployProjectResultDTO.DeployedWorkflow deployedWorkflow : deployProjectResultDTO.workflows()) {
             CallableWorkflowCheck callableWorkflowCheck = callableWorkflowChecker.check(deployedWorkflow.workflowId());
 
-            String bindCommand = null;
-
-            if (enabled && deployedWorkflow.enabled() && callableWorkflowCheck.callable()) {
-                bindCommand = BIND_COMMAND.formatted(
-                    suggestWorkflowKey(deployedWorkflow.name()), deployProjectResultDTO.projectDeploymentId(),
-                    deployedWorkflow.workflowUuid());
-            }
-
             deployedWorkflows.add(
                 new DeployedWorkflow(
                     deployedWorkflow.workflowUuid(), deployedWorkflow.name(), deployedWorkflow.enabled(),
                     callableWorkflowCheck.callable(), callableWorkflowCheck.inputSchema(),
-                    deployedWorkflow.draftWorkflowId(), deployedWorkflow.connections(), bindCommand));
+                    deployedWorkflow.draftWorkflowId(), deployedWorkflow.connections()));
         }
 
         return new DeployProjectResult(
@@ -509,7 +475,7 @@ public class AppLoopTools {
     @SuppressFBWarnings("EI")
     public record DeployedWorkflow(
         String workflowUuid, String name, boolean enabled, boolean appCallable, @Nullable String inputSchema,
-        @Nullable String draftWorkflowId, List<DeployedConnection> connections, @Nullable String bindCommand) {
+        @Nullable String draftWorkflowId, List<DeployedConnection> connections) {
     }
 
     public record DeploymentChoice(long projectDeploymentId, String name) {

@@ -35,7 +35,8 @@ public record ProjectDTO(
     String description, Integer developmentDeploymentCount, Long id, String name, String lastModifiedBy,
     Instant lastModifiedDate, Instant lastPublishedDate, Status lastStatus, int lastProjectVersion,
     List<ProjectVersion> projectVersions, List<Long> projectWorkflowIds, List<Tag> tags, String uuid, int version,
-    ResourceVisibility visibility, Long workspaceId, boolean unpublishedChanges) {
+    ResourceVisibility visibility, Long workspaceId, boolean unpublishedChanges,
+    boolean publishable) {
 
     public ProjectDTO(Category category, Project project, List<Long> projectWorkflowIds, List<Tag> tags) {
         this(category, project, projectWorkflowIds, tags, null, false, null);
@@ -65,7 +66,7 @@ public record ProjectDTO(
             project.getLastModifiedBy(), project.getLastModifiedDate(), project.getLastPublishedDate(),
             project.getLastStatus(), project.getLastProjectVersion(), project.getProjectVersions(),
             projectWorkflowIds, tags, project.getUuid(), project.getVersion(),
-            project.getVisibility(), project.getWorkspaceId(), false);
+            project.getVisibility(), project.getWorkspaceId(), false, !projectWorkflowIds.isEmpty());
     }
 
     public ProjectDTO(Project project) {
@@ -75,11 +76,27 @@ public record ProjectDTO(
             project.getName(), project.getLastModifiedBy(), project.getLastModifiedDate(),
             project.getLastPublishedDate(), project.getLastStatus(), project.getLastProjectVersion(),
             project.getProjectVersions(), List.of(), List.of(), project.getUuid(), project.getVersion(),
-            project.getVisibility(), project.getWorkspaceId(), false);
+            project.getVisibility(), project.getWorkspaceId(), false, false);
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public ProjectDTO withCodeWorkflow(boolean codeWorkflow) {
+        return new ProjectDTO(
+            category, codeWorkflow, codeWorkflowLanguage, createdBy, createdDate, description,
+            developmentDeploymentCount, id, name, lastModifiedBy, lastModifiedDate, lastPublishedDate, lastStatus,
+            lastProjectVersion, projectVersions, projectWorkflowIds, tags, uuid, version, visibility,
+            workspaceId, unpublishedChanges, publishable);
+    }
+
+    public ProjectDTO withPublishable(boolean publishable) {
+        return new ProjectDTO(
+            category, codeWorkflow, codeWorkflowLanguage, createdBy, createdDate, description,
+            developmentDeploymentCount, id, name, lastModifiedBy, lastModifiedDate, lastPublishedDate, lastStatus,
+            lastProjectVersion, projectVersions, projectWorkflowIds, tags, uuid, version, visibility,
+            workspaceId, unpublishedChanges, publishable);
     }
 
     public ProjectDTO withUnpublishedChanges(boolean unpublishedChanges) {
@@ -87,7 +104,7 @@ public record ProjectDTO(
             category, codeWorkflow, codeWorkflowLanguage, createdBy, createdDate, description,
             developmentDeploymentCount, id, name, lastModifiedBy, lastModifiedDate, lastPublishedDate, lastStatus,
             lastProjectVersion, projectVersions, projectWorkflowIds, tags, uuid, version, visibility,
-            workspaceId, unpublishedChanges);
+            workspaceId, unpublishedChanges, publishable);
     }
 
     public Project toProject() {
@@ -257,7 +274,7 @@ public record ProjectDTO(
                 category, codeWorkflow, codeWorkflowLanguage, createdBy, createdDate, description, null, id, name,
                 lastModifiedBy, lastModifiedDate, lastPublishedDate, lastStatus, lastProjectVersion, projectVersions,
                 projectWorkflowIds, tags, uuid, version, visibility, workspaceId,
-                false);
+                false, projectWorkflowIds != null && !projectWorkflowIds.isEmpty());
         }
     }
 }

@@ -16,48 +16,34 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSettingsException;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConnection;
-import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
-import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
-import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
-import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
-import com.bytechef.ee.automation.app.service.AppApiCollectionService;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
-import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
-import com.bytechef.ee.automation.app.service.AppWorkflowService;
-import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
-import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -67,17 +53,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -89,292 +68,135 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnEEVersion
 public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(AppInstanceFacadeImpl.class);
-
-    private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_INSTANCE_ID = "appInstanceId";
-    private static final String APP_VIEW = "APP_VIEW";
     private static final String CONNECTION = "Connection";
-    private static final int DEPLOYMENTS_CHECKED_ON_TERMINATE = 10;
     private static final int MAX_CONFIGURATION_BYTES = 64 * 1024;
 
-    private final AppApiCollectionService appApiCollectionService;
     private final AppAuditPublisher appAuditPublisher;
     private final AppConnectionService appConnectionService;
     private final AppConnectionUsability appConnectionUsability;
-    private final AppDataTableService appDataTableService;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
-    private final ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider;
-    private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
-    private final AppInstanceViewability appInstanceViewability;
+    private final AppNeedFillings appNeedFillings;
+    private final AppProjectAccess appProjectAccess;
+    private final AppReleaseQueue appReleaseQueue;
+    private final AppRemover appRemover;
     private final AppService appService;
     private final AppVersionService appVersionService;
-    private final AppWorkflowService appWorkflowService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final PermissionService permissionService;
-    private final ResourceGrantService resourceGrantService;
-    private final ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry;
     private final ResourceVisibilityResolver resourceVisibilityResolver;
-    private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public AppInstanceFacadeImpl(
-        AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
-        AppConnectionService appConnectionService, AppConnectionUsability appConnectionUsability,
-        AppDataTableService appDataTableService, AppInstanceClients appInstanceClients,
-        AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
-        AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
-        AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
-        AppWorkflowService appWorkflowService,
-        ComponentDefinitionService componentDefinitionService,
-        ConnectionService connectionService, PermissionService permissionService,
-        ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
-        ResourceVisibilityResolver resourceVisibilityResolver, UserService userService,
-        ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider) {
+        AppAuditPublisher appAuditPublisher, AppConnectionService appConnectionService,
+        AppConnectionUsability appConnectionUsability, AppDeploymentService appDeploymentService,
+        AppDeploymentSynchronizer appDeploymentSynchronizer, AppInstanceClients appInstanceClients,
+        AppInstanceService appInstanceService, AppNeedFillings appNeedFillings, AppProjectAccess appProjectAccess,
+        AppReleaseQueue appReleaseQueue, AppRemover appRemover, AppService appService,
+        AppVersionService appVersionService,
+        ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
+        PermissionService permissionService, ResourceVisibilityResolver resourceVisibilityResolver) {
 
-        this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
         this.appConnectionUsability = appConnectionUsability;
-        this.appDataTableService = appDataTableService;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
-        this.appInstancePromotionHookProvider = appInstancePromotionHookProvider;
-        this.appInstancePromotionService = appInstancePromotionService;
         this.appInstanceService = appInstanceService;
-        this.appInstanceViewability = appInstanceViewability;
+        this.appNeedFillings = appNeedFillings;
+        this.appProjectAccess = appProjectAccess;
+        this.appReleaseQueue = appReleaseQueue;
+        this.appRemover = appRemover;
         this.appService = appService;
         this.appVersionService = appVersionService;
-        this.appWorkflowService = appWorkflowService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.permissionService = permissionService;
-        this.resourceGrantService = resourceGrantService;
-        this.resourceVisibilityPolicyRegistry = resourceVisibilityPolicyRegistry;
         this.resourceVisibilityResolver = resourceVisibilityResolver;
-        this.userService = userService;
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_MANAGE') and " +
-        "hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', #environment)")
-    public AppSecretKeyDTO createAppInstance(
-        long appId, long workspaceId, Environment environment, String name, AppHostingTarget hostingTarget,
-        ResourceVisibility visibility, @Nullable AppUserAuthMode userAuthMode) {
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
+    public void deleteAppInstance(long id) {
+        AppInstance appInstance = lockAppInstance(id);
 
-        checkVisibilitySupported(visibility);
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
 
-        AppUserAuthMode resolvedUserAuthMode = AppInstanceByteChefRules.resolveUserAuthMode(
-            hostingTarget, userAuthMode, appInstanceClients);
+        if (appInstance.isInVersion()) {
+            throw new ConflictException(
+                "The app is in the version of its project deployment and cannot be deleted",
+                AppErrorType.APP_VERSION_IN_USE);
+        }
 
-        User user = userService.getCurrentUser();
+        appRemover.deleteAppInstance(appInstance);
+        appRemover.deleteIfRemovedAndUnused(appInstance.getAppId());
+    }
 
-        AppInstance appInstance = new AppInstance();
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_DEPLOY')")
+    public AppInstanceDTO enableAppInstance(long id, boolean enable) {
+        AppInstance appInstance = lockAppInstance(id);
 
-        appInstance.setAppId(appId);
-        appInstance.setWorkspaceId(workspaceId);
-        appInstance.setEnvironment(environment);
-        appInstance.setName(name);
-        appInstance.setHostingTarget(hostingTarget);
-        appInstance.setVisibility(visibility);
-        appInstance.setOwnerUserId(user.getId());
-        appInstance.setUserAuthMode(resolvedUserAuthMode);
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
 
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(appInstance);
+        if (appInstance.isEnabled() == enable) {
+            return toAppInstanceDTO(appInstance);
+        }
 
-        AppInstance createdInstance = createdAppInstance.appInstance();
+        long appId = appInstance.getAppId();
+
+        AppVersion appVersion = null;
+
+        if (enable) {
+            Integer projectVersion = appInstance.getProjectVersion();
+
+            appVersion = appInstance.isInVersion() && projectVersion != null
+                ? appVersionService.fetchAppVersion(appId, projectVersion)
+                    .orElse(null)
+                : null;
+
+            if (appVersion == null) {
+                throw new ConfigurationException(
+                    "The version of the project deployment does not have app instance %s".formatted(id),
+                    AppErrorType.APP_VERSION_NOT_FOUND);
+            }
+
+            appNeedFillings.checkConfirmed(appService.getApp(appId), appInstance, appVersion.getNeeds());
+        }
+
+        AppInstance updatedAppInstance = appInstanceService.updateEnabled(id, enable);
+
+        if (appVersion != null) {
+            appReleaseQueue.queueIfNotOnline(updatedAppInstance, appVersion);
+        } else if (!enable) {
+            appReleaseQueue.cancelWaitingRelease(id);
+        }
+
+        String registeredClientId = updatedAppInstance.getRegisteredClientId();
+
+        if (!enable && registeredClientId != null) {
+            appInstanceClients.revokeGrants(registeredClientId);
+        }
 
         appAuditPublisher.publish(
-            AppAuditEvent.APP_INSTANCE_CREATED, appId,
-            Map.of(
-                APP_INSTANCE_ID, createdInstance.getId(), "name", createdInstance.getName(), "workspaceId",
-                workspaceId, "environment", environment.name()));
-
-        return new AppSecretKeyDTO(toAppInstanceDTO(createdInstance), createdAppInstance.secretKey());
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
-    public void deleteAppInstance(long id) {
-        AppInstance appInstance = appInstanceService.getAppInstance(id);
-
-        String registeredClientId = appInstance.getRegisteredClientId();
-
-        if (registeredClientId != null) {
-            appInstanceClients.deleteClient(registeredClientId);
-        }
-
-        appInstanceService.delete(id);
-
-        resourceGrantService.deleteGrants(APP_INSTANCE, id);
-
-        appAuditPublisher.publish(AppAuditEvent.APP_INSTANCE_DELETED, appInstance.getAppId(),
+            enable ? AppAuditEvent.APP_INSTANCE_ENABLED : AppAuditEvent.APP_INSTANCE_DISABLED, appId,
             Map.of(APP_INSTANCE_ID, id));
+
+        return toAppInstanceDTO(updatedAppInstance);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void dropPendingPromotion(long appInstanceId) {
-        appInstancePromotionHookProvider.ifAvailable(
-            appInstancePromotionHook -> appInstancePromotionHook.dropPendingPromotion(appInstanceId));
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
-    public void dismissPromotion(long appInstanceId, long promotionId) {
-        appInstanceService.lockAppInstance(appInstanceId);
-
-        AppInstancePromotion appInstancePromotion = appInstancePromotionService.getPromotion(promotionId);
-
-        if (appInstancePromotion.getTargetAppInstanceId() != appInstanceId) {
-            throw newPromotionTargetInvalidException("App instance promotion %s not found".formatted(promotionId));
-        }
-
-        if (appInstancePromotion.getStatus() != AppInstancePromotionStatus.FAILED) {
-            throw new ConfigurationException(
-                "App instance promotion %s is not failed, so it cannot be dismissed".formatted(promotionId),
-                AppErrorType.APP_OPERATION_NOT_ALLOWED);
-        }
-
-        if (appInstancePromotion.isDismissed()) {
-            return;
-        }
-
-        appInstancePromotion.setDismissed(true);
-
-        appInstancePromotionService.update(appInstancePromotion);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public AppInstanceDTO getAppInstance(long id) {
         return toAppInstanceDTO(appInstanceService.getAppInstance(id));
-    }
-
-    @Override
-    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_VIEW', #environment)")
-    @Transactional(readOnly = true)
-    public List<AppInstanceDTO> getHostedAppInstances(long workspaceId, Environment environment) {
-        List<AppInstance> appInstances = appInstanceService.getWorkspaceAppInstances(workspaceId, environment);
-
-        if (appInstances.isEmpty()) {
-            return List.of();
-        }
-
-        Set<Long> visibleAppInstanceIds = appInstanceViewability.getVisibleIds(workspaceId, appInstances);
-
-        Map<Long, App> apps = new HashMap<>();
-        List<AppInstanceDTO> hostedAppInstances = new ArrayList<>();
-
-        for (AppInstance appInstance : appInstances) {
-            if (!visibleAppInstanceIds.contains(appInstance.getId())) {
-                continue;
-            }
-
-            App app = apps.computeIfAbsent(appInstance.getAppId(), appService::getApp);
-
-            if (!Objects.equals(app.getWorkspaceId(), workspaceId)) {
-                hostedAppInstances.add(AppInstanceDTO.of(app, appInstance));
-            }
-        }
-
-        return hostedAppInstances;
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public List<AppInstanceDTO> getLinkedAppInstances(long appInstanceId) {
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        List<AppInstance> linkedAppInstances = appInstanceService.getAppInstances(appInstance.getAppId())
-            .stream()
-            .filter(candidate -> !Objects.equals(candidate.getId(), appInstanceId))
-            .filter(candidate -> Objects.equals(candidate.getLineageUuid(), appInstance.getLineageUuid()))
-            .toList();
-
-        return toAppInstanceDTOs(appInstanceViewability.filterViewable(linkedAppInstances));
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public Optional<AppInstancePromotionDTO> getLatestCompletedPromotion(long appInstanceId) {
-        return toPromotionDTO(appInstancePromotionService.fetchLatestCompletedPromotion(appInstanceId), appInstanceId);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId) {
-        return toPromotionDTO(appInstancePromotionService.fetchPendingPromotion(appInstanceId), appInstanceId);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#sourceAppInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public List<AppInstanceDTO> getPromotionTargets(long sourceAppInstanceId, Environment targetEnvironment) {
-        AppInstance source = appInstanceService.getAppInstance(sourceAppInstanceId);
-
-        List<AppInstance> appInstances = appInstanceService.getAppInstances(source.getAppId());
-
-        List<AppInstance> candidates = appInstances.stream()
-            .filter(candidate -> candidate.getEnvironment() == targetEnvironment)
-            .filter(candidate -> Objects.equals(candidate.getWorkspaceId(), source.getWorkspaceId()))
-            .filter(candidate -> candidate.getStatus() != AppInstanceStatus.TERMINATED)
-            .filter(candidate -> isLineageUnshared(candidate, appInstances))
-            .toList();
-
-        return toAppInstanceDTOs(appInstanceViewability.filterViewable(candidates));
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#sourceAppInstanceId, 'AppInstance', 'APP_MANAGE') and " +
-        "hasPermission(#targetAppInstanceId, 'AppInstance', 'APP_MANAGE')")
-    public AppInstanceDTO linkPromotionTarget(long sourceAppInstanceId, long targetAppInstanceId) {
-        AppInstance source = appInstanceService.getAppInstance(sourceAppInstanceId);
-        AppInstance target = appInstanceService.getAppInstance(targetAppInstanceId);
-
-        UUID sourceLineageUuid = source.getLineageUuid();
-        UUID targetLineageUuid = target.getLineageUuid();
-
-        if (sourceLineageUuid.compareTo(targetLineageUuid) <= 0) {
-            appInstanceService.lockLineage(sourceLineageUuid);
-            appInstanceService.lockLineage(targetLineageUuid);
-        } else {
-            appInstanceService.lockLineage(targetLineageUuid);
-            appInstanceService.lockLineage(sourceLineageUuid);
-        }
-
-        appInstanceService.lockAppInstance(targetAppInstanceId);
-
-        source = appInstanceService.getAppInstance(sourceAppInstanceId);
-        target = appInstanceService.getAppInstance(targetAppInstanceId);
-
-        if (!Objects.equals(source.getLineageUuid(), sourceLineageUuid) ||
-            !Objects.equals(target.getLineageUuid(), targetLineageUuid)) {
-
-            throw newPromotionTargetInvalidException("The lineage of an instance changed while it was being linked");
-        }
-
-        checkPromotionTarget(source, target);
-
-        AppInstance linkedTarget = appInstanceService.updateLineage(targetAppInstanceId, sourceLineageUuid);
-
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_INSTANCE_LINKED, linkedTarget.getAppId(),
-            Map.of(
-                APP_INSTANCE_ID, targetAppInstanceId, "sourceAppInstanceId", sourceAppInstanceId, "lineageUuid",
-                sourceLineageUuid.toString(), "previousLineageUuid", targetLineageUuid.toString()));
-
-        return toAppInstanceDTO(linkedTarget);
     }
 
     @Override
@@ -392,37 +214,40 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             throw newAppInstanceNotFoundException(id);
         }
 
-        if (!permissionService.hasResourceScope(id, APP_INSTANCE, APP_VIEW)) {
+        if (!appProjectAccess.isAppInstanceAccessible(appInstance) ||
+            !permissionService.hasResourceScope(id, "AppInstance", "APP_VIEW")) {
+
             throw newAppInstanceNotFoundException(id);
         }
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
-    public AppInstanceDTO updateAppInstance(
-        long id, @Nullable String name, @Nullable AppHostingTarget hostingTarget, @Nullable String url) {
-
-        return applyUpdate(id, name, hostingTarget, url, null);
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
+    public AppInstanceDTO updateAppInstance(long id, @Nullable AppHostingTarget hostingTarget, @Nullable String url) {
+        return applyUpdate(id, hostingTarget, url, null);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
     public AppInstanceDTO updateAppInstance(
-        long id, @Nullable String name, @Nullable AppHostingTarget hostingTarget, @Nullable String url,
-        @Nullable Object configuration) {
+        long id, @Nullable AppHostingTarget hostingTarget, @Nullable String url, @Nullable Object configuration) {
 
-        return applyUpdate(id, name, hostingTarget, url,
-            configuration == null ? null : toConfigurationMap(configuration));
+        return applyUpdate(id, hostingTarget, url, configuration == null ? null : toConfigurationMap(configuration));
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
     public AppInstanceDTO updateAppInstanceConfiguration(long id, Object configuration) {
         Map<String, ?> configurationMap = toConfigurationMap(configuration);
 
-        Map<String, ?> previousConfiguration = new HashMap<>(
-            appInstanceService.getAppInstance(id)
-                .getConfiguration());
+        AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
+
+        AppInstanceStatusChecks.checkNotPreview(previousAppInstance);
+
+        Map<String, ?> previousConfiguration = new HashMap<>(previousAppInstance.getConfiguration());
 
         AppInstance appInstance = appInstanceService.updateConfiguration(id, configurationMap);
 
@@ -436,9 +261,10 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE') and (#deploymentConnectionId == null or " +
-        "(hasPermission(#deploymentConnectionId, 'Connection', 'CONNECTION_EDIT') && " +
-        "(isResourceOwner(#deploymentConnectionId, 'Connection') || isTenantAdmin())))")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE') and (#deploymentConnectionId == null or (hasPermission(#deploymentConnectionId, " +
+        "'Connection', 'CONNECTION_EDIT') && (isResourceOwner(#deploymentConnectionId, 'Connection') || " +
+        "isTenantAdmin())))")
     public AppInstanceDTO updateAppInstanceDeploymentSettings(
         long id, @Nullable Long deploymentConnectionId, @Nullable Map<String, ?> deploymentSettings) {
 
@@ -447,6 +273,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
 
+        AppInstanceStatusChecks.checkNotPreview(previousAppInstance);
         AppInstanceByteChefRules.checkNotByteChef(previousAppInstance, "a deployment connection");
 
         if (deploymentConnectionId == null) {
@@ -500,58 +327,12 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
-    public AppInstanceDTO updateAppInstanceStatus(long id, AppInstanceStatus status) {
-        if (status == AppInstanceStatus.TERMINATED) {
-            appInstancePromotionHookProvider.ifAvailable(
-                appInstancePromotionHook -> runAfterCommit(
-                    () -> notifyTerminated(appInstancePromotionHook, id)));
-
-            cancelDeploymentsInProgress(id);
-        }
-
-        AppInstance appInstance = appInstanceService.updateStatus(id, status);
-
-        if (status == AppInstanceStatus.TERMINATED) {
-            appConnectionService.deleteBindings(id);
-            appWorkflowService.deleteBindings(id);
-            appApiCollectionService.deleteBindings(id);
-            appDataTableService.deleteBindings(id);
-        }
-
-        String registeredClientId = appInstance.getRegisteredClientId();
-
-        if (registeredClientId != null && status == AppInstanceStatus.SUSPENDED) {
-            appInstanceClients.revokeGrants(registeredClientId);
-        }
-
-        if (registeredClientId != null && status == AppInstanceStatus.TERMINATED) {
-            appInstanceClients.deleteClient(registeredClientId);
-
-            appInstance = appInstanceService.updateUserAuth(id, appInstance.getUserAuthMode(), null);
-        }
-
-        AppAuditEvent appAuditEvent = switch (status) {
-            case ACTIVE -> AppAuditEvent.APP_INSTANCE_ACTIVATED;
-            case SUSPENDED -> AppAuditEvent.APP_INSTANCE_SUSPENDED;
-            case TERMINATED -> AppAuditEvent.APP_INSTANCE_TERMINATED;
-        };
-
-        appAuditPublisher.publish(appAuditEvent, appInstance.getAppId(), Map.of(APP_INSTANCE_ID, id));
-
-        return toAppInstanceDTO(appInstance);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
     public AppInstanceDTO updateAppInstanceUserAuth(long id, AppUserAuthMode userAuthMode) {
         AppInstance appInstance = appInstanceService.getAppInstance(id);
 
-        if (appInstance.getStatus() == AppInstanceStatus.TERMINATED) {
-            throw new ConfigurationException(
-                "App instance %s is terminated".formatted(id), AppErrorType.APP_INSTANCE_TERMINATED);
-        }
-
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
         AppInstanceByteChefRules.checkUserAuthMode(appInstance, userAuthMode);
 
         AppUserAuthMode previousUserAuthMode = appInstance.getUserAuthMode();
@@ -588,9 +369,13 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
     public AppSecretKeyDTO rotateSecretKey(long id) {
-        AppInstanceByteChefRules.checkNotByteChef(appInstanceService.getAppInstance(id), "a secret key");
+        AppInstance currentAppInstance = appInstanceService.getAppInstance(id);
+
+        AppInstanceStatusChecks.checkNotPreview(currentAppInstance);
+        AppInstanceByteChefRules.checkNotByteChef(currentAppInstance, "a secret key");
 
         AppInstanceService.RotatedKey rotatedKey = appInstanceService.rotateSecretKey(id);
 
@@ -603,30 +388,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#targetAppInstanceId, 'AppInstance', 'APP_MANAGE')")
-    public AppInstanceDTO unlinkPromotionTarget(long targetAppInstanceId) {
-        AppInstance previousTarget = appInstanceService.getAppInstance(targetAppInstanceId);
-
-        UUID previousLineageUuid = previousTarget.getLineageUuid();
-
-        appInstanceService.lockLineage(previousLineageUuid);
-        appInstanceService.lockAppInstance(targetAppInstanceId);
-
-        UUID lineageUuid = UUID.randomUUID();
-
-        AppInstance unlinkedTarget = appInstanceService.updateLineage(targetAppInstanceId, lineageUuid);
-
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_INSTANCE_UNLINKED, unlinkedTarget.getAppId(),
-            Map.of(
-                APP_INSTANCE_ID, targetAppInstanceId, "previousLineageUuid", previousLineageUuid.toString(),
-                "lineageUuid", lineageUuid.toString()));
-
-        return toAppInstanceDTO(unlinkedTarget);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppBindingDTO> getBindings(long id) {
         return appConnectionService.getBindings(id)
@@ -636,7 +398,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#id) and hasPermission(#id, 'AppInstance', " +
+        "'APP_MANAGE')")
     @Transactional(readOnly = true)
     public List<AppBindableConnectionDTO> getBindableConnections(long id, @Nullable String componentName) {
         AppInstance appInstance = appInstanceService.getAppInstance(id);
@@ -667,62 +430,6 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             .toList();
     }
 
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE') and " +
-        "hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
-    public AppBindingDTO bindConnection(
-        long id, String bindingKey, long connectionId, List<String> actionNames, List<String> toolNames,
-        boolean proxyEnabled, List<String> proxyAllowedMethods) {
-
-        appInstanceService.lockAppInstance(id);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(id);
-
-        AppInstanceStatusChecks.checkNotTerminated(appInstance);
-        AppInstanceByteChefRules.checkNotByteChef(appInstance, "connection bindings");
-
-        Optional<AppConnection> existingBinding = appConnectionService.fetchBinding(id, bindingKey);
-
-        AppConnection appConnection = appConnectionService.bind(
-            appInstance, bindingKey, connectionId, actionNames, toolNames, proxyEnabled, proxyAllowedMethods);
-
-        Map<String, Object> data = new HashMap<>();
-
-        data.put(APP_INSTANCE_ID, id);
-        data.put("bindingKey", bindingKey);
-        data.put("connectionId", connectionId);
-
-        AppAuditEvent appAuditEvent = AppAuditEvent.APP_CONNECTION_BOUND;
-
-        if (existingBinding.isPresent()) {
-            AppConnection previousBinding = existingBinding.get();
-
-            if (Objects.equals(previousBinding.getConnectionId(), connectionId)) {
-                appAuditEvent = AppAuditEvent.APP_OPERATIONS_CHANGED;
-            } else {
-                data.put("previousConnectionId", previousBinding.getConnectionId());
-            }
-        }
-
-        appAuditPublisher.publish(appAuditEvent, appInstance.getAppId(), data);
-
-        return toBindingDTO(appConnection);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
-    public void unbindConnection(long id, String bindingKey) {
-        appInstanceService.lockAppInstance(id);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(id);
-
-        if (appConnectionService.unbind(id, bindingKey)) {
-            appAuditPublisher.publish(
-                AppAuditEvent.APP_CONNECTION_UNBOUND, appInstance.getAppId(),
-                Map.of(APP_INSTANCE_ID, id, "bindingKey", bindingKey));
-        }
-    }
-
     private void validateDeploymentSettings(
         AppInstance appInstance, long deploymentConnectionId, Map<String, ?> deploymentSettings) {
         Optional<AppDeploymentProvider> appDeploymentProvider = appDeploymentSynchronizer.fetchProvider(
@@ -750,10 +457,6 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         }
     }
 
-    private static ConfigurationException newPromotionTargetInvalidException(String message) {
-        return new ConfigurationException(message, AppErrorType.APP_PROMOTION_TARGET_INVALID);
-    }
-
     private static ConfigurationException newAppInstanceNotFoundException(long id) {
         return new ConfigurationException(
             "App instance %s not found".formatted(id), AppErrorType.APP_INSTANCE_NOT_FOUND);
@@ -761,22 +464,35 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
     @SuppressWarnings("unchecked")
     private AppInstanceDTO applyUpdate(
-        long id, @Nullable String name, @Nullable AppHostingTarget hostingTarget, @Nullable String url,
+        long id, @Nullable AppHostingTarget hostingTarget, @Nullable String url,
         @Nullable Map<String, ?> configurationMap) {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
 
+        AppInstanceStatusChecks.checkNotPreview(previousAppInstance);
+
         AppInstanceByteChefRules.checkHostingTargetChange(previousAppInstance, hostingTarget);
+
+        boolean hostingTargetChanged = hostingTarget != null &&
+            hostingTarget != previousAppInstance.getHostingTarget();
+
+        if (hostingTargetChanged) {
+            appDeploymentService.checkNoDeploymentInProgress(id);
+        }
 
         EditableFields previousFields = EditableFields.of(previousAppInstance);
         Map<String, ?> previousConfiguration = new HashMap<>(previousAppInstance.getConfiguration());
 
-        AppInstance appInstance = appInstanceService.update(id, name, hostingTarget, url);
+        AppInstance appInstance = appInstanceService.update(id, hostingTarget, url);
 
         List<String> changedFieldNames = new ArrayList<>(
             previousFields.getChangedFieldNames(EditableFields.of(appInstance)));
 
         appInstance = synchronizeClient(appInstance, changedFieldNames);
+
+        if (hostingTargetChanged) {
+            appInstance = clearDeploymentSettings(appInstance, changedFieldNames);
+        }
 
         if (configurationMap != null) {
             appInstance = appInstanceService.updateConfiguration(id, configurationMap);
@@ -795,70 +511,23 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         return toAppInstanceDTO(appInstance);
     }
 
-    private void checkPromotionTarget(AppInstance source, AppInstance target) {
-        if (!Objects.equals(source.getAppId(), target.getAppId())) {
-            throw newPromotionTargetInvalidException(
-                "App instance %s belongs to another app than app instance %s".formatted(
-                    target.getId(), source.getId()));
+    private AppInstance clearDeploymentSettings(AppInstance appInstance, List<String> changedFieldNames) {
+        Map<String, ?> deploymentSettings = appInstance.getDeploymentSettings();
+        boolean connected = appInstance.getDeploymentConnectionId() != null;
+
+        if (!connected && deploymentSettings.isEmpty()) {
+            return appInstance;
         }
 
-        if (source.getEnvironment() == target.getEnvironment()) {
-            throw newPromotionTargetInvalidException(
-                "App instance %s lives in the same environment as app instance %s".formatted(
-                    target.getId(), source.getId()));
+        if (connected) {
+            changedFieldNames.add("deploymentConnection");
         }
 
-        if (!Objects.equals(source.getWorkspaceId(), target.getWorkspaceId())) {
-            throw newPromotionTargetInvalidException(
-                "App instance %s lives in another workspace than app instance %s".formatted(
-                    target.getId(), source.getId()));
+        if (!deploymentSettings.isEmpty()) {
+            changedFieldNames.add("deploymentSettings");
         }
 
-        if (target.getStatus() == AppInstanceStatus.TERMINATED) {
-            throw newPromotionTargetInvalidException("App instance %s is terminated".formatted(target.getId()));
-        }
-
-        List<AppInstance> appInstances = appInstanceService.getAppInstances(target.getAppId());
-
-        if (!isLineageUnshared(target, appInstances)) {
-            throw newPromotionTargetInvalidException(
-                "App instance %s shares its lineage with another instance".formatted(target.getId()));
-        }
-
-        Optional<AppInstance> counterpart = appInstanceService.fetchAppInstanceByLineage(
-            source.getLineageUuid(), target.getEnvironment());
-
-        if (counterpart.isPresent()) {
-            throw newPromotionTargetInvalidException(
-                "App instance %s already has a counterpart in the %s environment".formatted(
-                    source.getId(), target.getEnvironment()));
-        }
-    }
-
-    private static boolean isLineageUnshared(AppInstance appInstance, List<AppInstance> appInstances) {
-        return appInstances.stream()
-            .noneMatch(
-                other -> !Objects.equals(other.getId(), appInstance.getId()) &&
-                    Objects.equals(other.getLineageUuid(), appInstance.getLineageUuid()));
-    }
-
-    private void cancelDeploymentsInProgress(long appInstanceId) {
-        List<AppDeployment> appDeploymentsInProgress = appDeploymentService
-            .getAppDeployments(appInstanceId, DEPLOYMENTS_CHECKED_ON_TERMINATE)
-            .stream()
-            .filter(appDeployment -> !appDeployment.getStatus()
-                .isTerminal())
-            .toList();
-
-        for (AppDeployment appDeployment : appDeploymentsInProgress) {
-            String providerDeploymentId = appDeployment.getProviderDeploymentId();
-
-            if (providerDeploymentId != null) {
-                appDeploymentSynchronizer.cancelAtProvider(appDeployment, providerDeploymentId);
-            }
-
-            appDeploymentSynchronizer.cancel(appDeployment.getId(), providerDeploymentId);
-        }
+        return appInstanceService.updateDeploymentSettings(appInstance.getId(), null, Map.of());
     }
 
     private String getAppName(AppInstance appInstance) {
@@ -870,8 +539,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private AppInstance synchronizeClient(AppInstance appInstance, List<String> changedFieldNames) {
         AppUserAuthMode userAuthMode = appInstance.getUserAuthMode();
 
-        if (userAuthMode == AppUserAuthMode.NONE || appInstance.getStatus() == AppInstanceStatus.TERMINATED ||
-            AppInstanceAccessChecks.isByteChef(appInstance)) {
+        if (userAuthMode == AppUserAuthMode.NONE || AppInstanceAccessChecks.isByteChef(appInstance)) {
 
             return appInstance;
         }
@@ -894,7 +562,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             return appInstanceService.updateUserAuth(appInstance.getId(), userAuthMode, clientId);
         }
 
-        if (changedFieldNames.contains("url") || changedFieldNames.contains("name")) {
+        if (changedFieldNames.contains("url")) {
             appInstanceClients.updateClient(appInstance, getAppName(appInstance));
         }
 
@@ -938,10 +606,6 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         data.put(APP_INSTANCE_ID, appInstance.getId());
         data.put("changedFields", changedFieldNames);
 
-        if (changedFieldNames.contains("name")) {
-            data.put("name", appInstance.getName());
-        }
-
         if (changedFieldNames.contains("hostingTarget")) {
             data.put("hostingTarget", String.valueOf(appInstance.getHostingTarget()));
         }
@@ -949,102 +613,22 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         return data;
     }
 
-    private void checkVisibilitySupported(ResourceVisibility visibility) {
-        if (!resourceVisibilityPolicyRegistry.supports(APP_INSTANCE, visibility)) {
-            throw new ConfigurationException(
-                "App instance does not support %s visibility".formatted(visibility),
-                AppErrorType.APP_VISIBILITY_UNSUPPORTED);
-        }
-    }
-
     private Optional<Integer> fetchLatestVersion(String componentName) {
         return componentDefinitionService.fetchComponentDefinition(componentName, null)
             .map(ComponentDefinition::getVersion);
     }
 
-    private static void notifyTerminated(
-        AppInstancePromotionHook appInstancePromotionHook, long appInstanceId) {
+    private AppInstance lockAppInstance(long id) {
+        AppInstance appInstance = appInstanceService.getAppInstance(id);
 
-        try {
-            appInstancePromotionHook.onAppInstanceTerminating(appInstanceId);
-        } catch (RuntimeException exception) {
-            Class<? extends RuntimeException> exceptionClass = exception.getClass();
+        appService.lockApp(appInstance.getAppId());
+        appInstanceService.lockAppInstance(id);
 
-            log.warn(
-                "Could not end the open promotion of the terminated app instance {} ({})", appInstanceId,
-                exceptionClass.getName());
-        }
-    }
-
-    private Optional<AppInstancePromotionDTO> toPromotionDTO(
-        Optional<AppInstancePromotion> appInstancePromotionOptional, long appInstanceId) {
-
-        if (appInstancePromotionOptional.isEmpty()) {
-            return Optional.empty();
-        }
-
-        AppInstancePromotion appInstancePromotion = appInstancePromotionOptional.get();
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        AppVersionDTO appVersionDTO = AppVersionDTO.of(
-            appVersionService.getAppVersion(appInstancePromotion.getAppVersionId()));
-
-        return Optional.of(
-            AppInstancePromotionDTO.of(
-                appInstancePromotion, appVersionDTO, toPromotionDeploymentDTO(appInstancePromotion, appInstance)));
-    }
-
-    private @Nullable AppDeploymentDTO toPromotionDeploymentDTO(
-        AppInstancePromotion appInstancePromotion, AppInstance appInstance) {
-
-        Long appDeploymentId = appInstancePromotion.getAppDeploymentId();
-
-        if (appDeploymentId == null) {
-            return null;
-        }
-
-        AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
-
-        AppVersion appVersion = appVersionService.getAppVersion(appDeployment.getAppVersionId());
-
-        return AppDeploymentDTO.of(
-            appDeployment, AppVersionDTO.of(appVersion),
-            Objects.equals(appDeployment.getId(), appInstance.getCurrentAppDeploymentId()));
-    }
-
-    private static void runAfterCommit(Runnable action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.run();
-
-            return;
-        }
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-
-            @Override
-            public int getOrder() {
-                return HIGHEST_PRECEDENCE;
-            }
-        });
+        return appInstanceService.getAppInstance(id);
     }
 
     private AppInstanceDTO toAppInstanceDTO(AppInstance appInstance) {
         return AppInstanceDTO.of(appService.getApp(appInstance.getAppId()), appInstance);
-    }
-
-    private List<AppInstanceDTO> toAppInstanceDTOs(List<AppInstance> appInstances) {
-        Map<Long, App> apps = new HashMap<>();
-
-        return appInstances.stream()
-            .map(appInstance -> AppInstanceDTO.of(
-                apps.computeIfAbsent(appInstance.getAppId(), appService::getApp), appInstance))
-            .toList();
     }
 
     private AppBindingDTO toBindingDTO(AppConnection appConnection) {
@@ -1057,19 +641,14 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     /**
      * The values an update may change, copied out of the entity because the service mutates the instance it loads.
      */
-    private record EditableFields(@Nullable String name, @Nullable AppHostingTarget hostingTarget,
-        @Nullable String url) {
+    private record EditableFields(@Nullable AppHostingTarget hostingTarget, @Nullable String url) {
 
         static EditableFields of(AppInstance appInstance) {
-            return new EditableFields(appInstance.getName(), appInstance.getHostingTarget(), appInstance.getUrl());
+            return new EditableFields(appInstance.getHostingTarget(), appInstance.getUrl());
         }
 
         List<String> getChangedFieldNames(EditableFields updatedFields) {
             List<String> changedFieldNames = new ArrayList<>();
-
-            if (!Objects.equals(name, updatedFields.name)) {
-                changedFieldNames.add("name");
-            }
 
             if (hostingTarget != updatedFields.hostingTarget) {
                 changedFieldNames.add("hostingTarget");

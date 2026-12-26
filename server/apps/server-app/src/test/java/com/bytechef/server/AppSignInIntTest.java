@@ -19,15 +19,24 @@ package com.bytechef.server;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.facade.AppSharingFacade;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -86,10 +95,16 @@ class AppSignInIntTest {
 
     private static final String CLIENT_STATE = "state-1";
     private static final String CODE_VERIFIER = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01";
+    private static final String MANUAL_DEFINITION = """
+        {"label": "Sign-in", "inputs": [],
+         "triggers": [{"label": "Manual", "name": "trigger_1", "type": "manual/v1/manual"}], "tasks": []}""";
     private static final String PASSWORD = "password";
     private static final String SCOPE = "openid profile app:use";
     private static final Pattern ACCESS_TOKEN_PATTERN = Pattern.compile("\"access_token\"\\s*:\\s*\"([^\"]+)\"");
     private static final String USER_TOKEN_HEADER = "X-ByteChef-User-Token";
+
+    @Autowired
+    private AppDraftFacade appDraftFacade;
 
     @Autowired
     private AppFacade appFacade;
@@ -113,6 +128,15 @@ class AppSignInIntTest {
     private int port;
 
     @Autowired
+    private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
+
+    @Autowired
     private RegisteredClientService registeredClientService;
 
     @Autowired
@@ -131,7 +155,7 @@ class AppSignInIntTest {
         User owner = createUser("owner", AuthorityConstants.ADMIN, WorkspaceRole.ADMIN);
         User member = createUser("member", AuthorityConstants.USER, WorkspaceRole.VIEWER);
 
-        AppInstance appInstance = createAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE)
+        AppInstance appInstance = insertAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE)
             .appInstance();
 
         try (HttpClient httpClient = createHttpClient()) {
@@ -148,7 +172,7 @@ class AppSignInIntTest {
         User owner = createUser("owner", AuthorityConstants.ADMIN, WorkspaceRole.ADMIN);
         User outsider = createUser("outsider", AuthorityConstants.USER, null);
 
-        AppInstance appInstance = createAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE)
+        AppInstance appInstance = insertAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE)
             .appInstance();
 
         try (HttpClient httpClient = createHttpClient()) {
@@ -161,7 +185,7 @@ class AppSignInIntTest {
         User owner = createUser("owner", AuthorityConstants.ADMIN, WorkspaceRole.ADMIN);
         User member = createUser("member", AuthorityConstants.USER, WorkspaceRole.VIEWER);
 
-        AppInstance appInstance = createAppInstanceWithUrl(owner, ResourceVisibility.PRIVATE)
+        AppInstance appInstance = insertAppInstanceWithUrl(owner, ResourceVisibility.PRIVATE)
             .appInstance();
 
         try (HttpClient httpClient = createHttpClient()) {
@@ -174,7 +198,7 @@ class AppSignInIntTest {
         User owner = createUser("owner", AuthorityConstants.ADMIN, WorkspaceRole.ADMIN);
         User member = createUser("member", AuthorityConstants.USER, WorkspaceRole.VIEWER);
 
-        CreatedAppInstance createdAppInstance = createAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE);
+        CreatedAppInstance createdAppInstance = insertAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE);
 
         AppInstance appInstance = createdAppInstance.appInstance();
 
@@ -238,15 +262,35 @@ class AppSignInIntTest {
         assertThat(location).doesNotContain("code=");
     }
 
-    private CreatedAppInstance createAppInstanceWithUrl(User owner, ResourceVisibility visibility) {
+    private CreatedAppInstance insertAppInstanceWithUrl(User owner, ResourceVisibility visibility) {
         authenticateAsTenantAdmin(owner.getLogin());
 
         try {
-            AppSecretKeyDTO appSecretKey = appFacade.createApp(
-                Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, "Sign-in " + UUID.randomUUID(), null,
-                AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null, null, false);
+            long projectId = projectFacade.createProject(
+                ProjectDTO.builder()
+                    .name("Sign-in " + UUID.randomUUID())
+                    .workspaceId(Workspace.DEFAULT_WORKSPACE_ID)
+                    .build());
 
-            AppInstanceDTO createdAppInstance = appSecretKey.appInstance();
+            projectWorkflowFacade.addWorkflow(projectId, MANUAL_DEFINITION);
+
+            AppDTO app = appFacade.createApp(projectId, "Sign-in", null, AppKind.STANDALONE, null, false);
+
+            appDraftFacade.updateNeeds(app.id(), AppNeeds.empty());
+
+            projectFacade.publishProject(projectId, "Sign-in", false);
+
+            DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+                projectId, 1, Environment.DEVELOPMENT, "Sign-in " + UUID.randomUUID(), null);
+
+            projectDeploymentFacade.enableProjectDeployment(deployedProject.projectDeploymentId(), true);
+
+            AppInstance deployedAppInstance = appInstanceService.fetchAppInstance(
+                app.id(), deployedProject.projectDeploymentId())
+                .orElseThrow();
+
+            AppInstanceDTO createdAppInstance = appInstanceFacade.getAppInstance(
+                Objects.requireNonNull(deployedAppInstance.getId()));
 
             if (visibility != ResourceVisibility.WORKSPACE) {
                 appSharingFacade.setAppInstanceVisibility(
@@ -259,7 +303,11 @@ class AppSignInIntTest {
 
             String url = "https://crm-" + createdAppInstance.uuid() + ".example.com";
 
-            appInstanceFacade.updateAppInstance(createdAppInstance.id(), null, null, url);
+            appInstanceFacade.updateAppInstance(createdAppInstance.id(), AppHostingTarget.VERCEL, url);
+
+            AppSecretKeyDTO appSecretKey = appInstanceFacade.rotateSecretKey(createdAppInstance.id());
+
+            appInstanceFacade.enableAppInstance(createdAppInstance.id(), true);
 
             AppInstance appInstance = appInstanceService.getAppInstance(createdAppInstance.id());
 

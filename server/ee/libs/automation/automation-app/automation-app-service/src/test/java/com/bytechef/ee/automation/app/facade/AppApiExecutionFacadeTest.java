@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,15 +28,16 @@ import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppApiCollectionDTO;
 import com.bytechef.ee.automation.app.dto.AppApiEndpointDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.ApiCollectionReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
-import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
@@ -49,6 +51,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,8 +81,8 @@ class AppApiExecutionFacadeTest {
     private final ApiCollectionEndpointService apiCollectionEndpointService = mock(ApiCollectionEndpointService.class);
     private final ApiCollectionService apiCollectionService = mock(ApiCollectionService.class);
     private final AppApiCollectionResolver appApiCollectionResolver = mock(AppApiCollectionResolver.class);
-    private final AppApiCollectionService appApiCollectionService = mock(AppApiCollectionService.class);
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
+    private final AppReachResolver appReachResolver = mock(AppReachResolver.class);
     private final AppService appService = mock(AppService.class);
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService =
         mock(ProjectDeploymentWorkflowService.class);
@@ -91,8 +94,8 @@ class AppApiExecutionFacadeTest {
     @BeforeEach
     void beforeEach() {
         appApiExecutionFacade = new AppApiExecutionFacadeImpl(
-            apiCollectionEndpointService, apiCollectionService, appApiCollectionResolver, appApiCollectionService,
-            appInstanceService, appService, projectDeploymentWorkflowService, toolExecutionRecorder, workflowService);
+            apiCollectionEndpointService, apiCollectionService, appApiCollectionResolver, appInstanceService,
+            appReachResolver, appService, projectDeploymentWorkflowService, toolExecutionRecorder, workflowService);
 
         SecurityContextHolder.getContext()
             .setAuthentication(
@@ -114,8 +117,7 @@ class AppApiExecutionFacadeTest {
         ApiCollection billingApiCollection = apiCollection(22L, "billing");
         ApiCollection supportApiCollection = apiCollection(23L, "support");
 
-        when(appApiCollectionService.getBindings(APP_INSTANCE_ID)).thenReturn(
-            List.of(binding(21L), binding(22L), binding(23L)));
+        when(appReachResolver.getReach(any())).thenReturn(reach(21L, 22L, 23L));
         when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 21L))
             .thenReturn(Optional.of(crmApiCollection));
         when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 22L))
@@ -128,7 +130,7 @@ class AppApiExecutionFacadeTest {
             .containsExactly(crmApiCollection, supportApiCollection);
         assertThat(appApiExecutionFacade.getUnavailableApiCollections()).containsExactly(billingApiCollection);
 
-        verify(appApiCollectionService, times(2)).getBindings(APP_INSTANCE_ID);
+        verify(appReachResolver, times(2)).getReach(any());
     }
 
     @Test
@@ -145,14 +147,18 @@ class AppApiExecutionFacadeTest {
             () -> appApiExecutionFacade.recordApiCall("crm", "getContact", () -> "called", called -> 200))
                 .isInstanceOf(ConfigurationException.class);
 
-        verify(appApiCollectionService, never()).getBindings(APP_INSTANCE_ID);
+        verify(appReachResolver, never()).getReach(any());
     }
 
     @Test
     void testSchemasNullWhenTriggerUnreadable() {
         ApiCollection crmApiCollection = apiCollection(21L, "crm");
 
-        when(appApiCollectionService.getBindings(APP_INSTANCE_ID)).thenReturn(List.of(binding(21L), binding(99L)));
+        when(appReachResolver.getReach(any())).thenReturn(
+            new AppReach(
+                List.of(
+                    apiCollectionReach(21L, "getContact", "createContact", "deleteContact"), apiCollectionReach(99L)),
+                List.of(), List.of(), List.of()));
         when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 21L))
             .thenReturn(Optional.of(crmApiCollection));
         when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 99L))
@@ -199,6 +205,51 @@ class AppApiExecutionFacadeTest {
 
         assertThat(missingApiCollectionDTO)
             .isEqualTo(new AppApiCollectionDTO(99L, "#99", null, 0, false, List.of()));
+    }
+
+    @Test
+    void testOnlyTheNamedEndpointsAreListedAndCallable() {
+        ApiCollection crmApiCollection = apiCollection(21L, "crm");
+        ApiCollection billingApiCollection = apiCollection(22L, "billing");
+
+        when(appReachResolver.getReach(any())).thenReturn(
+            new AppReach(
+                List.of(
+                    apiCollectionReach(21L, "getContact"), apiCollectionReach(21L, "createContact"),
+                    apiCollectionReach(22L)),
+                List.of(), List.of(), List.of()));
+        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 21L))
+            .thenReturn(Optional.of(crmApiCollection));
+        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.DEVELOPMENT, 22L))
+            .thenReturn(Optional.of(billingApiCollection));
+        when(apiCollectionEndpointService.getApiEndpoints(21L)).thenReturn(
+            List.of(
+                endpoint("getContact", HttpMethod.GET, "contacts/{id}", 31L),
+                endpoint("createContact", HttpMethod.POST, "contacts", 32L),
+                endpoint("deleteContact", HttpMethod.DELETE, "contacts/{id}", 33L)));
+        when(apiCollectionEndpointService.getApiEndpoints(22L)).thenReturn(
+            List.of(endpoint("listInvoices", HttpMethod.GET, "invoices", 34L)));
+        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(anyLong()))
+            .thenReturn(projectDeploymentWorkflow("workflow"));
+        when(workflowService.fetchWorkflow("workflow")).thenReturn(Optional.empty());
+
+        List<AppApiCollectionDTO> appApiCollectionDTOs = appApiExecutionFacade.getApiCollections();
+
+        assertThat(appApiCollectionDTOs).hasSize(2);
+        assertThat(
+            appApiCollectionDTOs.getFirst()
+                .endpoints())
+                    .extracting(AppApiEndpointDTO::name)
+                    .containsExactly("getContact", "createContact");
+        assertThat(
+            appApiCollectionDTOs.get(1)
+                .endpoints()).isEmpty();
+
+        assertThat(appApiExecutionFacade.isEndpointCallable(21L, "getContact")).isTrue();
+        assertThat(appApiExecutionFacade.isEndpointCallable(21L, "createContact")).isTrue();
+        assertThat(appApiExecutionFacade.isEndpointCallable(21L, "deleteContact")).isFalse();
+        assertThat(appApiExecutionFacade.isEndpointCallable(22L, "listInvoices")).isFalse();
+        assertThat(appApiExecutionFacade.isEndpointCallable(23L, "getContact")).isFalse();
     }
 
     @Test
@@ -275,6 +326,7 @@ class AppApiExecutionFacadeTest {
 
         app.setId(APP_ID);
         app.setStatus(status);
+        app.setProjectId(1L);
         app.setWorkspaceId(WORKSPACE_ID);
 
         return app;
@@ -286,19 +338,29 @@ class AppApiExecutionFacadeTest {
         appInstance.setAppId(APP_ID);
         appInstance.setEnvironment(Environment.DEVELOPMENT);
         appInstance.setId(APP_INSTANCE_ID);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
         appInstance.setWorkspaceId(WORKSPACE_ID);
 
         return appInstance;
     }
 
-    private static AppApiCollection binding(long apiCollectionId) {
-        AppApiCollection appApiCollection = new AppApiCollection();
+    private static AppReach reach(long... apiCollectionIds) {
+        List<ApiCollectionReach> apiCollectionReaches = new ArrayList<>();
 
-        appApiCollection.setApiCollectionId(apiCollectionId);
-        appApiCollection.setAppInstanceId(APP_INSTANCE_ID);
+        for (long apiCollectionId : apiCollectionIds) {
+            apiCollectionReaches.add(apiCollectionReach(apiCollectionId));
+        }
 
-        return appApiCollection;
+        return new AppReach(apiCollectionReaches, List.of(), List.of(), List.of());
+    }
+
+    private static ApiCollectionReach apiCollectionReach(long apiCollectionId, String... endpointNames) {
+        return new ApiCollectionReach(
+            apiCollectionId, "collection" + apiCollectionId,
+            new ApiCollectionNeed("collection" + apiCollectionId, List.of(endpointNames)), apiCollectionId);
     }
 
     private static ApiCollectionEndpoint endpoint(

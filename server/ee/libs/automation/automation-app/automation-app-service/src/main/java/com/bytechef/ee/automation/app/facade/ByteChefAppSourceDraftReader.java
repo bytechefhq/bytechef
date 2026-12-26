@@ -61,7 +61,11 @@ final class ByteChefAppSourceDraftReader {
         Long assetFileId = app.getSourceAssetFileId();
         String acceptedSha256 = app.getAcceptedSourceHash();
 
-        if (assetFileId == null || acceptedSha256 == null) {
+        if (assetFileId == null) {
+            throw newNotAcceptedException("App %s has no source draft".formatted(app.getId()));
+        }
+
+        if (acceptedSha256 == null) {
             throw newNotAcceptedException("App %s has no accepted source".formatted(app.getId()));
         }
 
@@ -78,10 +82,6 @@ final class ByteChefAppSourceDraftReader {
         }
 
         return content;
-    }
-
-    ByteChefAppSourceContent readContent(App app, long assetFileId) {
-        return readContent(getAssetFile(app, assetFileId), assetFileId);
     }
 
     ByteChefAppSourceContent readContent(AssetFile assetFile, long assetFileId) {

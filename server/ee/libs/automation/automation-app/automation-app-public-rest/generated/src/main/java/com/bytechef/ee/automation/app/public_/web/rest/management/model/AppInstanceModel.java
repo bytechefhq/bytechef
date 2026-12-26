@@ -3,7 +3,6 @@ package com.bytechef.ee.automation.app.public_.web.rest.management.model;
 import java.net.URI;
 import java.util.Objects;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppHostingTargetModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppUserAuthModeModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppVisibilityModel;
@@ -33,7 +32,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppInstance", description = "An installation of an app in a workspace and environment. It never carries the secret key, only a hint (the key's last characters).")
 @JsonTypeName("AppInstance")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T22:08:52.163262+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppInstanceModel {
 
   private @Nullable Long id;
@@ -56,7 +55,13 @@ public class AppInstanceModel {
 
   private @Nullable Long ownerUserId;
 
-  private @Nullable AppInstanceStatusModel status;
+  private @Nullable Long projectDeploymentId;
+
+  private @Nullable Boolean enabled;
+
+  private @Nullable Boolean inVersion;
+
+  private @Nullable Integer projectVersion;
 
   private @Nullable AppVisibilityModel visibility;
 
@@ -301,25 +306,88 @@ public class AppInstanceModel {
     this.ownerUserId = ownerUserId;
   }
 
-  public AppInstanceModel status(@Nullable AppInstanceStatusModel status) {
-    this.status = status;
+  public AppInstanceModel projectDeploymentId(@Nullable Long projectDeploymentId) {
+    this.projectDeploymentId = projectDeploymentId;
     return this;
   }
 
   /**
-   * Get status
-   * @return status
+   * The project deployment the app is in.
+   * @return projectDeploymentId
    */
-  @Valid 
-  @Schema(name = "status", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("status")
-  public @Nullable AppInstanceStatusModel getStatus() {
-    return status;
+  
+  @Schema(name = "projectDeploymentId", description = "The project deployment the app is in.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("projectDeploymentId")
+  public @Nullable Long getProjectDeploymentId() {
+    return projectDeploymentId;
   }
 
-  @JsonProperty("status")
-  public void setStatus(@Nullable AppInstanceStatusModel status) {
-    this.status = status;
+  @JsonProperty("projectDeploymentId")
+  public void setProjectDeploymentId(@Nullable Long projectDeploymentId) {
+    this.projectDeploymentId = projectDeploymentId;
+  }
+
+  public AppInstanceModel enabled(@Nullable Boolean enabled) {
+    this.enabled = enabled;
+    return this;
+  }
+
+  /**
+   * Whether the app is switched on in its project deployment.
+   * @return enabled
+   */
+  
+  @Schema(name = "enabled", description = "Whether the app is switched on in its project deployment.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("enabled")
+  public @Nullable Boolean getEnabled() {
+    return enabled;
+  }
+
+  @JsonProperty("enabled")
+  public void setEnabled(@Nullable Boolean enabled) {
+    this.enabled = enabled;
+  }
+
+  public AppInstanceModel inVersion(@Nullable Boolean inVersion) {
+    this.inVersion = inVersion;
+    return this;
+  }
+
+  /**
+   * Whether the version the project deployment is on has the app.
+   * @return inVersion
+   */
+  
+  @Schema(name = "inVersion", description = "Whether the version the project deployment is on has the app.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("inVersion")
+  public @Nullable Boolean getInVersion() {
+    return inVersion;
+  }
+
+  @JsonProperty("inVersion")
+  public void setInVersion(@Nullable Boolean inVersion) {
+    this.inVersion = inVersion;
+  }
+
+  public AppInstanceModel projectVersion(@Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
+    return this;
+  }
+
+  /**
+   * The project version the instance runs.
+   * @return projectVersion
+   */
+  
+  @Schema(name = "projectVersion", description = "The project version the instance runs.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("projectVersion")
+  public @Nullable Integer getProjectVersion() {
+    return projectVersion;
+  }
+
+  @JsonProperty("projectVersion")
+  public void setProjectVersion(@Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
   }
 
   public AppInstanceModel visibility(@Nullable AppVisibilityModel visibility) {
@@ -672,7 +740,10 @@ public class AppInstanceModel {
         Objects.equals(this.environment, appInstance.environment) &&
         Objects.equals(this.name, appInstance.name) &&
         Objects.equals(this.ownerUserId, appInstance.ownerUserId) &&
-        Objects.equals(this.status, appInstance.status) &&
+        Objects.equals(this.projectDeploymentId, appInstance.projectDeploymentId) &&
+        Objects.equals(this.enabled, appInstance.enabled) &&
+        Objects.equals(this.inVersion, appInstance.inVersion) &&
+        Objects.equals(this.projectVersion, appInstance.projectVersion) &&
         Objects.equals(this.visibility, appInstance.visibility) &&
         Objects.equals(this.hostingTarget, appInstance.hostingTarget) &&
         Objects.equals(this.url, appInstance.url) &&
@@ -692,7 +763,7 @@ public class AppInstanceModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, uuid, appId, appName, appHasIcon, appStatus, workspaceId, environment, name, ownerUserId, status, visibility, hostingTarget, url, secretKeyHint, secretKeyLastUsedDate, userAuthMode, _configuration, currentAppDeploymentId, deploymentConnectionId, deploymentSettings, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
+    return Objects.hash(id, uuid, appId, appName, appHasIcon, appStatus, workspaceId, environment, name, ownerUserId, projectDeploymentId, enabled, inVersion, projectVersion, visibility, hostingTarget, url, secretKeyHint, secretKeyLastUsedDate, userAuthMode, _configuration, currentAppDeploymentId, deploymentConnectionId, deploymentSettings, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
   }
 
   @Override
@@ -709,7 +780,10 @@ public class AppInstanceModel {
     sb.append("    environment: ").append(toIndentedString(environment)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    ownerUserId: ").append(toIndentedString(ownerUserId)).append("\n");
-    sb.append("    status: ").append(toIndentedString(status)).append("\n");
+    sb.append("    projectDeploymentId: ").append(toIndentedString(projectDeploymentId)).append("\n");
+    sb.append("    enabled: ").append(toIndentedString(enabled)).append("\n");
+    sb.append("    inVersion: ").append(toIndentedString(inVersion)).append("\n");
+    sb.append("    projectVersion: ").append(toIndentedString(projectVersion)).append("\n");
     sb.append("    visibility: ").append(toIndentedString(visibility)).append("\n");
     sb.append("    hostingTarget: ").append(toIndentedString(hostingTarget)).append("\n");
     sb.append("    url: ").append(toIndentedString(url)).append("\n");

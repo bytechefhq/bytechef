@@ -18,8 +18,6 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ByteChefAppSourceFacade {
 
-    void accept(long appId, String sha256);
-
     @Nullable
     ByteChefAppSourceDiffDTO getDraftDiff(long appId);
 

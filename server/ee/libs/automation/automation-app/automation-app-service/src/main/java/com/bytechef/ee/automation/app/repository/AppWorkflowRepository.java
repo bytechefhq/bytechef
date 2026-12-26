@@ -21,7 +21,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppWorkflowRepository extends ListCrudRepository<AppWorkflow, Long> {
 
-    List<AppWorkflow> findAllByAppInstanceIdOrderByWorkflowKey(long appInstanceId);
+    List<AppWorkflow> findAllByAppInstanceIdOrderById(long appInstanceId);
 
-    Optional<AppWorkflow> findByAppInstanceIdAndWorkflowKey(long appInstanceId, String workflowKey);
+    List<AppWorkflow> findAllByAppInstanceIdAndWorkflowKeyOrderById(long appInstanceId, String workflowKey);
+
+    Optional<AppWorkflow>
+        findByAppInstanceIdAndWorkflowKeyAndNeedHash(long appInstanceId, String workflowKey, String needHash);
 }

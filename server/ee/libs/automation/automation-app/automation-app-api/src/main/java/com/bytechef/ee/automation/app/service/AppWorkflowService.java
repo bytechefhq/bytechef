@@ -7,9 +7,9 @@
 
 package com.bytechef.ee.automation.app.service;
 
-import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.domain.AppWorkflowRun;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -22,11 +22,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppWorkflowService {
 
-    /**
-     * Creates the binding, or replaces the one under the same key in place. Rejects keys that break the key rule or
-     * collide after normalisation, and workflows that are not callable by the instance.
-     */
-    AppWorkflow bind(AppInstance appInstance, String workflowKey, long projectDeploymentId, String workflowUuid);
+    AppWorkflow confirm(
+        long appInstanceId, String workflowKey, WorkflowNeed need, @Nullable Long projectDeploymentId);
 
     /**
      * Records a workflow run started for the instance under a fresh public run id.
@@ -62,10 +59,7 @@ public interface AppWorkflowService {
      */
     List<AppWorkflow> getBindings(long appInstanceId);
 
-    /**
-     * Deletes the instance's binding under {@code workflowKey}.
-     *
-     * @return {@code true} when a binding was deleted
-     */
-    boolean unbind(long appInstanceId, String workflowKey);
+    List<AppWorkflow> getConfirmedRows(long appInstanceId);
+
+    boolean withdraw(long appInstanceId, String workflowKey, String needHash);
 }

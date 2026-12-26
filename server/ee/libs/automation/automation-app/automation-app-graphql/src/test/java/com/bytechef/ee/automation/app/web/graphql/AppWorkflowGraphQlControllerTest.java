@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.app.web.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.dto.AppBindableWorkflowDTO;
@@ -74,26 +73,6 @@ class AppWorkflowGraphQlControllerTest {
         assertThat(controller.appBindableWorkflows(APP_INSTANCE_ID)).containsExactly(
             new AppWorkflowGraphQlController.AppBindableWorkflowResponse(
                 11L, "Refunds", "Billing", "uuid-1", "Approve refund", null));
-    }
-
-    @Test
-    void testBindAppWorkflowDelegates() {
-        when(appWorkflowFacade.bindWorkflow(APP_INSTANCE_ID, "approve_refund", 11L, "uuid-1")).thenReturn(bindingDto());
-
-        AppWorkflowGraphQlController.AppWorkflowBindingResponse response = controller.bindAppWorkflow(
-            APP_INSTANCE_ID, new AppWorkflowGraphQlController.AppWorkflowBindingInput("approve_refund", 11L, "uuid-1"));
-
-        assertThat(response.workflowKey()).isEqualTo("approve_refund");
-        assertThat(response.available()).isTrue();
-
-        verify(appWorkflowFacade).bindWorkflow(APP_INSTANCE_ID, "approve_refund", 11L, "uuid-1");
-    }
-
-    @Test
-    void testUnbindAppWorkflowDelegatesAndReturnsTrue() {
-        assertThat(controller.unbindAppWorkflow(APP_INSTANCE_ID, "approve_refund")).isTrue();
-
-        verify(appWorkflowFacade).unbindWorkflow(APP_INSTANCE_ID, "approve_refund");
     }
 
     private static AppWorkflowBindingDTO bindingDto() {

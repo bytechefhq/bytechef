@@ -7,18 +7,13 @@
 
 package com.bytechef.ee.automation.app.public_.web.rest;
 
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +23,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppManagementRestTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
@@ -45,7 +41,6 @@ import org.mockito.Answers;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
@@ -68,14 +63,14 @@ class AppWorkflowBindingApiControllerIntTest {
     private static final long APP_INSTANCE_ID = 30L;
 
     private static final String WORKFLOW_UUID = "5b3f6a1e-0c2d-4e8f-9a7b-1d2c3e4f5a6b";
-    private static final String BIND_BODY =
-        "{\"projectDeploymentId\":11,\"workflowUuid\":\"" + WORKFLOW_UUID + "\"}";
-
     @MockitoBean
     private AppApiCollectionFacade appApiCollectionFacade;
 
     @MockitoBean
     private AppFacade appFacade;
+
+    @MockitoBean
+    private AppPublishReviewFacade appPublishReviewFacade;
 
     @MockitoBean
     private AppInstanceFacade appInstanceFacade;
@@ -136,57 +131,6 @@ class AppWorkflowBindingApiControllerIntTest {
             .andExpect(jsonPath("$[1].available").value(false));
     }
 
-    @Test
-    void testBindAppInstanceWorkflowPassesTheInput() throws Exception {
-        when(appWorkflowFacade.bindWorkflow(APP_INSTANCE_ID, "approve_refund", 11L, WORKFLOW_UUID))
-            .thenReturn(bindingDto());
-
-        mockMvc.perform(
-            put("/v1/app-instances/30/workflows/approve_refund").header("X-Environment", "DEVELOPMENT")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(BIND_BODY))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.workflowKey").value("approve_refund"))
-            .andExpect(jsonPath("$.projectDeploymentId").value(11))
-            .andExpect(jsonPath("$.available").value(true));
-
-        verify(appWorkflowFacade).bindWorkflow(APP_INSTANCE_ID, "approve_refund", 11L, WORKFLOW_UUID);
-    }
-
-    @Test
-    void testBindAppInstanceWorkflowWithoutAUuidIsBadRequest() throws Exception {
-        mockMvc.perform(
-            put("/v1/app-instances/30/workflows/approve_refund").header("X-Environment", "DEVELOPMENT")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"projectDeploymentId\":11}"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-
-        verifyNoInteractions(appWorkflowFacade);
-    }
-
-    @Test
-    void testUnbindAppInstanceWorkflowReturnsNoContent() throws Exception {
-        mockMvc.perform(
-            delete("/v1/app-instances/30/workflows/approve_refund").header("X-Environment", "DEVELOPMENT"))
-            .andExpect(status().isNoContent());
-
-        verify(appWorkflowFacade).unbindWorkflow(APP_INSTANCE_ID, "approve_refund");
-    }
-
-    @Test
-    void testNotBindableIsBadRequest() throws Exception {
-        when(appWorkflowFacade.bindWorkflow(APP_INSTANCE_ID, "approve_refund", 11L, WORKFLOW_UUID))
-            .thenThrow(new ConfigurationException("not bindable", AppErrorType.APP_WORKFLOW_NOT_BINDABLE));
-
-        mockMvc.perform(
-            put("/v1/app-instances/30/workflows/approve_refund").header("X-Environment", "DEVELOPMENT")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(BIND_BODY))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("APP_WORKFLOW_NOT_BINDABLE"));
-    }
-
     @ParameterizedTest(name = "{0}")
     @MethodSource("routes")
     void testInstanceOfAnotherEnvironmentIs404(Route route) throws Exception {
@@ -206,8 +150,6 @@ class AppWorkflowBindingApiControllerIntTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("routes")
     void testByIdRouteChecksTheEnvironmentBeforeTheFacadeCall(Route route) throws Exception {
-        when(appWorkflowFacade.bindWorkflow(anyLong(), anyString(), anyLong(), anyString())).thenReturn(bindingDto());
-
         mockMvc.perform(route.request("DEVELOPMENT"))
             .andExpect(status().is2xxSuccessful());
 
@@ -221,23 +163,6 @@ class AppWorkflowBindingApiControllerIntTest {
         facadeCall.accept(inOrder.verify(appWorkflowFacade));
 
         verifyNoInteractions(appFacade);
-    }
-
-    @ParameterizedTest(name = "{0} with X-Environment {1}")
-    @MethodSource("bindingsOutsideDevelopment")
-    void testBindOutsideDevelopmentIs403(Route route, String requestEnvironment) throws Exception {
-        mockMvc.perform(route.request(requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
-    @ParameterizedTest(name = "{0} with X-Environment {1}")
-    @MethodSource("bindingsOutsideDevelopment")
-    void testRefusalHappensBeforeTheFacadeIsCalled(Route route, String requestEnvironment) throws Exception {
-        mockMvc.perform(route.request(requestEnvironment))
-            .andExpect(status().isForbidden());
-
-        verifyNoInteractions(appFacade, appInstanceFacade, appWorkflowFacade);
     }
 
     @ParameterizedTest(name = "{0} with X-Environment {1}")
@@ -262,27 +187,8 @@ class AppWorkflowBindingApiControllerIntTest {
                 facade -> facade.getWorkflowBindings(APP_INSTANCE_ID)));
     }
 
-    private static Stream<Route> bindings() {
-        return Stream.of(
-            new Route(
-                "bindAppInstanceWorkflow",
-                environment -> put("/v1/app-instances/30/workflows/approve_refund").header("X-Environment", environment)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(BIND_BODY),
-                facade -> facade.bindWorkflow(eq(APP_INSTANCE_ID), anyString(), anyLong(), anyString())),
-            new Route(
-                "unbindAppInstanceWorkflow",
-                environment -> delete("/v1/app-instances/30/workflows/approve_refund")
-                    .header("X-Environment", environment),
-                facade -> facade.unbindWorkflow(eq(APP_INSTANCE_ID), anyString())));
-    }
-
     private static Stream<Route> routes() {
-        return Stream.concat(reads(), bindings());
-    }
-
-    private static Stream<Arguments> bindingsOutsideDevelopment() {
-        return withNonDevelopmentEnvironments(bindings());
+        return reads();
     }
 
     private static Stream<Arguments> readsOutsideDevelopment() {

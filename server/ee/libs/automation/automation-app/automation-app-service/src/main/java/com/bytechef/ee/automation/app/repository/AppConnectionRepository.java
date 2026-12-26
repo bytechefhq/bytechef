@@ -21,9 +21,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppConnectionRepository extends ListCrudRepository<AppConnection, Long> {
 
-    List<AppConnection> findAllByAppInstanceIdOrderByBindingKey(long appInstanceId);
+    List<AppConnection> findAllByAppInstanceIdOrderById(long appInstanceId);
+
+    List<AppConnection> findAllByAppInstanceIdAndBindingKeyOrderById(long appInstanceId, String bindingKey);
 
     List<AppConnection> findAllByConnectionId(long connectionId);
 
-    Optional<AppConnection> findByAppInstanceIdAndBindingKey(long appInstanceId, String bindingKey);
+    Optional<AppConnection>
+        findByAppInstanceIdAndBindingKeyAndNeedHash(long appInstanceId, String bindingKey, String needHash);
 }

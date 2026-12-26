@@ -22,6 +22,7 @@ import static com.bytechef.automation.configuration.util.ProjectDeploymentFacade
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -46,6 +47,9 @@ import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
+import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
+import com.bytechef.automation.configuration.listener.ProjectVersionDeleteEventListener;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
@@ -96,6 +100,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -123,7 +128,8 @@ import org.springframework.web.client.HttpClientErrorException;
         "bytechef.workflow.repository.jdbc.enabled=true"
     })
 @Import({
-    PostgreSQLContainerConfiguration.class, ProjectFacadeIntTest.RecordingDeleteListenerConfiguration.class
+    PostgreSQLContainerConfiguration.class, ProjectFacadeIntTest.RecordingDeleteListenerConfiguration.class,
+    ProjectFacadeIntTest.RecordingPublishListenerConfiguration.class
 })
 @ProjectIntTestConfigurationSharedMocks
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
@@ -337,6 +343,43 @@ public class ProjectFacadeIntTest {
         assertThat(workflowRepository.findById(firstVersionWorkflowIds.getFirst())).isEmpty();
         assertThat(getProjectVersionWorkflowIds(projectDTO.id(), 2)).hasSize(1);
         assertThat(getProjectVersionWorkflowIds(projectDTO.id(), 3)).hasSize(1);
+    }
+
+    @Test
+    public void testDeleteProjectVersionAsksListeners() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        long projectId = Objects.requireNonNull(projectDTO.id());
+
+        projectFacade.publishProject(projectId, "first", false);
+        projectFacade.publishProject(projectId, "second", false);
+
+        List<String> firstVersionWorkflowIds = getProjectVersionWorkflowIds(projectId, 1);
+
+        RecordingDeleteListenerConfiguration.REFUSED_PROJECT_IDS.add(projectId);
+
+        try {
+            assertThatThrownBy(() -> projectFacade.deleteProjectVersion(projectId, 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Project version v=1 is refused");
+
+            assertThat(RecordingDeleteListenerConfiguration.STORED_WORKFLOW_IDS.get(projectId))
+                .isNotEmpty()
+                .isEqualTo(firstVersionWorkflowIds);
+        } finally {
+            RecordingDeleteListenerConfiguration.REFUSED_PROJECT_IDS.clear();
+            RecordingDeleteListenerConfiguration.STORED_WORKFLOW_IDS.clear();
+        }
+
+        Project project = getProject(projectId);
+
+        assertThat(project.getProjectVersions())
+            .extracting(ProjectVersion::getVersion)
+            .containsExactlyInAnyOrder(1, 2, 3);
+        assertThat(getProjectVersionWorkflowIds(projectId, 1)).isEqualTo(firstVersionWorkflowIds);
+        assertThat(workflowRepository.findById(firstVersionWorkflowIds.getFirst())).isPresent();
     }
 
     @Test
@@ -680,6 +723,19 @@ public class ProjectFacadeIntTest {
             .isEqualTo(projectDTO)
             .hasFieldOrPropertyWithValue("category", category)
             .hasFieldOrPropertyWithValue("tags", projectDTO.tags());
+    }
+
+    @Test
+    public void testAProjectIsPublishableWithAWorkflow() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        assertThat(getListedProjectDTO(projectDTO.id()).publishable()).isFalse();
+        assertThat(getProjectDTO(projectDTO.id()).publishable()).isFalse();
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        assertThat(getListedProjectDTO(projectDTO.id()).publishable()).isTrue();
+        assertThat(getProjectDTO(projectDTO.id()).publishable()).isTrue();
     }
 
     @Test
@@ -1500,6 +1556,50 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testOptionsReachPreListener() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        long projectId = Objects.requireNonNull(projectDTO.id());
+
+        RecordingPublishListenerConfiguration.PUBLISH_OPTIONS.clear();
+
+        ProjectPublishOptions projectPublishOptions = new ProjectPublishOptions(Set.of("first key", "second:key"));
+
+        int draftProjectVersion = projectFacade.publishProject(projectId, "first", false, projectPublishOptions);
+
+        projectFacade.publishProject(projectId, "second", false);
+        projectFacade.publishProjectWithDraftWorkflows(projectId, "third", false);
+        projectFacade.publishProjectWithDraftWorkflows(projectId, "fourth", false, projectPublishOptions);
+
+        assertThat(draftProjectVersion).isEqualTo(2);
+        assertThat(RecordingPublishListenerConfiguration.PUBLISH_OPTIONS.get(projectId))
+            .containsExactly(
+                projectPublishOptions, ProjectPublishOptions.DEFAULT, ProjectPublishOptions.DEFAULT,
+                projectPublishOptions);
+    }
+
+    @Test
+    public void testExistingPreListenersStillRun() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        long projectId = Objects.requireNonNull(projectDTO.id());
+
+        RecordingPublishListenerConfiguration.PUBLISHED_PROJECT_IDS.clear();
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        assertThat(RecordingPublishListenerConfiguration.PUBLISHED_PROJECT_IDS).containsExactly(projectId);
+
+        projectFacade.publishProject(projectId, "second", false, new ProjectPublishOptions(Set.of("key")));
+
+        assertThat(RecordingPublishListenerConfiguration.PUBLISHED_PROJECT_IDS).containsExactly(projectId, projectId);
+    }
+
+    @Test
     public void testCreateProjectStartsAtDraftVersionOneWithEqualDates() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1890,6 +1990,8 @@ public class ProjectFacadeIntTest {
             when(projectService.getProjects(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException(BODY_REACHED));
             when(projectService.getWorkspaceProjectIds(anyLong())).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.publishProject(anyLong(), any(), anyBoolean(), any()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
             when(projectService.update(any(Project.class))).thenThrow(new IllegalStateException(BODY_REACHED));
             when(preBuiltTemplateService.getPrebuiltTemplateData(anyString()))
                 .thenThrow(new IllegalStateException(BODY_REACHED));
@@ -2217,10 +2319,31 @@ public class ProjectFacadeIntTest {
         }
 
         @Test
+        void testPublishProjectWithOptionsRequiresTheEditAndThePublishScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(
+                () -> projectFacade.publishProject(PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
+
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertDenied(
+                () -> projectFacade.publishProject(PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
+
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertBodyReached(
+                () -> projectFacade.publishProject(PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
+        }
+
+        @Test
         void testPublishProjectWithDraftWorkflowsDeniesWithoutTheEditScope() {
             denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
 
             assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+            assertDenied(
+                () -> projectFacade.publishProjectWithDraftWorkflows(
+                    PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
         }
 
         @Test
@@ -2228,6 +2351,9 @@ public class ProjectFacadeIntTest {
             denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
 
             assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+            assertDenied(
+                () -> projectFacade.publishProjectWithDraftWorkflows(
+                    PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
         }
 
         @Test
@@ -2236,6 +2362,9 @@ public class ProjectFacadeIntTest {
             grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
 
             assertBodyReached(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+            assertBodyReached(
+                () -> projectFacade.publishProjectWithDraftWorkflows(
+                    PROJECT_ID, "description", false, ProjectPublishOptions.DEFAULT));
         }
 
         @Test
@@ -2364,11 +2493,38 @@ public class ProjectFacadeIntTest {
         static final List<List<Long>> DUPLICATED_PROJECT_IDS = new CopyOnWriteArrayList<>();
         static final Map<Long, Map<String, byte[]>> IMPORTED_CONTENT = new ConcurrentHashMap<>();
         static final List<List<Long>> RESTORED_CONTENT = new CopyOnWriteArrayList<>();
+        static final Set<Long> REFUSED_PROJECT_IDS = ConcurrentHashMap.newKeySet();
+        static final Map<Long, List<String>> STORED_WORKFLOW_IDS = new ConcurrentHashMap<>();
         static final String CONTENT_FILE = "test-content/item.json";
 
         @Bean
         ProjectDeleteEventListener recordingProjectDeleteEventListener() {
             return DELETED_PROJECT_IDS::add;
+        }
+
+        @Bean
+        ProjectVersionDeleteEventListener refusingProjectVersionDeleteEventListener(
+            ObjectProvider<ProjectWorkflowRepository> projectWorkflowRepositoryProvider,
+            ObjectProvider<WorkflowCrudRepository> workflowRepositoryProvider) {
+
+            return (projectId, projectVersion) -> {
+                if (REFUSED_PROJECT_IDS.contains(projectId)) {
+                    ProjectWorkflowRepository projectWorkflowRepository = projectWorkflowRepositoryProvider.getObject();
+                    WorkflowCrudRepository workflowRepository = workflowRepositoryProvider.getObject();
+
+                    List<String> storedWorkflowIds = projectWorkflowRepository
+                        .findAllByProjectIdAndProjectVersion(projectId, projectVersion)
+                        .stream()
+                        .map(ProjectWorkflow::getWorkflowId)
+                        .filter(workflowId -> workflowRepository.findById(workflowId)
+                            .isPresent())
+                        .toList();
+
+                    STORED_WORKFLOW_IDS.put(projectId, storedWorkflowIds);
+
+                    throw new IllegalStateException("Project version v=%s is refused".formatted(projectVersion));
+                }
+            };
         }
 
         @Bean
@@ -2413,6 +2569,37 @@ public class ProjectFacadeIntTest {
                 @Override
                 public void restoreProjectWorkflowContent(long projectId, int projectVersion, String workflowUuid) {
                     throw new UnsupportedOperationException();
+                }
+            };
+        }
+    }
+
+    @TestConfiguration
+    static class RecordingPublishListenerConfiguration {
+
+        static final List<Long> PUBLISHED_PROJECT_IDS = new CopyOnWriteArrayList<>();
+        static final Map<Long, List<ProjectPublishOptions>> PUBLISH_OPTIONS = new ConcurrentHashMap<>();
+
+        @Bean
+        ProjectPublishPreListener existingProjectPublishPreListener() {
+            return PUBLISHED_PROJECT_IDS::add;
+        }
+
+        @Bean
+        ProjectPublishPreListener optionsProjectPublishPreListener() {
+            return new ProjectPublishPreListener() {
+
+                @Override
+                public void onBeforePublishProject(long projectId) {
+                    onBeforePublishProject(projectId, ProjectPublishOptions.DEFAULT);
+                }
+
+                @Override
+                public void onBeforePublishProject(long projectId, ProjectPublishOptions options) {
+                    List<ProjectPublishOptions> projectPublishOptions = PUBLISH_OPTIONS.computeIfAbsent(
+                        projectId, key -> new CopyOnWriteArrayList<>());
+
+                    projectPublishOptions.add(options);
                 }
             };
         }

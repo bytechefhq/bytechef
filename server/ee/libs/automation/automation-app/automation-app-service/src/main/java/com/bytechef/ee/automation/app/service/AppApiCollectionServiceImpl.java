@@ -7,12 +7,15 @@
 
 package com.bytechef.ee.automation.app.service;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.repository.AppApiCollectionRepository;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,48 +37,51 @@ public class AppApiCollectionServiceImpl implements AppApiCollectionService {
     }
 
     @Override
-    public BindResult bind(long appInstanceId, long apiCollectionId) {
-        Optional<AppApiCollection> existing = appApiCollectionRepository.findByAppInstanceIdAndApiCollectionId(
-            appInstanceId, apiCollectionId);
+    public AppApiCollection confirm(long appInstanceId, String key, ApiCollectionNeed need, long apiCollectionId) {
+        String needHash = AppNeedRules.hash(need);
 
-        if (existing.isPresent()) {
-            return new BindResult(existing.get(), false);
-        }
-
-        AppApiCollection appApiCollection = new AppApiCollection();
+        AppApiCollection appApiCollection = appApiCollectionRepository
+            .findByAppInstanceIdAndKeyAndNeedHash(appInstanceId, key, needHash)
+            .orElseGet(AppApiCollection::new);
 
         appApiCollection.setApiCollectionId(apiCollectionId);
         appApiCollection.setAppInstanceId(appInstanceId);
+        appApiCollection.setKey(key);
+        appApiCollection.setNeed(JsonUtils.write(need), needHash);
 
-        return new BindResult(appApiCollectionRepository.save(appApiCollection), true);
+        return appApiCollectionRepository.save(appApiCollection);
     }
 
     @Override
     public void deleteBindings(long appInstanceId) {
         appApiCollectionRepository.deleteAll(
-            appApiCollectionRepository.findAllByAppInstanceIdOrderByApiCollectionId(appInstanceId));
+            appApiCollectionRepository.findAllByAppInstanceIdOrderById(appInstanceId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<AppApiCollection> getBindings(long appInstanceId) {
-        return appApiCollectionRepository.findAllByAppInstanceIdOrderByApiCollectionId(appInstanceId);
+        return AppConfirmedRows.latestByKey(
+            appApiCollectionRepository.findAllByAppInstanceIdOrderById(appInstanceId), AppApiCollection::getKey,
+            AppApiCollection::getId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean isBound(long appInstanceId, long apiCollectionId) {
-        return appApiCollectionRepository.findByAppInstanceIdAndApiCollectionId(appInstanceId, apiCollectionId)
-            .isPresent();
+    public List<AppApiCollection> getConfirmedRows(long appInstanceId) {
+        return appApiCollectionRepository.findAllByAppInstanceIdOrderById(appInstanceId);
     }
 
     @Override
-    public boolean unbind(long appInstanceId, long apiCollectionId) {
-        Optional<AppApiCollection> binding = appApiCollectionRepository.findByAppInstanceIdAndApiCollectionId(
-            appInstanceId, apiCollectionId);
+    public boolean withdraw(long appInstanceId, String key, String needHash) {
+        List<AppApiCollection> appApiCollections = appApiCollectionRepository
+            .findAllByAppInstanceIdAndKeyOrderById(appInstanceId, key)
+            .stream()
+            .filter(appApiCollection -> AppHashes.isEqual(needHash, appApiCollection.getNeedHash()))
+            .toList();
 
-        binding.ifPresent(appApiCollectionRepository::delete);
+        appApiCollectionRepository.deleteAll(appApiCollections);
 
-        return binding.isPresent();
+        return !appApiCollections.isEmpty();
     }
 }

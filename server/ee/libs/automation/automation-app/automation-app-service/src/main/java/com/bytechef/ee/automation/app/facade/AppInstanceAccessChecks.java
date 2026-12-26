@@ -35,7 +35,7 @@ final class AppInstanceAccessChecks {
         AppInstance appInstance = appInstanceService.getAppInstance(principal.appInstanceId());
         App app = appService.getApp(appInstance.getAppId());
 
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
+        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
             throw new ConfigurationException("App is disabled", AppErrorType.APP_DISABLED);
         }
 

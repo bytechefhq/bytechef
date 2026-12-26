@@ -132,8 +132,12 @@ export const useAutomationProjectListItemActions = ({
 
                     {canPublishProject && !project.codeWorkflowProject && (
                         <ProjectListItemPublishMenuItem
-                            hasWorkflows={project.workflowTemplates.length > 0}
                             onClick={() => onPublishProject(project.id)}
+                            publishDisabledReason={
+                                project.workflowTemplates.length > 0
+                                    ? undefined
+                                    : 'Add a workflow before publishing the project.'
+                            }
                         />
                     )}
 

@@ -4,16 +4,17 @@ import {Project, ProjectStatus} from '@/shared/middleware/automation/configurati
 import {useMemo} from 'react';
 
 interface ProjectTitleProps {
+    firstAppPaths?: Map<number, string>;
     onProjectValueChange?: (projectId: number) => void;
     project: Project;
     projects?: Project[];
 }
 
-const ProjectTitle = ({onProjectValueChange, project, projects}: ProjectTitleProps) => {
+const ProjectTitle = ({firstAppPaths, onProjectValueChange, project, projects}: ProjectTitleProps) => {
     const items = useMemo(
         () =>
             projects?.map((workspaceProject) => ({
-                disabled: !workspaceProject.projectWorkflowIds?.length,
+                disabled: !workspaceProject.projectWorkflowIds?.length && !firstAppPaths?.has(workspaceProject.id!),
                 id: String(workspaceProject.id),
                 name: workspaceProject.name,
                 publishedVersion: getPublishedVersion(
@@ -22,7 +23,7 @@ const ProjectTitle = ({onProjectValueChange, project, projects}: ProjectTitlePro
                     workspaceProject.lastStatus === ProjectStatus.Published
                 ),
             })),
-        [projects]
+        [firstAppPaths, projects]
     );
 
     return (

@@ -17,15 +17,23 @@ import com.bytechef.automation.configuration.security.AutomationMethodSecurityCo
 import com.bytechef.automation.configuration.security.ConnectionEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ConnectionOwnershipResolver;
 import com.bytechef.automation.configuration.security.ConnectionVisibilityProvider;
+import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
+import com.bytechef.automation.configuration.security.ProjectVisibilityProvider;
 import com.bytechef.automation.configuration.security.WorkspaceOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
+import com.bytechef.ee.automation.app.deployment.AppDeploymentStatusJob;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
-import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSetsImpl;
+import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
+import com.bytechef.ee.automation.app.deployment.AppReleaseStarter;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.reach.AppLiveVersions;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
@@ -35,16 +43,14 @@ import com.bytechef.ee.automation.app.security.AppInstanceOwnershipResolver;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityProvider;
 import com.bytechef.ee.automation.app.security.AppOwnershipResolver;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
-import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -83,6 +89,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.test.context.bean.override.mockito.MockReset;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Assembles the app management facades behind the REAL method-security chain: {@link EnableMethodSecurity} with the
@@ -112,22 +119,25 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
  */
 @EnableMethodSecurity
 @Import({
-    AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConnectionUsabilityImpl.class,
+    AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConfirmedNeedsFacadeImpl.class,
+    AppConnectionUsabilityImpl.class, AppPreviewFacadeImpl.class,
     AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class,
+    AppDraftFacadeImpl.class, AppLiveVersions.class, AppReleaseQueue.class, AppReleaseStarter.class,
     AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
     AppInstanceEnvironmentResolver.class,
     AppInstanceFacadeImpl.class, AppInstanceInvocationLogAccess.class, AppInstanceOwnershipResolver.class,
     AppInstanceViewability.class,
     AppInstanceVisibilityPolicy.class,
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
-    AppPortalFacadeImpl.class, AppProjectVisibilityImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class,
+    AppPortalFacadeImpl.class, AppProjectAccess.class, AppProjectVisibilityImpl.class, AppRemover.class,
+    AppSharingFacadeImpl.class,
     AppVisibilityProvider.class,
-    AppWorkflowFacadeImpl.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployerImpl.class,
-    ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
+    AppWorkflowFacadeImpl.class, ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, ResourceVisibilityResolverImpl.class,
-    WorkspaceOwnershipResolver.class, WorkspaceScopeCache.class
+    ProjectOwnershipResolver.class, ProjectVisibilityProvider.class, WorkspaceOwnershipResolver.class,
+    WorkspaceScopeCache.class
 })
 @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
 public class AppAuthorizationTestConfiguration {
@@ -163,8 +173,23 @@ public class AppAuthorizationTestConfiguration {
     }
 
     @Bean
+    AppDeploymentStatusJob appDeploymentStatusJob() {
+        return resettingMock(AppDeploymentStatusJob.class);
+    }
+
+    @Bean
     AppInstanceClients appInstanceClients() {
         return resettingMock(AppInstanceClients.class);
+    }
+
+    @Bean
+    AppNeedFillings appNeedFillings() {
+        return resettingMock(AppNeedFillings.class);
+    }
+
+    @Bean
+    AppPreviews appPreviews() {
+        return resettingMock(AppPreviews.class);
     }
 
     @Bean
@@ -190,16 +215,6 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppFileStorage appFileStorage() {
         return resettingMock(AppFileStorage.class);
-    }
-
-    @Bean
-    AppInstancePromotionHook appInstancePromotionHook() {
-        return resettingMock(AppInstancePromotionHook.class);
-    }
-
-    @Bean
-    AppInstancePromotionService appInstancePromotionService() {
-        return resettingMock(AppInstancePromotionService.class);
     }
 
     @Bean
@@ -230,6 +245,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     CacheManager cacheManager() {
         return new ConcurrentMapCacheManager();
+    }
+
+    @Bean
+    CallableWorkflowChecker callableWorkflowChecker() {
+        return resettingMock(CallableWorkflowChecker.class);
     }
 
     @Bean
@@ -268,8 +288,18 @@ public class AppAuthorizationTestConfiguration {
     }
 
     @Bean
+    PlatformTransactionManager platformTransactionManager() {
+        return resettingMock(PlatformTransactionManager.class);
+    }
+
+    @Bean
     ProjectDeploymentService projectDeploymentService() {
         return resettingMock(ProjectDeploymentService.class);
+    }
+
+    @Bean
+    ProjectOwnershipService projectOwnershipService() {
+        return resettingMock(ProjectOwnershipService.class);
     }
 
     @Bean
@@ -280,6 +310,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ProjectService projectService() {
         return resettingMock(ProjectService.class);
+    }
+
+    @Bean
+    ProjectWorkflowService projectWorkflowService() {
+        return resettingMock(ProjectWorkflowService.class);
     }
 
     @Bean

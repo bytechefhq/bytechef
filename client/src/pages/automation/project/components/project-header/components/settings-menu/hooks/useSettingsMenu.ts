@@ -1,6 +1,8 @@
 import resetAgentQueries from '@/pages/automation/agents/utils/resetAgentQueries';
+import resetAppQueries from '@/pages/automation/apps/utils/resetAppQueries';
 import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
 import resetDataSyncQueries from '@/pages/automation/data-syncs/utils/resetDataSyncQueries';
+import showProjectPullResult from '@/pages/automation/projects/utils/showProjectPullResult';
 import {clearWorkflowHistory} from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
@@ -52,12 +54,16 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
             void queryClient.invalidateQueries({
                 queryKey: ProjectTagKeys.projectTags,
             });
+
+            resetAppQueries(queryClient);
         },
     });
 
     const duplicateProjectMutation = useDuplicateProjectMutation({
         onSuccess: (duplicatedProject) => {
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            resetAppQueries(queryClient);
 
             const duplicatedProjectFirstWorkflowId = duplicatedProject.projectWorkflowIds?.[0];
 
@@ -83,7 +89,7 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
     });
 
     const pullProjectFromGitMutation = getProjectGitApi().usePullProjectFromGitMutation({
-        onSuccess: () => {
+        onSuccess: (projectPullResult) => {
             void queryClient.invalidateQueries({queryKey: ProjectKeys.project(project.id!)});
 
             void queryClient.invalidateQueries({
@@ -95,8 +101,9 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
             discardPendingSaves();
             useDataSyncSaveStateStore.getState().clearDataSyncSaveTargets();
             resetDataSyncQueries(queryClient);
+            resetAppQueries(queryClient);
 
-            toast('Project pulled from git repository successfully.');
+            showProjectPullResult(projectPullResult);
         },
     });
 
@@ -151,6 +158,7 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
 
             resetAgentQueries(queryClient);
             resetDataSyncQueries(queryClient);
+            resetAppQueries(queryClient);
 
             toast(`Version V${projectVersion} applied to the draft.`);
         },

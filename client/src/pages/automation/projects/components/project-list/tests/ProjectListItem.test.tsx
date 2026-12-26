@@ -90,12 +90,14 @@ const renderProjectListItem = (
         dataSyncCount = 0,
         defaultTab,
         firstAgentPath,
+        firstAppPath,
         firstDataSyncPath,
     }: {
         agentCount?: number;
         dataSyncCount?: number;
         defaultTab?: ProjectListItemTabType;
         firstAgentPath?: string;
+        firstAppPath?: string;
         firstDataSyncPath?: string;
     } = {}
 ) =>
@@ -112,6 +114,7 @@ const renderProjectListItem = (
                         defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
                         firstAgentPath={firstAgentPath}
+                        firstAppPath={firstAppPath}
                         firstDataSyncPath={firstDataSyncPath}
                         onTabChange={onTabChange}
                         project={{...project, ...projectOverrides}}
@@ -282,6 +285,12 @@ it('links the title of a project that only has data syncs to its first data sync
     );
 
     expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/data-syncs/31');
+});
+
+it('links the title of a project that only has apps to its first app', () => {
+    renderProjectListItem(undefined, {projectWorkflowIds: []}, {firstAppPath: '/automation/projects/7/apps/5'});
+
+    expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/apps/5');
 });
 
 it('prefers the first agent over the first data sync for a project without workflows', () => {

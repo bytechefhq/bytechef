@@ -17,8 +17,15 @@ public final class AppKeyAccess {
     private AppKeyAccess() {
     }
 
-    public static boolean isAllowed(AppStatus appStatus, AppInstanceStatus appInstanceStatus) {
-        return (appStatus == AppStatus.DRAFT || appStatus == AppStatus.ACTIVE) &&
-            appInstanceStatus == AppInstanceStatus.ACTIVE;
+    public static boolean isAllowed(AppStatus appStatus, AppInstance appInstance) {
+        if (appStatus != AppStatus.DRAFT && appStatus != AppStatus.ACTIVE) {
+            return false;
+        }
+
+        if (appInstance.isPreview()) {
+            return appInstance.isInVersion();
+        }
+
+        return appInstance.isEnabled() && appInstance.isProjectDeploymentEnabled() && appInstance.isInVersion();
     }
 }

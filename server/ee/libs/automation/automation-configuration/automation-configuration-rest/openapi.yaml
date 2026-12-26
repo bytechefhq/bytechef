@@ -20,6 +20,15 @@ paths:
       tags:
         - "project-code-workflow"
       operationId: "deployProject"
+      parameters:
+        - name: "acknowledgedContentKeys"
+          description: "The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have."
+          in: "query"
+          required: false
+          schema:
+            type: "array"
+            items:
+              type: "string"
       requestBody:
         content:
           multipart/form-data:
@@ -126,8 +135,12 @@ paths:
             type: "integer"
             format: "int64"
       responses:
-        "204":
-          description: "Successful operation."
+        "200":
+          description: "What the pull did with the project."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectPullResult"
   /workspaces:
     get:
       description: "Get workspaces."
@@ -294,5 +307,21 @@ components:
         __version:
           type: "integer"
           format: "int32"
+    ProjectPullResult:
+      type: "object"
+      description: "What a pull from the git repository did with the project."
+      required:
+        - "publishBlockers"
+        - "published"
+      properties:
+        publishBlockers:
+          description: "Why the pulled content was not published, one line per content that is not ready. An app that\
+            \ is not accepted is named. Empty when the project was published or the branch has nothing to pull."
+          type: "array"
+          items:
+            type: "string"
+        published:
+          description: "If the pulled content was published as a new project version."
+          type: "boolean"
     Workspace:
       $ref: "../../../../../libs/automation/automation-configuration/automation-configuration-rest/automation-configuration-rest-impl/openapi.yaml#/components/schemas/Workspace"

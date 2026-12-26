@@ -17,14 +17,16 @@ import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.dto.AppApiCollectionDTO;
 import com.bytechef.ee.automation.app.dto.AppApiEndpointDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.ApiCollectionReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
-import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
@@ -40,11 +42,13 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
@@ -71,8 +75,8 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
     private final ApiCollectionEndpointService apiCollectionEndpointService;
     private final ApiCollectionService apiCollectionService;
     private final AppApiCollectionResolver appApiCollectionResolver;
-    private final AppApiCollectionService appApiCollectionService;
     private final AppInstanceService appInstanceService;
+    private final AppReachResolver appReachResolver;
     private final AppService appService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ExternalInvocationRecorder toolExecutionRecorder;
@@ -81,16 +85,16 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
     @SuppressFBWarnings("EI")
     public AppApiExecutionFacadeImpl(
         ApiCollectionEndpointService apiCollectionEndpointService, ApiCollectionService apiCollectionService,
-        AppApiCollectionResolver appApiCollectionResolver, AppApiCollectionService appApiCollectionService,
-        AppInstanceService appInstanceService, AppService appService,
+        AppApiCollectionResolver appApiCollectionResolver, AppInstanceService appInstanceService,
+        AppReachResolver appReachResolver, AppService appService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ExternalInvocationRecorder toolExecutionRecorder, WorkflowService workflowService) {
 
         this.apiCollectionEndpointService = apiCollectionEndpointService;
         this.apiCollectionService = apiCollectionService;
         this.appApiCollectionResolver = appApiCollectionResolver;
-        this.appApiCollectionService = appApiCollectionService;
         this.appInstanceService = appInstanceService;
+        this.appReachResolver = appReachResolver;
         this.appService = appService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.toolExecutionRecorder = toolExecutionRecorder;
@@ -103,8 +107,8 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
 
         List<ApiCollection> callableApiCollections = new ArrayList<>();
 
-        for (AppApiCollection binding : appApiCollectionService.getBindings(appInstance.getId())) {
-            resolve(appInstance, binding).ifPresent(callableApiCollections::add);
+        for (long apiCollectionId : getEndpointNames(appInstance).keySet()) {
+            resolve(appInstance, apiCollectionId).ifPresent(callableApiCollections::add);
         }
 
         return callableApiCollections;
@@ -116,9 +120,9 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
 
         List<ApiCollection> unavailableApiCollections = new ArrayList<>();
 
-        for (AppApiCollection binding : appApiCollectionService.getBindings(appInstance.getId())) {
-            if (resolve(appInstance, binding).isEmpty()) {
-                apiCollectionService.fetchApiCollection(binding.getApiCollectionId())
+        for (long apiCollectionId : getEndpointNames(appInstance).keySet()) {
+            if (resolve(appInstance, apiCollectionId).isEmpty()) {
+                apiCollectionService.fetchApiCollection(apiCollectionId)
                     .ifPresent(unavailableApiCollections::add);
             }
         }
@@ -132,17 +136,27 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
 
         List<AppApiCollectionDTO> appApiCollectionDTOs = new ArrayList<>();
 
-        for (AppApiCollection binding : appApiCollectionService.getBindings(appInstance.getId())) {
-            Optional<ApiCollection> apiCollection = resolve(appInstance, binding);
+        for (Map.Entry<Long, Set<String>> entry : getEndpointNames(appInstance).entrySet()) {
+            long apiCollectionId = entry.getKey();
+
+            Optional<ApiCollection> apiCollection = resolve(appInstance, apiCollectionId);
 
             if (apiCollection.isPresent()) {
-                appApiCollectionDTOs.add(toAvailableDTO(apiCollection.get()));
+                appApiCollectionDTOs.add(toAvailableDTO(apiCollection.get(), entry.getValue()));
             } else {
-                appApiCollectionDTOs.add(toUnavailableDTO(binding.getApiCollectionId()));
+                appApiCollectionDTOs.add(toUnavailableDTO(apiCollectionId));
             }
         }
 
         return appApiCollectionDTOs;
+    }
+
+    @Override
+    public boolean isEndpointCallable(long apiCollectionId, String endpointName) {
+        Map<Long, Set<String>> endpointNames = getEndpointNames(resolveAppInstance());
+
+        return endpointNames.getOrDefault(apiCollectionId, Set.of())
+            .contains(endpointName);
     }
 
     @Override
@@ -224,9 +238,24 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
         return parsedSchemas;
     }
 
-    private Optional<ApiCollection> resolve(AppInstance appInstance, AppApiCollection binding) {
+    private Map<Long, Set<String>> getEndpointNames(AppInstance appInstance) {
+        AppReach appReach = appReachResolver.getReach(appInstance);
+
+        Map<Long, Set<String>> endpointNames = new LinkedHashMap<>();
+
+        for (ApiCollectionReach apiCollectionReach : appReach.getApiCollections()) {
+            ApiCollectionNeed need = apiCollectionReach.need();
+
+            endpointNames.computeIfAbsent(apiCollectionReach.apiCollectionId(), key -> new HashSet<>())
+                .addAll(need.endpoints());
+        }
+
+        return endpointNames;
+    }
+
+    private Optional<ApiCollection> resolve(AppInstance appInstance, long apiCollectionId) {
         return appApiCollectionResolver.resolve(
-            appInstance.getWorkspaceId(), appInstance.getEnvironment(), binding.getApiCollectionId());
+            appInstance.getWorkspaceId(), appInstance.getEnvironment(), apiCollectionId);
     }
 
     private AppInstance resolveAppInstance() {
@@ -237,18 +266,22 @@ public class AppApiExecutionFacadeImpl implements AppApiExecutionFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(appPrincipal.appInstanceId());
         App app = appService.getApp(appInstance.getAppId());
 
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
+        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
             throw new ConfigurationException("App is disabled", AppErrorType.APP_DISABLED);
         }
 
         return appInstance;
     }
 
-    private AppApiCollectionDTO toAvailableDTO(ApiCollection apiCollection) {
+    private AppApiCollectionDTO toAvailableDTO(ApiCollection apiCollection, Set<String> endpointNames) {
         List<AppApiEndpointDTO> appApiEndpointDTOs = new ArrayList<>();
 
         for (ApiCollectionEndpoint apiCollectionEndpoint : apiCollectionEndpointService.getApiEndpoints(
             apiCollection.getId())) {
+
+            if (!endpointNames.contains(apiCollectionEndpoint.getName())) {
+                continue;
+            }
 
             Map<String, ?> triggerParameters = fetchTriggerParameters(apiCollectionEndpoint).orElse(Map.of());
             HttpMethod httpMethod = apiCollectionEndpoint.getHttpMethod();

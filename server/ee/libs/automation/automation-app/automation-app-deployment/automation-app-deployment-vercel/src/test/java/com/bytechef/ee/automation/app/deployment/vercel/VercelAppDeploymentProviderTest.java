@@ -21,12 +21,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSettingsException;
 import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.exception.AppDeploymentStartException;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -34,6 +36,8 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -101,40 +105,65 @@ class VercelAppDeploymentProviderTest {
 
         vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", null, Environment.STAGING));
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", "abc123", Environment.STAGING));
 
         Map<String, Object> inputParameters = verifyAction("createDeployment", Environment.STAGING);
 
         assertThat(inputParameters).containsOnly(
             Map.entry("project", "prj_1"), Map.entry("org", "acme"), Map.entry("repo", "web"),
-            Map.entry("ref", "main"), Map.entry("target", "preview"));
+            Map.entry("ref", "main"), Map.entry("sha", "abc123"), Map.entry("target", "preview"));
+    }
+
+    @Test
+    void testDeployNeedsTheCommitBecauseTheCommitDecidesWhatGoesOnline() {
+        assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
+            new ProviderDeploymentRequest(
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", " ", Environment.DEVELOPMENT)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("commit");
+
+        verifyNoInteractions(actionDefinitionFacade);
+    }
+
+    @Test
+    void testDeployNamesTheMissingRef() {
+        assertStartFailure(null, AppDeploymentStartException.Reason.GIT_REF_MISSING);
+
+        verifyNoInteractions(actionDefinitionFacade);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "401, CONNECTION_REFUSED", "403, CONNECTION_REFUSED", "404, PROJECT_NOT_FOUND"
+    })
+    void testDeployNamesWhatVercelRefused(int statusCode, AppDeploymentStartException.Reason reason) {
+        when(actionDefinitionFacade.executePerform(
+            anyString(), anyInt(), eq("createDeployment"), any(), any(), any(), any(), any(), anyMap(), anyMap(),
+            anyMap(), any(), any(), anyBoolean(), any(), any(), any()))
+                .thenThrow(new IllegalStateException(new ProviderException(statusCode, SECRET_TOKEN)));
+
+        assertStartFailure("main", reason);
     }
 
     @Test
     void testDeployRejectsSettingsWithoutProjectOrRepository() {
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(null, null, "acme/web", null), "main", null, Environment.DEVELOPMENT)))
+                CONNECTION_ID, settings(null, null, "acme/web", null), "main", "abc123", Environment.DEVELOPMENT)))
                     .isInstanceOf(AppDeploymentSettingsException.class)
                     .hasMessageContaining("projectId");
 
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, null, null), "main", null, Environment.DEVELOPMENT)))
+                CONNECTION_ID, settings("prj_1", null, null, null), "main", "abc123", Environment.DEVELOPMENT)))
                     .isInstanceOf(AppDeploymentSettingsException.class)
                     .hasMessageContaining("repository");
 
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "web", null), "main", null, Environment.DEVELOPMENT)))
+                CONNECTION_ID, settings("prj_1", null, "web", null), "main", "abc123", Environment.DEVELOPMENT)))
                     .isInstanceOf(AppDeploymentSettingsException.class)
                     .hasMessageContaining("owner/name");
-
-        assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
-            new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), null, "abc123", Environment.DEVELOPMENT)))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("git reference");
 
         verifyNoInteractions(actionDefinitionFacade);
     }
@@ -145,7 +174,7 @@ class VercelAppDeploymentProviderTest {
 
         vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", null, Environment.PRODUCTION));
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", "abc123", Environment.PRODUCTION));
 
         Map<String, Object> inputParameters = verifyAction("createDeployment", Environment.PRODUCTION);
 
@@ -158,7 +187,7 @@ class VercelAppDeploymentProviderTest {
 
         vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", "preview"), "main", null,
+                CONNECTION_ID, settings("prj_1", null, "acme/web", "preview"), "main", "abc123",
                 Environment.PRODUCTION));
 
         Map<String, Object> inputParameters = verifyAction("createDeployment", Environment.PRODUCTION);
@@ -173,14 +202,14 @@ class VercelAppDeploymentProviderTest {
         }) {
             assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
                 new ProviderDeploymentRequest(
-                    CONNECTION_ID, settings("prj_1", null, "acme/web", "production"), "main", null, environment)))
+                    CONNECTION_ID, settings("prj_1", null, "acme/web", "production"), "main", "abc123", environment)))
                         .isInstanceOf(AppDeploymentSettingsException.class)
                         .hasMessageContaining("production");
         }
 
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", "staging"), "main", null,
+                CONNECTION_ID, settings("prj_1", null, "acme/web", "staging"), "main", "abc123",
                 Environment.PRODUCTION)))
                     .isInstanceOf(AppDeploymentSettingsException.class)
                     .hasMessageContaining("target");
@@ -261,7 +290,8 @@ class VercelAppDeploymentProviderTest {
 
         vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web.git", null), "main", null, Environment.DEVELOPMENT));
+                CONNECTION_ID, settings("prj_1", null, "acme/web.git", null), "main", "abc123",
+                Environment.DEVELOPMENT));
 
         Map<String, Object> inputParameters = verifyAction("createDeployment", Environment.DEVELOPMENT);
 
@@ -333,7 +363,7 @@ class VercelAppDeploymentProviderTest {
 
         ProviderDeployment failedDeployment = vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", null, Environment.DEVELOPMENT));
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", "abc123", Environment.DEVELOPMENT));
 
         assertThat(failedDeployment.id()).isEqualTo("dpl_1");
         assertThat(failedDeployment.status()).isEqualTo(AppDeploymentStatus.FAILED);
@@ -365,7 +395,7 @@ class VercelAppDeploymentProviderTest {
 
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", null, Environment.DEVELOPMENT)))
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", "abc123", Environment.DEVELOPMENT)))
                     .isInstanceOf(VercelDeploymentException.class)
                     .hasMessageContaining("component runtime");
     }
@@ -376,9 +406,21 @@ class VercelAppDeploymentProviderTest {
 
         assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", null, Environment.DEVELOPMENT)))
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), "main", "abc123", Environment.DEVELOPMENT)))
                     .isInstanceOf(VercelDeploymentException.class)
                     .hasMessageContaining("without an id");
+    }
+
+    private void assertStartFailure(String gitRef, AppDeploymentStartException.Reason reason) {
+        assertThatThrownBy(() -> vercelAppDeploymentProvider.deploy(
+            new ProviderDeploymentRequest(
+                CONNECTION_ID, settings("prj_1", null, "acme/web", null), gitRef, "a".repeat(40),
+                Environment.DEVELOPMENT)))
+                    .hasNoCause()
+                    .hasMessage(reason.name())
+                    .isInstanceOfSatisfying(
+                        AppDeploymentStartException.class,
+                        exception -> assertThat(exception.getReason()).isEqualTo(reason));
     }
 
     private static Map<String, Object> deploymentOutput(

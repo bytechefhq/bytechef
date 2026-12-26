@@ -18,12 +18,12 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * An app instance together with its plaintext secret key, returned once at create and rotate and never again.
+ * An app instance together with its plaintext secret key, returned once when the key is rotated and never again.
  */
 
-@Schema(name = "AppInstanceSecretKey", description = "An app instance together with its plaintext secret key, returned once at create and rotate and never again.")
+@Schema(name = "AppInstanceSecretKey", description = "An app instance together with its plaintext secret key, returned once when the key is rotated and never again.")
 @JsonTypeName("AppInstanceSecretKey")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppInstanceSecretKeyModel {
 
   private @Nullable AppInstanceModel appInstance;

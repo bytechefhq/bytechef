@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {ResponseError} from '@/shared/middleware/automation/configuration';
 import {AiAgent, useDeleteAiAgentMutation} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
@@ -20,7 +21,9 @@ const {
     exportAgentMock: vi.fn(),
     navigateMock: vi.fn(),
     publishProjectMutate: vi.fn(),
-    publishProjectMutationOptions: {current: undefined as {onSuccess?: () => void} | undefined},
+    publishProjectMutationOptions: {
+        current: undefined as {onError?: (error: unknown) => void; onSuccess?: () => void} | undefined,
+    },
     toastErrorMock: vi.fn(),
     toastSuccessMock: vi.fn(),
 }));
@@ -47,11 +50,17 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
 }));
 
 vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
-    usePublishProjectMutation: (options: {onSuccess?: () => void}) => {
+    usePublishProjectMutation: (options: {onError?: (error: unknown) => void; onSuccess?: () => void}) => {
         publishProjectMutationOptions.current = options;
 
         return {isPending: false, mutate: publishProjectMutate};
     },
+}));
+
+vi.mock('@/pages/automation/projects/components/ProjectPublishDialog', () => ({
+    default: ({project}: {project: {id: number}}) => (
+        <div role="dialog">{`Publish dialog of project ${project.id}`}</div>
+    ),
 }));
 
 vi.mock('@/components/ui/dropdown-menu', () => ({
@@ -168,6 +177,33 @@ describe('AgentListItem', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Publish Project'}));
 
         expect(publishProjectMutate).toHaveBeenCalledWith({id: 7, publishProjectRequest: {}});
+    });
+
+    it('opens the publish dialog with its app review when the server refuses the quick publish for an app', async () => {
+        renderItem({projectId: '7'});
+
+        const refusal = new ResponseError(
+            new Response(JSON.stringify({entityClass: 'App', errorKey: 180}), {status: 409}),
+            'Response returned an error code'
+        );
+
+        await act(async () => {
+            await publishProjectMutationOptions.current?.onError?.(refusal);
+        });
+
+        expect(await screen.findByRole('dialog')).toHaveTextContent('Publish dialog of project 7');
+    });
+
+    it('opens no publish dialog for a refusal that is not about an app', async () => {
+        renderItem({projectId: '7'});
+
+        const refusal = new ResponseError(new Response(JSON.stringify({errorKey: 101}), {status: 400}), 'error');
+
+        await act(async () => {
+            await publishProjectMutationOptions.current?.onError?.(refusal);
+        });
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('asks for confirmation before deleting the agent', () => {

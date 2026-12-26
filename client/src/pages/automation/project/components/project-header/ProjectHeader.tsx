@@ -1,4 +1,6 @@
 import {ButtonGroup} from '@/components/ui/button-group';
+import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
+import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import ProjectDeploymentsSheet from '@/pages/automation/project/components/ProjectDeploymentsSheet';
 import DeployButton from '@/pages/automation/project/components/project-header/components/DeployButton';
@@ -115,6 +117,7 @@ const ProjectHeader = ({
     const readOnly = useWorkflowEditorReadOnly();
     const viewOnlyNoticeVisible = useProjectWorkflowViewOnlyNotice();
     const {
+        firstAppPaths,
         handleProjectValueChange,
         handleProjectWorkflowValueChange,
         handlePublishProjectSubmit,
@@ -132,6 +135,8 @@ const ProjectHeader = ({
         projectId,
     });
     const {canPublishProject, disabledTooltip: publishDisabledTooltip} = useProjectPublishPermission();
+    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
+        useProjectAppPublishReview(projectId, publishPopoverOpen);
 
     handleRunClickRef.current = handleRunClick;
 
@@ -199,6 +204,7 @@ const ProjectHeader = ({
 
                         {projectWorkflows ? (
                             <ProjectBreadcrumb
+                                firstAppPaths={firstAppPaths}
                                 itemSelect={
                                     <ProjectItemSelect
                                         currentLabel={workflow?.label}
@@ -244,11 +250,26 @@ const ProjectHeader = ({
                         disabledTooltip={publishDisabledTooltip}
                         isPending={publishProjectMutationIsPending}
                         onOpenChange={setPublishPopoverOpen}
-                        onPublishSubmit={handlePublishProjectSubmit}
+                        onPublishSubmit={({description, onSuccess}) =>
+                            handlePublishProjectSubmit({
+                                acknowledgedContentKeys,
+                                description,
+                                onError: (error) => void handlePublishError(error),
+                                onSuccess,
+                            })
+                        }
                         open={publishPopoverOpen}
+                        submitDisabled={blocked}
                         title="Publish Project"
                         tooltip="Publish the project"
-                    />
+                    >
+                        <ProjectAppPublishReview
+                            acknowledgedContentKeys={acknowledgedContentKeys}
+                            onContentKeyChange={toggleContentKey}
+                            reviewFailed={reviewFailed}
+                            reviews={reviews}
+                        />
+                    </PublishPopover>
 
                     <DeployButton
                         onDeploymentSaved={openSavedProjectDeployment}

@@ -15,10 +15,11 @@
             <column name="workflow_key" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
-            <column name="project_deployment_id" type="BIGINT">
+            <column name="project_deployment_id" type="BIGINT"/>
+            <column name="need" type="TEXT">
                 <constraints nullable="false"/>
             </column>
-            <column name="workflow_uuid" type="VARCHAR(36)">
+            <column name="need_hash" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
             <column name="version" type="INT" defaultValueNumeric="0">
@@ -26,7 +27,7 @@
             </column>
         </createTable>
 
-        <addUniqueConstraint tableName="app_workflow" columnNames="app_instance_id, workflow_key"
+        <addUniqueConstraint tableName="app_workflow" columnNames="app_instance_id, workflow_key, need_hash"
             constraintName="uk_app_workflow_app_instance_workflow_key"/>
 
         <addForeignKeyConstraint

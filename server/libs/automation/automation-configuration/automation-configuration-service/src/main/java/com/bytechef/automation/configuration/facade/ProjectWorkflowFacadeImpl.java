@@ -32,8 +32,11 @@ import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -126,6 +129,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final ComponentDefinitionService componentDefinitionService;
     private final EnvironmentService environmentService;
     private final PreBuiltTemplateService preBuiltTemplateService;
+    private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final List<ProjectContentContributor> projectContentContributors;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -164,12 +168,14 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         ProjectWorkflowCreator projectWorkflowCreator, ComponentDefinitionService componentDefinitionService,
         ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider,
         ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider,
+        ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         List<ProjectContentContributor> projectContentContributors,
         List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.componentDefinitionHelper = componentDefinitionHelper;
         this.componentDefinitionService = componentDefinitionService;
         this.preBuiltTemplateService = preBuiltTemplateService;
+        this.projectCodeWorkflowInfoSupplierProvider = projectCodeWorkflowInfoSupplierProvider;
         this.projectContentContributors = projectContentContributors;
         this.environmentService = environmentService;
         this.projectDeploymentService = projectDeploymentService;
@@ -200,6 +206,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     })
     @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_CREATE', " + DEVELOPMENT + ")")
     public ProjectWorkflow addWorkflow(long projectId, String definition) {
+        checkNotCodeProject(projectId);
+
         return projectWorkflowCreator.addWorkflow(projectId, toJsonDefinition(definition));
     }
 
@@ -340,6 +348,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         + "hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_VIEW', " + DEVELOPMENT + ")")
     public String duplicateWorkflow(long projectId, String workflowId) {
         checkAccessible(workflowId);
+        checkNotCodeProject(projectId);
 
         Project project = projectService.getWorkflowProject(workflowId);
 
@@ -441,6 +450,24 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private void checkAccessible(String workflowId) {
         for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
             workflowUpdateGuard.checkAccessible(workflowId);
+        }
+    }
+
+    private void checkNotCodeProject(long projectId) {
+        ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier =
+            projectCodeWorkflowInfoSupplierProvider.getIfAvailable();
+
+        if (projectCodeWorkflowInfoSupplier == null) {
+            return;
+        }
+
+        Optional<CodeWorkflowInfo> codeWorkflowInfo = projectCodeWorkflowInfoSupplier.fetchCodeWorkflowInfo(projectId);
+
+        if (codeWorkflowInfo.isPresent()) {
+            throw new ConfigurationException(
+                "Project id=%s is a code project. Its workflows come from its source, so add the workflow there"
+                    .formatted(projectId),
+                ProjectWorkflowErrorType.CODE_PROJECT_WORKFLOW);
         }
     }
 

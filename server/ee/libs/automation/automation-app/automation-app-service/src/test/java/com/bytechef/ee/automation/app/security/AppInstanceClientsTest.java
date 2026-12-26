@@ -12,18 +12,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.oauth2.authorizationserver.domain.ClientRegistrationRequest;
 import com.bytechef.platform.oauth2.authorizationserver.exception.RegisteredClientErrorType;
 import com.bytechef.platform.oauth2.authorizationserver.service.OAuth2AuthorizationGrantService;
 import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -99,6 +102,32 @@ class AppInstanceClientsTest {
 
         assertThatThrownBy(() -> appInstanceClients.registerClient(appInstance, "crm"))
             .isSameAs(otherException);
+    }
+
+    @Test
+    void testAPreviewWithoutAUrlRegistersOnlyTheLocalhostRedirect() {
+        appInstance.setUrl(null);
+
+        appInstanceClients.registerClient(appInstance, "crm");
+
+        ArgumentCaptor<ClientRegistrationRequest> requestCaptor = ArgumentCaptor.forClass(
+            ClientRegistrationRequest.class);
+
+        verify(registeredClientService).registerClient(requestCaptor.capture());
+
+        ClientRegistrationRequest clientRegistrationRequest = requestCaptor.getValue();
+
+        assertThat(clientRegistrationRequest.redirectUris())
+            .containsExactly("http://localhost:3000" + AppInstanceClients.CALLBACK_PATH);
+    }
+
+    @Test
+    void testADeployedAppWithoutAUrlIsRefused() {
+        appInstance.setProjectDeploymentId(7L);
+        appInstance.setUrl(null);
+
+        assertThatThrownBy(() -> appInstanceClients.registerClient(appInstance, "crm"))
+            .isInstanceOf(IllegalStateException.class);
     }
 
     private static ConfigurationException invalidRedirectUri() {

@@ -38,36 +38,8 @@ class AppSharingGraphQlController {
     }
 
     @QueryMapping
-    public List<Long> appGrants(@Argument long workspaceId, @Argument long appId) {
-        return appSharingFacade.getAppGrants(workspaceId, appId);
-    }
-
-    @QueryMapping
     public List<Long> appInstanceGrants(@Argument long workspaceId, @Argument long appInstanceId) {
         return appSharingFacade.getAppInstanceGrants(workspaceId, appInstanceId);
-    }
-
-    @MutationMapping
-    public boolean setAppVisibility(
-        @Argument long workspaceId, @Argument long appId, @Argument ResourceVisibility visibility) {
-
-        appSharingFacade.setAppVisibility(workspaceId, appId, visibility);
-
-        return true;
-    }
-
-    @MutationMapping
-    public boolean grantAppAccess(@Argument long workspaceId, @Argument long appId, @Argument long userId) {
-        appSharingFacade.grantAppAccess(workspaceId, appId, userId);
-
-        return true;
-    }
-
-    @MutationMapping
-    public boolean revokeAppAccess(@Argument long workspaceId, @Argument long appId, @Argument long userId) {
-        appSharingFacade.revokeAppAccess(workspaceId, appId, userId);
-
-        return true;
     }
 
     @MutationMapping

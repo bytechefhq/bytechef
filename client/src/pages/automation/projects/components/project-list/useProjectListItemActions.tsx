@@ -10,6 +10,7 @@ import {
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ButtonGroup} from '@/components/ui/button-group';
+import resetAppQueries from '@/pages/automation/apps/utils/resetAppQueries';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import {ProjectShareDialog} from '@/pages/automation/project/components/ProjectShareDialog';
@@ -21,6 +22,8 @@ import ProjectListItemNewDeploymentMenuItem from '@/pages/automation/projects/co
 import ProjectListItemPublishMenuItem from '@/pages/automation/projects/components/project-list/ProjectListItemPublishMenuItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {useProjectListItemScopes} from '@/pages/automation/projects/hooks/useProjectListItemScopes';
+import usePublishDisabledReason from '@/pages/automation/projects/hooks/usePublishDisabledReason';
+import showProjectPullResult from '@/pages/automation/projects/utils/showProjectPullResult';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
@@ -141,6 +144,8 @@ export const useProjectListItemActions = ({
     const {convertN8nWorkflow} = useConvertN8nToWorkflow();
     const {hasEnabledAiProvider, isPending: isAiProviderCheckPending} = useHasEnabledAiProvider();
 
+    const publishDisabledReason = usePublishDisabledReason(project);
+
     const importN8nWorkflowDisabled = !isAiProviderCheckPending && !hasEnabledAiProvider;
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
@@ -170,6 +175,8 @@ export const useProjectListItemActions = ({
                 queryKey: ProjectTagKeys.projectTags,
             });
 
+            resetAppQueries(queryClient);
+
             setShowDeleteDialog(false);
         },
     });
@@ -177,6 +184,8 @@ export const useProjectListItemActions = ({
     const duplicateProjectMutation = useDuplicateProjectMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            resetAppQueries(queryClient);
 
             toast('Project duplicated successfully.');
         },
@@ -202,10 +211,12 @@ export const useProjectListItemActions = ({
     });
 
     const pullProjectFromGitMutation = getProjectGitApi().usePullProjectFromGitMutation({
-        onSuccess: () => {
+        onSuccess: (projectPullResult) => {
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
 
-            toast('Project pulled from git repository successfully.');
+            resetAppQueries(queryClient);
+
+            showProjectPullResult(projectPullResult);
         },
     });
 
@@ -277,8 +288,8 @@ export const useProjectListItemActions = ({
 
                     {canPublishProject && (
                         <ProjectListItemPublishMenuItem
-                            hasWorkflows={hasWorkflows}
                             onClick={() => setShowPublishProjectDialog(true)}
+                            publishDisabledReason={publishDisabledReason}
                         />
                     )}
 
@@ -322,7 +333,7 @@ export const useProjectListItemActions = ({
                 <DropdownMenuSeparator />
 
                 <DropdownMenuGroup aria-label="Workflow Actions">
-                    {canCreateWorkflow && (
+                    {canCreateWorkflow && !project.codeWorkflow && (
                         <>
                             <DropdownMenuItem
                                 aria-label="New Workflow"
@@ -360,9 +371,9 @@ export const useProjectListItemActions = ({
 
                         <DropdownMenuGroup aria-label="Deployment Actions">
                             <ProjectListItemNewDeploymentMenuItem
-                                hasWorkflows={hasWorkflows}
                                 isPublished={isPublished}
                                 onClick={handleNewDeploymentClick}
+                                publishDisabledReason={publishDisabledReason}
                             />
                         </DropdownMenuGroup>
                     </>

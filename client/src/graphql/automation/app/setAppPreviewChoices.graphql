@@ -1,0 +1,5 @@
+mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!, $workflowProjectDeploymentId: ID) {
+    setAppPreviewChoices(appId: $appId, choices: $choices, workflowProjectDeploymentId: $workflowProjectDeploymentId) {
+        ...AppPreviewFields
+    }
+}

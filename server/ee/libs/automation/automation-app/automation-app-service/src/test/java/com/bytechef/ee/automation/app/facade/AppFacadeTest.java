@@ -25,8 +25,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
@@ -36,7 +39,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
@@ -44,16 +47,15 @@ import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
-import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -73,7 +75,6 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.oauth2.authorizationserver.service.OAuth2AuthorizationGrantService;
 import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.domain.User;
@@ -92,6 +93,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -127,6 +129,7 @@ class AppFacadeTest {
         'R', 'I', 'F', 'F', 0x24, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '
     };
 
+    private static final long PROJECT_ID = 70L;
     private static final AppSecretKeys.GeneratedKey CREATED_KEY = AppSecretKeys.generate();
 
     @Mock
@@ -139,6 +142,9 @@ class AppFacadeTest {
     private AppConnectionService appConnectionService;
 
     @Mock
+    private AppDeploymentService appDeploymentService;
+
+    @Mock
     private AppFileStorage appFileStorage;
 
     @Mock
@@ -149,6 +155,12 @@ class AppFacadeTest {
 
     @Mock
     private AppInstanceService appInstanceService;
+
+    @Mock
+    private AppPreviews appPreviews;
+
+    @Mock
+    private AppProjectAccess appProjectAccess;
 
     @Mock
     private AppService appService;
@@ -164,6 +176,12 @@ class AppFacadeTest {
 
     @Mock
     private PermissionService permissionService;
+
+    @Mock
+    private ProjectOwnershipService projectOwnershipService;
+
+    @Mock
+    private ProjectService projectService;
 
     @Mock
     private RegisteredClientService registeredClientService;
@@ -190,15 +208,21 @@ class AppFacadeTest {
 
     @BeforeEach
     void beforeEach() {
+        AppInstanceClients appInstanceClients = new AppInstanceClients(
+            authorizationGrantServiceProvider, registeredClientServiceProvider);
+
         appFacade = new AppFacadeImpl(
             actionDefinitionService, appAuditPublisher,
-            new AppConnectionUsabilityImpl(appConnectionService, permissionService), appFileStorage,
-            new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
-            appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
-            appVersionService, categoryService,
-            clusterElementDefinitionService, permissionService, resourceGrantService,
-            new ResourceVisibilityPolicyRegistry(List.of(new AppVisibilityPolicy())), resourceVisibilityResolver,
-            tagService, userService, workspaceConnectionFacade);
+            new AppConnectionUsabilityImpl(permissionService), appFileStorage,
+            appInstanceClients,
+            appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver),
+            appPreviews, appProjectAccess,
+            new AppRemover(
+                appAuditPublisher, appDeploymentService, appFileStorage, appInstanceClients, appInstanceService,
+                appService, appVersionService, resourceGrantService),
+            appService, categoryService, clusterElementDefinitionService, permissionService,
+            projectOwnershipService, projectService, tagService, userService,
+            workspaceConnectionFacade);
 
         lenient().when(resourceVisibilityResolver.filterVisibleIds(eq("AppInstance"), anyLong(), anyCollection()))
             .thenAnswer(invocation -> {
@@ -212,6 +236,9 @@ class AppFacadeTest {
             .thenReturn(true);
         lenient().when(permissionService.hasWorkspaceScopeInEveryEnvironment(anyLong(), eq("APP_MANAGE")))
             .thenReturn(true);
+        lenient()
+            .when(permissionService.hasResourceScopeInEnvironment(anyLong(), any(), eq("APP_MANAGE"), any()))
+            .thenReturn(true);
 
         enableAuthorizationServer(true);
     }
@@ -224,158 +251,113 @@ class AppFacadeTest {
 
     @Test
     void testPreAuthorizeExpressionsArePinned() throws Exception {
+        String development = "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT";
+        String manage = "@appProjectAccess.checkAppAccess(#id) and " +
+            "hasResourceScopeInEnvironment(#id, 'App', 'APP_MANAGE', " + development + ")";
+        String view = "@appProjectAccess.checkAppAccess(#id) and hasPermission(#id, 'App', 'APP_VIEW')";
+        String workspaceView = "hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')";
+
         assertThat(
             preAuthorize(
-                "createApp", long.class, Environment.class, String.class, String.class, AppHostingTarget.class,
-                ResourceVisibility.class, AppUserAuthMode.class, AppCategoryDTO.class, boolean.class))
-                    .isEqualTo("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', #environment)");
-        assertThat(preAuthorize("getApps", long.class))
-            .isEqualTo("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')");
-        assertThat(preAuthorize("getApp", long.class)).isEqualTo("hasPermission(#id, 'App', 'APP_VIEW')");
+                "createApp", long.class, String.class, String.class, AppKind.class, AppCategoryDTO.class,
+                boolean.class))
+                    .isEqualTo("@appProjectAccess.checkProjectAccess(#projectId) and " +
+                        "hasResourceScopeInEnvironment(#projectId, 'Project', 'APP_MANAGE', " + development + ")");
+        assertThat(preAuthorize("getProjectApps", long.class))
+            .isEqualTo("@appProjectAccess.checkProjectAccess(#projectId) and " +
+                "hasPermission(#projectId, 'Project', 'APP_VIEW')");
+        assertThat(preAuthorize("deleteProjectApps", long.class))
+            .isEqualTo("hasPermission(#projectId, 'Project', 'PROJECT_DELETE')");
+        assertThat(preAuthorize("getApps", long.class)).isEqualTo(workspaceView);
+        assertThat(preAuthorize("getAppCategories", long.class)).isEqualTo(workspaceView);
+        assertThat(preAuthorize("getAppTags", long.class)).isEqualTo(workspaceView);
+        assertThat(preAuthorize("isUserAuthAvailable", long.class)).isEqualTo(workspaceView);
         assertThat(preAuthorize("getConnections", long.class, Environment.class, String.class))
             .isEqualTo("hasWorkspaceScopeInEnvironment(#workspaceId, 'CONNECTION_VIEW', #environment)");
-        assertThat(preAuthorize("isUserAuthAvailable", long.class))
-            .isEqualTo("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')");
-        assertThat(preAuthorize("getAppCategories", long.class))
-            .isEqualTo("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')");
-        assertThat(
-            preAuthorize("updateApp", long.class, String.class, String.class, AppCategoryDTO.class, Boolean.class))
-                .isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
-        assertThat(preAuthorize("updateAppStatus", long.class, AppStatus.class))
-            .isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
-        assertThat(preAuthorize("deleteApp", long.class)).isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
         assertThat(preAuthorize("getComponentOperations", String.class, int.class))
             .isEqualTo("isAuthenticated()");
-        assertThat(preAuthorize("updateAppIcon", long.class, InputStream.class))
-            .isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
-        assertThat(preAuthorize("deleteAppIcon", long.class)).isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
-        assertThat(preAuthorize("getAppIcon", long.class)).isEqualTo("hasPermission(#id, 'App', 'APP_VIEW')");
-        assertThat(preAuthorize("getAppTags", long.class))
-            .isEqualTo("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')");
-        assertThat(preAuthorize("updateAppTags", long.class, List.class))
-            .isEqualTo("hasPermission(#id, 'App', 'APP_MANAGE')");
+        assertThat(preAuthorize("getApp", long.class)).isEqualTo(view);
+        assertThat(preAuthorize("getAppIcon", long.class)).isEqualTo(view);
+        assertThat(
+            preAuthorize("updateApp", long.class, String.class, String.class, AppCategoryDTO.class, Boolean.class))
+                .isEqualTo(manage);
+        assertThat(preAuthorize("updateAppStatus", long.class, AppStatus.class)).isEqualTo(manage);
+        assertThat(preAuthorize("deleteApp", long.class)).isEqualTo(manage);
+        assertThat(preAuthorize("updateAppIcon", long.class, InputStream.class)).isEqualTo(manage);
+        assertThat(preAuthorize("deleteAppIcon", long.class)).isEqualTo(manage);
+        assertThat(preAuthorize("updateAppTags", long.class, List.class)).isEqualTo(manage);
     }
 
     @Test
-    void testCreateAppCreatesFirstInstance() {
-        String plaintextKey = CREATED_KEY.key();
+    void testCreateAppStoresItInTheProjectWithoutAnInstance() {
+        stubCreate();
 
-        stubCurrentUser(9L);
+        AppDTO appDTO = appFacade.createApp(PROJECT_ID, "crm", null, AppKind.STANDALONE, null, false);
 
-        when(appService.create(any())).thenAnswer(invocation -> persisted(invocation.getArgument(0), 1L));
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
+        App createdApp = captureCreatedApp();
 
-            appInstance.setId(11L);
-            appInstance.setUuid("instance-uuid");
-            appInstance.setSecretKeyHash(CREATED_KEY.hash());
-            appInstance.setSecretKeyHint(CREATED_KEY.hint());
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, plaintextKey);
-        });
-
-        AppSecretKeyDTO result = appFacade.createApp(
-            7L, Environment.PRODUCTION, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.PRIVATE,
-            AppUserAuthMode.NONE, null, false);
-
-        ArgumentCaptor<App> appCaptor = ArgumentCaptor.forClass(App.class);
-
-        verify(appService).create(appCaptor.capture());
-
-        App createdApp = appCaptor.getValue();
-
+        assertThat(createdApp.getProjectId()).isEqualTo(PROJECT_ID);
         assertThat(createdApp.getWorkspaceId()).isEqualTo(7L);
         assertThat(createdApp.getName()).isEqualTo("crm");
-        assertThat(createdApp.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
+        assertThat(createdApp.getKind()).isEqualTo(AppKind.STANDALONE);
+        assertThat(createdApp.getOwnerUserId()).isEqualTo(9L);
         assertThat(createdApp.getCategoryId()).isNull();
         assertThat(createdApp.isPortalDiscoverable()).isFalse();
+        assertThat(appDTO.instances()).isEmpty();
 
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        AppInstance createdAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(createdAppInstance.getAppId()).isEqualTo(1L);
-        assertThat(createdAppInstance.getWorkspaceId()).isEqualTo(7L);
-        assertThat(createdAppInstance.getEnvironment()).isEqualTo(Environment.PRODUCTION);
-        assertThat(createdAppInstance.getHostingTarget()).isEqualTo(AppHostingTarget.VERCEL);
-        assertThat(createdAppInstance.getName()).isEqualTo("Production");
-        assertThat(createdAppInstance.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
-
-        AppInstanceDTO appInstanceDTO = result.appInstance();
-
-        assertThat(result.secretKey()).isEqualTo(plaintextKey);
-        assertThat(appInstanceDTO.id()).isEqualTo(11L);
-        assertThat(appInstanceDTO.environment()).isEqualTo(Environment.PRODUCTION);
-        assertThat(appInstanceDTO.secretKeyHint()).isEqualTo(CREATED_KEY.hint());
-        assertThat(appInstanceDTO.app()
-            .id()).isEqualTo(1L);
-        assertThat(appInstanceDTO.app()
-            .name()).isEqualTo("crm");
-
-        InOrder auditOrder = inOrder(appAuditPublisher);
-
-        auditOrder.verify(appAuditPublisher)
-            .publish(eq(AppAuditEvent.APP_CREATED), eq(1L), anyMap());
-        auditOrder.verify(appAuditPublisher)
-            .publish(
-                AppAuditEvent.APP_INSTANCE_CREATED, 1L,
-                Map.of(
-                    "appInstanceId", 11L, "name", "Production", "workspaceId", 7L, "environment", "PRODUCTION"));
+        verifyNoInteractions(appInstanceService);
     }
 
     @Test
-    void testFirstInstanceOwnerIsAppOwner() {
-        stubCurrentUser(9L);
+    void testDeletingAnAppThatADeploymentStillHasOnlyRemovesItFromTheDraft() {
+        when(appService.getApp(4L)).thenReturn(persisted(new App(), 4L));
+        when(appInstanceService.getAppInstances(4L)).thenReturn(List.of(persistedInstance(40L, 4L)));
 
-        when(appService.create(any())).thenAnswer(invocation -> persisted(invocation.getArgument(0), 1L));
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
+        appFacade.deleteApp(4L);
 
-            appInstance.setId(11L);
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, "secret");
-        });
-
-        appFacade.createApp(7L, Environment.STAGING, "crm", null, AppHostingTarget.VERCEL,
-            ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE, null, false);
-
-        ArgumentCaptor<App> appCaptor = ArgumentCaptor.forClass(App.class);
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appService).create(appCaptor.capture());
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        App createdApp = appCaptor.getValue();
-        AppInstance createdAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(createdApp.getOwnerUserId()).isEqualTo(9L);
-        assertThat(createdAppInstance.getOwnerUserId()).isEqualTo(createdApp.getOwnerUserId());
+        verify(appService).removeFromDraft(4L);
+        verify(appService, never()).delete(anyLong());
+        verifyNoInteractions(resourceGrantService);
     }
 
     @Test
-    void testCreateRejectsOrganizationVisibility() {
-        assertThatThrownBy(
-            () -> appFacade.createApp(
-                7L, Environment.PRODUCTION, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.ORGANIZATION,
-                AppUserAuthMode.NONE, null, false))
-                    .isInstanceOf(ConfigurationException.class)
-                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VISIBILITY_UNSUPPORTED.getErrorKey());
+    void testDeletingAnAppWithVersionsOnlyRemovesItFromTheDraft() {
+        when(appService.getApp(4L)).thenReturn(persisted(new App(), 4L));
+        when(appVersionService.hasAppVersions(4L)).thenReturn(true);
 
-        verifyNoInteractions(appService, appInstanceService, appAuditPublisher);
+        appFacade.deleteApp(4L);
+
+        verify(appService).removeFromDraft(4L);
+        verify(appService, never()).delete(anyLong());
+        verify(projectService).updateLastModified(PROJECT_ID);
+        verify(appAuditPublisher).publish(AppAuditEvent.APP_REMOVED, 4L, Map.of("projectId", PROJECT_ID));
+        verifyNoInteractions(appInstanceService, resourceGrantService);
     }
 
     @Test
-    void testUpdateAppDoesNotAcceptVisibility() {
-        for (Method method : AppFacade.class.getDeclaredMethods()) {
-            if (method.getName()
-                .equals("updateApp")) {
+    void testARemovedAppCannotBeChanged() {
+        App app = persisted(new App(), 4L);
 
-                assertThat(method.getParameterTypes()).doesNotContain(ResourceVisibility.class);
-            }
+        app.setRemovedId(4L);
+
+        when(appService.getApp(4L)).thenReturn(app);
+
+        List<ThrowingCallable> changes = List.of(
+            () -> appFacade.deleteApp(4L), () -> appFacade.deleteAppIcon(4L),
+            () -> appFacade.updateApp(4L, "renamed", null, null, null),
+            () -> appFacade.updateAppIcon(4L, new ByteArrayInputStream(PNG)),
+            () -> appFacade.updateAppTags(4L, List.of()));
+
+        for (ThrowingCallable change : changes) {
+            assertThatThrownBy(change)
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    exception -> assertThat(exception.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_NOT_FOUND.getErrorKey()));
         }
+
+        verify(appService, never()).update(anyLong(), any(), any());
+        verifyNoInteractions(appAuditPublisher, appFileStorage, projectService);
     }
 
     @Test
@@ -388,7 +370,7 @@ class AppFacadeTest {
         verify(appService).update(1L, null, null);
         verify(appService, never()).updateCategory(anyLong(), any());
         verify(appService, never()).updatePortalDiscoverable(anyLong(), anyBoolean());
-        verify(appInstanceService, never()).update(anyLong(), any(), any(), any());
+        verify(appInstanceService, never()).update(anyLong(), any(), any());
         verifyNoInteractions(categoryService);
     }
 
@@ -445,34 +427,13 @@ class AppFacadeTest {
     }
 
     @Test
-    void testCreateAppRunByByteChefStoresTheInstanceAsRequiredAndSkipsTheAuthorizationServerCheck() {
-        stubCreate();
-        enableAuthorizationServer(false);
-
-        AppSecretKeyDTO noneResult = appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.BYTECHEF, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, false);
-
-        AppSecretKeyDTO requiredResult = appFacade.createApp(
-            7L, Environment.STAGING, "crm", null, AppHostingTarget.BYTECHEF, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.REQUIRED, null, false);
-
-        AppInstanceDTO noneInstance = noneResult.appInstance();
-        AppInstanceDTO requiredInstance = requiredResult.appInstance();
-
-        assertThat(noneInstance.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
-        assertThat(requiredInstance.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
-    }
-
-    @Test
     void testCreateAppAttachesAnExistingCategoryByIdAndCanBeDiscoverable() {
         stubCreate();
 
         when(categoryService.getCategories(List.of(42L))).thenReturn(List.of(new Category(42L, "Sales")));
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, new AppCategoryDTO(42L, "ignored"), true);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(42L, "ignored"), true);
 
         App createdApp = captureCreatedApp();
 
@@ -489,12 +450,12 @@ class AppFacadeTest {
         when(categoryService.getCategories(List.of(42L))).thenReturn(List.of(new Category(42L, "Sales")));
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, new AppCategoryDTO(42L, null), true);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(42L, null), true);
 
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_CREATED, 1L,
-            Map.of("name", "crm", "workspaceId", 7L, "categoryId", 42L, "portalDiscoverable", true));
+            Map.of("name", "crm", "projectId", PROJECT_ID, "kind", "STANDALONE", "categoryId", 42L,
+                "portalDiscoverable", true));
     }
 
     @Test
@@ -502,11 +463,12 @@ class AppFacadeTest {
         stubCreate();
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, false);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, null, false);
 
         verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_CREATED, 1L, Map.of("name", "crm", "workspaceId", 7L, "portalDiscoverable", false));
+            AppAuditEvent.APP_CREATED, 1L,
+            Map.of("name", "crm", "projectId", PROJECT_ID, "kind", "STANDALONE", "portalDiscoverable",
+                false));
     }
 
     @Test
@@ -516,8 +478,7 @@ class AppFacadeTest {
         when(categoryService.save(any(Category.class))).thenReturn(new Category(43L, "Finance"));
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, new AppCategoryDTO(null, " Finance "), false);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(null, " Finance "), false);
 
         ArgumentCaptor<Category> categoryCaptor = ArgumentCaptor.forClass(Category.class);
 
@@ -536,8 +497,7 @@ class AppFacadeTest {
 
         assertThatThrownBy(
             () -> appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.NONE, new AppCategoryDTO(42L, null), false))
+                PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(42L, null), false))
                     .isInstanceOf(ConfigurationException.class)
                     .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
                     .isEqualTo(AppErrorType.APP_CATEGORY_INVALID.getErrorKey());
@@ -549,8 +509,7 @@ class AppFacadeTest {
     void testCreateAppWithACategoryNameLongerThanTheColumnIsRejected() {
         assertThatThrownBy(
             () -> appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.NONE, new AppCategoryDTO(null, "x".repeat(257)), false))
+                PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(null, "x".repeat(257)), false))
                     .isInstanceOf(ConfigurationException.class)
                     .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
                     .isEqualTo(AppErrorType.APP_FIELD_TOO_LONG.getErrorKey());
@@ -563,8 +522,7 @@ class AppFacadeTest {
         stubCreate();
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, new AppCategoryDTO(null, " "), false);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, new AppCategoryDTO(null, " "), false);
 
         assertThat(captureCreatedApp().getCategoryId()).isNull();
 
@@ -649,8 +607,7 @@ class AppFacadeTest {
         stubCreate();
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, true);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, null, true);
 
         verify(appAuditPublisher).publish(AppAuditEvent.APP_PUBLISHED_TO_PORTAL, 1L);
         verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_UNPUBLISHED_FROM_PORTAL), anyLong());
@@ -661,8 +618,7 @@ class AppFacadeTest {
         stubCreate();
 
         appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, false);
+            PROJECT_ID, "crm", null, AppKind.STANDALONE, null, false);
 
         verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_PUBLISHED_TO_PORTAL), anyLong());
         verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_UNPUBLISHED_FROM_PORTAL), anyLong());
@@ -755,8 +711,7 @@ class AppFacadeTest {
         hiddenApp.setCategoryId(43L);
 
         when(appService.getApps(7L)).thenReturn(List.of(visibleApp, otherVisibleApp, hiddenApp, uncategorizedApp));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection()))
-            .thenReturn(Set.of(1L, 2L, 4L));
+        stubAccessibleApps(1L, 2L, 4L);
         when(categoryService.getCategories(List.of(42L))).thenReturn(List.of(new Category(42L, "Sales")));
 
         assertThat(appFacade.getAppCategories(7L)).containsExactly(new AppCategoryDTO(42L, "Sales"));
@@ -767,7 +722,7 @@ class AppFacadeTest {
     @Test
     void testGetAppCategoriesOfAWorkspaceWithoutCategorizedAppsReadsNoCategories() {
         when(appService.getApps(7L)).thenReturn(List.of(persisted(new App(), 1L)));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection())).thenReturn(Set.of(1L));
+        stubAccessibleApps(1L);
 
         assertThat(appFacade.getAppCategories(7L)).isEmpty();
 
@@ -860,24 +815,38 @@ class AppFacadeTest {
         hiddenApp.setTagIds(List.of(7L));
 
         when(appService.getApps(7L)).thenReturn(List.of(visibleApp, otherVisibleApp, hiddenApp));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection()))
-            .thenReturn(Set.of(1L, 2L));
+        stubAccessibleApps(1L, 2L);
         when(tagService.getTags(List.of(5L, 6L))).thenReturn(List.of(new Tag(5L, "crm"), new Tag(6L, "internal")));
 
         assertThat(appFacade.getAppTags(7L)).containsExactly(new AppTagDTO(5L, "crm"), new AppTagDTO(6L, "internal"));
     }
 
+    private void stubAccessibleApps(Long... appIds) {
+        List<Long> accessibleAppIds = List.of(appIds);
+
+        when(appProjectAccess.filterAccessible(eq(7L), anyCollection())).thenAnswer(invocation -> {
+            Collection<App> apps = invocation.getArgument(1);
+
+            return apps.stream()
+                .filter(app -> accessibleAppIds.contains(app.getId()))
+                .toList();
+        });
+    }
+
     private void stubCreate() {
         stubCurrentUser(9L);
+        stubProject();
 
         when(appService.create(any())).thenAnswer(invocation -> persisted(invocation.getArgument(0), 1L));
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
+    }
 
-            appInstance.setId(11L);
+    private void stubProject() {
+        Project project = new Project();
 
-            return new AppInstanceService.CreatedAppInstance(appInstance, "secret");
-        });
+        project.setId(PROJECT_ID);
+        project.setWorkspaceId(7L);
+
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
     }
 
     private App captureCreatedApp() {
@@ -889,17 +858,14 @@ class AppFacadeTest {
     }
 
     @Test
-    void testDeleteRemovesTheAppTheGrantsOfTheAppAndOfItsInstancesAndAudits() {
+    void testDeleteRemovesTheAppAndTheGrantsOfItsInstancesAndAudits() {
         when(appService.getApp(4L)).thenReturn(persisted(new App(), 4L));
-        when(appInstanceService.getAppInstances(4L))
-            .thenReturn(List.of(persistedInstance(40L, 4L), persistedInstance(41L, 4L)));
+        when(appInstanceService.getAppInstances(4L)).thenReturn(List.of(previewInstance(40L, 4L)));
 
         appFacade.deleteApp(4L);
 
         verify(appService).delete(4L);
-        verify(resourceGrantService).deleteGrants("App", 4L);
         verify(resourceGrantService).deleteGrants("AppInstance", 40L);
-        verify(resourceGrantService).deleteGrants("AppInstance", 41L);
         verify(appAuditPublisher).publish(AppAuditEvent.APP_DELETED, 4L);
     }
 
@@ -1133,17 +1099,6 @@ class AppFacadeTest {
     }
 
     @Test
-    void testDeleteNeedsManageInEveryEnvironment() {
-        when(appService.getApp(4L)).thenReturn(persisted(new App(), 4L));
-        when(permissionService.hasWorkspaceScopeInEveryEnvironment(7L, "APP_MANAGE")).thenReturn(false);
-
-        assertThatThrownBy(() -> appFacade.deleteApp(4L)).isInstanceOf(AccessDeniedException.class);
-
-        verify(appService, never()).delete(anyLong());
-        verifyNoInteractions(resourceGrantService, appAuditPublisher);
-    }
-
-    @Test
     void testUpdateStatusNeedsManageInEveryEnvironment() {
         when(appService.getApp(1L)).thenReturn(persisted(new App(), 1L));
         when(permissionService.hasWorkspaceScopeInEveryEnvironment(7L, "APP_MANAGE")).thenReturn(false);
@@ -1153,34 +1108,6 @@ class AppFacadeTest {
 
         verify(appService, never()).updateStatus(anyLong(), any());
         verifyNoInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testGetAppShowsInstancesOfOtherWorkspacesAsForeignRows() {
-        AppInstance ownAppInstance = persistedInstance(11L, 1L);
-        AppInstance foreignAppInstance = persistedInstance(12L, 1L);
-
-        ownAppInstance.setSecretKeyLastUsedDate(Instant.EPOCH);
-        foreignAppInstance.setWorkspaceId(8L);
-        foreignAppInstance.setName("Germany");
-        foreignAppInstance.setCurrentAppDeploymentId(5L);
-
-        when(appService.getApp(1L)).thenReturn(persisted(new App(), 1L));
-        when(appInstanceService.getAppInstances(1L)).thenReturn(List.of(ownAppInstance, foreignAppInstance));
-
-        AppDTO appDTO = appFacade.getApp(1L);
-
-        assertThat(appDTO.instances())
-            .extracting(
-                AppInstanceDTO::id, AppInstanceDTO::workspaceId, AppInstanceDTO::secretKeyHint,
-                AppInstanceDTO::secretKeyLastUsedDate)
-            .containsExactly(tuple(11L, 7L, "11", Instant.EPOCH));
-        assertThat(appDTO.foreignInstances()).containsExactly(
-            new ForeignAppInstanceDTO(12L, "Germany", 8L, Environment.PRODUCTION, AppInstanceStatus.ACTIVE, 5L));
-
-        verify(resourceVisibilityResolver).filterVisibleIds(
-            eq("AppInstance"), eq(7L),
-            eq(List.of(new VisibilityRecord(11L, ResourceVisibility.WORKSPACE, null))));
     }
 
     @Test
@@ -1199,7 +1126,6 @@ class AppFacadeTest {
 
         assertThat(appDTO.instances()).extracting(AppInstanceDTO::id)
             .containsExactly(11L);
-        assertThat(appDTO.foreignInstances()).isEmpty();
     }
 
     @Test
@@ -1232,8 +1158,7 @@ class AppFacadeTest {
         stagingAppInstance.setEnvironment(Environment.STAGING);
 
         when(appService.getApps(7L)).thenReturn(List.of(persisted(new App(), 1L), persisted(new App(), 2L)));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection()))
-            .thenReturn(Set.of(1L, 2L));
+        stubAccessibleApps(1L, 2L);
         when(appInstanceService.getAppInstancesByAppIds(List.of(1L, 2L)))
             .thenReturn(List.of(stagingAppInstance, productionAppInstance));
 
@@ -1250,43 +1175,6 @@ class AppFacadeTest {
 
         verify(appInstanceService, never()).getAppInstances(anyLong());
         verify(resourceVisibilityResolver).filterVisibleIds(eq("AppInstance"), eq(7L), anyCollection());
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void testGetAppsLeavesOutAppsTheCallerCannotSee() {
-        App visible = persisted(new App(), 1L);
-        App hidden = persisted(new App(), 2L);
-
-        visible.setVisibility(ResourceVisibility.WORKSPACE);
-        hidden.setVisibility(ResourceVisibility.PRIVATE);
-        hidden.setCreatedBy("someone-else");
-
-        when(appService.getApps(7L)).thenReturn(List.of(visible, hidden));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection())).thenReturn(Set.of(1L));
-        when(appInstanceService.getAppInstancesByAppIds(List.of(1L))).thenReturn(List.of(persistedInstance(11L, 1L)));
-
-        assertThat(appFacade.getApps(7L)).extracting(AppDTO::id)
-            .containsExactly(1L);
-
-        ArgumentCaptor<Collection<VisibilityRecord>> candidates = ArgumentCaptor.forClass(Collection.class);
-
-        verify(resourceVisibilityResolver).filterVisibleIds(eq("App"), eq(7L), candidates.capture());
-
-        assertThat(candidates.getValue())
-            .containsExactlyInAnyOrder(
-                new VisibilityRecord(1L, ResourceVisibility.WORKSPACE, "admin"),
-                new VisibilityRecord(2L, ResourceVisibility.PRIVATE, "someone-else"));
-    }
-
-    @Test
-    void testGetAppsOfAWorkspaceWithoutVisibleAppsReadsNoInstances() {
-        when(appService.getApps(7L)).thenReturn(List.of());
-        when(resourceVisibilityResolver.filterVisibleIds(eq("App"), eq(7L), anyCollection())).thenReturn(Set.of());
-
-        assertThat(appFacade.getApps(7L)).isEmpty();
-
-        verifyNoInteractions(appInstanceService);
     }
 
     @Test
@@ -1407,6 +1295,7 @@ class AppFacadeTest {
         app.setId(id);
         app.setUuid("uuid");
         app.setName("crm");
+        app.setProjectId(PROJECT_ID);
         app.setWorkspaceId(7L);
         app.setOwnerUserId(9L);
         app.setStatus(AppStatus.DRAFT);
@@ -1416,77 +1305,6 @@ class AppFacadeTest {
         app.setLastModifiedDate(Instant.EPOCH);
 
         return app;
-    }
-
-    @Test
-    void testFirstInstanceDefaultsToRequired() {
-        stubCurrentUser(9L);
-
-        when(appService.create(any())).thenAnswer(invocation -> persisted(invocation.getArgument(0), 1L));
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
-
-            appInstance.setId(11L);
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, "secret");
-        });
-
-        appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            null, false);
-
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        AppInstance createdAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(createdAppInstance.getUserAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
-
-        verify(registeredClientService, never()).registerClient(any());
-    }
-
-    @Test
-    void testFirstInstanceDefaultsToNoneWithAuthorizationServerOff() {
-        enableAuthorizationServer(false);
-        stubCurrentUser(9L);
-
-        when(appService.create(any())).thenAnswer(invocation -> persisted(invocation.getArgument(0), 1L));
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
-
-            appInstance.setId(11L);
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, "secret");
-        });
-
-        appFacade.createApp(
-            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            null, false);
-
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        AppInstance createdAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(createdAppInstance.getUserAuthMode()).isEqualTo(AppUserAuthMode.NONE);
-    }
-
-    @Test
-    void testExplicitRequiredCreateWithAuthorizationServerOffIsRefusedNamingTheProperty() {
-        enableAuthorizationServer(false);
-
-        assertThatThrownBy(
-            () -> appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.REQUIRED, null, false))
-                    .isInstanceOf(ConfigurationException.class)
-                    .hasMessageContaining("bytechef.oauth2.authorization-server.enabled")
-                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                    .isEqualTo(AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey());
-
-        verifyNoInteractions(appService, appInstanceService, appAuditPublisher);
     }
 
     @Test
@@ -1500,14 +1318,13 @@ class AppFacadeTest {
 
     @Test
     void testDeleteDeletesTheClientsOfItsInstances() {
-        AppInstance registeredInstance = persistedInstance(40L, 4L);
+        AppInstance registeredInstance = previewInstance(40L, 4L);
 
         registeredInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
         registeredInstance.setRegisteredClientId("app-registered");
 
         when(appService.getApp(4L)).thenReturn(persisted(new App(), 4L));
-        when(appInstanceService.getAppInstances(4L))
-            .thenReturn(List.of(registeredInstance, persistedInstance(41L, 4L)));
+        when(appInstanceService.getAppInstances(4L)).thenReturn(List.of(registeredInstance));
 
         appFacade.deleteApp(4L);
 
@@ -1561,6 +1378,7 @@ class AppFacadeTest {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setId(id);
+        appInstance.setProjectDeploymentId(90L);
         appInstance.setAppId(appId);
         appInstance.setUuid("instance-uuid");
         appInstance.setName("Production");
@@ -1579,5 +1397,13 @@ class AppFacadeTest {
         PreAuthorize preAuthorize = Objects.requireNonNull(method.getAnnotation(PreAuthorize.class));
 
         return preAuthorize.value();
+    }
+
+    private static AppInstance previewInstance(long id, long appId) {
+        AppInstance appInstance = persistedInstance(id, appId);
+
+        appInstance.setProjectDeploymentId(null);
+
+        return appInstance;
     }
 }

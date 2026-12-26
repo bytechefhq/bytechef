@@ -14,12 +14,14 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.domain.AppWorkflowRun;
 import com.bytechef.ee.automation.app.dto.AppWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -52,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -82,6 +85,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
     private final ApplicationProperties applicationProperties;
     private final ObjectProvider<ApprovalTokens> approvalTokensObjectProvider;
     private final AppInstanceService appInstanceService;
+    private final AppReachResolver appReachResolver;
     private final AppService appService;
     private final AppWorkflowService appWorkflowService;
     private final JobCompletionAwaiter jobCompletionAwaiter;
@@ -97,7 +101,8 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
     public AppWorkflowExecutionFacadeImpl(
         AppCallableWorkflowResolver appCallableWorkflowResolver, ApplicationProperties applicationProperties,
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider, AppInstanceService appInstanceService,
-        AppService appService, AppWorkflowService appWorkflowService, JobCompletionAwaiter jobCompletionAwaiter,
+        AppReachResolver appReachResolver, AppService appService, AppWorkflowService appWorkflowService,
+        JobCompletionAwaiter jobCompletionAwaiter,
         JobService jobService,
         PrincipalJobFacade principalJobFacade, @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
@@ -107,6 +112,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         this.applicationProperties = applicationProperties;
         this.approvalTokensObjectProvider = approvalTokensObjectProvider;
         this.appInstanceService = appInstanceService;
+        this.appReachResolver = appReachResolver;
         this.appService = appService;
         this.appWorkflowService = appWorkflowService;
         this.jobCompletionAwaiter = jobCompletionAwaiter;
@@ -129,14 +135,22 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
 
         String workflowName = AppInvocationTexts.toName(workflowKey);
 
-        AppWorkflow binding = appWorkflowService.fetchBinding(appInstance.getId(), workflowName)
-            .orElseThrow(() -> new ConfigurationException(
+        AppReach appReach = appReachResolver.getReach(appInstance);
+
+        List<WorkflowReach> workflowReaches = appReach.getWorkflows(workflowName);
+
+        if (workflowReaches.isEmpty()) {
+            throw new ConfigurationException(
                 "No workflow is bound to the app under '%s'".formatted(workflowName),
-                AppErrorType.APP_WORKFLOW_NOT_FOUND));
-        CallableWorkflow callableWorkflow = appCallableWorkflowResolver.resolve(
-            appInstance.getWorkspaceId(), appInstance.getEnvironment(),
-            binding.getProjectDeploymentId(), binding.getWorkflowUuid())
-            .orElseThrow(() -> unavailable(workflowKey));
+                AppErrorType.APP_WORKFLOW_NOT_FOUND);
+        }
+
+        ReachedWorkflow reachedWorkflow = getReachedWorkflow(appInstance, workflowReaches);
+
+        CallableWorkflow callableWorkflow = reachedWorkflow.callableWorkflow();
+        WorkflowReach workflowReach = reachedWorkflow.workflowReach();
+
+        Long projectDeploymentId = Objects.requireNonNull(workflowReach.projectDeploymentId());
 
         Duration wait = resolveWait(waitSeconds);
 
@@ -147,7 +161,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
             callInput.remove(AppWorkflowSchemas.CALLER_PROPERTY);
         }
 
-        checkInput(workflowKey, binding.getProjectDeploymentId(), callableWorkflow, callInput, byteChef);
+        checkInput(workflowKey, projectDeploymentId, callableWorkflow, callInput, byteChef);
 
         if (byteChef) {
             callInput.put(AppWorkflowSchemas.CALLER_PROPERTY, getCaller(principal));
@@ -161,7 +175,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         long start = System.nanoTime();
 
         long jobId = principalJobFacade.createJob(
-            new JobParametersDTO(callableWorkflow.workflowId(), inputs), binding.getProjectDeploymentId(),
+            new JobParametersDTO(callableWorkflow.workflowId(), inputs), projectDeploymentId,
             PlatformType.AUTOMATION);
 
         String runId = null;
@@ -219,15 +233,52 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         AppInstance appInstance = AppInstanceAccessChecks.getEnabledAppInstance(
             AppPrincipal.getCurrent(), appInstanceService, appService);
 
-        return appWorkflowService.getBindings(appInstance.getId())
-            .stream()
-            .map(binding -> appCallableWorkflowResolver.resolve(
-                appInstance.getWorkspaceId(), appInstance.getEnvironment(),
-                binding.getProjectDeploymentId(), binding.getWorkflowUuid())
-                .map(callableWorkflow -> toWorkflowDTO(binding, callableWorkflow))
-                .orElseGet(() -> new AppWorkflowDTO(binding.getWorkflowKey(), binding.getWorkflowKey(), null, null,
-                    null, false)))
-            .toList();
+        AppReach appReach = appReachResolver.getReach(appInstance);
+
+        Map<String, AppWorkflowDTO> workflows = new TreeMap<>();
+
+        for (WorkflowReach workflowReach : appReach.getWorkflows()) {
+            String workflowKey = workflowReach.key();
+
+            if (workflows.containsKey(workflowKey)) {
+                continue;
+            }
+
+            AppWorkflowDTO workflow;
+
+            try {
+                ReachedWorkflow reachedWorkflow = getReachedWorkflow(
+                    appInstance, appReach.getWorkflows(workflowKey));
+
+                workflow = toWorkflowDTO(workflowKey, reachedWorkflow.callableWorkflow());
+            } catch (ConfigurationException configurationException) {
+                workflow = new AppWorkflowDTO(workflowKey, workflowKey, null, null, null, false);
+            }
+
+            workflows.put(workflowKey, workflow);
+        }
+
+        return List.copyOf(workflows.values());
+    }
+
+    private ReachedWorkflow getReachedWorkflow(AppInstance appInstance, List<WorkflowReach> workflowReaches) {
+        @Nullable
+        ConfigurationException firstException = null;
+
+        for (WorkflowReach workflowReach : workflowReaches) {
+            try {
+                CallableWorkflow callableWorkflow = appCallableWorkflowResolver.getCallableWorkflow(
+                    appInstance.getWorkspaceId(), appInstance.getEnvironment(), workflowReach);
+
+                return new ReachedWorkflow(workflowReach, callableWorkflow);
+            } catch (ConfigurationException configurationException) {
+                if (firstException == null) {
+                    firstException = configurationException;
+                }
+            }
+        }
+
+        throw Objects.requireNonNull(firstException);
     }
 
     private Job awaitJob(long jobId, Duration wait) {
@@ -408,18 +459,18 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         return "The workflow run failed";
     }
 
-    private static AppWorkflowDTO toWorkflowDTO(AppWorkflow binding, CallableWorkflow callableWorkflow) {
+    private static AppWorkflowDTO toWorkflowDTO(String workflowKey, CallableWorkflow callableWorkflow) {
         Map<String, Object> inputSchema;
 
         try {
             inputSchema = AppWorkflowSchemas.parse(callableWorkflow.inputSchema());
         } catch (IllegalArgumentException illegalArgumentException) {
             return new AppWorkflowDTO(
-                binding.getWorkflowKey(), callableWorkflow.label(), callableWorkflow.description(), null, null, false);
+                workflowKey, callableWorkflow.label(), callableWorkflow.description(), null, null, false);
         }
 
         return new AppWorkflowDTO(
-            binding.getWorkflowKey(), callableWorkflow.label(), callableWorkflow.description(), inputSchema,
+            workflowKey, callableWorkflow.label(), callableWorkflow.description(), inputSchema,
             parseSchemaOrNull(callableWorkflow.outputSchema()), true);
     }
 
@@ -436,10 +487,6 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
             "No workflow run '%s' of this app".formatted(runId), AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND);
     }
 
-    private static ConfigurationException unavailable(String workflowKey) {
-        return new ConfigurationException(
-            ("Workflow '%s' is unavailable: its deployment or workflow is gone or disabled, or the workflow is no " +
-                "longer triggered by Call workflow").formatted(workflowKey),
-            AppErrorType.APP_WORKFLOW_UNAVAILABLE);
+    private record ReachedWorkflow(WorkflowReach workflowReach, CallableWorkflow callableWorkflow) {
     }
 }

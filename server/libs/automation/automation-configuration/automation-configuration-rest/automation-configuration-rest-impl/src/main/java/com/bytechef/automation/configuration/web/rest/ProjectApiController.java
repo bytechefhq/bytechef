@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.web.rest.model.ProjectModel;
 import com.bytechef.automation.configuration.web.rest.model.ProjectStatusModel;
@@ -152,8 +153,12 @@ public class ProjectApiController implements ProjectApi {
 
     @Override
     public ResponseEntity<Void> publishProject(Long id, PublishProjectRequestModel publishProjectRequestModel) {
+        PublishProjectRequestModel requestModel = publishProjectRequestModel == null
+            ? new PublishProjectRequestModel() : publishProjectRequestModel;
+
         projectFacade.publishProject(
-            id, publishProjectRequestModel == null ? null : publishProjectRequestModel.getDescription(), true);
+            id, requestModel.getDescription(), true,
+            ProjectPublishOptions.of(requestModel.getAcknowledgedContentKeys()));
 
         return ResponseEntity.noContent()
             .build();

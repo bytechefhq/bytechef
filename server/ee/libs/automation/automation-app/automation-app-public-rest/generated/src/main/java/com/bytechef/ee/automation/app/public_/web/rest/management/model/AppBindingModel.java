@@ -20,12 +20,12 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * A connection bound to an app instance under a binding key.
+ * A connection that fills a need of an app instance. bindingKey is the key of the need.
  */
 
-@Schema(name = "AppBinding", description = "A connection bound to an app instance under a binding key.")
+@Schema(name = "AppBinding", description = "A connection that fills a need of an app instance. bindingKey is the key of the need.")
 @JsonTypeName("AppBinding")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppBindingModel {
 
   private @Nullable Long id;

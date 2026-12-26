@@ -11,6 +11,19 @@ import {
 import {QueryClient} from '@tanstack/react-query';
 import {describe, expect, it, vi} from 'vitest';
 
+const DEPLOYMENT_QUERY_KEYS = [
+    ['projectDeployments'],
+    ['aiAgentDeployments'],
+    ['dataSyncDeployments'],
+    ['app'],
+    ['appConfirmedNeeds'],
+    ['appInstance'],
+    ['appMissingNeeds'],
+    ['appReleases'],
+    ['apps'],
+    ['projectDeploymentApps'],
+];
+
 const getInvalidatedKeys = (toolName: string) => {
     const queryClient = new QueryClient();
     const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
@@ -55,10 +68,7 @@ describe('aiHubResources', () => {
         ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments'], ['projects'], ['projectVersions']]],
         ['buildCodeWorkflow', [['projects']]],
         ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(
-            (toolName): [string, string[][]] => [
-                toolName,
-                [['projects'], ['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']],
-            ]
+            (toolName): [string, string[][]] => [toolName, [['projects'], ...DEPLOYMENT_QUERY_KEYS]]
         ),
         ...[
             'addDataTableColumn',
@@ -77,8 +87,8 @@ describe('aiHubResources', () => {
             'startAiAgentEvalRun',
             [['aiAgentEvalRun'], ['aiAgentEvalRuns'], ['aiAgentEvalTest'], ['aiAgentEvalTests'], ['aiAgentJudges']],
         ],
-        ['rollbackProjectDeployment', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
-        ['updateProjectDeploymentWorkflow', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
+        ['rollbackProjectDeployment', DEPLOYMENT_QUERY_KEYS],
+        ['updateProjectDeploymentWorkflow', DEPLOYMENT_QUERY_KEYS],
         [
             'updateA2aServer',
             [['a2aServers'], ['a2aProjects'], ['a2aProjectsByServerId'], ['a2aProjectWorkflowsByA2aProjectId']],

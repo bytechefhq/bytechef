@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * A connection that can be bound to an app instance.
+ * A connection that can fill a need of an app instance.
  */
 @JsonPropertyOrder({
   AppBindableConnectionModel.JSON_PROPERTY_ID,

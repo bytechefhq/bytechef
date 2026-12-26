@@ -1,0 +1,469 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.needs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
+class AppNeedRulesTest {
+
+    private static final Map<String, ColumnType> COLUMNS = Map.of(
+        "item", ColumnType.STRING, "quantity", ColumnType.INTEGER, "requester", ColumnType.STRING, "status",
+        ColumnType.STRING);
+    private static final UUID OTHER_PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0003");
+    private static final UUID PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
+    private static final Map<String, AppServerSetValue> SERVER_SET_VALUES = Map.of(
+        "status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"));
+    private static final TableNeed TABLE_NEED = new TableNeed(
+        "stock", COLUMNS, Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null,
+        List.of("item", "quantity"), SERVER_SET_VALUES);
+    private static final String WORKFLOW_UUID = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0002";
+
+    @Test
+    void testWorkflowIsWithinTheSameWorkflowOnly() {
+        WorkflowNeed confirmedNeed = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, Map.of("type", "object"), null);
+
+        assertThat(AppNeedRules.isWithin(new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null), confirmedNeed))
+            .isTrue();
+        assertThat(
+            AppNeedRules.isWithin(new WorkflowNeed(UUID.randomUUID(), WORKFLOW_UUID, null, null), confirmedNeed))
+                .isFalse();
+        assertThat(
+            AppNeedRules.isWithin(
+                new WorkflowNeed(PROJECT_UUID, String.valueOf(UUID.randomUUID()), null, null), confirmedNeed))
+                    .isFalse();
+    }
+
+    @Test
+    void testTableName() {
+        TableNeed otherTableNeed = new TableNeed(
+            "orders", TABLE_NEED.columns(), TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(),
+            TABLE_NEED.serverSetValues());
+
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, TABLE_NEED)).isTrue();
+        assertThat(AppNeedRules.isWithin(otherTableNeed, TABLE_NEED)).isFalse();
+    }
+
+    @Test
+    void testTableColumns() {
+        TableNeed fewerColumnsNeed = withColumns(
+            Map.of("item", ColumnType.STRING, "quantity", ColumnType.INTEGER, "status", ColumnType.STRING));
+        TableNeed otherTypeNeed = withColumns(
+            Map.of(
+                "item", ColumnType.STRING, "quantity", ColumnType.NUMBER, "requester", ColumnType.STRING, "status",
+                ColumnType.STRING));
+
+        assertThat(AppNeedRules.isWithin(fewerColumnsNeed, TABLE_NEED)).isTrue();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, fewerColumnsNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(otherTypeNeed, TABLE_NEED)).isFalse();
+    }
+
+    @Test
+    void testTableOperations() {
+        TableNeed readNeed = new TableNeed(
+            "stock", COLUMNS, Set.of(AppDataTableOperation.READ), null, TABLE_NEED.writableColumns(),
+            SERVER_SET_VALUES);
+
+        assertThat(AppNeedRules.isWithin(readNeed, TABLE_NEED)).isTrue();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, readNeed)).isFalse();
+    }
+
+    @Test
+    void testTableWritableColumns() {
+        TableNeed fewerWritableColumnsNeed = new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), null, List.of("item"), SERVER_SET_VALUES);
+
+        assertThat(AppNeedRules.isWithin(fewerWritableColumnsNeed, TABLE_NEED)).isTrue();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, fewerWritableColumnsNeed)).isFalse();
+    }
+
+    @Test
+    void testTableOwnerColumn() {
+        TableNeed ownedNeed = withOwnerColumn("requester");
+
+        assertThat(AppNeedRules.isWithin(ownedNeed, ownedNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(ownedNeed, TABLE_NEED)).isTrue();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, ownedNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(withOwnerColumn("status"), ownedNeed)).isFalse();
+    }
+
+    @Test
+    void testTableServerSetValues() {
+        assertThat(
+            AppNeedRules.isWithin(
+                withServerSetValues(
+                    Map.of("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Approved"))),
+                TABLE_NEED))
+                    .isFalse();
+        assertThat(
+            AppNeedRules.isWithin(
+                withServerSetValues(Map.of("status", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null))),
+                TABLE_NEED))
+                    .isFalse();
+        assertThat(AppNeedRules.isWithin(withServerSetValues(Map.of()), TABLE_NEED)).isFalse();
+        assertThat(AppNeedRules.isWithin(TABLE_NEED, withServerSetValues(Map.of()))).isFalse();
+    }
+
+    @Test
+    void testServerSetNumbersAreComparedByValue() {
+        TableNeed integerNeed = withServerSetValues(
+            Map.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, 10)));
+        TableNeed decimalNeed = withServerSetValues(
+            Map.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, new BigDecimal("10.0"))));
+        TableNeed textNeed = withServerSetValues(
+            Map.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "10")));
+
+        assertThat(AppNeedRules.isWithin(integerNeed, decimalNeed)).isTrue();
+        assertThat(AppNeedRules.hash(integerNeed)).isEqualTo(AppNeedRules.hash(decimalNeed));
+        assertThat(AppNeedRules.isWithin(textNeed, integerNeed)).isFalse();
+        assertThat(AppNeedRules.hash(textNeed)).isNotEqualTo(AppNeedRules.hash(integerNeed));
+    }
+
+    @Test
+    void testConnectionComponentAndVersion() {
+        ConnectionNeed confirmedNeed = newConnectionNeed("slack", 1, true);
+
+        assertThat(AppNeedRules.isWithin(confirmedNeed, confirmedNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(newConnectionNeed("github", 1, true), confirmedNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(newConnectionNeed("slack", 2, true), confirmedNeed)).isFalse();
+    }
+
+    @Test
+    void testConnectionActionsAndTools() {
+        ConnectionNeed wideNeed = new ConnectionNeed(
+            "slack", 1, List.of("sendMessage", "listChannels"), List.of("search", "post"), false, List.of());
+        ConnectionNeed fewerActionsNeed = new ConnectionNeed(
+            "slack", 1, List.of("sendMessage"), List.of("search", "post"), false, List.of());
+        ConnectionNeed fewerToolsNeed = new ConnectionNeed(
+            "slack", 1, List.of("sendMessage", "listChannels"), List.of("search"), false, List.of());
+
+        assertThat(AppNeedRules.isWithin(fewerActionsNeed, wideNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(wideNeed, fewerActionsNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(fewerToolsNeed, wideNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(wideNeed, fewerToolsNeed)).isFalse();
+    }
+
+    @Test
+    void testConnectionProxy() {
+        ConnectionNeed wideNeed = new ConnectionNeed("slack", 1, List.of(), List.of(), true, List.of("GET", "POST"));
+        ConnectionNeed fewerMethodsNeed = new ConnectionNeed("slack", 1, List.of(), List.of(), true, List.of("GET"));
+        ConnectionNeed noProxyNeed = new ConnectionNeed("slack", 1, List.of(), List.of(), false, List.of());
+        ConnectionNeed proxyWithoutMethodsNeed =
+            new ConnectionNeed("slack", 1, List.of(), List.of(), true, List.of());
+
+        assertThat(AppNeedRules.isWithin(fewerMethodsNeed, wideNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(wideNeed, fewerMethodsNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(noProxyNeed, wideNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(proxyWithoutMethodsNeed, noProxyNeed)).isFalse();
+    }
+
+    @Test
+    void testApiCollection() {
+        ApiCollectionNeed wideNeed = new ApiCollectionNeed("billing", List.of("GET /invoices", "POST /invoices"));
+        ApiCollectionNeed fewerEndpointsNeed = new ApiCollectionNeed("billing", List.of("GET /invoices"));
+
+        assertThat(AppNeedRules.isWithin(fewerEndpointsNeed, wideNeed)).isTrue();
+        assertThat(AppNeedRules.isWithin(wideNeed, fewerEndpointsNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(new ApiCollectionNeed("orders", List.of("GET /invoices")), wideNeed))
+            .isFalse();
+    }
+
+    @Test
+    void testMatchTakesTheEqualNeedFirst() {
+        Confirmed<TableNeed> widerNeed = new Confirmed<>(TABLE_NEED, 1L);
+        Confirmed<TableNeed> equalNeed = new Confirmed<>(withOwnerColumn("requester"), 2L);
+
+        assertThat(
+            AppNeedRules.match(withOwnerColumn("requester"), List.of(widerNeed, equalNeed)))
+                .contains(equalNeed);
+    }
+
+    @Test
+    void testMatchOfFittingNeedsWithDifferentFillingsIsMissing() {
+        TableNeed need = withOwnerColumn("requester");
+        Confirmed<TableNeed> firstNeed = new Confirmed<>(TABLE_NEED, 1L);
+        Confirmed<TableNeed> laterNeed = new Confirmed<>(widerTableNeed(), 2L);
+
+        assertThat(AppNeedRules.match(need, List.of(firstNeed, laterNeed))).isEmpty();
+        assertThat(AppNeedRules.match(need, List.of(laterNeed, firstNeed))).isEmpty();
+    }
+
+    @Test
+    void testMatchOfFittingNeedsWithTheSameFillingTakesThatFilling() {
+        TableNeed need = withOwnerColumn("requester");
+        Confirmed<TableNeed> firstNeed = new Confirmed<>(TABLE_NEED, 1L);
+        Confirmed<TableNeed> laterNeed = new Confirmed<>(widerTableNeed(), 1L);
+
+        assertThat(AppNeedRules.match(need, List.of(firstNeed, laterNeed)))
+            .map(Confirmed::fillingId)
+            .contains(1L);
+        assertThat(AppNeedRules.match(need, List.of(laterNeed, firstNeed)))
+            .map(Confirmed::fillingId)
+            .contains(1L);
+    }
+
+    @Test
+    void testMatchTakesTheEqualNeedOverFittingNeedsWithOtherFillings() {
+        TableNeed need = withOwnerColumn("requester");
+        Confirmed<TableNeed> equalNeed = new Confirmed<>(need, 3L);
+        Confirmed<TableNeed> firstNeed = new Confirmed<>(TABLE_NEED, 1L);
+        Confirmed<TableNeed> laterNeed = new Confirmed<>(widerTableNeed(), 2L);
+
+        assertThat(AppNeedRules.match(need, List.of(firstNeed, laterNeed, equalNeed))).containsSame(equalNeed);
+        assertThat(AppNeedRules.match(need, List.of(equalNeed, laterNeed, firstNeed))).containsSame(equalNeed);
+    }
+
+    @Test
+    void testMissing() {
+        WorkflowNeed workflowNeed = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
+        ConnectionNeed connectionNeed = newConnectionNeed("slack", 1, false);
+        ApiCollectionNeed apiCollectionNeed = new ApiCollectionNeed("billing", List.of("GET /invoices"));
+
+        AppNeeds needs = new AppNeeds(
+            Map.of("reject", workflowNeed, "approve", workflowNeed), Map.of("stock", TABLE_NEED),
+            Map.of("chat", connectionNeed), Map.of("billing", apiCollectionNeed));
+
+        assertThat(
+            AppNeedRules.missing(needs, new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of()), PROJECT_UUID))
+                .containsExactly(
+                    "workflow approve", "workflow reject", "table stock", "connection chat", "API collection billing");
+
+        ConfirmedNeeds confirmedNeeds = new ConfirmedNeeds(
+            Map.of(
+                "approve", List.of(new Confirmed<>(workflowNeed, null)), "reject",
+                List.of(new Confirmed<>(workflowNeed, null))),
+            Map.of("stock", List.of(new Confirmed<>(TABLE_NEED, 1L))),
+            Map.of("chat", List.of(new Confirmed<>(connectionNeed, 2L))),
+            Map.of("billing", List.of(new Confirmed<>(apiCollectionNeed, 3L))));
+
+        assertThat(AppNeedRules.missing(needs, confirmedNeeds, PROJECT_UUID)).isEmpty();
+    }
+
+    @Test
+    void testMissingNeedsCarryTheVersionsOwnNeed() {
+        UUID otherProjectUuid = UUID.randomUUID();
+
+        WorkflowNeed confirmedWorkflowNeed = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
+        WorkflowNeed movedWorkflowNeed = new WorkflowNeed(otherProjectUuid, WORKFLOW_UUID, null, null);
+        ConnectionNeed connectionNeed = newConnectionNeed("slack", 1, false);
+
+        AppNeeds needs = new AppNeeds(
+            Map.of("approve", movedWorkflowNeed), Map.of("stock", TABLE_NEED), Map.of("chat", connectionNeed),
+            Map.of());
+
+        ConfirmedNeeds confirmedNeeds = new ConfirmedNeeds(
+            Map.of("approve", List.of(new Confirmed<>(confirmedWorkflowNeed, null))), Map.of(), Map.of(), Map.of());
+
+        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(needs, confirmedNeeds, PROJECT_UUID);
+
+        assertThat(missingNeeds).extracting(MissingNeed::label)
+            .containsExactly("workflow approve", "table stock", "connection chat");
+        assertThat(missingNeeds).extracting(MissingNeed::kind)
+            .containsExactly(AppNeedRules.WORKFLOW, AppNeedRules.TABLE, AppNeedRules.CONNECTION);
+        assertThat(missingNeeds.get(0)
+            .need()).isEqualTo(movedWorkflowNeed);
+        assertThat(missingNeeds.get(0)
+            .needHash()).isEqualTo(AppNeedRules.hash(movedWorkflowNeed));
+        assertThat(missingNeeds.get(1)
+            .needHash()).isEqualTo(AppNeedRules.hash(TABLE_NEED));
+        assertThat(missingNeeds.get(2)
+            .need()).isEqualTo(connectionNeed);
+    }
+
+    @Test
+    void testAnotherTableUnderTheSameKeyIsMissing() {
+        TableNeed otherTableNeed = new TableNeed(
+            "orders", COLUMNS, TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(), SERVER_SET_VALUES);
+
+        assertThat(
+            AppNeedRules.missing(
+                newTableNeeds(TABLE_NEED),
+                new ConfirmedNeeds(
+                    Map.of(), Map.of("stock", List.of(new Confirmed<>(otherTableNeed, 1L))), Map.of(), Map.of()),
+                PROJECT_UUID))
+                    .containsExactly("table stock");
+    }
+
+    @Test
+    void testConfirmedTableWithoutAFillingIsMissing() {
+        assertThat(
+            AppNeedRules.missing(
+                newTableNeeds(TABLE_NEED),
+                new ConfirmedNeeds(
+                    Map.of(), Map.of("stock", List.of(new Confirmed<>(TABLE_NEED, null))), Map.of(), Map.of()),
+                PROJECT_UUID))
+                    .containsExactly("table stock");
+    }
+
+    @Test
+    void testMatchIgnoresATableWithoutAFilling() {
+        Confirmed<TableNeed> filledNeed = new Confirmed<>(TABLE_NEED, 1L);
+
+        assertThat(AppNeedRules.match(TABLE_NEED, List.of(new Confirmed<>(TABLE_NEED, null), filledNeed)))
+            .contains(filledNeed);
+    }
+
+    @Test
+    void testWorkflowOfTheAppsProjectNeedsARowWithoutAFilling() {
+        WorkflowNeed need = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
+
+        assertWorkflowConfirmed(need, null, true);
+        assertWorkflowConfirmed(need, 5L, false);
+    }
+
+    @Test
+    void testWorkflowOfAnotherProjectNeedsARowWithAFilling() {
+        WorkflowNeed need = new WorkflowNeed(OTHER_PROJECT_UUID, WORKFLOW_UUID, null, null);
+
+        assertWorkflowConfirmed(need, 5L, true);
+        assertWorkflowConfirmed(need, null, false);
+    }
+
+    @Test
+    void testOrderDoesNotChangeTheHash() {
+        Map<String, ColumnType> reversedColumns = new LinkedHashMap<>();
+
+        reversedColumns.put("status", ColumnType.STRING);
+        reversedColumns.put("requester", ColumnType.STRING);
+        reversedColumns.put("quantity", ColumnType.INTEGER);
+        reversedColumns.put("item", ColumnType.STRING);
+
+        TableNeed reversedNeed = new TableNeed(
+            "stock", reversedColumns,
+            new LinkedHashSet<>(List.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ)), null,
+            List.of("quantity", "item"), SERVER_SET_VALUES);
+
+        assertThat(AppNeedRules.hash(reversedNeed)).isEqualTo(AppNeedRules.hash(TABLE_NEED));
+        assertThat(AppNeedRules.hash(newTableNeeds(reversedNeed)))
+            .isEqualTo(AppNeedRules.hash(newTableNeeds(TABLE_NEED)));
+        assertThat(
+            AppNeedRules.hash(new ConnectionNeed("slack", 1, List.of("a", "b"), List.of("c", "d"), true,
+                List.of("GET", "POST"))))
+                    .isEqualTo(
+                        AppNeedRules.hash(new ConnectionNeed("slack", 1, List.of("b", "a"), List.of("d", "c"), true,
+                            List.of("POST", "GET"))));
+        assertThat(AppNeedRules.hash(new ApiCollectionNeed("billing", List.of("a", "b"))))
+            .isEqualTo(AppNeedRules.hash(new ApiCollectionNeed("billing", List.of("b", "a"))));
+    }
+
+    @Test
+    void testSchemasDoNotChangeTheHash() {
+        WorkflowNeed need = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
+        WorkflowNeed changedNeed = new WorkflowNeed(
+            PROJECT_UUID, WORKFLOW_UUID, Map.of("type", "object"), Map.of("type", "string"));
+
+        assertThat(AppNeedRules.hash(changedNeed)).isEqualTo(AppNeedRules.hash(need));
+        assertThat(AppNeedRules.hash(new WorkflowNeed(UUID.randomUUID(), WORKFLOW_UUID, null, null)))
+            .isNotEqualTo(AppNeedRules.hash(need));
+    }
+
+    @Test
+    void testHashSurvivesStoring() {
+        AppNeeds needs = new AppNeeds(
+            Map.of("approve", new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, Map.of("type", "object"), null)),
+            Map.of(
+                "stock",
+                withServerSetValues(
+                    Map.of(
+                        "quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, 10.50), "status",
+                        new AppServerSetValue(AppServerSetValueType.CONSTANT, "Čeka")))),
+            Map.of("chat", newConnectionNeed("slack", 1, true)),
+            Map.of("billing", new ApiCollectionNeed("billing", List.of("GET /invoices"))));
+
+        AppNeeds storedNeeds = JsonUtils.read(JsonUtils.write(needs), AppNeeds.class);
+
+        assertThat(AppNeedRules.hash(storedNeeds)).isEqualTo(AppNeedRules.hash(needs));
+        assertThat(AppNeedRules.hash(AppNeeds.empty())).isNotEqualTo(AppNeedRules.hash(needs));
+    }
+
+    @Test
+    void testHashIsTheSameInEveryRelease() {
+        TableNeed need = new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), "requester", List.of("item"),
+            Map.of(
+                "quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, new BigDecimal("1.2E+3")), "status",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting")));
+
+        assertThat(AppNeedRules.hash(newTableNeeds(need)))
+            .isEqualTo("3464c6c16b627a41cb10f8d8ad9a90d111d9180501b9d6e75e4fb5117887b249");
+    }
+
+    private static void assertWorkflowConfirmed(WorkflowNeed need, @Nullable Long fillingId, boolean confirmed) {
+        List<Confirmed<WorkflowNeed>> confirmedNeeds = List.of(new Confirmed<>(need, fillingId));
+
+        List<String> missingNeeds = AppNeedRules.missing(
+            new AppNeeds(Map.of("approve", need), Map.of(), Map.of(), Map.of()),
+            new ConfirmedNeeds(Map.of("approve", confirmedNeeds), Map.of(), Map.of(), Map.of()), PROJECT_UUID);
+
+        if (confirmed) {
+            assertThat(missingNeeds).isEmpty();
+            assertThat(AppNeedRules.match(need, confirmedNeeds, PROJECT_UUID)).contains(confirmedNeeds.getFirst());
+        } else {
+            assertThat(missingNeeds).containsExactly("workflow approve");
+            assertThat(AppNeedRules.match(need, confirmedNeeds, PROJECT_UUID)).isEmpty();
+        }
+    }
+
+    private static ConnectionNeed newConnectionNeed(
+        String componentName, int connectionVersion, boolean proxyEnabled) {
+
+        return new ConnectionNeed(
+            componentName, connectionVersion, List.of("sendMessage"), List.of("search"), proxyEnabled,
+            proxyEnabled ? List.of("GET") : List.of());
+    }
+
+    private static AppNeeds newTableNeeds(TableNeed tableNeed) {
+        return new AppNeeds(Map.of(), Map.of("stock", tableNeed), Map.of(), Map.of());
+    }
+
+    private static TableNeed withColumns(Map<String, ColumnType> columns) {
+        return new TableNeed(
+            "stock", columns, TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(), SERVER_SET_VALUES);
+    }
+
+    private static TableNeed widerTableNeed() {
+        return new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), null, List.of("item", "quantity", "requester"),
+            SERVER_SET_VALUES);
+    }
+
+    private static TableNeed withOwnerColumn(@Nullable String ownerColumn) {
+        return new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), ownerColumn, TABLE_NEED.writableColumns(), SERVER_SET_VALUES);
+    }
+
+    private static TableNeed withServerSetValues(Map<String, AppServerSetValue> serverSetValues) {
+        return new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), null, TABLE_NEED.writableColumns(), serverSetValues);
+    }
+}

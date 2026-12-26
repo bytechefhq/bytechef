@@ -13,21 +13,30 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
-import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
-import com.bytechef.ee.automation.app.web.graphql.AppGraphQlController.AppResponse;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import org.dataloader.DataLoader;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.execution.BatchLoaderRegistry;
 import org.springframework.stereotype.Controller;
+import reactor.core.publisher.Mono;
 
 /**
- * GraphQL controller exposing the versions of an app and the recorded deployments of its instances for the admin UI.
+ * GraphQL controller exposing the recorded deployments of the instances of an app for the admin UI.
  *
  * <p>
  * {@link AppDeploymentFacade} owns all authorization and lookups, so this controller carries no {@code @PreAuthorize}:
@@ -42,61 +51,66 @@ import org.springframework.stereotype.Controller;
 class AppDeploymentGraphQlController {
 
     private final AppDeploymentFacade appDeploymentFacade;
-    private final ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @SuppressFBWarnings("EI")
     AppDeploymentGraphQlController(
-        AppDeploymentFacade appDeploymentFacade, ByteChefAppPublishFacade byteChefAppPublishFacade) {
+        AppDeploymentFacade appDeploymentFacade, BatchLoaderRegistry batchLoaderRegistry) {
 
         this.appDeploymentFacade = appDeploymentFacade;
-        this.byteChefAppPublishFacade = byteChefAppPublishFacade;
+
+        batchLoaderRegistry.forTypePair(AppDeploymentsKey.class, AppDeploymentsResponse.class)
+            .registerMappedBatchLoader((appDeploymentsKeys, batchLoaderEnvironment) -> Mono.fromSupplier(
+                () -> getDeployments(appDeploymentsKeys)));
     }
 
     @QueryMapping
-    public List<AppVersionResponse> appVersions(@Argument long appId, @Argument @Nullable Integer limit) {
-        return toVersionResponses(appDeploymentFacade.getVersions(appId, resolveLimit(limit)));
-    }
-
-    @QueryMapping
-    public List<AppVersionResponse> appInstanceVersions(
-        @Argument long appInstanceId, @Argument @Nullable Integer limit) {
-
-        return toVersionResponses(appDeploymentFacade.getVersionsForInstance(appInstanceId, resolveLimit(limit)));
-    }
-
-    @QueryMapping
-    public List<AppDeploymentResponse> appDeployments(
-        @Argument long appInstanceId, @Argument @Nullable Integer limit) {
-
+    public List<AppDeploymentResponse> appReleases(@Argument long appInstanceId, @Argument @Nullable Integer limit) {
         return toDeploymentResponses(appDeploymentFacade.getDeployments(appInstanceId, resolveLimit(limit)));
     }
 
     @QueryMapping
-    public AppDeploymentResponse appDeployment(@Argument long appInstanceId, @Argument long appDeploymentId) {
-        return toResponse(appDeploymentFacade.getDeployment(appInstanceId, appDeploymentId));
-    }
-
-    @SchemaMapping(typeName = "App", field = "versions")
-    public List<AppVersionResponse> versions(AppResponse app, @Argument @Nullable Integer limit) {
-        return toVersionResponses(appDeploymentFacade.getVersions(app.id(), resolveLimit(limit)));
+    public List<AppVersionResponse> appVersions(@Argument long appId) {
+        return appDeploymentFacade.getAppVersions(appId)
+            .stream()
+            .map(AppDeploymentGraphQlController::toResponse)
+            .toList();
     }
 
     @SchemaMapping(typeName = "AppInstance", field = "deployments")
-    public List<AppDeploymentResponse> deployments(
-        AppInstanceResponse appInstance, @Argument @Nullable Integer limit) {
+    public CompletableFuture<List<AppDeploymentResponse>> deployments(
+        AppInstanceResponse appInstance, @Argument @Nullable Integer limit,
+        DataLoader<AppDeploymentsKey, AppDeploymentsResponse> appDeploymentsDataLoader) {
 
-        return toDeploymentResponses(appDeploymentFacade.getDeployments(appInstance.id(), resolveLimit(limit)));
+        CompletableFuture<AppDeploymentsResponse> appDeployments = appDeploymentsDataLoader.load(
+            new AppDeploymentsKey(appInstance.id(), resolveLimit(limit)));
+
+        return appDeployments.thenApply(AppDeploymentsResponse::deployments);
     }
 
-    @SchemaMapping(typeName = "AppInstance", field = "currentDeployment")
-    public @Nullable AppDeploymentResponse currentDeployment(AppInstanceResponse appInstance) {
-        if (appInstance.currentAppDeploymentId() == null) {
-            return null;
+    @BatchMapping(typeName = "AppInstance", field = "currentDeployment")
+    public Map<AppInstanceResponse, AppDeploymentResponse> currentDeployment(List<AppInstanceResponse> appInstances) {
+        List<Long> appInstanceIds = appInstances.stream()
+            .filter(appInstance -> appInstance.currentAppDeploymentId() != null)
+            .map(AppInstanceResponse::id)
+            .toList();
+
+        if (appInstanceIds.isEmpty()) {
+            return Map.of();
         }
 
-        return appDeploymentFacade.getCurrentDeployment(appInstance.id())
-            .map(AppDeploymentGraphQlController::toResponse)
-            .orElse(null);
+        Map<Long, AppDeploymentDTO> currentDeployments = appDeploymentFacade.getCurrentDeployments(appInstanceIds);
+
+        Map<AppInstanceResponse, AppDeploymentResponse> appDeploymentResponses = new HashMap<>();
+
+        for (AppInstanceResponse appInstance : appInstances) {
+            AppDeploymentDTO currentDeployment = currentDeployments.get(appInstance.id());
+
+            if (currentDeployment != null) {
+                appDeploymentResponses.put(appInstance, toResponse(currentDeployment));
+            }
+        }
+
+        return appDeploymentResponses;
     }
 
     @SchemaMapping(typeName = "AppInstance", field = "deploymentProviderAvailable")
@@ -105,51 +119,47 @@ class AppDeploymentGraphQlController {
     }
 
     @MutationMapping
-    public AppDeploymentResponse cancelAppDeployment(@Argument long appInstanceId, @Argument long appDeploymentId) {
-        return toResponse(appDeploymentFacade.cancel(appInstanceId, appDeploymentId));
+    public AppDeploymentResponse cancelAppRelease(@Argument long appInstanceId, @Argument long appReleaseId) {
+        return toResponse(appDeploymentFacade.cancel(appInstanceId, appReleaseId));
     }
 
     @MutationMapping
-    public AppVersionResponse createAppVersion(@Argument long appId, @Argument AppVersionInput input) {
-        return toResponse(
-            appDeploymentFacade.createVersion(
-                appId, input.name(), input.gitRef(), input.gitCommitSha(), input.description()));
+    public AppDeploymentResponse retryAppRelease(@Argument long appInstanceId) {
+        return toResponse(appDeploymentFacade.retry(appInstanceId));
     }
 
-    @MutationMapping
-    public AppDeploymentResponse deployAppInstance(@Argument long appInstanceId, @Argument long appVersionId) {
-        return toResponse(appDeploymentFacade.deploy(appInstanceId, appVersionId));
-    }
+    private Map<AppDeploymentsKey, AppDeploymentsResponse> getDeployments(Set<AppDeploymentsKey> appDeploymentsKeys) {
+        Map<Integer, List<Long>> appInstanceIdsByLimit = appDeploymentsKeys.stream()
+            .collect(
+                Collectors.groupingBy(
+                    AppDeploymentsKey::limit,
+                    Collectors.mapping(AppDeploymentsKey::appInstanceId, Collectors.toList())));
 
-    @MutationMapping
-    public AppDeploymentResponse publishByteChefApp(
-        @Argument long appInstanceId, @Argument String versionName, @Argument String acceptedSha256) {
+        Map<AppDeploymentsKey, AppDeploymentsResponse> appDeploymentsResponses = new HashMap<>();
 
-        return toResponse(byteChefAppPublishFacade.publish(appInstanceId, versionName, acceptedSha256));
-    }
+        for (Map.Entry<Integer, List<Long>> entry : appInstanceIdsByLimit.entrySet()) {
+            int limit = entry.getKey();
 
-    @MutationMapping
-    public AppDeploymentResponse recordAppDeployment(
-        @Argument long appInstanceId, @Argument AppDeploymentRecordInput input) {
+            List<Long> appInstanceIds = entry.getValue()
+                .stream()
+                .sorted()
+                .toList();
 
-        return toResponse(
-            appDeploymentFacade.recordDeployment(appInstanceId, input.versionName(), input.url(),
-                input.gitCommitSha()));
-    }
+            Map<Long, List<AppDeploymentDTO>> deployments = appDeploymentFacade.getDeployments(appInstanceIds, limit);
 
-    @MutationMapping
-    public AppDeploymentResponse rollbackAppInstance(@Argument long appInstanceId, @Argument long appVersionId) {
-        return toResponse(appDeploymentFacade.rollback(appInstanceId, appVersionId));
+            for (long appInstanceId : appInstanceIds) {
+                appDeploymentsResponses.put(
+                    new AppDeploymentsKey(appInstanceId, limit),
+                    new AppDeploymentsResponse(
+                        toDeploymentResponses(deployments.getOrDefault(appInstanceId, List.of()))));
+            }
+        }
+
+        return appDeploymentsResponses;
     }
 
     private static int resolveLimit(@Nullable Integer limit) {
         return limit == null ? AppDeploymentFacade.DEFAULT_LIST_LIMIT : limit;
-    }
-
-    private static List<AppVersionResponse> toVersionResponses(List<AppVersionDTO> appVersions) {
-        return appVersions.stream()
-            .map(AppDeploymentGraphQlController::toResponse)
-            .toList();
     }
 
     private static List<AppDeploymentResponse> toDeploymentResponses(List<AppDeploymentDTO> appDeployments) {
@@ -159,9 +169,21 @@ class AppDeploymentGraphQlController {
     }
 
     static AppVersionResponse toResponse(AppVersionDTO appVersion) {
+        AppNeeds needs = appVersion.needs();
+
+        Map<String, WorkflowNeed> workflowNeeds = needs.workflows();
+
+        List<AppNeededWorkflow> neededWorkflows = workflowNeeds.values()
+            .stream()
+            .map(workflowNeed -> new AppNeededWorkflow(
+                String.valueOf(workflowNeed.projectUuid()), workflowNeed.workflowUuid()))
+            .distinct()
+            .toList();
+
         return new AppVersionResponse(
-            appVersion.id(), appVersion.appId(), appVersion.name(), appVersion.gitRef(), appVersion.gitCommitSha(),
-            appVersion.description(), appVersion.createdBy(), AppGraphQlMapper.toDateString(appVersion.createdDate()));
+            appVersion.id(), appVersion.appId(), appVersion.projectVersion(), appVersion.gitRef(),
+            appVersion.gitCommitSha(), neededWorkflows, appVersion.createdBy(),
+            AppGraphQlMapper.toDateString(appVersion.createdDate()));
     }
 
     static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
@@ -170,25 +192,28 @@ class AppDeploymentGraphQlController {
             appDeployment.provider(), appDeployment.providerDeploymentId(), appDeployment.url(), appDeployment.status(),
             appDeployment.errorMessage(), appDeployment.current(), appDeployment.createdBy(),
             AppGraphQlMapper.toDateString(appDeployment.createdDate()),
-            AppGraphQlMapper.toDateString(appDeployment.finishedDate()));
+            AppGraphQlMapper.toDateString(appDeployment.finishedDate()), appDeployment.gitCommitSha());
     }
 
-    public record AppVersionInput(
-        String name, @Nullable String gitRef, @Nullable String gitCommitSha, @Nullable String description) {
+    record AppDeploymentsKey(long appInstanceId, int limit) {
     }
 
-    public record AppDeploymentRecordInput(String versionName, @Nullable String url, @Nullable String gitCommitSha) {
+    record AppDeploymentsResponse(List<AppDeploymentResponse> deployments) {
     }
 
+    public record AppNeededWorkflow(String projectUuid, String workflowUuid) {
+    }
+
+    @SuppressFBWarnings("EI")
     public record AppVersionResponse(
-        long id, long appId, String name, @Nullable String gitRef, @Nullable String gitCommitSha,
-        @Nullable String description, String createdBy, @Nullable String createdDate) {
+        long id, long appId, int projectVersion, @Nullable String gitRef, @Nullable String gitCommitSha,
+        List<AppNeededWorkflow> neededWorkflows, String createdBy, @Nullable String createdDate) {
     }
 
     public record AppDeploymentResponse(
         long id, long appInstanceId, AppVersionResponse appVersion, AppDeploymentProviderType provider,
         @Nullable String providerDeploymentId, @Nullable String url, AppDeploymentStatus status,
         @Nullable String errorMessage, boolean current, String createdBy, @Nullable String createdDate,
-        @Nullable String finishedDate) {
+        @Nullable String finishedDate, @Nullable String gitCommitSha) {
     }
 }

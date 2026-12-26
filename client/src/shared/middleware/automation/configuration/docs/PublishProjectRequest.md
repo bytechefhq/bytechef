@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`acknowledgedContentKeys` | Array&lt;string&gt;
 `description` | string
 
 ## Example
@@ -15,6 +16,7 @@ import type { PublishProjectRequest } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "acknowledgedContentKeys": null,
   "description": null,
 } satisfies PublishProjectRequest
 

@@ -67,6 +67,20 @@ describe('useAutomationJourney', () => {
         expect(result.current.journey?.stage).toBe('deploy');
     });
 
+    it('counts projects that contain only apps when asked to', () => {
+        hoisted.projectsResult = {
+            data: [{id: 6, name: 'Customer portal', projectWorkflowIds: [], publishable: true, workspaceId: 5}],
+            error: null,
+            isLoading: false,
+        };
+
+        const {result: defaultResult} = renderHook(() => useAutomationJourney());
+        const {result: countAppsResult} = renderHook(() => useAutomationJourney({countApps: true}));
+
+        expect(defaultResult.current.journey?.stage).toBe('buildWorkflow');
+        expect(countAppsResult.current.journey?.stage).toBe('publish');
+    });
+
     it('reports loading while either query is loading', () => {
         hoisted.projectDeploymentsResult = {data: undefined, error: null, isLoading: true};
 

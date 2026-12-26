@@ -5,7 +5,11 @@ import {describe, expect, it, vi} from 'vitest';
 
 import ProjectListItemNewDeploymentMenuItem from './ProjectListItemNewDeploymentMenuItem';
 
-const renderNewDeploymentMenuItem = (hasWorkflows: boolean, isPublished: boolean, onClick = vi.fn()) => {
+const renderNewDeploymentMenuItem = (
+    publishDisabledReason: string | undefined,
+    isPublished: boolean,
+    onClick = vi.fn()
+) => {
     render(
         <TooltipProvider>
             <DropdownMenu open>
@@ -13,9 +17,9 @@ const renderNewDeploymentMenuItem = (hasWorkflows: boolean, isPublished: boolean
 
                 <DropdownMenuContent>
                     <ProjectListItemNewDeploymentMenuItem
-                        hasWorkflows={hasWorkflows}
                         isPublished={isPublished}
                         onClick={onClick}
+                        publishDisabledReason={publishDisabledReason}
                     />
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -26,8 +30,8 @@ const renderNewDeploymentMenuItem = (hasWorkflows: boolean, isPublished: boolean
 };
 
 describe('ProjectListItemNewDeploymentMenuItem', () => {
-    it('should disable deploying and explain why when the project has no workflows', async () => {
-        const onClick = renderNewDeploymentMenuItem(false, true);
+    it('should disable deploying and explain why when the project has nothing to publish', async () => {
+        const onClick = renderNewDeploymentMenuItem('Add a workflow before publishing the project.', true);
 
         const newDeploymentMenuItem = screen.getByRole('menuitem', {name: 'New Deployment'});
 
@@ -43,7 +47,7 @@ describe('ProjectListItemNewDeploymentMenuItem', () => {
     });
 
     it('should disable deploying and explain why when the project is not published', async () => {
-        const onClick = renderNewDeploymentMenuItem(true, false);
+        const onClick = renderNewDeploymentMenuItem(undefined, false);
 
         const newDeploymentMenuItem = screen.getByRole('menuitem', {name: 'New Deployment'});
 
@@ -58,8 +62,8 @@ describe('ProjectListItemNewDeploymentMenuItem', () => {
         expect(onClick).not.toHaveBeenCalled();
     });
 
-    it('should deploy when the project is published and has workflows', async () => {
-        const onClick = renderNewDeploymentMenuItem(true, true);
+    it('should deploy when the project is published and has something to publish', async () => {
+        const onClick = renderNewDeploymentMenuItem(undefined, true);
 
         const newDeploymentMenuItem = screen.getByRole('menuitem', {name: 'New Deployment'});
 

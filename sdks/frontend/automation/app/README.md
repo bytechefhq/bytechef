@@ -34,8 +34,9 @@ cp .env.example .env   # fill in BYTECHEF_URL and BYTECHEF_APP_KEY
 npm run dev
 ```
 
-Create the key on an app instance in ByteChef with **Rotate key** (or `bytechef automation app key rotate`). See [test-app/README.md](./test-app/README.md) for
-what the home route exercises.
+Create the key on the **Preview** tab of an app in ByteChef with **Create Development key** (or with
+`bytechef automation app key rotate --preview`). See [test-app/README.md](./test-app/README.md) for what the home route
+exercises.
 
 ## Start a new app
 
@@ -61,11 +62,11 @@ against a mock ByteChef. It needs registry access and runs on Linux or macOS; CI
 
 ## Deploy and reach members
 
-An app in ByteChef has one or more instances, each with its own key, bindings and sign-in mode. Create the app and its
-first instance with `bytechef automation app create`, add another with `bytechef automation app instance create`, and
-record or run a deployment with `bytechef automation app deployment record` or
-`bytechef automation app deployment deploy --wait`; the template's `AGENTS.md` and `create/template/README.md` give the
-sequence. Members of an instance's workspace open published apps from the App Portal in ByteChef (an administrator turns
+An app in ByteChef belongs to a project. `bytechef automation app create --project <id or name> --name <name>` creates
+it with its preview, the instance `npm run dev` uses; publishing and deploying the project gives it one instance per
+deployment, each with its own key, filled needs and sign-in mode. CI records what it released with
+`bytechef automation app release record --app-id <id> --project-deployment <id> --commit <sha>`. The template's `AGENTS.md` and `create/template/README.md` give
+the sequence. Members of an instance's workspace open deployed apps from the App Portal in ByteChef (an administrator turns
 on "Show in App Portal" on the app).
 
 ## Documentation

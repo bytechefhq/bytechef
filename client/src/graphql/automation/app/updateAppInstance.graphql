@@ -12,7 +12,10 @@ mutation updateAppInstance($id: ID!, $input: AppInstanceUpdateInput!) {
         environmentId
         name
         ownerUserId
-        status
+        projectDeploymentId
+        enabled
+        inVersion
+        projectVersion
         visibility
         hostingTarget
         url

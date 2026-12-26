@@ -30,8 +30,11 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.configuration.promotion.config.ProjectDeploymentPromotionIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.promotion.config.ProjectDeploymentPromotionIntTestFixture;
+import com.bytechef.ee.automation.configuration.promotion.config.TestProjectDeploymentPromotionExtension;
+import com.bytechef.ee.automation.configuration.promotion.config.TestProjectDeploymentPromotionExtension.Call;
 import com.bytechef.ee.automation.configuration.promotion.exception.ProjectDeploymentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
+import com.bytechef.ee.automation.promotion.contributor.ProjectDeploymentPromotionExtension.Preview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
@@ -42,6 +45,7 @@ import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
+import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
@@ -120,6 +124,9 @@ class ProjectDeploymentPromotionContributorIntTest {
     private ProjectWorkflowService projectWorkflowService;
 
     @Autowired
+    private TestProjectDeploymentPromotionExtension testProjectDeploymentPromotionExtension;
+
+    @Autowired
     private WorkspaceDataTableFacade workspaceDataTableFacade;
 
     private long developmentConnectionId;
@@ -132,6 +139,8 @@ class ProjectDeploymentPromotionContributorIntTest {
         workspaceId = fixture.setUp();
 
         reset(knowledgeBaseService, workspaceDataTableFacade);
+
+        testProjectDeploymentPromotionExtension.reset();
 
         projectId = fixture.createProject(workspaceId, PROJECT_NAME);
 
@@ -878,6 +887,113 @@ class ProjectDeploymentPromotionContributorIntTest {
 
         assertThat(result.warnings())
             .containsExactly("Workflow Extra Workflow needs input values in the target and was added disabled");
+    }
+
+    @Test
+    void testExtensionsThatAddNothingKeepThePreviewAndTheHashOfAProjectWithoutApps() {
+        long sourceProjectDeploymentId = createProjectDeploymentWithExtraProjectWorkflow(DEPLOYMENT_NAME);
+
+        EnvironmentPromotionPreview freshTargetPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(freshTargetPreview.changes())
+            .extracting(PromotionChange::kind, PromotionChange::assetType)
+            .containsOnly(tuple(PromotionChange.Kind.CREATE, "DEPLOYMENT_WORKFLOW"));
+        assertThat(freshTargetPreview.warnings()).containsExactly(CREATED_DISABLED_WARNING);
+        assertThat(freshTargetPreview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(freshTargetPreview.changes()))
+            .isEqualTo(EMPTY_DESTRUCTIVE_CHANGES_HASH);
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, Map.of()).targetId();
+
+        addExtraWorkflowToTarget(targetProjectDeploymentId);
+
+        EnvironmentPromotionPreview existingTargetPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(existingTargetPreview.changes())
+            .filteredOn(PromotionChange::destructive)
+            .isNotEmpty();
+        assertThat(existingTargetPreview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(existingTargetPreview.changes()))
+            .isNotEqualTo(EMPTY_DESTRUCTIVE_CHANGES_HASH);
+        assertThat(testProjectDeploymentPromotionExtension.getCalls())
+            .filteredOn(call -> "preview".equals(call.method()))
+            .extracting(Call::sourceProjectDeploymentId, Call::targetEnvironment, Call::targetProjectDeploymentId,
+                Call::projectVersion)
+            .containsExactly(
+                tuple(sourceProjectDeploymentId, Environment.STAGING, null, 2),
+                tuple(sourceProjectDeploymentId, Environment.STAGING, null, 2),
+                tuple(sourceProjectDeploymentId, Environment.STAGING, targetProjectDeploymentId, 2));
+    }
+
+    @Test
+    void testPreviewAddsTheChangesWarningsAndFingerprintsOfAnExtension() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+        PromotionChange appChange = new PromotionChange(
+            PromotionChange.Kind.CREATE, "App", "app-uuid", PROJECT_NAME, "Chat", "Starts switched off", false);
+
+        testProjectDeploymentPromotionExtension.setPreview(
+            new Preview(List.of(appChange), List.of("App \"Chat\" needs setup"), List.of("App|app-uuid|off")));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.changes()).last()
+            .isEqualTo(appChange);
+        assertThat(preview.warnings()).containsExactly(CREATED_DISABLED_WARNING, "App \"Chat\" needs setup");
+        assertThat(preview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(preview.changes(), List.of("App|app-uuid|off")))
+            .isNotEqualTo(EMPTY_DESTRUCTIVE_CHANGES_HASH);
+    }
+
+    @Test
+    void testPromoteRefusesATargetWhoseExtensionFingerprintsChangedSinceThePreview() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        testProjectDeploymentPromotionExtension.setPreview(
+            new Preview(List.of(), List.of(), List.of("App|app-uuid|off")));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        testProjectDeploymentPromotionExtension.setPreview(
+            new Preview(List.of(), List.of(), List.of("App|app-uuid|on")));
+
+        assertThatThrownBy(
+            () -> projectDeploymentPromotionContributor.promote(
+                sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(),
+                preview.destructiveChangesHash()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey());
+
+        assertThat(deploymentCount(Environment.STAGING)).isZero();
+    }
+
+    @Test
+    void testPromoteRunsTheValidateOfAnExtensionBeforeTheFirstWrite() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        testProjectDeploymentPromotionExtension.setValidateRefusal("refused");
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, Map.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("refused");
+
+        assertThat(deploymentCount(Environment.STAGING)).isZero();
+        assertThat(testProjectDeploymentPromotionExtension.getCalls())
+            .filteredOn(call -> "validate".equals(call.method()))
+            .extracting(Call::sourceProjectDeploymentId, Call::targetEnvironment, Call::targetProjectDeploymentId,
+                Call::projectVersion)
+            .containsExactly(tuple(sourceProjectDeploymentId, Environment.STAGING, null, 1));
+
+        testProjectDeploymentPromotionExtension.setValidateRefusal(null);
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, Map.of()).targetId();
+
+        promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(testProjectDeploymentPromotionExtension.getCalls())
+            .filteredOn(call -> "validate".equals(call.method()))
+            .extracting(Call::targetProjectDeploymentId)
+            .containsExactly(null, null, targetProjectDeploymentId);
     }
 
     private void addExtraWorkflowToTarget(long targetProjectDeploymentId) {

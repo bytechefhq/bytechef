@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,9 +19,6 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 /**
  * @version ee
@@ -36,7 +34,7 @@ final class ByteChefAppSourceContent {
 
     private ByteChefAppSourceContent(byte[] bytes) {
         this.bytes = bytes;
-        this.sha256 = toSha256(bytes);
+        this.sha256 = AppHashes.toSha256(bytes);
     }
 
     static void checkSize(long sizeBytes) {
@@ -72,8 +70,7 @@ final class ByteChefAppSourceContent {
     }
 
     boolean hasSha256(String expectedSha256) {
-        return MessageDigest.isEqual(
-            sha256.getBytes(StandardCharsets.UTF_8), expectedSha256.getBytes(StandardCharsets.UTF_8));
+        return AppHashes.isEqual(sha256, expectedSha256);
     }
 
     String toText() {
@@ -91,17 +88,6 @@ final class ByteChefAppSourceContent {
             throw new ConfigurationException(
                 "The source of an app must be valid UTF-8 text", characterCodingException,
                 AppErrorType.SOURCE_INVALID);
-        }
-    }
-
-    private static String toSha256(byte[] bytes) {
-        try {
-            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
-            HexFormat hexFormat = HexFormat.of();
-
-            return hexFormat.formatHex(messageDigest.digest(bytes));
-        } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
-            throw new IllegalStateException("SHA-256 is not available", noSuchAlgorithmException);
         }
     }
 }

@@ -8,13 +8,10 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +21,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppManagementRestTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
@@ -34,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
-import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -61,6 +58,9 @@ class AppApiCollectionBindingApiControllerIntTest {
 
     @MockitoBean
     private AppFacade appFacade;
+
+    @MockitoBean
+    private AppPublishReviewFacade appPublishReviewFacade;
 
     @MockitoBean
     private AppInstanceFacade appInstanceFacade;
@@ -114,41 +114,6 @@ class AppApiCollectionBindingApiControllerIntTest {
     }
 
     @Test
-    void testBindAppInstanceApiCollectionReturnsTheBinding() throws Exception {
-        when(appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L)).thenReturn(bindingDto());
-
-        mockMvc.perform(put("/v1/app-instances/30/api-collections/21").header("X-Environment", "DEVELOPMENT"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.apiCollectionId").value(21))
-            .andExpect(jsonPath("$.available").value(true));
-
-        InOrder inOrder = inOrder(appInstanceFacade, appApiCollectionFacade);
-
-        inOrder.verify(appInstanceFacade)
-            .requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        inOrder.verify(appApiCollectionFacade)
-            .bindApiCollection(APP_INSTANCE_ID, 21L);
-    }
-
-    @Test
-    void testBindAppInstanceApiCollectionNotBindableIsBadRequest() throws Exception {
-        when(appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L)).thenThrow(
-            new ConfigurationException("not bindable", AppErrorType.APP_API_COLLECTION_NOT_BINDABLE));
-
-        mockMvc.perform(put("/v1/app-instances/30/api-collections/21").header("X-Environment", "DEVELOPMENT"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("APP_API_COLLECTION_NOT_BINDABLE"));
-    }
-
-    @Test
-    void testUnbindAppInstanceApiCollectionReturnsNoContent() throws Exception {
-        mockMvc.perform(delete("/v1/app-instances/30/api-collections/21").header("X-Environment", "DEVELOPMENT"))
-            .andExpect(status().isNoContent());
-
-        verify(appApiCollectionFacade).unbindApiCollection(APP_INSTANCE_ID, 21L);
-    }
-
-    @Test
     void testInstanceOfAnotherEnvironmentIs404() throws Exception {
         doThrow(new ConfigurationException("App instance 30 not found", AppErrorType.APP_INSTANCE_NOT_FOUND))
             .when(appInstanceFacade)
@@ -159,34 +124,6 @@ class AppApiCollectionBindingApiControllerIntTest {
             .andExpect(jsonPath("$.code").value("APP_INSTANCE_NOT_FOUND"));
 
         verifyNoInteractions(appApiCollectionFacade);
-    }
-
-    @ParameterizedTest(name = "X-Environment {0}")
-    @ValueSource(strings = {
-        "STAGING", "PRODUCTION"
-    })
-    void testBindOutsideDevelopmentIs403(String requestEnvironment) throws Exception {
-        mockMvc.perform(put("/v1/app-instances/30/api-collections/21").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-
-        mockMvc.perform(delete("/v1/app-instances/30/api-collections/21").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
-    @ParameterizedTest(name = "X-Environment {0}")
-    @ValueSource(strings = {
-        "STAGING", "PRODUCTION"
-    })
-    void testRefusalHappensBeforeTheFacadeIsCalled(String requestEnvironment) throws Exception {
-        mockMvc.perform(put("/v1/app-instances/30/api-collections/21").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden());
-
-        mockMvc.perform(delete("/v1/app-instances/30/api-collections/21").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden());
-
-        verifyNoInteractions(appFacade, appInstanceFacade, appApiCollectionFacade);
     }
 
     @ParameterizedTest(name = "X-Environment {0}")

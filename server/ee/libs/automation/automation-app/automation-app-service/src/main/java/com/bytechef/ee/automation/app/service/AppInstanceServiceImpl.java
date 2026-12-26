@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
@@ -26,7 +25,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
@@ -34,7 +32,6 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,10 +49,7 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     private static final Logger log = LoggerFactory.getLogger(AppInstanceServiceImpl.class);
 
     private static final Duration LAST_USED_THROTTLE = Duration.ofMinutes(1);
-    private static final int MAX_CAUSE_DEPTH = 16;
-    private static final int MAX_NAME_LENGTH = 256;
     private static final int MAX_URL_LENGTH = 2048;
-    private static final String NAME_UNIQUE_CONSTRAINT = "uk_app_instance_app_environment_name";
 
     private final AppInstanceRepository appInstanceRepository;
 
@@ -65,33 +59,25 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     }
 
     @Override
-    public CreatedAppInstance create(AppInstance appInstance) {
+    public AppInstance create(AppInstance appInstance) {
         Validate.notNull(appInstance.getOwnerUserId(), "ownerUserId");
-        Validate.notNull(appInstance.getWorkspaceId(), "workspaceId");
 
-        checkLength("name", appInstance.getName(), MAX_NAME_LENGTH);
         checkLength("url", appInstance.getUrl(), MAX_URL_LENGTH);
         checkUrl(appInstance.getUrl());
-        checkNameAvailable(appInstance);
 
-        AppSecretKeys.GeneratedKey generatedKey =
-            appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF ? null : AppSecretKeys.generate();
+        if (appInstance.isPreview() && appInstanceRepository.findPreviewByAppId(appInstance.getAppId())
+            .isPresent()) {
+
+            throw new IllegalStateException("App %s already has a preview".formatted(appInstance.getAppId()));
+        }
 
         appInstance.setUuid(String.valueOf(UUID.randomUUID()));
+        appInstance.setSecretKeyHash(null);
+        appInstance.setSecretKeyHint(null);
 
-        if (appInstance.getLineageUuid() == null) {
-            appInstance.setLineageUuid(UUID.randomUUID());
-        }
+        AppInstance savedAppInstance = appInstanceRepository.save(appInstance);
 
-        if (generatedKey != null) {
-            appInstance.setSecretKeyHash(generatedKey.hash());
-            appInstance.setSecretKeyHint(generatedKey.hint());
-        }
-
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
-
-        return new CreatedAppInstance(
-            saveTranslatingNameConflict(appInstance), generatedKey == null ? null : generatedKey.key());
+        return getAppInstance(savedAppInstance.getId());
     }
 
     @Override
@@ -107,20 +93,31 @@ public class AppInstanceServiceImpl implements AppInstanceService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<AppInstance> fetchAppInstanceByLineage(UUID lineageUuid, Environment environment) {
-        return appInstanceRepository.findByLineageUuidAndEnvironment(lineageUuid, environment.ordinal());
+    public Optional<AppInstance> fetchAppInstance(long appId, long projectDeploymentId) {
+        return appInstanceRepository.findByAppIdAndProjectDeploymentId(appId, projectDeploymentId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<AppInstance> fetchAppInstanceBySecretKey(String secretKey) {
-        return appInstanceRepository.findBySecretKeyHash(AppSecretKeys.hash(secretKey));
+    public Optional<AppInstance> fetchAppInstanceBySecretKey(@Nullable String secretKey) {
+        if (StringUtils.isBlank(secretKey)) {
+            return Optional.empty();
+        }
+
+        return appInstanceRepository.findBySecretKeyHash(AppSecretKeys.hash(secretKey))
+            .filter(appInstance -> appInstance.getSecretKeyHash() != null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<AppInstance> fetchAppInstanceByUuid(String uuid) {
         return appInstanceRepository.findByUuid(uuid);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AppInstance> fetchPreview(long appId) {
+        return appInstanceRepository.findPreviewByAppId(appId);
     }
 
     @Override
@@ -149,19 +146,36 @@ public class AppInstanceServiceImpl implements AppInstanceService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AppInstance> getAppInstancesByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        return appInstanceRepository.findAllById(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AppInstance> getAppInstancesByDeploymentConnectionId(long deploymentConnectionId) {
         return appInstanceRepository.findAllByDeploymentConnectionIdOrderById(deploymentConnectionId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<AppInstance> getWorkspaceAppInstances(long workspaceId, Environment environment) {
-        return appInstanceRepository.findAllByWorkspaceIdAndEnvironmentOrderById(workspaceId, environment.ordinal());
+    public List<AppInstance> getProjectAppInstances(long projectId) {
+        return appInstanceRepository.findAllByProjectIdOrderById(projectId);
     }
 
     @Override
-    public void lockLineage(UUID lineageUuid) {
-        appInstanceRepository.lockLineage(lineageUuid);
+    @Transactional(readOnly = true)
+    public List<AppInstance> getProjectDeploymentAppInstances(long projectDeploymentId) {
+        return appInstanceRepository.findAllByProjectDeploymentIdOrderById(projectDeploymentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppInstance> getWorkspaceAppInstances(long workspaceId, Environment environment) {
+        return appInstanceRepository.findAllByWorkspaceIdAndEnvironmentOrderById(workspaceId, environment.ordinal());
     }
 
     @Override
@@ -173,15 +187,13 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     public RotatedKey rotateSecretKey(long id) {
         AppInstance appInstance = getAppInstance(id);
 
-        checkNotTerminated(appInstance);
-
         AppSecretKeys.GeneratedKey generatedKey = AppSecretKeys.generate();
 
         appInstance.setSecretKeyHash(generatedKey.hash());
         appInstance.setSecretKeyHint(generatedKey.hint());
         appInstance.setSecretKeyLastUsedDate(null);
 
-        return new RotatedKey(appInstanceRepository.save(appInstance), generatedKey.key());
+        return new RotatedKey(save(appInstance), generatedKey.key());
     }
 
     @Override
@@ -201,65 +213,33 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     }
 
     @Override
-    public AppInstance update(
-        long id, @Nullable String name, @Nullable AppHostingTarget hostingTarget, @Nullable String url) {
-
-        checkLength("name", name, MAX_NAME_LENGTH);
+    public AppInstance update(long id, @Nullable AppHostingTarget hostingTarget, @Nullable String url) {
         checkLength("url", url, MAX_URL_LENGTH);
 
         if (url != null && !url.isEmpty()) {
             checkUrl(url);
         }
 
-        AppInstance current = getAppInstance(id);
-
-        if (name != null) {
-            Validate.notBlank(name, "name");
-
-            if (!Objects.equals(current.getName(), name)) {
-                current.setName(name);
-
-                checkNameAvailable(current);
-            }
-        }
+        AppInstance appInstance = getAppInstance(id);
 
         if (hostingTarget != null) {
-            current.setHostingTarget(hostingTarget);
+            appInstance.setHostingTarget(hostingTarget);
         }
 
         if (url != null) {
-            current.setUrl(StringUtils.defaultIfEmpty(url, null));
+            appInstance.setUrl(StringUtils.defaultIfEmpty(url, null));
         }
 
-        return saveTranslatingNameConflict(current);
+        return save(appInstance);
     }
 
     @Override
-    public AppInstance updateLineage(long id, UUID lineageUuid) {
+    public AppInstance updateEnabled(long id, boolean enabled) {
         AppInstance appInstance = getAppInstance(id);
 
-        appInstance.setLineageUuid(lineageUuid);
+        appInstance.setEnabled(enabled);
 
-        return appInstanceRepository.save(appInstance);
-    }
-
-    @Override
-    public AppInstance updateStatus(long id, AppInstanceStatus status) {
-        AppInstance appInstance = getAppInstance(id);
-
-        if (appInstance.getStatus() == AppInstanceStatus.TERMINATED && status != AppInstanceStatus.TERMINATED) {
-            throw new ConfigurationException(
-                "App instance %s is terminated".formatted(id), AppErrorType.APP_INSTANCE_TERMINATED);
-        }
-
-        appInstance.setStatus(status);
-
-        if (status == AppInstanceStatus.TERMINATED) {
-            appInstance.setDeploymentConnectionId(null);
-            appInstance.setDeploymentSettings(Map.of());
-        }
-
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
     }
 
     @Override
@@ -268,18 +248,16 @@ public class AppInstanceServiceImpl implements AppInstanceService {
 
         appInstance.setCurrentAppDeploymentId(appDeploymentId);
 
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
     }
 
     @Override
     public AppInstance updateConfiguration(long id, Map<String, ?> configuration) {
         AppInstance appInstance = getAppInstance(id);
 
-        checkNotTerminated(appInstance);
-
         appInstance.setConfiguration(configuration);
 
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
     }
 
     @Override
@@ -288,12 +266,10 @@ public class AppInstanceServiceImpl implements AppInstanceService {
 
         AppInstance appInstance = getAppInstance(id);
 
-        checkNotTerminated(appInstance);
-
         appInstance.setDeploymentConnectionId(deploymentConnectionId);
         appInstance.setDeploymentSettings(deploymentSettings);
 
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
     }
 
     @Override
@@ -302,7 +278,7 @@ public class AppInstanceServiceImpl implements AppInstanceService {
 
         appInstance.setVisibility(visibility);
 
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
     }
 
     @Override
@@ -312,7 +288,16 @@ public class AppInstanceServiceImpl implements AppInstanceService {
         appInstance.setUserAuthMode(userAuthMode);
         appInstance.setRegisteredClientId(registeredClientId);
 
-        return appInstanceRepository.save(appInstance);
+        return save(appInstance);
+    }
+
+    @Override
+    public AppInstance updateWorkflowProjectDeploymentId(long id, @Nullable Long workflowProjectDeploymentId) {
+        AppInstance appInstance = getAppInstance(id);
+
+        appInstance.setWorkflowProjectDeploymentId(workflowProjectDeploymentId);
+
+        return save(appInstance);
     }
 
     private static void checkLength(String fieldName, @Nullable String value, int maxLength) {
@@ -323,62 +308,10 @@ public class AppInstanceServiceImpl implements AppInstanceService {
         }
     }
 
-    private void checkNameAvailable(AppInstance appInstance) {
-        Validate.notBlank(appInstance.getName(), "name");
+    private AppInstance save(AppInstance appInstance) {
+        AppInstance savedAppInstance = appInstanceRepository.save(appInstance);
 
-        appInstanceRepository
-            .findByAppIdAndEnvironmentAndName(
-                appInstance.getAppId(), appInstance.getEnvironmentId(), appInstance.getName())
-            .filter(existing -> !Objects.equals(existing.getId(), appInstance.getId()))
-            .ifPresent(existing -> {
-                throw nameAlreadyExists(appInstance, null);
-            });
-    }
-
-    private AppInstance saveTranslatingNameConflict(AppInstance appInstance) {
-        try {
-            return appInstanceRepository.save(appInstance);
-        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
-            if (isNameConflict(dataIntegrityViolationException)) {
-                throw nameAlreadyExists(appInstance, dataIntegrityViolationException);
-            }
-
-            throw dataIntegrityViolationException;
-        }
-    }
-
-    private static boolean isNameConflict(DataIntegrityViolationException dataIntegrityViolationException) {
-        Throwable cause = dataIntegrityViolationException;
-
-        for (int depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
-            String message = cause.getMessage();
-
-            if (message != null && StringUtils.containsIgnoreCase(message, NAME_UNIQUE_CONSTRAINT)) {
-                return true;
-            }
-
-            cause = cause.getCause();
-        }
-
-        return false;
-    }
-
-    private static ConfigurationException nameAlreadyExists(AppInstance appInstance, @Nullable Throwable cause) {
-        String message = "App instance '%s' already exists in %s".formatted(
-            appInstance.getName(), appInstance.getEnvironment());
-
-        if (cause == null) {
-            return new ConfigurationException(message, AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS);
-        }
-
-        return new ConfigurationException(message, cause, AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS);
-    }
-
-    private static void checkNotTerminated(AppInstance appInstance) {
-        if (appInstance.getStatus() == AppInstanceStatus.TERMINATED) {
-            throw new ConfigurationException(
-                "App instance %s is terminated".formatted(appInstance.getId()), AppErrorType.APP_INSTANCE_TERMINATED);
-        }
+        return getAppInstance(savedAppInstance.getId());
     }
 
     private static void checkUrl(@Nullable String url) {

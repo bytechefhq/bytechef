@@ -19,25 +19,23 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * A version of an app: a name for code that ByteChef does not hold.
+ * What one published version of the app&#39;s project holds of the app.
  */
 
-@Schema(name = "AppVersion", description = "A version of an app: a name for code that ByteChef does not hold.")
+@Schema(name = "AppVersion", description = "What one published version of the app's project holds of the app.")
 @JsonTypeName("AppVersion")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T19:32:54.592205+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppVersionModel {
 
   private @Nullable Long id;
 
   private @Nullable Long appId;
 
-  private @Nullable String name;
+  private @Nullable Integer projectVersion;
 
   private @Nullable String gitRef;
 
   private @Nullable String gitCommitSha;
-
-  private @Nullable String description;
 
   private @Nullable String createdBy;
 
@@ -86,25 +84,25 @@ public class AppVersionModel {
     this.appId = appId;
   }
 
-  public AppVersionModel name(@Nullable String name) {
-    this.name = name;
+  public AppVersionModel projectVersion(@Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
     return this;
   }
 
   /**
-   * Get name
-   * @return name
+   * The version of the app's project.
+   * @return projectVersion
    */
   
-  @Schema(name = "name", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("name")
-  public @Nullable String getName() {
-    return name;
+  @Schema(name = "projectVersion", description = "The version of the app's project.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("projectVersion")
+  public @Nullable Integer getProjectVersion() {
+    return projectVersion;
   }
 
-  @JsonProperty("name")
-  public void setName(@Nullable String name) {
-    this.name = name;
+  @JsonProperty("projectVersion")
+  public void setProjectVersion(@Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
   }
 
   public AppVersionModel gitRef(@Nullable String gitRef) {
@@ -147,27 +145,6 @@ public class AppVersionModel {
   @JsonProperty("gitCommitSha")
   public void setGitCommitSha(@Nullable String gitCommitSha) {
     this.gitCommitSha = gitCommitSha;
-  }
-
-  public AppVersionModel description(@Nullable String description) {
-    this.description = description;
-    return this;
-  }
-
-  /**
-   * Get description
-   * @return description
-   */
-  
-  @Schema(name = "description", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("description")
-  public @Nullable String getDescription() {
-    return description;
-  }
-
-  @JsonProperty("description")
-  public void setDescription(@Nullable String description) {
-    this.description = description;
   }
 
   public AppVersionModel createdBy(@Nullable String createdBy) {
@@ -223,17 +200,16 @@ public class AppVersionModel {
     AppVersionModel appVersion = (AppVersionModel) o;
     return Objects.equals(this.id, appVersion.id) &&
         Objects.equals(this.appId, appVersion.appId) &&
-        Objects.equals(this.name, appVersion.name) &&
+        Objects.equals(this.projectVersion, appVersion.projectVersion) &&
         Objects.equals(this.gitRef, appVersion.gitRef) &&
         Objects.equals(this.gitCommitSha, appVersion.gitCommitSha) &&
-        Objects.equals(this.description, appVersion.description) &&
         Objects.equals(this.createdBy, appVersion.createdBy) &&
         Objects.equals(this.createdDate, appVersion.createdDate);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, appId, name, gitRef, gitCommitSha, description, createdBy, createdDate);
+    return Objects.hash(id, appId, projectVersion, gitRef, gitCommitSha, createdBy, createdDate);
   }
 
   @Override
@@ -242,10 +218,9 @@ public class AppVersionModel {
     sb.append("class AppVersionModel {\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    appId: ").append(toIndentedString(appId)).append("\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
+    sb.append("    projectVersion: ").append(toIndentedString(projectVersion)).append("\n");
     sb.append("    gitRef: ").append(toIndentedString(gitRef)).append("\n");
     sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
-    sb.append("    description: ").append(toIndentedString(description)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("}");

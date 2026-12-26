@@ -10,43 +10,34 @@ import {
     DialogTrigger,
 } from '@/components/Dialog';
 import {Input} from '@/components/Input/Input';
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import Switch from '@/components/Switch/Switch';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Label} from '@/components/ui/label';
+import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {Textarea} from '@/components/ui/textarea';
 import {deleteAppIcon, uploadAppIcon} from '@/pages/automation/apps/appIcon';
 import AppIconField from '@/pages/automation/apps/components/AppIconField';
-import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
-import AppUserAuthModeSelect from '@/pages/automation/apps/components/AppUserAuthModeSelect';
-import {APP_MANAGE_SCOPE, HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
-import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
+import {APP_KIND_DESCRIPTIONS, APP_KIND_LABELS, APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import CategoryFormField from '@/shared/components/entity-form/CategoryFormField';
 import TagsFormField from '@/shared/components/entity-form/TagsFormField';
-import ResourceVisibilityPicker, {
-    ResourceVisibilityValueType,
-} from '@/shared/components/visibility/ResourceVisibilityPicker';
 import {
     App,
     AppCategoryInput,
-    AppHostingTarget,
-    AppUserAuthMode,
-    ResourceVisibility,
+    AppKind,
+    CreateAppMutation,
     TagInput,
     useAppCategoriesQuery,
     useAppTagsQuery,
     useCreateAppMutation,
     useMyWorkspaceScopesQuery,
-    useSetAppVisibilityMutation,
     useUpdateAppMutation,
     useUpdateAppTagsMutation,
 } from '@/shared/middleware/graphql';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
-import {useForm, useWatch} from 'react-hook-form';
-import {toast} from 'sonner';
+import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 
 const formSchema = z.object({
@@ -59,7 +50,7 @@ const formSchema = z.object({
         })
         .optional(),
     description: z.string().max(1024, 'Description cannot be longer than 1024 characters').optional(),
-    hostingTarget: z.enum(AppHostingTarget),
+    kind: z.nativeEnum(AppKind),
     name: z.string().min(1, 'Name is required').max(256, 'Name cannot be longer than 256 characters'),
     portalDiscoverable: z.boolean(),
     tags: z
@@ -72,13 +63,12 @@ const formSchema = z.object({
             })
         )
         .optional(),
-    userAuthMode: z.enum(AppUserAuthMode),
 });
 
 type AppFormType = z.infer<typeof formSchema>;
 
 type AppDialogAppType = Pick<App, 'description' | 'id' | 'name'> &
-    Partial<Pick<App, 'categoryId' | 'hasIcon' | 'portalDiscoverable' | 'tagIds' | 'visibility' | 'workspaceId'>>;
+    Partial<Pick<App, 'categoryId' | 'hasIcon' | 'kind' | 'portalDiscoverable' | 'tagIds' | 'workspaceId'>>;
 
 interface AppCategoryI {
     id: string;
@@ -90,8 +80,8 @@ interface AppTagI {
     name: string;
 }
 
-const getTagsValue = (app?: AppDialogAppType, tags?: AppTagI[]): AppFormType['tags'] =>
-    (app?.tagIds || []).flatMap((tagId) => {
+const getTagsValue = (app: AppDialogAppType, tags?: AppTagI[]): AppFormType['tags'] =>
+    (app.tagIds || []).flatMap((tagId) => {
         const tag = tags?.find((appTag) => appTag.id === tagId);
 
         return tag ? [{id: tag.id, label: tag.name, name: tag.name}] : [];
@@ -100,25 +90,23 @@ const getTagsValue = (app?: AppDialogAppType, tags?: AppTagI[]): AppFormType['ta
 const toTagInputs = (tags: AppFormType['tags']): TagInput[] =>
     (tags || []).map((tag) => (tag.id ? {id: tag.id, name: tag.name} : {name: tag.name}));
 
-const getCategoryValue = (app?: AppDialogAppType, categories?: AppCategoryI[]): AppFormType['category'] => {
-    const category = app?.categoryId ? categories?.find((appCategory) => appCategory.id === app.categoryId) : undefined;
+const getCategoryValue = (app: AppDialogAppType, categories?: AppCategoryI[]): AppFormType['category'] => {
+    const category = app.categoryId ? categories?.find((appCategory) => appCategory.id === app.categoryId) : undefined;
 
     return category ? {id: category.id, label: category.name, name: category.name} : undefined;
 };
 
-const getFormValues = (
-    app?: AppDialogAppType,
-    categories?: AppCategoryI[],
-    userAuthMode: AppUserAuthMode = AppUserAuthMode.Required,
-    tags?: AppTagI[]
-): AppFormType => ({
+const NEW_APP: AppDialogAppType = {description: '', id: '', name: ''};
+
+const APP_KINDS = [AppKind.Bytechef, AppKind.Standalone];
+
+const getFormValues = (app: AppDialogAppType, categories?: AppCategoryI[], tags?: AppTagI[]): AppFormType => ({
     category: getCategoryValue(app, categories),
-    description: app?.description || '',
-    hostingTarget: AppHostingTarget.Vercel,
-    name: app?.name || '',
-    portalDiscoverable: !!app?.portalDiscoverable,
+    description: app.description || '',
+    kind: app.kind || AppKind.Bytechef,
+    name: app.name,
+    portalDiscoverable: !!app.portalDiscoverable,
     tags: getTagsValue(app, tags),
-    userAuthMode,
 });
 
 const toCategoryInput = (
@@ -136,34 +124,31 @@ const toCategoryInput = (
     return {name: category.name};
 };
 
-const getVisibility = (app?: AppDialogAppType): ResourceVisibilityValueType =>
-    (app?.visibility || 'WORKSPACE') as ResourceVisibilityValueType;
-
 interface AppDialogProps {
     app?: AppDialogAppType;
-    canShare?: boolean;
+    onCreated?: (app: CreateAppMutation['createApp']) => void;
     onOpenChange?: (open: boolean) => void;
     open?: boolean;
+    projectId?: string;
     triggerNode?: ReactNode;
 }
 
-const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: AppDialogProps) => {
+const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, triggerNode}: AppDialogProps) => {
     const [iconError, setIconError] = useState<string | undefined>();
     const [iconSaving, setIconSaving] = useState(false);
     const [isOpen, setIsOpen] = useState(!triggerNode && open === undefined);
     const [pendingIconFile, setPendingIconFile] = useState<File | undefined>();
     const [removeIcon, setRemoveIcon] = useState(false);
-    const [secretKey, setSecretKey] = useState<string | undefined>();
-    const [visibility, setVisibility] = useState<ResourceVisibilityValueType>(getVisibility(app));
 
     const pendingTagInputsRef = useRef<TagInput[] | undefined>(undefined);
 
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const dialogOpen = open ?? isOpen;
 
-    const categoryWorkspaceId = app?.workspaceId || (currentWorkspaceId ? String(currentWorkspaceId) : '');
+    const creating = !app.id;
+
+    const categoryWorkspaceId = app.workspaceId || (currentWorkspaceId ? String(currentWorkspaceId) : '');
 
     const queryClient = useQueryClient();
 
@@ -184,91 +169,31 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
         {enabled: dialogOpen && !!categoryWorkspaceId}
     );
 
-    const {defaultUserAuthMode, userAuthAvailabilityLoading, userAuthAvailable} = useAppUserAuthAvailability(
-        categoryWorkspaceId,
-        dialogOpen && !app?.id
-    );
-
     const form = useForm<AppFormType>({
-        defaultValues: getFormValues(app, undefined, defaultUserAuthMode),
+        defaultValues: getFormValues(app),
         resolver: zodResolver(formSchema),
     });
 
     const {control, getFieldState, handleSubmit, reset, setValue} = form;
 
-    const selectedHostingTarget = useWatch({control, name: 'hostingTarget'});
-
-    const createAppMutation = useCreateAppMutation({
-        onSuccess: (data, variables) => {
-            if (data.createApp.secretKey) {
-                setSecretKey(data.createApp.secretKey);
-            }
-
-            if (pendingTagInputsRef.current) {
-                void saveTagChange(data.createApp.appInstance.app.id);
-            }
-
-            if (variables?.input.category?.name) {
-                void queryClient.invalidateQueries({queryKey: ['appCategories']});
-            }
-
-            if (pendingIconFile) {
-                const createdAppId = data.createApp.appInstance.app.id;
-
-                void saveIconChange(createdAppId).then((errorMessage) => {
-                    if (!errorMessage) {
-                        return;
-                    }
-
-                    const iconErrorMessage = `The app was created, but its icon was not uploaded: ${errorMessage} Edit the app to upload it again.`;
-
-                    if (data.createApp.secretKey) {
-                        setIconError(iconErrorMessage);
-                    } else {
-                        toast.error(iconErrorMessage);
-                    }
-                });
-            }
-
-            if (!data.createApp.secretKey) {
-                void queryClient.invalidateQueries({queryKey: ['apps']});
-
-                closeDialog();
-            }
-        },
-    });
-
-    const setAppVisibilityMutation = useSetAppVisibilityMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['apps']});
-            void queryClient.invalidateQueries({queryKey: ['app']});
-        },
-    });
-
     const updateAppMutation = useUpdateAppMutation({
         onSuccess: (_data, variables) => {
             void queryClient.invalidateQueries({queryKey: ['apps']});
             void queryClient.invalidateQueries({queryKey: ['app']});
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
+            void queryClient.invalidateQueries({queryKey: ['workspaceApps']});
 
             if (variables?.input.category?.name) {
                 void queryClient.invalidateQueries({queryKey: ['appCategories']});
             }
 
-            const appId = app?.id;
-
-            if (!appId) {
-                closeDialog();
-
-                return;
-            }
-
-            void saveTagChange(appId).then((tagsSaved) => {
+            void saveTagChange().then((tagsSaved) => {
                 if (!tagsSaved) {
                     return;
                 }
 
                 if (pendingIconFile || removeIcon) {
-                    void saveIconChange(appId).then((errorMessage) => {
+                    void saveIconChange().then((errorMessage) => {
                         if (errorMessage) {
                             setIconError(`The app was saved, but its icon was not changed: ${errorMessage}`);
                         } else {
@@ -279,6 +204,17 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                     closeDialog();
                 }
             });
+        },
+    });
+
+    const createAppMutation = useCreateAppMutation({
+        onSuccess: (data) => {
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
+            void queryClient.invalidateQueries({queryKey: ['workspaceApps']});
+
+            closeDialog();
+
+            onCreated?.(data.createApp);
         },
     });
 
@@ -300,9 +236,7 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
         [appTagsData?.appTags]
     );
 
-    const showVisibility = !!app?.id && canShare && !!app.workspaceId;
-
-    async function saveTagChange(appId: string): Promise<boolean> {
+    async function saveTagChange(): Promise<boolean> {
         const tagInputs = pendingTagInputsRef.current;
 
         pendingTagInputsRef.current = undefined;
@@ -312,7 +246,7 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
         }
 
         try {
-            await updateAppTagsMutation.mutateAsync({id: appId, tags: tagInputs});
+            await updateAppTagsMutation.mutateAsync({id: app.id, tags: tagInputs});
 
             void queryClient.invalidateQueries({queryKey: ['appTags']});
             void queryClient.invalidateQueries({queryKey: ['apps']});
@@ -324,15 +258,15 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
         }
     }
 
-    async function saveIconChange(appId: string): Promise<string | undefined> {
+    async function saveIconChange(): Promise<string | undefined> {
         setIconError(undefined);
         setIconSaving(true);
 
         try {
             if (pendingIconFile) {
-                await uploadAppIcon(appId, pendingIconFile);
+                await uploadAppIcon(app.id, pendingIconFile);
             } else if (removeIcon) {
-                await deleteAppIcon(appId);
+                await deleteAppIcon(app.id);
             }
 
             setPendingIconFile(undefined);
@@ -350,66 +284,47 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
     }
 
     function closeDialog() {
-        if (secretKey) {
-            void queryClient.invalidateQueries({queryKey: ['apps']});
-        }
-
-        reset(getFormValues(app, appCategories, defaultUserAuthMode, appTags));
+        reset(getFormValues(app, appCategories, appTags));
 
         setIconError(undefined);
         setPendingIconFile(undefined);
         setRemoveIcon(false);
-        setSecretKey(undefined);
-        setVisibility(getVisibility(app));
         setIsOpen(false);
 
         onOpenChange?.(false);
     }
 
     function saveApp(values: AppFormType) {
-        const tagsChanged = app?.id ? getFieldState('tags').isDirty : !!values.tags?.length;
-
-        pendingTagInputsRef.current = tagsChanged ? toTagInputs(values.tags) : undefined;
-
-        if (app?.id) {
-            if (showVisibility && app.workspaceId && visibility !== getVisibility(app)) {
-                setAppVisibilityMutation.mutate({
-                    appId: app.id,
-                    visibility: visibility as ResourceVisibility,
-                    workspaceId: app.workspaceId,
-                });
-            }
-
-            const category = toCategoryInput(values.category, app.categoryId);
-
-            updateAppMutation.mutate({
-                id: app.id,
-                input: {
-                    ...(category ? {category} : {}),
-                    description: values.description ?? '',
-                    name: values.name,
-                    portalDiscoverable: values.portalDiscoverable,
-                },
-            });
-        } else {
-            const category = toCategoryInput(values.category);
+        if (creating) {
+            const newCategory = toCategoryInput(values.category);
 
             createAppMutation.mutate({
-                environmentId: String(currentEnvironmentId),
                 input: {
-                    ...(category ? {category} : {}),
-                    description: values.description || undefined,
-                    hostingTarget: values.hostingTarget,
+                    ...(newCategory ? {category: newCategory} : {}),
+                    description: values.description ?? '',
+                    kind: values.kind,
                     name: values.name,
                     portalDiscoverable: values.portalDiscoverable,
-                    userAuthMode:
-                        values.hostingTarget === AppHostingTarget.Bytechef
-                            ? AppUserAuthMode.Required
-                            : values.userAuthMode,
                 },
-                workspaceId: String(currentWorkspaceId),
+                projectId: projectId ?? '',
             });
+
+            return;
         }
+
+        pendingTagInputsRef.current = getFieldState('tags').isDirty ? toTagInputs(values.tags) : undefined;
+
+        const category = toCategoryInput(values.category, app.categoryId);
+
+        updateAppMutation.mutate({
+            id: app.id,
+            input: {
+                ...(category ? {category} : {}),
+                description: values.description ?? '',
+                name: values.name,
+                portalDiscoverable: values.portalDiscoverable,
+            },
+        });
     }
 
     useEffect(() => {
@@ -428,21 +343,12 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
         setValue('tags', getTagsValue(app, appTags));
     }, [app, appTags, getFieldState, setValue]);
 
-    useEffect(() => {
-        if (app?.id || userAuthAvailable === undefined || getFieldState('userAuthMode').isDirty) {
-            return;
-        }
-
-        setValue('userAuthMode', defaultUserAuthMode);
-    }, [app?.id, defaultUserAuthMode, getFieldState, setValue, userAuthAvailable]);
-
     return (
         <Dialog
             onOpenChange={(nextOpen) => {
                 if (nextOpen) {
-                    reset(getFormValues(app, appCategories, defaultUserAuthMode, appTags));
+                    reset(getFormValues(app, appCategories, appTags));
 
-                    setVisibility(getVisibility(app));
                     setIsOpen(true);
 
                     onOpenChange?.(true);
@@ -456,150 +362,109 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
 
             <DialogContent aria-describedby={undefined} size="md">
                 <DialogMain>
-                    <DialogHeader title={secretKey ? 'Save your app key' : app?.id ? 'Edit App' : 'New App'} />
+                    <DialogHeader title={creating ? 'New App' : 'Edit App'} />
 
                     <Form {...form}>
                         <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit(saveApp)}>
                             <DialogBody>
-                                {secretKey ? (
-                                    <AppSecretKeyView secretKey={secretKey} />
-                                ) : (
-                                    <fieldset className="space-y-4 border-0 p-0">
-                                        <FormField
-                                            control={control}
-                                            name="name"
-                                            render={({field}) => (
-                                                <FormItem>
-                                                    <FormLabel>Name</FormLabel>
+                                <fieldset className="space-y-4 border-0 p-0">
+                                    <FormField
+                                        control={control}
+                                        name="name"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Name</FormLabel>
 
-                                                    <FormControl>
-                                                        <Input {...field} />
-                                                    </FormControl>
+                                                <FormControl>
+                                                    <Input {...field} />
+                                                </FormControl>
 
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-
-                                        <FormField
-                                            control={control}
-                                            name="description"
-                                            render={({field}) => (
-                                                <FormItem>
-                                                    <FormLabel>Description</FormLabel>
-
-                                                    <FormControl>
-                                                        <Textarea {...field} />
-                                                    </FormControl>
-
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-
-                                        {!app?.id && (
-                                            <FormField
-                                                control={control}
-                                                name="hostingTarget"
-                                                render={({field}) => (
-                                                    <FormItem>
-                                                        <FormLabel>Hosting target</FormLabel>
-
-                                                        <Select onValueChange={field.onChange} value={field.value}>
-                                                            <FormControl>
-                                                                <SelectTrigger>
-                                                                    <SelectValue />
-                                                                </SelectTrigger>
-                                                            </FormControl>
-
-                                                            <SelectContent>
-                                                                {Object.values(AppHostingTarget).map(
-                                                                    (hostingTarget) => (
-                                                                        <SelectItem
-                                                                            key={hostingTarget}
-                                                                            value={hostingTarget}
-                                                                        >
-                                                                            {HOSTING_TARGET_LABELS[hostingTarget]}
-                                                                        </SelectItem>
-                                                                    )
-                                                                )}
-                                                            </SelectContent>
-                                                        </Select>
-
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
+                                                <FormMessage />
+                                            </FormItem>
                                         )}
+                                    />
 
-                                        {!app?.id && selectedHostingTarget !== AppHostingTarget.Bytechef && (
-                                            <FormField
-                                                control={control}
-                                                name="userAuthMode"
-                                                render={({field}) => (
-                                                    <FormItem>
-                                                        <FormLabel>Sign-in</FormLabel>
+                                    <FormField
+                                        control={control}
+                                        name="description"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Description</FormLabel>
 
-                                                        <AppUserAuthModeSelect
-                                                            onValueChange={field.onChange}
-                                                            userAuthAvailable={userAuthAvailable}
-                                                            value={field.value}
-                                                        />
+                                                <FormControl>
+                                                    <Textarea {...field} />
+                                                </FormControl>
 
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
+                                                <FormMessage />
+                                            </FormItem>
                                         )}
+                                    />
 
-                                        <CategoryFormField
-                                            categories={appCategories}
-                                            categoriesLoading={appCategoriesLoading}
-                                        />
-
-                                        <TagsFormField remainingTags={appTags || []} />
-
+                                    {creating && (
                                         <FormField
                                             control={control}
-                                            name="portalDiscoverable"
+                                            name="kind"
                                             render={({field}) => (
                                                 <FormItem>
-                                                    <FormLabel>App Portal</FormLabel>
+                                                    <FormLabel>Where it runs</FormLabel>
 
-                                                    <Switch
-                                                        checked={field.value}
-                                                        description="An app appears in the App Portal only when it is ACTIVE and has an instance you can open."
-                                                        label="Show in App Portal"
-                                                        onCheckedChange={field.onChange}
-                                                    />
+                                                    <RadioGroup onValueChange={field.onChange} value={field.value}>
+                                                        {APP_KINDS.map((kind) => (
+                                                            <div className="flex items-start gap-2" key={kind}>
+                                                                <RadioGroupItem id={`appKind${kind}`} value={kind} />
+
+                                                                <Label className="space-y-1" htmlFor={`appKind${kind}`}>
+                                                                    <span className="block">
+                                                                        {APP_KIND_LABELS[kind]}
+                                                                    </span>
+
+                                                                    <span className="block text-xs font-normal text-content-neutral-secondary">
+                                                                        {APP_KIND_DESCRIPTIONS[kind]}
+                                                                    </span>
+                                                                </Label>
+                                                            </div>
+                                                        ))}
+                                                    </RadioGroup>
                                                 </FormItem>
                                             )}
                                         />
+                                    )}
 
+                                    <CategoryFormField
+                                        categories={appCategories}
+                                        categoriesLoading={appCategoriesLoading}
+                                    />
+
+                                    {!creating && <TagsFormField remainingTags={appTags || []} />}
+
+                                    <FormField
+                                        control={control}
+                                        name="portalDiscoverable"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>App Portal</FormLabel>
+
+                                                <Switch
+                                                    checked={field.value}
+                                                    description="An app appears in the App Portal only when it is ACTIVE and has an instance you can open."
+                                                    label="Show in App Portal"
+                                                    onCheckedChange={field.onChange}
+                                                />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    {!creating && (
                                         <AppIconField
-                                            appId={app?.id}
-                                            hasIcon={!!app?.hasIcon}
+                                            appId={app.id}
+                                            hasIcon={!!app.hasIcon}
                                             onPendingFileChange={setPendingIconFile}
                                             onRemoveChange={setRemoveIcon}
                                             pendingFile={pendingIconFile}
                                             remove={removeIcon}
                                         />
-
-                                        {showVisibility && (
-                                            <fieldset className="space-y-2 border-0 p-0">
-                                                <legend className="text-sm font-medium">Visibility</legend>
-
-                                                <ResourceVisibilityPicker
-                                                    grantedUserIds={[]}
-                                                    onGrantedUserIdsChange={() => undefined}
-                                                    onVisibilityChange={setVisibility}
-                                                    showSpecificPeopleOption={false}
-                                                    visibility={visibility}
-                                                />
-                                            </fieldset>
-                                        )}
-                                    </fieldset>
-                                )}
+                                    )}
+                                </fieldset>
 
                                 {iconSaving && (
                                     <p className="mt-4 text-sm text-content-neutral-secondary">Saving the icon...</p>
@@ -613,22 +478,18 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                             </DialogBody>
 
                             <DialogFooter>
-                                <DialogCancelButton label={secretKey ? 'Done' : 'Cancel'} />
+                                <DialogCancelButton label="Cancel" />
 
-                                {!secretKey && (
-                                    <Button
-                                        disabled={
-                                            createAppMutation.isPending ||
-                                            iconSaving ||
-                                            setAppVisibilityMutation.isPending ||
-                                            updateAppMutation.isPending ||
-                                            updateAppTagsMutation.isPending ||
-                                            userAuthAvailabilityLoading
-                                        }
-                                        label={app?.id ? 'Save' : 'Create App'}
-                                        type="submit"
-                                    />
-                                )}
+                                <Button
+                                    disabled={
+                                        iconSaving ||
+                                        createAppMutation.isPending ||
+                                        updateAppMutation.isPending ||
+                                        updateAppTagsMutation.isPending
+                                    }
+                                    label={creating ? 'Create' : 'Save'}
+                                    type="submit"
+                                />
                             </DialogFooter>
                         </form>
                     </Form>

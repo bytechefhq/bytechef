@@ -163,6 +163,10 @@ public abstract class AbstractApiPlatformEndpointController extends AbstractWebh
             ApiCollectionEndpoint apiCollectionEndpoint = apiCollectionEndpointResult.get()
                 .apiCollectionEndpoint();
 
+            if (!isEndpointCallable(apiCollection, apiCollectionEndpoint)) {
+                return notFound(path);
+            }
+
             ProjectDeploymentWorkflow projectDeploymentWorkflow =
                 projectDeploymentWorkflowService.getProjectDeploymentWorkflow(
                     apiCollectionEndpoint.getProjectDeploymentWorkflowId());
@@ -216,6 +220,10 @@ public abstract class AbstractApiPlatformEndpointController extends AbstractWebh
         Supplier<ResponseEntity<?>> execution) {
 
         return execution.get();
+    }
+
+    protected boolean isEndpointCallable(ApiCollection apiCollection, ApiCollectionEndpoint apiCollectionEndpoint) {
+        return true;
     }
 
     /**

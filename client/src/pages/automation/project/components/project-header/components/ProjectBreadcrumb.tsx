@@ -5,6 +5,7 @@ import {Project} from '@/shared/middleware/automation/configuration';
 import {ReactNode} from 'react';
 
 export interface ProjectBreadcrumbProps {
+    firstAppPaths?: Map<number, string>;
     /** The current-item switcher (e.g. ProjectItemSelect) shown after the project title, if any. */
     itemSelect?: ReactNode;
     onProjectValueChange?: (projectId: number) => void;
@@ -12,13 +13,24 @@ export interface ProjectBreadcrumbProps {
     projects?: Project[];
 }
 
-const ProjectBreadcrumb = ({itemSelect, onProjectValueChange, project, projects}: ProjectBreadcrumbProps) => (
+const ProjectBreadcrumb = ({
+    firstAppPaths,
+    itemSelect,
+    onProjectValueChange,
+    project,
+    projects,
+}: ProjectBreadcrumbProps) => (
     <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
             <ListPageBreadcrumbItem label="Projects" to="/automation/projects" />
 
             <BreadcrumbItem className="min-w-0">
-                <ProjectTitle onProjectValueChange={onProjectValueChange} project={project} projects={projects} />
+                <ProjectTitle
+                    firstAppPaths={firstAppPaths}
+                    onProjectValueChange={onProjectValueChange}
+                    project={project}
+                    projects={projects}
+                />
             </BreadcrumbItem>
 
             {itemSelect && (

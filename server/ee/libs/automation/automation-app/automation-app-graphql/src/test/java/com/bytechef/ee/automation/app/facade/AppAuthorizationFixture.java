@@ -7,20 +7,28 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
@@ -28,6 +36,7 @@ import com.bytechef.ee.automation.configuration.repository.WorkspaceUserReposito
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -42,11 +51,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * The tenant the app authorization tests run against. Workspace A holds the apps and connection {@link #CONNECTION_A};
@@ -70,8 +81,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * A user is a member of a workspace when it holds any row there.
  *
  * <p>
- * {@link #APP} has two instances: {@link #APP_INSTANCE} in A and {@link #FOREIGN_APP_INSTANCE} in B, owned by
- * {@link #OUTSIDER}. {@link #PRIVATE_APP_INSTANCE} is the private instance of {@link #PRIVATE_APP}.
+ * {@link #APP} and its {@link #APP_INSTANCE} belong to {@link #PROJECT}, {@link #PRIVATE_APP} and its private
+ * {@link #PRIVATE_APP_INSTANCE} to {@link #PRIVATE_PROJECT}, both in A and created by {@link #WORKSPACE_ADMIN}.
+ * {@link #FOREIGN_APP} and its {@link #FOREIGN_APP_INSTANCE} belong to {@link #FOREIGN_PROJECT} in B, created by
+ * {@link #OUTSIDER}.
  *
  * @version ee
  *
@@ -84,6 +97,11 @@ public final class AppAuthorizationFixture {
 
     public static final long APP = 10L;
     public static final long PRIVATE_APP = 11L;
+    public static final long FOREIGN_APP = 12L;
+
+    public static final long PROJECT = 40L;
+    public static final long PRIVATE_PROJECT = 41L;
+    public static final long FOREIGN_PROJECT = 42L;
 
     public static final long APP_INSTANCE = 30L;
     public static final long PRIVATE_APP_INSTANCE = 31L;
@@ -123,9 +141,8 @@ public final class AppAuthorizationFixture {
 
     public static void stubTenant(
         AppInstanceService appInstanceService, AppService appService, ConnectionService connectionService,
-        UserService userService,
-        WorkspaceConnectionRepository workspaceConnectionRepository,
-        WorkspaceUserRepository workspaceUserRepository) {
+        ProjectRepository projectRepository, ProjectService projectService, UserService userService,
+        WorkspaceConnectionRepository workspaceConnectionRepository, WorkspaceUserRepository workspaceUserRepository) {
 
         when(userService.getUser(anyString())).thenAnswer(invocation -> {
             String login = invocation.getArgument(0);
@@ -180,19 +197,44 @@ public final class AppAuthorizationFixture {
         when(workspaceUserRepository.existsByUserIdAndWorkspaceId(anyLong(), anyLong()))
             .thenAnswer(invocation -> isMember(invocation.getArgument(0), invocation.getArgument(1)));
 
-        App app = newApp(APP, ResourceVisibility.WORKSPACE);
-        App privateApp = newApp(PRIVATE_APP, ResourceVisibility.PRIVATE);
+        stubProjects(
+            projectRepository, projectService,
+            List.of(
+                newProject(PROJECT, WORKSPACE_A, ResourceVisibility.WORKSPACE, WORKSPACE_ADMIN),
+                newProject(PRIVATE_PROJECT, WORKSPACE_A, ResourceVisibility.PRIVATE, WORKSPACE_ADMIN),
+                newProject(FOREIGN_PROJECT, WORKSPACE_B, ResourceVisibility.WORKSPACE, OUTSIDER)));
+
+        App privateApp = newApp(PRIVATE_APP);
+        App foreignApp = newApp(FOREIGN_APP);
+
+        privateApp.setProjectId(PRIVATE_PROJECT);
+
+        foreignApp.setProjectId(FOREIGN_PROJECT);
+        foreignApp.setWorkspaceId(WORKSPACE_B);
+        foreignApp.setOwnerUserId(USER_IDS.get(OUTSIDER));
+        foreignApp.setCreatedBy(OUTSIDER);
 
         when(appService.fetchApp(anyLong())).thenReturn(Optional.empty());
-        when(appService.fetchApp(APP)).thenReturn(Optional.of(app));
-        when(appService.fetchApp(PRIVATE_APP)).thenReturn(Optional.of(privateApp));
-        when(appService.getApp(APP)).thenReturn(app);
-        when(appService.getApp(PRIVATE_APP)).thenReturn(privateApp);
+
+        for (App app : List.of(newApp(APP), privateApp, foreignApp)) {
+            when(appService.fetchApp(app.getId())).thenReturn(Optional.of(app));
+            when(appService.getApp(app.getId())).thenReturn(app);
+        }
+
+        when(appService.getAppsByIds(any())).thenAnswer(invocation -> {
+            Collection<Long> appIds = invocation.getArgument(0);
+
+            return appIds.stream()
+                .map(appService::fetchApp)
+                .flatMap(Optional::stream)
+                .toList();
+        });
 
         AppInstance appInstance = newAppInstance(APP_INSTANCE, APP, WORKSPACE_A, WORKSPACE_ADMIN);
         AppInstance privateAppInstance = newAppInstance(
             PRIVATE_APP_INSTANCE, PRIVATE_APP, WORKSPACE_A, WORKSPACE_ADMIN);
-        AppInstance foreignAppInstance = newAppInstance(FOREIGN_APP_INSTANCE, APP, WORKSPACE_B, OUTSIDER);
+        AppInstance foreignAppInstance = newAppInstance(
+            FOREIGN_APP_INSTANCE, FOREIGN_APP, WORKSPACE_B, OUTSIDER);
 
         privateAppInstance.setVisibility(ResourceVisibility.PRIVATE);
         foreignAppInstance.setName("Germany");
@@ -206,7 +248,8 @@ public final class AppAuthorizationFixture {
         }
 
         when(appInstanceService.getAppInstances(anyLong())).thenReturn(List.of());
-        when(appInstanceService.getAppInstances(APP)).thenReturn(List.of(appInstance, foreignAppInstance));
+        when(appInstanceService.getAppInstances(APP)).thenReturn(List.of(appInstance));
+        when(appInstanceService.getAppInstances(FOREIGN_APP)).thenReturn(List.of(foreignAppInstance));
         when(appInstanceService.getAppInstances(PRIVATE_APP)).thenReturn(List.of(privateAppInstance));
 
         Connection connectionA = newConnection(CONNECTION_A);
@@ -282,15 +325,50 @@ public final class AppAuthorizationFixture {
                     "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
     }
 
-    public static App newApp(long id, ResourceVisibility visibility) {
+    public static void stubProjects(
+        ProjectRepository projectRepository, ProjectService projectService, List<Project> projects) {
+
+        when(projectRepository.findById(anyLong())).thenReturn(Optional.empty());
+        when(projectService.fetchProject(anyLong())).thenReturn(Optional.empty());
+
+        for (Project project : projects) {
+            when(projectRepository.findById(project.getId())).thenReturn(Optional.of(project));
+            when(projectService.fetchProject(project.getId())).thenReturn(Optional.of(project));
+            when(projectService.getProject(project.getId())).thenReturn(project);
+        }
+
+        when(projectService.getProjects(anyList())).thenAnswer(invocation -> {
+            List<Long> projectIds = invocation.getArgument(0);
+
+            return projects.stream()
+                .filter(project -> projectIds.contains(project.getId()))
+                .toList();
+        });
+    }
+
+    public static Project newProject(long id, long workspaceId, ResourceVisibility visibility, String creatorLogin) {
+        Project project = new Project();
+
+        project.setId(id);
+        project.setName("project-" + id);
+        project.setWorkspaceId(workspaceId);
+        project.setVisibility(visibility);
+
+        ReflectionTestUtils.setField(project, "createdBy", creatorLogin);
+
+        return project;
+    }
+
+    public static App newApp(long id) {
         App app = new App();
 
         app.setId(id);
         app.setName("app-" + id);
+        app.setKind(AppKind.STANDALONE);
+        app.setProjectId(PROJECT);
         app.setWorkspaceId(WORKSPACE_A);
         app.setOwnerUserId(USER_IDS.get(WORKSPACE_ADMIN));
         app.setStatus(AppStatus.ACTIVE);
-        app.setVisibility(visibility);
         app.setCreatedBy(WORKSPACE_ADMIN);
 
         return app;
@@ -305,7 +383,10 @@ public final class AppAuthorizationFixture {
         appInstance.setWorkspaceId(workspaceId);
         appInstance.setEnvironment(Environment.PRODUCTION);
         appInstance.setOwnerUserId(USER_IDS.get(ownerLogin));
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
         appInstance.setVisibility(ResourceVisibility.WORKSPACE);
         appInstance.setHostingTarget(AppHostingTarget.VERCEL);
         appInstance.setSecretKeyHint(String.valueOf(id));
@@ -316,6 +397,14 @@ public final class AppAuthorizationFixture {
 
     public static long userId(String login) {
         return USER_IDS.get(login);
+    }
+
+    public static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(AppErrorType.nameOf(exception.getErrorKey()))
+                    .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey())));
     }
 
     public record Grant(String resourceType, long resourceId, long userId) {

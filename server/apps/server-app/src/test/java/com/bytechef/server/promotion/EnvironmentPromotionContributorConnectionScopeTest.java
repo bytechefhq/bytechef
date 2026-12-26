@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.ee.automation.ai.a2a.promotion.contributor.A2aServerPromotionContributor;
 import com.bytechef.ee.automation.ai.mcp.promotion.contributor.McpServerPromotionContributor;
 import com.bytechef.ee.automation.apiplatform.promotion.contributor.ApiCollectionPromotionContributor;
-import com.bytechef.ee.automation.app.promotion.contributor.AppInstancePromotionContributor;
 import com.bytechef.ee.automation.configuration.promotion.contributor.ProjectDeploymentPromotionContributor;
 import com.bytechef.ee.automation.data.table.promotion.contributor.DataTablePromotionContributor;
 import com.bytechef.ee.embedded.configuration.promotion.contributor.AutomationConfigurationPromotionContributor;
@@ -41,8 +40,7 @@ class EnvironmentPromotionContributorConnectionScopeTest {
 
         assertThat(contributorClasses).contains(
             A2aServerPromotionContributor.class, ApiCollectionPromotionContributor.class,
-            AppInstancePromotionContributor.class, AutomationConfigurationPromotionContributor.class,
-            DataTablePromotionContributor.class,
+            AutomationConfigurationPromotionContributor.class, DataTablePromotionContributor.class,
             IntegrationInstanceConfigurationPromotionContributor.class, McpServerPromotionContributor.class,
             ProjectDeploymentPromotionContributor.class);
     }

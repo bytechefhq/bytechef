@@ -1,0 +1,8 @@
+mutation updateAppNeeds($appId: ID!, $needs: AppNeedsInput!) {
+    updateAppNeeds(appId: $appId, needs: $needs) {
+        appId
+        accepted
+        needsSha256
+        needsAccepted
+    }
+}

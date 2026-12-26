@@ -8,16 +8,11 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
@@ -27,22 +22,15 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
-import com.bytechef.ee.automation.app.audit.AppAuditEvent;
-import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.dto.AppApiCollectionBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableApiCollectionDTO;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
-import com.bytechef.ee.automation.app.service.AppApiCollectionService.BindResult;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollectionsImpl;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.lang.reflect.Method;
@@ -54,7 +42,6 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -81,9 +68,6 @@ class AppApiCollectionFacadeTest {
     private AppApiCollectionService appApiCollectionService;
 
     @Mock
-    private AppAuditPublisher appAuditPublisher;
-
-    @Mock
     private AppInstanceService appInstanceService;
 
     @Mock
@@ -105,176 +89,18 @@ class AppApiCollectionFacadeTest {
         appInstance.setAppId(APP_ID);
         appInstance.setWorkspaceId(WORKSPACE_ID);
         appInstance.setEnvironment(Environment.PRODUCTION);
+        appInstance.setProjectDeploymentId(90L);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(appInstance);
 
         appApiCollectionFacade = new AppApiCollectionFacadeImpl(
-            apiCollectionService, appApiCollectionResolver, appApiCollectionService, appAuditPublisher,
+            apiCollectionService, appApiCollectionResolver, appApiCollectionService,
             new AppBindableApiCollectionsImpl(
                 appApiCollectionResolver,
                 new AppProjectVisibilityImpl(projectDeploymentService, projectService, resourceVisibilityResolver),
                 projectDeploymentService, projectService),
             appInstanceService, projectDeploymentService, projectService);
-    }
-
-    @Test
-    void testBindingToATerminatedInstanceIsRefused() {
-        AppInstance terminatedAppInstance = new AppInstance();
-
-        terminatedAppInstance.setId(APP_INSTANCE_ID);
-        terminatedAppInstance.setAppId(APP_ID);
-        terminatedAppInstance.setWorkspaceId(WORKSPACE_ID);
-        terminatedAppInstance.setEnvironment(Environment.PRODUCTION);
-        terminatedAppInstance.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(terminatedAppInstance);
-
-        assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L))
-            .isInstanceOf(ConfigurationException.class)
-            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-            .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey());
-
-        verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
-    }
-
-    @Test
-    void testApiCollectionBindingRefusedForByteChef() {
-        AppInstance byteChefAppInstance = new AppInstance();
-
-        byteChefAppInstance.setId(APP_INSTANCE_ID);
-        byteChefAppInstance.setAppId(APP_ID);
-        byteChefAppInstance.setWorkspaceId(WORKSPACE_ID);
-        byteChefAppInstance.setEnvironment(Environment.PRODUCTION);
-        byteChefAppInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(byteChefAppInstance);
-
-        assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L))
-            .isInstanceOf(ConfigurationException.class)
-            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-            .isEqualTo(AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey());
-
-        verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
-    }
-
-    @Test
-    void testBindPublishesAudit() {
-        ApiCollection apiCollection = apiCollection(21L, 11L);
-
-        stubDeployment(11L, 3L, true);
-        stubVisibleProjects(3L);
-
-        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(apiCollection));
-        when(appApiCollectionService.bind(APP_INSTANCE_ID, 21L)).thenReturn(new BindResult(binding(5L, 21L), true));
-        when(apiCollectionService.fetchApiCollection(21L)).thenReturn(Optional.of(apiCollection));
-        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 21L))
-            .thenReturn(Optional.of(apiCollection));
-
-        AppApiCollectionBindingDTO binding = appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L);
-
-        assertThat(binding).isEqualTo(
-            new AppApiCollectionBindingDTO(5L, APP_INSTANCE_ID, 21L, "CRM 21", "crm-21", 2, 3L, "Project 3", true, 11L,
-                4));
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_API_COLLECTION_BOUND, APP_ID,
-            Map.of("appInstanceId", APP_INSTANCE_ID, "apiCollectionId", 21L, "name", "CRM 21"));
-    }
-
-    @Test
-    void testBindApiCollectionLocksTheInstanceBeforeWriting() {
-        ApiCollection apiCollection = apiCollection(21L, 11L);
-
-        stubDeployment(11L, 3L, true);
-        stubVisibleProjects(3L);
-
-        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(apiCollection));
-        when(appApiCollectionService.bind(APP_INSTANCE_ID, 21L)).thenReturn(new BindResult(binding(5L, 21L), true));
-        when(apiCollectionService.fetchApiCollection(21L)).thenReturn(Optional.of(apiCollection));
-        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 21L))
-            .thenReturn(Optional.of(apiCollection));
-
-        appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L);
-
-        InOrder lockOrder = inOrder(appInstanceService, appApiCollectionService);
-
-        lockOrder.verify(appInstanceService)
-            .lockAppInstance(APP_INSTANCE_ID);
-        lockOrder.verify(appApiCollectionService)
-            .bind(APP_INSTANCE_ID, 21L);
-    }
-
-    @Test
-    void testUnbindApiCollectionLocksTheInstanceBeforeWriting() {
-        when(appApiCollectionService.unbind(APP_INSTANCE_ID, 21L)).thenReturn(true);
-
-        appApiCollectionFacade.unbindApiCollection(APP_INSTANCE_ID, 21L);
-
-        InOrder lockOrder = inOrder(appInstanceService, appApiCollectionService);
-
-        lockOrder.verify(appInstanceService)
-            .lockAppInstance(APP_INSTANCE_ID);
-        lockOrder.verify(appApiCollectionService)
-            .unbind(APP_INSTANCE_ID, 21L);
-    }
-
-    @Test
-    void testRebindDoesNotPublishAudit() {
-        ApiCollection apiCollection = apiCollection(21L, 11L);
-
-        stubDeployment(11L, 3L, true);
-        stubVisibleProjects(3L);
-
-        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(apiCollection));
-        when(appApiCollectionService.bind(APP_INSTANCE_ID, 21L)).thenReturn(new BindResult(binding(5L, 21L), false));
-        when(apiCollectionService.fetchApiCollection(21L)).thenReturn(Optional.of(apiCollection));
-        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 21L))
-            .thenReturn(Optional.of(apiCollection));
-
-        AppApiCollectionBindingDTO binding = appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L);
-
-        assertThat(binding.id()).isEqualTo(5L);
-
-        verify(appAuditPublisher, never()).publish(any(), anyLong(), any());
-    }
-
-    @Test
-    void testBindRefusesCollectionNotBindable() {
-        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(apiCollection(22L, 12L)));
-
-        assertNotBindable(21L);
-    }
-
-    @Test
-    void testBindRefusesInvisibleProject() {
-        stubDeployment(11L, 3L, true);
-        stubVisibleProjects();
-
-        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(apiCollection(21L, 11L)));
-
-        assertNotBindable(21L);
-    }
-
-    @Test
-    void testUnbindPublishesOnlyWhenDeleted() {
-        when(appApiCollectionService.unbind(APP_INSTANCE_ID, 21L)).thenReturn(true);
-        when(appApiCollectionService.unbind(APP_INSTANCE_ID, 22L)).thenReturn(false);
-
-        appApiCollectionFacade.unbindApiCollection(APP_INSTANCE_ID, 21L);
-        appApiCollectionFacade.unbindApiCollection(APP_INSTANCE_ID, 22L);
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_API_COLLECTION_UNBOUND, APP_ID,
-            Map.of("appInstanceId", APP_INSTANCE_ID, "apiCollectionId", 21L));
-        verify(appAuditPublisher, never()).publish(
-            eq(AppAuditEvent.APP_API_COLLECTION_UNBOUND), eq(APP_ID),
-            eq(Map.of("appInstanceId", APP_INSTANCE_ID, "apiCollectionId", 22L)));
     }
 
     @Test
@@ -315,10 +141,10 @@ class AppApiCollectionFacadeTest {
     @Test
     void testEveryFacadeMethodIsGated() throws Exception {
         Map<String, String> expectedExpressions = Map.of(
-            "getApiCollectionBindings", "hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')",
-            "getBindableApiCollections", "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')",
-            "bindApiCollection", "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')",
-            "unbindApiCollection", "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
+            "getApiCollectionBindings", "@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')",
+            "getBindableApiCollections", "@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
 
         Method[] facadeMethods = AppApiCollectionFacade.class.getDeclaredMethods();
 
@@ -333,16 +159,6 @@ class AppApiCollectionFacadeTest {
 
             assertThat(preAuthorize.value()).isEqualTo(expectedExpressions.get(facadeMethod.getName()));
         }
-    }
-
-    private void assertNotBindable(long apiCollectionId) {
-        assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, apiCollectionId))
-            .isInstanceOf(ConfigurationException.class)
-            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-            .isEqualTo(AppErrorType.APP_API_COLLECTION_NOT_BINDABLE.getErrorKey());
-
-        verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
-        verify(appAuditPublisher, never()).publish(any(AppAuditEvent.class), anyLong(), anyMap());
     }
 
     private void stubDeployment(long projectDeploymentId, long projectId, boolean enabled) {

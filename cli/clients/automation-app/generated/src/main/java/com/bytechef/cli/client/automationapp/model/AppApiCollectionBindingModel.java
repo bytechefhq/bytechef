@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * An API collection bound to an app instance.
+ * An API collection that fills a need of an app instance.
  */
 @JsonPropertyOrder({
   AppApiCollectionBindingModel.JSON_PROPERTY_ID,

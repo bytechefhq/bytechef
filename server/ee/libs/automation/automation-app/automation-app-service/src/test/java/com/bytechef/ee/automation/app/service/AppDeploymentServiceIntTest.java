@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
@@ -19,14 +20,14 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
-import com.bytechef.ee.automation.app.event.AppDeploymentFinishedEvent;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,11 +39,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 
 /**
  * @version ee
@@ -50,11 +48,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
-@RecordApplicationEvents
 class AppDeploymentServiceIntTest {
-
-    @Autowired
-    private ApplicationEvents applicationEvents;
 
     @Autowired
     private AppDeploymentService appDeploymentService;
@@ -83,30 +77,30 @@ class AppDeploymentServiceIntTest {
         App app = new App();
 
         app.setName("crm");
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         appId = appService.create(app)
             .getId();
 
+        AppTestFixture appTestFixture = new AppTestFixture(
+            appInstanceService, appService, appVersionService, jdbcTemplate);
+
         AppInstance appInstance = new AppInstance();
 
         appInstance.setAppId(appId);
-        appInstance.setName("Croatia");
-        appInstance.setWorkspaceId(1L);
         appInstance.setOwnerUserId(7L);
-        appInstance.setEnvironment(Environment.PRODUCTION);
+        appInstance.setProjectDeploymentId(appTestFixture.createProjectDeployment(1L, Environment.PRODUCTION));
         appInstance.setHostingTarget(AppHostingTarget.SELF_HOSTED);
 
         appInstanceId = appInstanceService.create(appInstance)
-            .appInstance()
             .getId();
 
         AppVersion appVersion = new AppVersion();
 
         appVersion.setAppId(appId);
-        appVersion.setName("1.0");
+        appVersion.setNeeds(AppNeeds.empty());
+        appVersion.setProjectVersion(1);
 
         appVersionId = appVersionService.create(appVersion)
             .getId();
@@ -115,6 +109,24 @@ class AppDeploymentServiceIntTest {
     @AfterEach
     void afterEach() {
         appRepository.deleteAll();
+    }
+
+    @Test
+    void testLatestDeploymentsAreTheNewestOfEachInstanceUpToTheLimit() {
+        long secondAppInstanceId = createAppInstance();
+        long appInstanceWithoutDeploymentsId = createAppInstance();
+
+        List<Long> firstIds = createReadyDeployments(appInstanceId, 3);
+        List<Long> secondIds = createReadyDeployments(secondAppInstanceId, 1);
+
+        List<AppDeployment> latestAppDeployments = appDeploymentService.getLatestAppDeployments(
+            List.of(appInstanceId, secondAppInstanceId, appInstanceWithoutDeploymentsId), 2);
+
+        assertThat(latestAppDeployments).extracting(AppDeployment::getId)
+            .containsExactly(secondIds.get(0), firstIds.get(2), firstIds.get(1));
+        assertThat(appDeploymentService.getLatestAppDeployments(List.of(appInstanceWithoutDeploymentsId), 2))
+            .isEmpty();
+        assertThat(appDeploymentService.getLatestAppDeployments(List.of(), 2)).isEmpty();
     }
 
     @Test
@@ -148,14 +160,9 @@ class AppDeploymentServiceIntTest {
             .getFinishedDate()).isNull();
     }
 
-    @ParameterizedTest
-    @EnumSource(value = AppDeploymentStatus.class, names = {
-        "QUEUED", "BUILDING"
-    })
-    void testCreateRefusesASecondDeploymentWhileOneIsInProgress(AppDeploymentStatus inProgressStatus) {
-        AppDeployment inProgress = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
-
-        appDeploymentService.updateStatus(inProgress.getId(), inProgressStatus, null, null);
+    @Test
+    void testCreateRefusesASecondWaitingRelease() {
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
 
         assertThatThrownBy(() -> appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null)))
             .isInstanceOfSatisfying(
@@ -164,6 +171,76 @@ class AppDeploymentServiceIntTest {
                     .isEqualTo(AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()));
 
         assertThat(countDeployments()).isOne();
+    }
+
+    @Test
+    void testCreateRefusesASecondStartedRelease() {
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.BUILDING, null));
+
+        assertThatThrownBy(() -> appDeploymentService.create(newAppDeployment(AppDeploymentStatus.BUILDING, null)))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()));
+
+        assertThat(countDeployments()).isOne();
+    }
+
+    @Test
+    void testAReleaseWaitsWhileAnotherOneIsStarted() {
+        AppDeployment started = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.BUILDING, null));
+        AppDeployment waiting = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        assertThat(appDeploymentService.getAppDeployment(started.getId())
+            .getStartedDate()).isNotNull();
+        assertThat(appDeploymentService.getAppDeployment(waiting.getId())
+            .getStartedDate()).isNull();
+        assertThat(appDeploymentService.fetchQueuedAppDeployment(appInstanceId)).get()
+            .extracting(AppDeployment::getId)
+            .isEqualTo(waiting.getId());
+    }
+
+    @Test
+    void testClaimStartsTheWaitingReleaseOnce() {
+        AppDeployment waiting = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        Optional<AppDeployment> claimed = appDeploymentService.claimQueued(appInstanceId);
+
+        assertThat(claimed).get()
+            .satisfies(appDeployment -> {
+                assertThat(appDeployment.getId()).isEqualTo(waiting.getId());
+                assertThat(appDeployment.getStatus()).isEqualTo(AppDeploymentStatus.BUILDING);
+                assertThat(appDeployment.getStartedDate()).isNotNull();
+            });
+        assertThat(appDeploymentService.claimQueued(appInstanceId)).isEmpty();
+        assertThat(appDeploymentService.fetchStartedAppDeployment(appInstanceId)).get()
+            .extracting(AppDeployment::getId)
+            .isEqualTo(waiting.getId());
+    }
+
+    @Test
+    void testClaimLeavesTheWaitingReleaseWhileAnotherOneIsStarted() {
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.BUILDING, null));
+
+        AppDeployment waiting = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        assertThat(appDeploymentService.claimQueued(appInstanceId)).isEmpty();
+        assertThat(appDeploymentService.getAppDeployment(waiting.getId())
+            .getStatus()).isEqualTo(AppDeploymentStatus.QUEUED);
+    }
+
+    @Test
+    void testUpdateStatusRefusesToStartAWaitingReleaseWhileAnotherOneIsStarted() {
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.BUILDING, null));
+
+        AppDeployment waiting = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        assertThatThrownBy(
+            () -> appDeploymentService.updateStatus(waiting.getId(), AppDeploymentStatus.BUILDING, null, null))
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    exception -> assertThat(exception.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()));
     }
 
     @Test
@@ -295,14 +372,27 @@ class AppDeploymentServiceIntTest {
     }
 
     @Test
-    void testHasReadyAppDeploymentIsTrueOnlyForAVersionThatWasReadyOnTheInstance() {
-        AppDeployment queued = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+    void testVersionIsUsedWhileItIsOnlineOrOnItsWayThere() {
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of())).isEmpty();
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId))).isEmpty();
 
-        assertThat(appDeploymentService.hasReadyAppDeployment(appInstanceId, appVersionId)).isFalse();
+        AppDeployment appDeployment = appDeploymentService.create(
+            newAppDeployment(AppDeploymentStatus.QUEUED, null));
 
-        appDeploymentService.updateStatus(queued.getId(), AppDeploymentStatus.READY, null, null);
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId))).containsExactly(appVersionId);
 
-        assertThat(appDeploymentService.hasReadyAppDeployment(appInstanceId, appVersionId)).isTrue();
+        appDeploymentService.updateStatus(appDeployment.getId(), AppDeploymentStatus.BUILDING, null, null);
+
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId))).containsExactly(appVersionId);
+
+        appDeploymentService.updateStatus(appDeployment.getId(), AppDeploymentStatus.READY, null, null);
+
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId))).isEmpty();
+
+        appInstanceService.updateCurrentAppDeployment(appInstanceId, appDeployment.getId());
+
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId))).containsExactly(appVersionId);
+        assertThat(appDeploymentService.getUsedAppVersionIds(List.of(appVersionId + 1))).isEmpty();
     }
 
     @Test
@@ -428,7 +518,7 @@ class AppDeploymentServiceIntTest {
 
         assertThat(countDeployments()).isZero();
         assertThat(appVersionService.getAppVersion(appVersionId)
-            .getName()).isEqualTo("1.0");
+            .getProjectVersion()).isEqualTo(1);
     }
 
     @Test
@@ -445,11 +535,12 @@ class AppDeploymentServiceIntTest {
     }
 
     @Test
-    void testVersionReferencedByDeploymentCannotBeDeletedOnItsOwn() {
+    void testDeletingAVersionDeletesItsDeployments() {
         appDeploymentService.create(newAppDeployment(AppDeploymentStatus.READY, null));
 
-        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM app_version WHERE id = ?", appVersionId))
-            .isInstanceOf(DataIntegrityViolationException.class);
+        appVersionService.delete(List.of(appVersionId));
+
+        assertThat(countDeployments()).isZero();
     }
 
     @Test
@@ -464,67 +555,34 @@ class AppDeploymentServiceIntTest {
             .getCurrentAppDeploymentId()).isNull();
     }
 
-    @Test
-    void testCreatingATerminalDeploymentPublishesOneFinishedEvent() {
-        AppDeployment created = appDeploymentService.create(
-            newAppDeployment(AppDeploymentStatus.READY, "https://crm.example.com"));
+    private long createAppInstance() {
+        AppTestFixture appTestFixture = new AppTestFixture(
+            appInstanceService, appService, appVersionService, jdbcTemplate);
 
-        assertThat(finishedEvents()).containsExactly(
-            new AppDeploymentFinishedEvent(
-                appInstanceId, created.getId(), appVersionId, AppDeploymentStatus.READY));
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setAppId(appId);
+        appInstance.setOwnerUserId(7L);
+        appInstance.setProjectDeploymentId(appTestFixture.createProjectDeployment(1L, Environment.PRODUCTION));
+        appInstance.setHostingTarget(AppHostingTarget.SELF_HOSTED);
+
+        return appInstanceService.create(appInstance)
+            .getId();
     }
 
-    @Test
-    void testUpdatingToATerminalStatusPublishesOneFinishedEvent() {
-        AppDeployment created = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+    private List<Long> createReadyDeployments(long appInstanceId, int count) {
+        List<Long> appDeploymentIds = new ArrayList<>();
 
-        appDeploymentService.updateStatus(created.getId(), AppDeploymentStatus.BUILDING, null, null);
+        for (int index = 0; index < count; index++) {
+            AppDeployment appDeployment = newAppDeployment(AppDeploymentStatus.READY, null);
 
-        assertThat(finishedEvents()).isEmpty();
+            appDeployment.setAppInstanceId(appInstanceId);
 
-        appDeploymentService.updateStatus(created.getId(), AppDeploymentStatus.FAILED, null, "Build failed");
+            appDeploymentIds.add(appDeploymentService.create(appDeployment)
+                .getId());
+        }
 
-        assertThat(finishedEvents()).containsExactly(
-            new AppDeploymentFinishedEvent(
-                appInstanceId, created.getId(), appVersionId, AppDeploymentStatus.FAILED));
-    }
-
-    @Test
-    void testCancelPublishesCanceled() {
-        AppDeployment queued = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
-
-        appDeploymentService.cancel(queued.getId(), null);
-
-        assertThat(finishedEvents()).containsExactly(
-            new AppDeploymentFinishedEvent(
-                appInstanceId, queued.getId(), appVersionId, AppDeploymentStatus.CANCELED));
-    }
-
-    @Test
-    void testRefusedCancelPublishesNothing() {
-        AppDeployment queued = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
-
-        jdbcTemplate.update(
-            "UPDATE app_deployment SET provider_deployment_id = 'dpl_1', status = ?, version = version + 1 " +
-                "WHERE id = ?",
-            AppDeploymentStatus.BUILDING.ordinal(), queued.getId());
-
-        Optional<AppDeployment> canceled = appDeploymentService.cancel(queued.getId(), null);
-
-        assertThat(canceled).isEmpty();
-        assertThat(finishedEvents()).isEmpty();
-    }
-
-    @Test
-    void testNonTerminalCreatePublishesNothing() {
-        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
-
-        assertThat(finishedEvents()).isEmpty();
-    }
-
-    private List<AppDeploymentFinishedEvent> finishedEvents() {
-        return applicationEvents.stream(AppDeploymentFinishedEvent.class)
-            .toList();
+        return appDeploymentIds;
     }
 
     private long countDeployments() {

@@ -1,0 +1,32 @@
+mutation enableAppInstance($id: ID!, $enable: Boolean!) {
+    enableAppInstance(id: $id, enable: $enable) {
+        id
+        uuid
+        app {
+            id
+            name
+            description
+            status
+        }
+        workspaceId
+        environmentId
+        name
+        ownerUserId
+        projectDeploymentId
+        enabled
+        inVersion
+        projectVersion
+        visibility
+        hostingTarget
+        url
+        secretKeyHint
+        secretKeyLastUsedDate
+        userAuthMode
+        currentAppDeploymentId
+        createdBy
+        createdDate
+        lastModifiedBy
+        lastModifiedDate
+        version
+    }
+}

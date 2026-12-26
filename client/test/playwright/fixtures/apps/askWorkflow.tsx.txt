@@ -1,0 +1,24 @@
+import {Alert, Button, Page, Stack, useTable, useWorkflow} from '@bytechef/app';
+
+export default function App() {
+    const ask = useWorkflow('ask');
+    const notes = useTable('notes', {});
+
+    return (
+        <Page title="SCREEN_TITLE">
+            <Stack gap={12}>
+                <Button onClick={() => ask.run({question: 'Which version answers?'}).catch(() => undefined)}>Ask</Button>
+
+                {ask.data && <p>{`Answer: ${ask.data.answer}`}</p>}
+
+                {ask.error && <Alert tone="error">{ask.error.message}</Alert>}
+
+                <Button onClick={() => notes.insert({title: 'A note'}).catch(() => undefined)}>Add note</Button>
+
+                <p>{`Notes: ${notes.rows.length}`}</p>
+
+                {notes.error && <Alert tone="error">{notes.error.message}</Alert>}
+            </Stack>
+        </Page>
+    );
+}

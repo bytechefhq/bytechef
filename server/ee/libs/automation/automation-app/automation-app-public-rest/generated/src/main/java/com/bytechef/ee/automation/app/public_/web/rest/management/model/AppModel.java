@@ -3,9 +3,8 @@ package com.bytechef.ee.automation.app.public_.web.rest.management.model;
 import java.net.URI;
 import java.util.Objects;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppKindModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppVisibilityModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.ForeignAppInstanceModel;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -27,12 +26,12 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * An app. It lists the instances of the request&#39;s environment the caller may see, and the instances of that environment that live in other workspaces as reduced rows.
+ * An app. It lists the instances of the request&#39;s environment the caller may see.
  */
 
-@Schema(name = "App", description = "An app. It lists the instances of the request's environment the caller may see, and the instances of that environment that live in other workspaces as reduced rows.")
+@Schema(name = "App", description = "An app. It lists the instances of the request's environment the caller may see.")
 @JsonTypeName("App")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T13:33:20.999364+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppModel {
 
   private @Nullable Long id;
@@ -43,7 +42,11 @@ public class AppModel {
 
   private @Nullable String description;
 
+  private @Nullable Long projectId;
+
   private @Nullable Long workspaceId;
+
+  private @Nullable AppKindModel kind;
 
   private @Nullable Long ownerUserId;
 
@@ -53,13 +56,9 @@ public class AppModel {
 
   private @Nullable AppStatusModel status;
 
-  private @Nullable AppVisibilityModel visibility;
-
   private @Nullable Boolean portalDiscoverable;
 
   private List<@Valid AppInstanceModel> instances = new ArrayList<>();
-
-  private List<@Valid ForeignAppInstanceModel> foreignInstances = new ArrayList<>();
 
   private @Nullable String createdBy;
 
@@ -157,6 +156,27 @@ public class AppModel {
     this.description = description;
   }
 
+  public AppModel projectId(@Nullable Long projectId) {
+    this.projectId = projectId;
+    return this;
+  }
+
+  /**
+   * Get projectId
+   * @return projectId
+   */
+  
+  @Schema(name = "projectId", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("projectId")
+  public @Nullable Long getProjectId() {
+    return projectId;
+  }
+
+  @JsonProperty("projectId")
+  public void setProjectId(@Nullable Long projectId) {
+    this.projectId = projectId;
+  }
+
   public AppModel workspaceId(@Nullable Long workspaceId) {
     this.workspaceId = workspaceId;
     return this;
@@ -176,6 +196,27 @@ public class AppModel {
   @JsonProperty("workspaceId")
   public void setWorkspaceId(@Nullable Long workspaceId) {
     this.workspaceId = workspaceId;
+  }
+
+  public AppModel kind(@Nullable AppKindModel kind) {
+    this.kind = kind;
+    return this;
+  }
+
+  /**
+   * Get kind
+   * @return kind
+   */
+  @Valid 
+  @Schema(name = "kind", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("kind")
+  public @Nullable AppKindModel getKind() {
+    return kind;
+  }
+
+  @JsonProperty("kind")
+  public void setKind(@Nullable AppKindModel kind) {
+    this.kind = kind;
   }
 
   public AppModel ownerUserId(@Nullable Long ownerUserId) {
@@ -262,27 +303,6 @@ public class AppModel {
     this.status = status;
   }
 
-  public AppModel visibility(@Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
-    return this;
-  }
-
-  /**
-   * Get visibility
-   * @return visibility
-   */
-  @Valid 
-  @Schema(name = "visibility", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("visibility")
-  public @Nullable AppVisibilityModel getVisibility() {
-    return visibility;
-  }
-
-  @JsonProperty("visibility")
-  public void setVisibility(@Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
-  }
-
   public AppModel portalDiscoverable(@Nullable Boolean portalDiscoverable) {
     this.portalDiscoverable = portalDiscoverable;
     return this;
@@ -331,35 +351,6 @@ public class AppModel {
   @JsonProperty("instances")
   public void setInstances(List<@Valid AppInstanceModel> instances) {
     this.instances = instances;
-  }
-
-  public AppModel foreignInstances(List<@Valid ForeignAppInstanceModel> foreignInstances) {
-    this.foreignInstances = foreignInstances;
-    return this;
-  }
-
-  public AppModel addForeignInstancesItem(ForeignAppInstanceModel foreignInstancesItem) {
-    if (this.foreignInstances == null) {
-      this.foreignInstances = new ArrayList<>();
-    }
-    this.foreignInstances.add(foreignInstancesItem);
-    return this;
-  }
-
-  /**
-   * Get foreignInstances
-   * @return foreignInstances
-   */
-  
-  @Schema(name = "foreignInstances", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("foreignInstances")
-  public List<@Valid ForeignAppInstanceModel> getForeignInstances() {
-    return foreignInstances;
-  }
-
-  @JsonProperty("foreignInstances")
-  public void setForeignInstances(List<@Valid ForeignAppInstanceModel> foreignInstances) {
-    this.foreignInstances = foreignInstances;
   }
 
   public AppModel createdBy(@Nullable String createdBy) {
@@ -480,15 +471,15 @@ public class AppModel {
         Objects.equals(this.uuid, app.uuid) &&
         Objects.equals(this.name, app.name) &&
         Objects.equals(this.description, app.description) &&
+        Objects.equals(this.projectId, app.projectId) &&
         Objects.equals(this.workspaceId, app.workspaceId) &&
+        Objects.equals(this.kind, app.kind) &&
         Objects.equals(this.ownerUserId, app.ownerUserId) &&
         Objects.equals(this.categoryId, app.categoryId) &&
         Objects.equals(this.hasIcon, app.hasIcon) &&
         Objects.equals(this.status, app.status) &&
-        Objects.equals(this.visibility, app.visibility) &&
         Objects.equals(this.portalDiscoverable, app.portalDiscoverable) &&
         Objects.equals(this.instances, app.instances) &&
-        Objects.equals(this.foreignInstances, app.foreignInstances) &&
         Objects.equals(this.createdBy, app.createdBy) &&
         Objects.equals(this.createdDate, app.createdDate) &&
         Objects.equals(this.lastModifiedBy, app.lastModifiedBy) &&
@@ -498,7 +489,7 @@ public class AppModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, uuid, name, description, workspaceId, ownerUserId, categoryId, hasIcon, status, visibility, portalDiscoverable, instances, foreignInstances, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
+    return Objects.hash(id, uuid, name, description, projectId, workspaceId, kind, ownerUserId, categoryId, hasIcon, status, portalDiscoverable, instances, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
   }
 
   @Override
@@ -509,15 +500,15 @@ public class AppModel {
     sb.append("    uuid: ").append(toIndentedString(uuid)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    projectId: ").append(toIndentedString(projectId)).append("\n");
     sb.append("    workspaceId: ").append(toIndentedString(workspaceId)).append("\n");
+    sb.append("    kind: ").append(toIndentedString(kind)).append("\n");
     sb.append("    ownerUserId: ").append(toIndentedString(ownerUserId)).append("\n");
     sb.append("    categoryId: ").append(toIndentedString(categoryId)).append("\n");
     sb.append("    hasIcon: ").append(toIndentedString(hasIcon)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
-    sb.append("    visibility: ").append(toIndentedString(visibility)).append("\n");
     sb.append("    portalDiscoverable: ").append(toIndentedString(portalDiscoverable)).append("\n");
     sb.append("    instances: ").append(toIndentedString(instances)).append("\n");
-    sb.append("    foreignInstances: ").append(toIndentedString(foreignInstances)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("    lastModifiedBy: ").append(toIndentedString(lastModifiedBy)).append("\n");

@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.configuration.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
@@ -178,8 +179,12 @@ public class ProjectWorkflowPublicApiController implements ProjectWorkflowApi {
     public ResponseEntity<PublishProjectResponseModel> publishProject(
         Long projectId, EnvironmentModel xEnvironment, PublishProjectRequestModel publishProjectRequestModel) {
 
+        PublishProjectRequestModel requestModel = publishProjectRequestModel == null
+            ? new PublishProjectRequestModel() : publishProjectRequestModel;
+
         ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
-            projectId, publishProjectRequestModel == null ? null : publishProjectRequestModel.getDescription(), false);
+            projectId, requestModel.getDescription(), false,
+            ProjectPublishOptions.of(requestModel.getAcknowledgedContentKeys()));
 
         List<ProjectWorkflowVersionModel> projectWorkflowVersionModels = projectPublishResultDTO.draftWorkflows()
             .stream()

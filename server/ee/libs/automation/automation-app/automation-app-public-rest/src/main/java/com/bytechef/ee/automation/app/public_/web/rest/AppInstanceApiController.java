@@ -8,7 +8,6 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
@@ -18,15 +17,12 @@ import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.management.AppInstanceApi;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindableConnectionModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindingInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindingModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppHostingTargetModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceDeploymentSettingsUpdateModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceInputModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceEnabledUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceUserAuthUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppUserAuthModeModel;
@@ -34,13 +30,11 @@ import com.bytechef.ee.automation.app.public_.web.rest.management.model.Environm
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,9 +45,9 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>
  * {@link AppInstanceFacade} and {@link AppFacade} own all authorization and lookups, so this controller carries no
- * {@code @PreAuthorize}: it maps models to and from DTOs, one facade call per operation. Every mutation is refused
- * outside DEVELOPMENT before any facade is called. Every by-id route then requires the instance to be in the request's
- * environment, before any permission check, and answers an instance of another environment as not found.
+ * {@code @PreAuthorize}: it maps models to and from DTOs, one facade call per operation. Every by-id route requires the
+ * instance to be in the request's environment, before any permission check, and answers an instance of another
+ * environment as not found.
  *
  * @version ee
  *
@@ -93,21 +87,17 @@ public class AppInstanceApiController extends AbstractAppApiController implement
     }
 
     @Override
-    public ResponseEntity<AppInstanceSecretKeyModel> createAppInstance(
-        Long id, AppInstanceInputModel appInstanceInputModel, @Nullable EnvironmentModel xEnvironment) {
+    public ResponseEntity<List<AppInstanceModel>> getProjectDeploymentApps(
+        Long id, @Nullable EnvironmentModel xEnvironment) {
 
-        Environment environment = AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment);
+        Environment environment = AppEnvironmentScope.getEnvironment(environmentService, xEnvironment);
 
-        ResourceVisibility visibility = AppManagementModels.toVisibility(appInstanceInputModel.getVisibility());
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(
-                AppManagementModels.toModel(
-                    appInstanceFacade.createAppInstance(
-                        id, appInstanceInputModel.getWorkspaceId(), environment, appInstanceInputModel.getName(),
-                        AppManagementModels.toHostingTarget(appInstanceInputModel.getHostingTarget()),
-                        visibility == null ? ResourceVisibility.WORKSPACE : visibility,
-                        AppManagementModels.toUserAuthMode(appInstanceInputModel.getUserAuthMode()))));
+        return ResponseEntity.ok(
+            appFacade.getProjectDeploymentApps(id)
+                .stream()
+                .filter(appInstance -> appInstance.environment() == environment)
+                .map(AppManagementModels::toModel)
+                .toList());
     }
 
     @Override
@@ -121,31 +111,29 @@ public class AppInstanceApiController extends AbstractAppApiController implement
     public ResponseEntity<AppInstanceModel> updateAppInstance(
         Long id, AppInstanceUpdateModel appInstanceUpdateModel, @Nullable EnvironmentModel xEnvironment) {
 
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         AppHostingTargetModel hostingTarget = appInstanceUpdateModel.getHostingTarget();
         JsonNullable<Map<String, Object>> configuration = appInstanceUpdateModel.getConfiguration();
-        String name = appInstanceUpdateModel.getName();
         String url = appInstanceUpdateModel.getUrl();
 
         AppInstanceDTO appInstance = appInstanceFacade.updateAppInstance(
-            id, name, hostingTarget == null ? null : AppManagementModels.toHostingTarget(hostingTarget), url,
+            id, hostingTarget == null ? null : AppManagementModels.toHostingTarget(hostingTarget), url,
             configuration != null && configuration.isPresent() ? configuration.get() : null);
 
         return ResponseEntity.ok(AppManagementModels.toModel(appInstance));
     }
 
     @Override
-    public ResponseEntity<AppInstanceModel> updateAppInstanceStatus(
-        Long id, AppInstanceStatusUpdateModel appInstanceStatusUpdateModel, @Nullable EnvironmentModel xEnvironment) {
+    public ResponseEntity<AppInstanceModel> enableAppInstance(
+        Long id, AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel,
+        @Nullable EnvironmentModel xEnvironment) {
 
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
-
-        AppInstanceStatusModel status = appInstanceStatusUpdateModel.getStatus();
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         return ResponseEntity.ok(
             AppManagementModels.toModel(
-                appInstanceFacade.updateAppInstanceStatus(id, AppInstanceStatus.valueOf(status.name()))));
+                appInstanceFacade.enableAppInstance(id, appInstanceEnabledUpdateModel.getEnabled())));
     }
 
     @Override
@@ -153,7 +141,7 @@ public class AppInstanceApiController extends AbstractAppApiController implement
         Long id, AppInstanceUserAuthUpdateModel appInstanceUserAuthUpdateModel,
         @Nullable EnvironmentModel xEnvironment) {
 
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         AppUserAuthModeModel userAuthMode = appInstanceUserAuthUpdateModel.getUserAuthMode();
 
@@ -167,7 +155,7 @@ public class AppInstanceApiController extends AbstractAppApiController implement
         Long id, AppInstanceDeploymentSettingsUpdateModel appInstanceDeploymentSettingsUpdateModel,
         @Nullable EnvironmentModel xEnvironment) {
 
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         return ResponseEntity.ok(
             AppManagementModels.toModel(
@@ -178,7 +166,7 @@ public class AppInstanceApiController extends AbstractAppApiController implement
 
     @Override
     public ResponseEntity<Void> deleteAppInstance(Long id, @Nullable EnvironmentModel xEnvironment) {
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         appInstanceFacade.deleteAppInstance(id);
 
@@ -190,7 +178,7 @@ public class AppInstanceApiController extends AbstractAppApiController implement
     public ResponseEntity<AppInstanceSecretKeyModel> rotateAppInstanceSecretKey(
         Long id, @Nullable EnvironmentModel xEnvironment) {
 
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
+        requireInEnvironment(id, AppEnvironmentScope.getEnvironment(environmentService, xEnvironment));
 
         return ResponseEntity.ok(AppManagementModels.toModel(appInstanceFacade.rotateSecretKey(id)));
     }
@@ -219,41 +207,6 @@ public class AppInstanceApiController extends AbstractAppApiController implement
                 .stream()
                 .map(AppInstanceApiController::toModel)
                 .toList());
-    }
-
-    @Override
-    public ResponseEntity<AppBindingModel> bindAppInstanceConnection(
-        Long id, String bindingKey, AppBindingInputModel appBindingInputModel,
-        @Nullable EnvironmentModel xEnvironment) {
-
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
-
-        Boolean proxyEnabled = appBindingInputModel.getProxyEnabled();
-
-        return ResponseEntity.ok(
-            toModel(
-                appInstanceFacade.bindConnection(
-                    id, bindingKey, appBindingInputModel.getConnectionId(),
-                    AppManagementModels.orEmpty(appBindingInputModel.getActionNames()),
-                    AppManagementModels.orEmpty(appBindingInputModel.getToolNames()),
-                    proxyEnabled != null && proxyEnabled,
-                    AppManagementModels.orEmpty(appBindingInputModel.getProxyAllowedMethods()))));
-    }
-
-    @Override
-    public ResponseEntity<Void> unbindAppInstanceConnection(
-        Long id, String bindingKey, @Nullable EnvironmentModel xEnvironment) {
-
-        requireDevelopmentAndInEnvironment(id, xEnvironment);
-
-        appInstanceFacade.unbindConnection(id, bindingKey);
-
-        return ResponseEntity.noContent()
-            .build();
-    }
-
-    private void requireDevelopmentAndInEnvironment(long id, @Nullable EnvironmentModel xEnvironment) {
-        requireInEnvironment(id, AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment));
     }
 
     private void requireInEnvironment(long id, Environment environment) {

@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,40 +20,52 @@ import org.junit.jupiter.api.Test;
 class AppKeyAccessTest {
 
     @Test
-    void testActiveInstanceOfDraftAppIsAllowed() {
-        assertThat(AppKeyAccess.isAllowed(AppStatus.DRAFT, AppInstanceStatus.ACTIVE)).isTrue();
+    void testEnabledRowOfADraftOrActiveAppIsAllowed() {
+        assertThat(AppKeyAccess.isAllowed(AppStatus.DRAFT, deployedRow(true, true, true))).isTrue();
+        assertThat(AppKeyAccess.isAllowed(AppStatus.ACTIVE, deployedRow(true, true, true))).isTrue();
     }
 
     @Test
-    void testActiveInstanceOfActiveAppIsAllowed() {
-        assertThat(AppKeyAccess.isAllowed(AppStatus.ACTIVE, AppInstanceStatus.ACTIVE)).isTrue();
-    }
-
-    @Test
-    void testSuspendedAppIsRejectedForEveryInstanceStatus() {
-        for (AppInstanceStatus instanceStatus : AppInstanceStatus.values()) {
-            assertThat(AppKeyAccess.isAllowed(AppStatus.SUSPENDED, instanceStatus)).isFalse();
+    void testSuspendedOrArchivedAppIsRejected() {
+        for (AppStatus appStatus : List.of(AppStatus.SUSPENDED, AppStatus.ARCHIVED)) {
+            assertThat(AppKeyAccess.isAllowed(appStatus, deployedRow(true, true, true))).isFalse();
+            assertThat(AppKeyAccess.isAllowed(appStatus, preview(true))).isFalse();
         }
     }
 
     @Test
-    void testArchivedAppIsRejectedForEveryInstanceStatus() {
-        for (AppInstanceStatus instanceStatus : AppInstanceStatus.values()) {
-            assertThat(AppKeyAccess.isAllowed(AppStatus.ARCHIVED, instanceStatus)).isFalse();
-        }
-    }
-
-    @Test
-    void testSuspendedInstanceIsRejectedForEveryAppStatus() {
+    void testARowThatIsOffOrWhoseDeploymentIsOffOrWhoseVersionHasNoAppIsRejected() {
         for (AppStatus appStatus : AppStatus.values()) {
-            assertThat(AppKeyAccess.isAllowed(appStatus, AppInstanceStatus.SUSPENDED)).isFalse();
+            assertThat(AppKeyAccess.isAllowed(appStatus, deployedRow(false, true, true))).isFalse();
+            assertThat(AppKeyAccess.isAllowed(appStatus, deployedRow(true, false, true))).isFalse();
+            assertThat(AppKeyAccess.isAllowed(appStatus, deployedRow(true, true, false))).isFalse();
         }
     }
 
     @Test
-    void testTerminatedInstanceIsRejectedForEveryAppStatus() {
-        for (AppStatus appStatus : AppStatus.values()) {
-            assertThat(AppKeyAccess.isAllowed(appStatus, AppInstanceStatus.TERMINATED)).isFalse();
-        }
+    void testThePreviewIsAllowedWhileTheAppIsInTheDraft() {
+        assertThat(AppKeyAccess.isAllowed(AppStatus.DRAFT, preview(true))).isTrue();
+        assertThat(AppKeyAccess.isAllowed(AppStatus.ACTIVE, preview(false))).isFalse();
+    }
+
+    private static AppInstance deployedRow(boolean enabled, boolean projectDeploymentEnabled, boolean inVersion) {
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setEnabled(enabled);
+        appInstance.setInVersion(inVersion);
+        appInstance.setProjectDeploymentEnabled(projectDeploymentEnabled);
+        appInstance.setProjectDeploymentId(1L);
+
+        return appInstance;
+    }
+
+    private static AppInstance preview(boolean inDraft) {
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(inDraft);
+        appInstance.setProjectDeploymentEnabled(true);
+
+        return appInstance;
     }
 }

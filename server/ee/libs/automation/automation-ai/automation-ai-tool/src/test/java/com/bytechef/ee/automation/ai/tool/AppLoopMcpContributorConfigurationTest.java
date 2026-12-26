@@ -65,6 +65,9 @@ class AppLoopMcpContributorConfigurationTest {
                 .inputSchema()).contains("workspaceId"));
         assertThat(contributor.getToolArea("createAppApiCollection")).isEqualTo(ManagementMcpToolArea.API_PLATFORM);
         assertThat(contributor.getToolArea("deployProject")).isEqualTo(ManagementMcpToolArea.API_PLATFORM);
+        assertThat(contributor.getToolCallbacks())
+            .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
+                .description()).doesNotContain("confirmAppNeeds"));
     }
 
     @Test

@@ -1,6 +1,5 @@
 import Button from '@/components/Button/Button';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
     fireEvent,
     mockScrollIntoView,
@@ -12,7 +11,6 @@ import {
     windowResizeObserver,
 } from '@/shared/util/test-utils';
 import {QueryClient} from '@tanstack/react-query';
-import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppDialog from '../components/AppDialog';
@@ -28,42 +26,28 @@ const hoisted = vi.hoisted(() => ({
     ],
     scopes: ['APP_VIEW', 'APP_MANAGE'] as string[],
     updateAppTagsMutateAsync: vi.fn(),
-    userAuthAvailabilityLoading: false,
-    userAuthAvailable: true,
-}));
-
-vi.mock('sonner', async () => ({
-    ...(await vi.importActual<Record<string, unknown>>('sonner')),
-    toast: {error: vi.fn()},
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppCategoriesQuery: vi.fn(),
     useAppTagsQuery: vi.fn(() => ({data: {appTags: hoisted.appTags}, isLoading: false})),
-    useAppUserAuthAvailableQuery: vi.fn(() =>
-        hoisted.userAuthAvailabilityLoading
-            ? {data: undefined, isLoading: true}
-            : {data: {appUserAuthAvailable: hoisted.userAuthAvailable}, isLoading: false}
-    ),
     useCreateAppMutation: vi.fn(),
     useMyWorkspaceScopesQuery: vi.fn(() => ({data: {myWorkspaceScopes: hoisted.scopes}})),
-    useSetAppVisibilityMutation: vi.fn(),
     useUpdateAppMutation: vi.fn(),
     useUpdateAppTagsMutation: vi.fn(() => ({isPending: false, mutateAsync: hoisted.updateAppTagsMutateAsync})),
 }));
 
-const {useAppCategoriesQuery, useCreateAppMutation, useSetAppVisibilityMutation, useUpdateAppMutation} =
-    await import('@/shared/middleware/graphql');
+const {useAppCategoriesQuery, useCreateAppMutation, useUpdateAppMutation} = await import('@/shared/middleware/graphql');
 
 const loadedCategories = () =>
     ({data: {appCategories: hoisted.appCategories}, isError: false, isLoading: false}) as never;
 
 const lastCategoriesQueryCall = () => vi.mocked(useAppCategoriesQuery).mock.calls.at(-1) as unknown[];
 
-const createMutation = stubMutation(vi.mocked(useCreateAppMutation));
-const setAppVisibilityMutation = stubMutation(vi.mocked(useSetAppVisibilityMutation));
 const updateMutation = stubMutation(vi.mocked(useUpdateAppMutation));
+
+const createMutation = stubMutation(vi.mocked(useCreateAppMutation));
 
 const iconFile = (name = 'icon.png', type = 'image/png', size = 16) => new File([new Uint8Array(size)], name, {type});
 
@@ -78,7 +62,7 @@ const getCategoryInput = () =>
 const getTagsInput = () =>
     screen.getAllByRole('combobox').filter((combobox) => combobox.tagName === 'INPUT')[1] as HTMLInputElement;
 
-const sharedApp = {description: '', id: '5', name: 'crm', visibility: 'WORKSPACE', workspaceId: '7'} as never;
+const existingApp = {description: '', id: '5', name: 'crm', workspaceId: '7'} as never;
 
 describe('AppDialog', () => {
     beforeEach(() => {
@@ -94,8 +78,6 @@ describe('AppDialog', () => {
         vi.clearAllMocks();
 
         hoisted.scopes = ['APP_VIEW', 'APP_MANAGE'];
-        hoisted.userAuthAvailabilityLoading = false;
-        hoisted.userAuthAvailable = true;
 
         vi.mocked(useAppCategoriesQuery).mockImplementation(loadedCategories);
 
@@ -116,23 +98,17 @@ describe('AppDialog', () => {
         URL.createObjectURL = createObjectURLMock;
         URL.revokeObjectURL = revokeObjectURLMock;
 
-        environmentStore.setState({currentEnvironmentId: 2});
         useWorkspaceStore.setState({currentWorkspaceId: 7});
     });
 
     it('rejects an empty name', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
+        await userEvent.clear(screen.getByLabelText('Name'));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(await screen.findByText('Name is required')).toBeInTheDocument();
-        expect(createMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it('asks no URL: it belongs to an instance', () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        expect(screen.queryByLabelText('URL')).not.toBeInTheDocument();
+        expect(updateMutation.mutate).not.toHaveBeenCalled();
     });
 
     it('shows the tags of an app being edited', async () => {
@@ -207,57 +183,6 @@ describe('AppDialog', () => {
         expect(hoisted.updateAppTagsMutateAsync).not.toHaveBeenCalled();
     });
 
-    it('tags a new app with a typed tag after it is created', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-        await userEvent.type(getTagsInput(), 'beta{Enter}');
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalled();
-        });
-
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {app: {id: '15'}, id: '11'}, secretKey: 'abcdefghijklmnop'}},
-            {input: {}} as never
-        );
-
-        await waitFor(() => {
-            expect(hoisted.updateAppTagsMutateAsync).toHaveBeenCalledWith({id: '15', tags: [{name: 'beta'}]});
-        });
-    });
-
-    it('creates an app and then shows the secret key once', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalledWith({
-                environmentId: '2',
-                input: {
-                    description: undefined,
-                    hostingTarget: 'VERCEL',
-                    name: 'crm-dashboard',
-                    portalDiscoverable: false,
-                    userAuthMode: 'REQUIRED',
-                },
-                workspaceId: '7',
-            });
-        });
-
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {id: '11'}, secretKey: 'abcdefghijklmnop'}},
-            undefined
-        );
-
-        expect(await screen.findByDisplayValue('abcdefghijklmnop')).toBeInTheDocument();
-        expect(screen.getByText(/BYTECHEF_APP_KEY=abcdefghijklmnop/)).toBeInTheDocument();
-        expect(screen.getByText(/ByteChef cannot show it again/)).toBeInTheDocument();
-    });
-
     it('updates an existing app, clearing the description with an empty string', async () => {
         render(
             <AppDialog app={{description: 'old', id: '5', name: 'crm'} as never} onOpenChange={vi.fn()} open={true} />
@@ -300,152 +225,8 @@ describe('AppDialog', () => {
         expect(await screen.findByLabelText('Name')).toHaveValue('crm-renamed');
     });
 
-    it('shows the current visibility of the app to someone who may share it', () => {
-        render(<AppDialog app={sharedApp} canShare={true} onOpenChange={vi.fn()} open={true} />);
-
-        expect(screen.getByText('Visibility')).toBeInTheDocument();
-        expect(screen.getByRole('radio', {name: 'Shared with workspace'})).toBeChecked();
-        expect(screen.getByRole('radio', {name: 'Private'})).not.toBeChecked();
-        expect(screen.queryByRole('radio', {name: 'Specific people'})).not.toBeInTheDocument();
-    });
-
-    it('saves a visibility change through setAppVisibility, not through the app update', async () => {
-        render(<AppDialog app={sharedApp} canShare={true} onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.click(screen.getByRole('radio', {name: 'Private'}));
-        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-        await waitFor(() => {
-            expect(setAppVisibilityMutation.mutate).toHaveBeenCalledWith({
-                appId: '5',
-                visibility: 'PRIVATE',
-                workspaceId: '7',
-            });
-        });
-
-        expect(updateMutation.mutate).toHaveBeenCalledWith({
-            id: '5',
-            input: {description: '', name: 'crm', portalDiscoverable: false},
-        });
-    });
-
-    it('does not call setAppVisibility when the visibility is unchanged', async () => {
-        render(<AppDialog app={sharedApp} canShare={true} onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-        await waitFor(() => {
-            expect(updateMutation.mutate).toHaveBeenCalled();
-        });
-
-        expect(setAppVisibilityMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it('hides the visibility from someone who may not share the app', () => {
-        render(<AppDialog app={sharedApp} onOpenChange={vi.fn()} open={true} />);
-
-        expect(screen.queryByText('Visibility')).not.toBeInTheDocument();
-        expect(screen.queryByRole('radio', {name: 'Private'})).not.toBeInTheDocument();
-    });
-
-    it('offers no visibility when creating an app', () => {
-        render(<AppDialog canShare={true} onOpenChange={vi.fn()} open={true} />);
-
-        expect(screen.queryByText('Visibility')).not.toBeInTheDocument();
-    });
-
-    it('preselects Required for the first instance of a new app', () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        expect(screen.getByRole('combobox', {name: 'Sign-in'})).toHaveTextContent('Required');
-    });
-
-    it('does not allow creating an app until sign-in availability has answered', async () => {
-        hoisted.userAuthAvailabilityLoading = true;
-
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-
-        expect(screen.getByRole('button', {name: 'Create App'})).toBeDisabled();
-
-        fireEvent.submit(screen.getByRole('button', {name: 'Create App'}));
-
-        expect(createMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it('preselects None and explains why when sign-in is unavailable', async () => {
-        hoisted.userAuthAvailable = false;
-
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await waitFor(() => {
-            expect(screen.getByRole('combobox', {name: 'Sign-in'})).toHaveTextContent('None');
-        });
-
-        expect(screen.getByText(/Sign-in is unavailable/)).toBeInTheDocument();
-    });
-
-    it('sends None for the first instance when sign-in is unavailable', async () => {
-        hoisted.userAuthAvailable = false;
-
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await waitFor(() => {
-            expect(screen.getByRole('combobox', {name: 'Sign-in'})).toHaveTextContent('None');
-        });
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalledWith({
-                environmentId: '2',
-                input: {
-                    description: undefined,
-                    hostingTarget: 'VERCEL',
-                    name: 'crm-dashboard',
-                    portalDiscoverable: false,
-                    userAuthMode: 'NONE',
-                },
-                workspaceId: '7',
-            });
-        });
-    });
-
-    it('sends None when it is chosen for the first instance', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-        await userEvent.click(screen.getByRole('combobox', {name: 'Sign-in'}));
-        await userEvent.click(await screen.findByRole('option', {name: 'None'}));
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalledWith({
-                environmentId: '2',
-                input: {
-                    description: undefined,
-                    hostingTarget: 'VERCEL',
-                    name: 'crm-dashboard',
-                    portalDiscoverable: false,
-                    userAuthMode: 'NONE',
-                },
-                workspaceId: '7',
-            });
-        });
-    });
-
-    it('asks no sign-in mode when editing an app', () => {
-        render(
-            <AppDialog app={{description: 'old', id: '5', name: 'crm'} as never} onOpenChange={vi.fn()} open={true} />
-        );
-
-        expect(screen.queryByRole('combobox', {name: 'Sign-in'})).not.toBeInTheDocument();
-    });
-
     it('refuses an icon of another type or over 256 KB before uploading anything', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('icon.gif', 'image/gif')]}});
 
@@ -458,102 +239,6 @@ describe('AppDialog', () => {
         expect(await screen.findByText('The icon cannot be larger than 256 KB.')).toBeInTheDocument();
         expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
         expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('uploads the icon of a new app only after the app is created', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
-
-        expect(await screen.findByText('Selected: icon.png')).toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalled();
-        });
-
-        expect(fetchMock).not.toHaveBeenCalled();
-
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {app: {id: '5'}, id: '11'}, secretKey: 'abcdefghijklmnop'}},
-            undefined
-        );
-
-        await waitFor(() => {
-            expect(fetchMock).toHaveBeenCalledTimes(1);
-        });
-
-        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-
-        expect(url).toBe('/api/automation/internal/apps/5/icon');
-        expect(init.method).toBe('POST');
-        expect((init.body as FormData).get('file')).toBeInstanceOf(File);
-        expect(((init.body as FormData).get('file') as File).name).toBe('icon.png');
-        expect(await screen.findByDisplayValue('abcdefghijklmnop')).toBeInTheDocument();
-    });
-
-    it('keeps the new key on screen and says what happened when the icon upload fails after the create', async () => {
-        fetchMock.mockResolvedValue(
-            new Response(JSON.stringify({detail: 'The icon is not a supported image.'}), {status: 400})
-        );
-
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
-
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalled();
-        });
-
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {app: {id: '5'}, id: '11'}, secretKey: 'abcdefghijklmnop'}},
-            undefined
-        );
-
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            'The app was created, but its icon was not uploaded: The icon is not a supported image.'
-        );
-        expect(screen.getByDisplayValue('abcdefghijklmnop')).toBeInTheDocument();
-    });
-
-    it('closes after creating an app without a key and reports a failed icon upload in a toast', async () => {
-        fetchMock.mockResolvedValue(
-            new Response(JSON.stringify({detail: 'The icon is not a supported image.'}), {status: 400})
-        );
-
-        const onOpenChange = vi.fn();
-
-        render(<AppDialog onOpenChange={onOpenChange} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'requests');
-
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
-
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalled();
-        });
-
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {app: {id: '5'}, id: '11'}, secretKey: null}},
-            undefined
-        );
-
-        expect(onOpenChange).toHaveBeenCalledWith(false);
-
-        await waitFor(() => {
-            expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-                'The app was created, but its icon was not uploaded: The icon is not a supported image. Edit the app to upload it again.'
-            );
-        });
     });
 
     it('previews the current icon from the admin endpoint and removes it after the save', async () => {
@@ -618,7 +303,7 @@ describe('AppDialog', () => {
     });
 
     it('labels the App Portal switch above it like the other fields', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         const portalLabel = await screen.findByText('App Portal', {selector: 'label'});
         const portalSwitch = screen.getByRole('switch', {name: 'Show in App Portal'});
@@ -626,41 +311,15 @@ describe('AppDialog', () => {
         expect(portalLabel.compareDocumentPosition(portalSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('sends an existing category by id and the portal switch when creating an app', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
-
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
-        await userEvent.click(getCategoryInput());
-        await userEvent.click(await screen.findByText('Finance'));
-        await userEvent.click(screen.getByRole('switch', {name: 'Show in App Portal'}));
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
-
-        await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalledWith({
-                environmentId: '2',
-                input: {
-                    category: {id: '9'},
-                    description: undefined,
-                    hostingTarget: 'VERCEL',
-                    name: 'crm-dashboard',
-                    portalDiscoverable: true,
-                    userAuthMode: 'REQUIRED',
-                },
-                workspaceId: '7',
-            });
-        });
-    });
-
     it('sends a new category by name when one is typed', async () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
         await userEvent.type(getCategoryInput(), 'Operations');
         await userEvent.click(await screen.findByText('Create "Operations"'));
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalledWith(
+            expect(updateMutation.mutate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     input: expect.objectContaining({category: {name: 'Operations'}, portalDiscoverable: false}),
                 })
@@ -669,7 +328,7 @@ describe('AppDialog', () => {
     });
 
     it('hints when an app appears in the portal', () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         expect(screen.getByText(/only when it is ACTIVE and has an instance you can open/)).toBeInTheDocument();
     });
@@ -718,7 +377,7 @@ describe('AppDialog', () => {
     });
 
     it('previews a pending icon from an object URL and revokes it when the file changes and on unmount', async () => {
-        const {unmount} = render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        const {unmount} = render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('first.png')]}});
 
@@ -765,13 +424,13 @@ describe('AppDialog', () => {
     });
 
     it('loads the categories for an open dialog of someone who may manage apps', () => {
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         expect(lastCategoriesQueryCall()).toEqual([{workspaceId: '7'}, expect.objectContaining({enabled: true})]);
     });
 
     it('does not load the categories while the dialog is closed', () => {
-        render(<AppDialog app={sharedApp} triggerNode={<Button label="Edit" />} />);
+        render(<AppDialog app={existingApp} triggerNode={<Button label="Edit" />} />);
 
         expect(lastCategoriesQueryCall()[1]).toEqual(expect.objectContaining({enabled: false}));
     });
@@ -779,7 +438,7 @@ describe('AppDialog', () => {
     it('does not load the categories without a workspace id', () => {
         useWorkspaceStore.setState({currentWorkspaceId: undefined});
 
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={{description: '', id: '5', name: 'crm'} as never} onOpenChange={vi.fn()} open={true} />);
 
         const [variables, options] = lastCategoriesQueryCall();
 
@@ -790,7 +449,7 @@ describe('AppDialog', () => {
     it('does not load the categories for someone who may not manage apps', () => {
         hoisted.scopes = ['APP_VIEW'];
 
-        render(<AppDialog app={sharedApp} onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         expect(lastCategoriesQueryCall()[1]).toEqual(expect.objectContaining({enabled: false}));
     });
@@ -823,25 +482,21 @@ describe('AppDialog', () => {
     it('refreshes the categories after a save that created one by name', async () => {
         const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
 
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        await userEvent.type(screen.getByLabelText('Name'), 'crm-dashboard');
         await userEvent.type(getCategoryInput(), 'Operations');
         await userEvent.click(await screen.findByText('Create "Operations"'));
-        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-            expect(createMutation.mutate).toHaveBeenCalled();
+            expect(updateMutation.mutate).toHaveBeenCalled();
         });
 
-        const createVariables = createMutation.mutate.mock.calls[0][0];
+        const updateVariables = updateMutation.mutate.mock.calls[0][0];
 
         invalidateQueriesSpy.mockClear();
 
-        createMutation.triggerOnSuccess(
-            {createApp: {appInstance: {app: {id: '5'}, id: '11'}, secretKey: 'abcdefghijklmnop'}},
-            createVariables
-        );
+        updateMutation.triggerOnSuccess({}, updateVariables);
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['appCategories']});
 
@@ -880,7 +535,7 @@ describe('AppDialog', () => {
             document.querySelectorAll('img').forEach((image) => srcsRenderedAtRevoke.push(image.getAttribute('src')));
         });
 
-        render(<AppDialog onOpenChange={vi.fn()} open={true} />);
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
         fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('first.png')]}});
 
@@ -903,5 +558,53 @@ describe('AppDialog', () => {
 
         expect(srcsRenderedAtRevoke).not.toContain('blob:icon-2');
         expect(screen.queryByRole('img', {name: 'Selected icon'})).not.toBeInTheDocument();
+    });
+
+    it('creates an app in the project with where it runs', async () => {
+        const onCreated = vi.fn();
+
+        render(<AppDialog onCreated={onCreated} onOpenChange={vi.fn()} open={true} projectId="3" />);
+
+        expect(screen.getByText('New App')).toBeInTheDocument();
+        expect(screen.queryByText('Icon')).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByLabelText('Name'), 'Invoice approvals');
+        await userEvent.click(screen.getByRole('radio', {name: /Runs on its own host/}));
+        await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+        await waitFor(() => {
+            expect(createMutation.mutate).toHaveBeenCalledWith({
+                input: {description: '', kind: 'STANDALONE', name: 'Invoice approvals', portalDiscoverable: false},
+                projectId: '3',
+            });
+        });
+
+        createMutation.triggerOnSuccess(
+            {createApp: {id: '5', kind: 'STANDALONE', name: 'Invoice approvals', projectId: '3'}},
+            {input: {}, projectId: '3'}
+        );
+
+        await waitFor(() => {
+            expect(onCreated).toHaveBeenCalledWith({
+                id: '5',
+                kind: 'STANDALONE',
+                name: 'Invoice approvals',
+                projectId: '3',
+            });
+        });
+    });
+
+    it('creates an app ByteChef runs unless told otherwise', async () => {
+        render(<AppDialog onOpenChange={vi.fn()} open={true} projectId="3" />);
+
+        await userEvent.type(screen.getByLabelText('Name'), 'Requests');
+        await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+        await waitFor(() => {
+            expect(createMutation.mutate).toHaveBeenCalledWith({
+                input: {description: '', kind: 'BYTECHEF', name: 'Requests', portalDiscoverable: false},
+                projectId: '3',
+            });
+        });
     });
 });

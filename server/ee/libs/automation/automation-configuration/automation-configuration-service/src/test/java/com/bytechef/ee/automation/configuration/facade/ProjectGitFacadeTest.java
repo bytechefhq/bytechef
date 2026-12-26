@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -31,6 +32,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.domain.ProjectGitConfiguration;
+import com.bytechef.ee.automation.configuration.dto.ProjectPullResultDTO;
 import com.bytechef.ee.automation.configuration.service.ProjectGitConfigurationService;
 import com.bytechef.ee.automation.configuration.service.ProjectGitService;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
@@ -92,9 +94,21 @@ class ProjectGitFacadeTest {
     void testPullKeepsTheProjectADraftWhileItsContentIsNotPublishable() {
         when(projectContentContributor.isProjectContentPublishable(PROJECT_ID)).thenReturn(false);
 
-        projectGitFacade.pullProjectFromGit(PROJECT_ID);
+        ProjectPullResultDTO unnamedResult = projectGitFacade.pullProjectFromGit(PROJECT_ID);
 
-        verify(projectContentContributor).pullProjectContent(eq(PROJECT_ID), anyMap());
+        assertThat(unnamedResult.published()).isFalse();
+        assertThat(unnamedResult.publishBlockers())
+            .containsExactly("The content in agents/ is not ready to be published");
+
+        when(projectContentContributor.getProjectContentPublishBlockers(PROJECT_ID))
+            .thenReturn(List.of("App 'Requests': The needs changed since the app was accepted"));
+
+        ProjectPullResultDTO namedResult = projectGitFacade.pullProjectFromGit(PROJECT_ID);
+
+        assertThat(namedResult.publishBlockers())
+            .containsExactly("App 'Requests': The needs changed since the app was accepted");
+
+        verify(projectContentContributor, times(2)).pullProjectContent(eq(PROJECT_ID), anyMap());
         verify(projectFacade, never()).publishProject(anyLong(), anyString(), anyBoolean());
     }
 
@@ -102,7 +116,10 @@ class ProjectGitFacadeTest {
     void testPullPublishesPublishableContent() {
         when(projectContentContributor.isProjectContentPublishable(PROJECT_ID)).thenReturn(true);
 
-        projectGitFacade.pullProjectFromGit(PROJECT_ID);
+        ProjectPullResultDTO projectPullResultDTO = projectGitFacade.pullProjectFromGit(PROJECT_ID);
+
+        assertThat(projectPullResultDTO.published()).isTrue();
+        assertThat(projectPullResultDTO.publishBlockers()).isEmpty();
 
         verify(projectFacade).publishProject(eq(PROJECT_ID), anyString(), eq(false));
     }

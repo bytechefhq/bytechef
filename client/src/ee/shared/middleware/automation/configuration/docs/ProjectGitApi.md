@@ -215,7 +215,7 @@ No authorization required
 
 ## pullProjectFromGit
 
-> pullProjectFromGit(id)
+> ProjectPullResult pullProjectFromGit(id)
 
 Pulls project from git repository.
 
@@ -260,7 +260,7 @@ example().catch(console.error);
 
 ### Return type
 
-`void` (Empty response body)
+[**ProjectPullResult**](ProjectPullResult.md)
 
 ### Authorization
 
@@ -269,13 +269,13 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
-- **Accept**: Not defined
+- **Accept**: `application/json`
 
 
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-| **204** | Successful operation. |  -  |
+| **200** | What the pull did with the project. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 

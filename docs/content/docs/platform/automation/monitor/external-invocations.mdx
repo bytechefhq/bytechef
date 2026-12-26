@@ -1,36 +1,39 @@
 ---
 title: "External Invocations"
-description: "A log of the calls made from outside ByteChef through your MCP servers and A2A servers: which tool or skill ran, how it ended, and how long it took."
+description: "A log of the calls made from outside ByteChef through your MCP servers, A2A servers and apps: what ran, how it ended, and how long it took."
 ee: true
 ---
 
-When an AI client calls a tool on one of your [MCP servers](/platform/automation/deploy/mcp-servers),
-or another agent calls a skill on one of your [A2A servers](/platform/automation/deploy/a2a-servers),
-ByteChef records the call. **External Invocations** lists those records, so you can see which tools and
-skills are being used, which ones fail, and how long they take. Open it from **External Invocations** in the left
+ByteChef records a call when an AI client calls a tool on one of your
+[MCP servers](/platform/automation/deploy/mcp-servers), when another agent calls a skill on one of your
+[A2A servers](/platform/automation/deploy/a2a-servers), and when one of your
+[apps](/platform/automation/deploy/apps) calls ByteChef. **External Invocations** lists those records, so you can
+see what is being used, which calls fail, and how long they take. Open it from **External Invocations** in the left
 sidebar, next to **Workflow Executions**.
 
 The page is available on Enterprise Edition only.
 
 <Callout type="info">
-    A record holds the identity and outcome of a call only: which tool or skill ran, through which
-    server, how it ended, and how long it took. The input parameters and the output are never stored.
+    A record holds the identity and outcome of a call only: what ran, through which
+    server or for which app, how it ended, and how long it took. The input parameters and the output are never stored.
 </Callout>
 
 ## What is recorded
 
-A record is written for every call that comes in through one of two sources:
+A record is written for every call that comes in through one of three sources:
 
 | Source | Calls recorded |
 |---|---|
 | **MCP** | Tool calls an AI client makes through an MCP server in the workspace: **component tools**, a component action exposed as a tool such as Slack's **Send Message**, and **workflow tools**, a project workflow exposed as a tool. |
 | **A2A** | Skill calls another agent makes through an A2A server in the workspace. Each skill runs a project workflow. |
+| **App** | Calls an [app](/platform/automation/deploy/apps) makes through ByteChef: component actions and tools, proxied HTTP requests, workflows, API collection endpoints and data table operations. |
 
 The call is recorded whether it succeeds or fails. A call to a tool, a skill or a server that is turned
-off is rejected before it runs and is not recorded.
+off is rejected before it runs and is not recorded. When an app calls an action, a tool or a workflow it may not
+use, that call is rejected and not recorded either. A data table call that is refused is recorded as an `ERROR`.
 
-For a workflow tool or an A2A skill, the record also carries the id of the workflow execution the call
-started, so you can find the run in [Workflow Executions](/platform/automation/monitor/workflow-executions).
+For a workflow tool, an A2A skill or a workflow an app starts, the record also carries the id of the workflow
+execution the call started, so you can find the run in [Workflow Executions](/platform/automation/monitor/workflow-executions).
 
 Calls to the [management MCP server](/platform/settings/mcp-server), such as `listProjects` or
 `buildWorkflow`, are not recorded.
@@ -49,14 +52,14 @@ Each call is one row, newest first:
 | Column | What it shows |
 |---|---|
 | **Status** | How the call ended, for example `SUCCESS`, `ERROR` or `TIMEOUT`. |
-| **Name** | The tool name the AI client called, or the name of the A2A skill. |
-| **Type** | What was called: a **Component tool** or a **Workflow tool** through MCP, or a **Skill** through A2A. |
-| **Source** | Where the call came in: **MCP** or **A2A**. |
-| **Server** | The MCP server or the A2A server the call came through. |
-| **Target** | What ran: the component and operation of a component tool, such as `slack / sendMessage`, or the name of the workflow a workflow tool or a skill ran. |
+| **Name** | The tool name the AI client called, or the name of the A2A skill. For an app, the name of what it called, such as the workflow, the API endpoint or the data table. |
+| **Type** | What was called: a **Component tool** or a **Workflow tool** through MCP, or a **Skill** through A2A. For an app: an **Action**, a **Component tool**, an **HTTP proxy** request, a **Workflow tool** (a workflow or an API endpoint) or a **Data table** operation. |
+| **Source** | Where the call came in: **MCP**, **A2A** or **App**. For an app, the kind of call follows in brackets, such as **App (Workflow)**. |
+| **Server** | The MCP server or the A2A server the call came through. App calls have no server. |
+| **Target** | What ran: the component and operation of a component tool, such as `slack / sendMessage`, or the name of the workflow a workflow tool, a skill or an app ran. For a data table call, the operation. A call to an API endpoint shows only `Workflow`. |
 | **Duration** | How long the call took, in milliseconds. |
 | **Date** | When the call was made. |
-| **Actions** | **View** opens the workflow run a workflow tool or skill started, with the input and output of each step. **Stop** stops that run while it is still going: the call ended with `TIMEOUT`, `APPROVAL_REQUIRED` or `SUSPENDED`. Both are unavailable for component tool calls, which start no workflow run. |
+| **Actions** | **View** opens the workflow run that a workflow tool, a skill or an app started, with the input and output of each step. **Stop** stops that run while it is still going: the call ended with `TIMEOUT`, `APPROVAL_REQUIRED` or `SUSPENDED`. Both are unavailable for calls whose record has no workflow run, such as component tools and the other app calls. |
 
 The list shows 50 rows per page. Click the refresh button in the page header to load the latest
 calls.
@@ -74,28 +77,34 @@ the call returned:
 | `APPROVAL_REQUIRED` | Paused at an approval step and waits for a person to decide. |
 | `SUSPENDED` | Paused at a step such as a delay and continues on its own later. |
 
+An app can start a workflow without waiting for it to finish. A workflow an app starts is recorded as `ERROR` when the
+run failed and as `APPROVAL_REQUIRED` when it waits for an approval. In every other case it is recorded as `SUCCESS`,
+also when the run was still going when the call returned. Open the run with **View** to see how it ended.
+
 ## Filter invocations
 
 | Filter | Narrows the list to |
 |---|---|
-| **Source** | Calls that came in through one source: **MCP Servers** or **A2A Servers**. |
+| **Source** | Calls that came in through one source: **MCP Servers**, **A2A Servers**, or one kind of app call, such as **App (Action)** or **App (Workflow)**. |
 | **Status** | Calls that ended one way: Success, Error, Connection required, Timeout, Approval required, Approval denied or Suspended. |
 | **MCP Server** | Calls made through one MCP server. The filter appears when the workspace has at least one MCP server. |
 | **A2A Server** | Calls made through one A2A server. The filter appears when the workspace has at least one A2A server. |
+| **App** | Calls made by one app. The filter appears when the workspace has at least one app. |
 | **Start date** / **End date** | Calls made within a date range. |
 
 ## Scope
 
 The list is scoped to the current workspace and the current
 [environment](/platform/automation/deploy/environments). Switching either one in the left sidebar
-reloads the list and clears the filters. A call made through a server in Production does not appear
+reloads the list and clears the filters. A call made in Production does not appear
 while you are looking at Development.
 
 ## Who can see it
 
 Organization admins see every workspace's invocations. Other users see a workspace's invocations when
 their [workspace role](/platform/automation/settings/users) lets them view workflows, which the
-built-in Viewer, Editor and Admin roles all do. Connected users of an embedded integration cannot read
+built-in Viewer, Editor and Admin roles all do. To see the calls of an app, they also need permission to view apps in that
+environment, and access to the app and its project. Connected users of an embedded integration cannot read
 the log.
 
 ## Retention
@@ -113,5 +122,6 @@ the others.
 - [MCP Servers](/platform/automation/deploy/mcp-servers) - expose component actions and workflows as
   tools to AI clients.
 - [A2A Servers](/platform/automation/deploy/a2a-servers) - expose workflows as skills to other agents.
+- [Apps](/platform/automation/deploy/apps) - build apps that call actions, workflows, APIs and data tables.
 - [Workflow Executions](/platform/automation/monitor/workflow-executions) - the runs started when an
-  AI client calls a workflow tool or an agent calls a skill.
+  AI client calls a workflow tool, an agent calls a skill or an app starts a workflow.

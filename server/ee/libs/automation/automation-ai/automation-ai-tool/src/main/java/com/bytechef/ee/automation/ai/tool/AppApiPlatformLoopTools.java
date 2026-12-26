@@ -80,7 +80,6 @@ public class AppApiPlatformLoopTools {
     private static final String API_PLATFORM_COMPONENT_NAME = "apiPlatform";
     private static final String API_PLATFORM_TRIGGER_TYPE = "apiPlatform/v1/newApiRequest";
     private static final String APP_API_URL_PREFIX = "/api/app/v1/api/v";
-    private static final String BIND_COMMAND = "bytechef automation app bind api-collection --api-collection-id %d";
     private static final String COLUMN_TYPES = Arrays.stream(ColumnType.values())
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
@@ -122,11 +121,13 @@ public class AppApiPlatformLoopTools {
 
     @Tool(
         description = "Create a DEVELOPMENT API collection: a project's published version served as REST under " +
-            "contextPath, and enable it. Add endpoints with createAppApiEndpoint. The result carries bindCommand, " +
-            "the bytechef CLI command that binds the collection to an app; an app calls an endpoint at " +
+            "contextPath, and enable it. Add endpoints with createAppApiEndpoint. An app's API " +
+            "collection need names the endpoints it may call, such as getOrders. Once "
+            + AppLoopTools.ACCEPT_AND_FILL_NEEDS +
+            ", it calls an endpoint at " +
             "/api/app/v1/api/v{collectionVersion}/{contextPath}/{path}. Create one per app area, not one per " +
             "change. When the result says arming failed, the collection is saved but disabled: do not create it " +
-            "again; keep adding endpoints, run bindCommand, and tell the user that a person holding " +
+            "again; keep adding endpoints and tell the user that a person holding " +
             "DEPLOYMENT_EDIT must enable it.")
     public ApiCollectionResult createAppApiCollection(
         @ToolParam(description = "The id of the project whose workflows serve the endpoints") long projectId,
@@ -197,18 +198,19 @@ public class AppApiPlatformLoopTools {
             return new ApiCollectionResult(
                 STATUS_ARMING_FAILED,
                 ("arming failed: %s. Collection %d is saved and its deployment disabled; do not create it again. " +
-                    "Keep adding endpoints with createAppApiEndpoint and bind the collection with bindCommand; a " +
+                    "Keep adding endpoints with createAppApiEndpoint; an app gets the collection once " +
+                    AppLoopTools.ACCEPT_AND_FILL_NEEDS + ". A " +
                     "user who holds DEPLOYMENT_EDIT must enable it, and calls answer 409 until then.").formatted(
                         reason, apiCollectionId),
-                apiCollectionId, apiCollectionDTO.contextPath(), apiCollectionDTO.collectionVersion(),
-                BIND_COMMAND.formatted(apiCollectionId));
+                apiCollectionId, apiCollectionDTO.contextPath(), apiCollectionDTO.collectionVersion());
         }
 
         return new ApiCollectionResult(
             STATUS_DEPLOYED,
-            "Created and enabled. Add endpoints with createAppApiEndpoint, then bind the collection with bindCommand.",
-            apiCollectionId, apiCollectionDTO.contextPath(), apiCollectionDTO.collectionVersion(),
-            BIND_COMMAND.formatted(apiCollectionId));
+            "Created and enabled. Add endpoints with createAppApiEndpoint and name them as the endpoints of the " +
+                "app's API collection need; the app gets the collection once " + AppLoopTools.ACCEPT_AND_FILL_NEEDS
+                + ".",
+            apiCollectionId, apiCollectionDTO.contextPath(), apiCollectionDTO.collectionVersion());
     }
 
     @Tool(
@@ -331,7 +333,9 @@ public class AppApiPlatformLoopTools {
         }
 
         return new ApiEndpointResult(
-            STATUS_DEPLOYED, "Created and enabled. An app bound to the collection calls it at url.",
+            STATUS_DEPLOYED,
+            "Created and enabled. An app calls it at url when its API collection need names the endpoint and is " +
+                "filled with this collection.",
             apiCollectionEndpointId, true, url, List.of());
     }
 
@@ -414,7 +418,7 @@ public class AppApiPlatformLoopTools {
 
     @Tool(
         description = "List the DEVELOPMENT API collections of the workspace, optionally of one project, with their " +
-            "endpoints (method, path, workflowUuid, enabled, url) and bindCommand.")
+            "endpoints (method, path, workflowUuid, enabled, url).")
     public ApiCollectionListResult listAppApiCollections(
         @ToolParam(required = false, description = "Only collections of this project") @Nullable Long projectId,
         ToolContext toolContext) {
@@ -727,15 +731,15 @@ public class AppApiPlatformLoopTools {
         return new ApiCollectionSummary(
             apiCollectionId, apiCollectionDTO.name(), apiCollectionDTO.projectId(), apiCollectionDTO.projectVersion(),
             apiCollectionDTO.contextPath(), apiCollectionDTO.collectionVersion(), apiCollectionDTO.enabled(),
-            BIND_COMMAND.formatted(apiCollectionId), apiEndpointSummaries);
+            apiEndpointSummaries);
     }
 
     public record ApiCollectionResult(
         String status, @Nullable String message, @Nullable Long apiCollectionId, @Nullable String contextPath,
-        @Nullable Integer collectionVersion, @Nullable String bindCommand) {
+        @Nullable Integer collectionVersion) {
 
         static ApiCollectionResult refused(@Nullable String message) {
-            return new ApiCollectionResult(STATUS_REFUSED, message, null, null, null, null);
+            return new ApiCollectionResult(STATUS_REFUSED, message, null, null, null);
         }
     }
 
@@ -746,7 +750,7 @@ public class AppApiPlatformLoopTools {
     @SuppressFBWarnings("EI")
     public record ApiCollectionSummary(
         long apiCollectionId, String name, long projectId, int projectVersion, String contextPath,
-        int collectionVersion, boolean enabled, String bindCommand, List<ApiEndpointSummary> endpoints) {
+        int collectionVersion, boolean enabled, List<ApiEndpointSummary> endpoints) {
     }
 
     @SuppressFBWarnings("EI")

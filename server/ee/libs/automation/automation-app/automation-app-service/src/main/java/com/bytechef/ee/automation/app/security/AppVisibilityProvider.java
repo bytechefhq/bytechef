@@ -7,8 +7,11 @@
 
 package com.bytechef.ee.automation.app.security;
 
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.security.ResourceVisibilityProvider;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -16,8 +19,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * Reads an App's visibility and creator straight from its row; an unknown id resolves to no record, which callers treat
- * as not visible.
+ * Reads an App's visibility and creator from its project; an unknown id resolves to no record, which callers treat as
+ * not visible.
  *
  * @version ee
  *
@@ -28,10 +31,12 @@ import org.springframework.stereotype.Component;
 public class AppVisibilityProvider implements ResourceVisibilityProvider {
 
     private final AppService appService;
+    private final ProjectService projectService;
 
     @SuppressFBWarnings("EI")
-    public AppVisibilityProvider(AppService appService) {
+    public AppVisibilityProvider(AppService appService, ProjectService projectService) {
         this.appService = appService;
+        this.projectService = projectService;
     }
 
     @Override
@@ -40,8 +45,15 @@ public class AppVisibilityProvider implements ResourceVisibilityProvider {
     }
 
     @Override
+    public String visibilityResourceType() {
+        return ProjectVisibilityFilter.PROJECT;
+    }
+
+    @Override
     public Optional<VisibilityRecord> fetchVisibility(long id) {
         return appService.fetchApp(id)
-            .map(app -> new VisibilityRecord(app.getId(), app.getVisibility(), app.getCreatedBy()));
+            .map(App::getProjectId)
+            .flatMap(projectService::fetchProject)
+            .map(ProjectVisibilityFilter::toVisibilityRecord);
     }
 }

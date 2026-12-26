@@ -37,6 +37,7 @@ import com.bytechef.component.definition.Context.Http.Executor;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.vercel.util.VercelUtils;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -93,6 +94,8 @@ public class VercelCreateDeploymentAction {
                         string("errorMessage"))))
         .perform(VercelCreateDeploymentAction::perform);
 
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
     private VercelCreateDeploymentAction() {
     }
 
@@ -130,7 +133,9 @@ public class VercelCreateDeploymentAction {
 
         Map<String, Object> response = executor
             .body(Http.Body.of(body))
-            .configuration(Http.responseType(Http.ResponseType.JSON))
+            .configuration(
+                Http.responseType(Http.ResponseType.JSON)
+                    .requestTimeout(REQUEST_TIMEOUT))
             .execute()
             .getBody(new TypeReference<>() {});
 

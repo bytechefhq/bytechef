@@ -4,10 +4,11 @@ mutation updateAppStatus($id: ID!, $status: AppStatus!) {
         uuid
         name
         description
+        projectId
         workspaceId
+        kind
         ownerUserId
         status
-        visibility
         instances {
             id
             uuid
@@ -21,7 +22,10 @@ mutation updateAppStatus($id: ID!, $status: AppStatus!) {
             environmentId
             name
             ownerUserId
-            status
+            projectDeploymentId
+            enabled
+            inVersion
+            projectVersion
             visibility
             hostingTarget
             url
@@ -34,14 +38,6 @@ mutation updateAppStatus($id: ID!, $status: AppStatus!) {
             lastModifiedBy
             lastModifiedDate
             version
-        }
-        foreignInstances {
-            id
-            name
-            workspaceId
-            environmentId
-            status
-            currentAppDeploymentId
         }
         createdBy
         createdDate

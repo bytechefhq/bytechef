@@ -36,7 +36,7 @@ const ProjectDeploymentsEmptyState = ({
 
     const {captureEmptyStateAction} = useAnalytics();
     const environmentScopeNote = useEnvironmentScopeNote();
-    const {isLoading, journey} = useAutomationJourney();
+    const {isLoading, journey} = useAutomationJourney({countApps: true});
 
     if (isLoading) {
         return <PageLoader loading />;
@@ -77,7 +77,11 @@ const ProjectDeploymentsEmptyState = ({
                 actions={
                     <ProjectsStepButton
                         nextProject={journey?.nextProject}
-                        onClick={() => captureAction(journey?.nextProject ? 'open_project' : 'go_to_projects')}
+                        onClick={() =>
+                            captureAction(
+                                journey?.nextProject?.projectWorkflowIds?.length ? 'open_project' : 'go_to_projects'
+                            )
+                        }
                     />
                 }
                 description={getPublishDescription(journey?.nextProject)}

@@ -8,8 +8,8 @@
 package com.bytechef.ee.automation.app.dto;
 
 import com.bytechef.ee.automation.app.domain.AppDataTable;
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;

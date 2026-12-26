@@ -1,0 +1,18 @@
+query appConfirmedNeeds($appInstanceId: ID!) {
+    appConfirmedNeeds(appInstanceId: $appInstanceId) {
+        ...AppConfirmedNeedsFields
+    }
+}
+
+fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
+    appInstanceId
+    needs {
+        kind
+        key
+        needHash
+        need
+        coveredByOtherRow
+        fillingId
+        usedByLiveVersion
+    }
+}

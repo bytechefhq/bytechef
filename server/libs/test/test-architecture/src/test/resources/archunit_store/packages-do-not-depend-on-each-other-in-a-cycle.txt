@@ -84,10 +84,6 @@ Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.service,
 Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.skill, which leads back to it
 Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.toolsearch, which leads back to it
 Package com.bytechef.ee.ai.hub.toolsearch uses package com.bytechef.ee.ai.hub.tool, which leads back to it
-Package com.bytechef.ee.automation.app.security uses package com.bytechef.ee.automation.app.service, which leads back to it
-Package com.bytechef.ee.automation.app.service uses package com.bytechef.ee.automation.app.workflow, which leads back to it
-Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.security, which leads back to it
-Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.service, which leads back to it
 Package com.bytechef.ee.automation.configuration.facade uses package com.bytechef.ee.automation.configuration.service, which leads back to it
 Package com.bytechef.ee.automation.configuration.service uses package com.bytechef.ee.automation.configuration.facade, which leads back to it
 Package com.bytechef.ee.embedded.ai.mcp.facade uses package com.bytechef.ee.embedded.configuration.facade, which leads back to it

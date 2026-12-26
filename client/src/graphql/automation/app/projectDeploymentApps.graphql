@@ -1,0 +1,50 @@
+query projectDeploymentApps($projectDeploymentId: ID!) {
+    projectDeploymentApps(projectDeploymentId: $projectDeploymentId) {
+        id
+        app {
+            id
+            name
+            status
+        }
+        workspaceId
+        environmentId
+        name
+        projectDeploymentId
+        enabled
+        inVersion
+        projectVersion
+        visibility
+        hostingTarget
+        url
+        secretKeyHint
+        secretKeyLastUsedDate
+        userAuthMode
+        deploymentConnectionId
+        deploymentProviderAvailable
+        currentDeployment {
+            ...AppReleaseFields
+        }
+        deployments(limit: 1) {
+            ...AppReleaseFields
+        }
+    }
+}
+
+fragment AppReleaseFields on AppDeployment {
+    id
+    appVersion {
+        id
+        projectVersion
+        gitRef
+        gitCommitSha
+    }
+    provider
+    url
+    status
+    errorMessage
+    current
+    gitCommitSha
+    createdBy
+    createdDate
+    finishedDate
+}

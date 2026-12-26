@@ -1,5 +1,6 @@
+import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import {Project, ProjectDeployment} from '@/shared/middleware/automation/configuration';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {createContext, useContext} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -17,6 +18,8 @@ const hoisted = vi.hoisted(() => ({
     agentDeployments: [] as {agentId: string; agentTitle: string; id: string; workflows: {workflowId: string}[]}[],
     agentListPropsMock: vi.fn(),
     agents: [] as {id: string; projectId: string; projectWorkflowUuid: string}[],
+    appInstances: [] as {id: string}[],
+    appsEnabled: false,
     dataSyncDeploymentListPropsMock: vi.fn(),
     dataSyncDeployments: [] as {dataSyncId: string; dataSyncTitle: string; id: string; workflowId: string}[],
     dataSyncs: [] as {id: string; projectId: string; projectWorkflowUuid: string}[],
@@ -59,6 +62,17 @@ vi.mock('@/components/ui/tabs', () => ({
 
 vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
     default: () => ({agents: hoisted.agents}),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
+    default: () => ({appInstances: hoisted.appInstances, appsEnabled: hoisted.appsEnabled}),
+}));
+
+vi.mock('@/pages/automation/apps/components/ProjectDeploymentApps', () => ({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    default: ({projectDeployment}: any) => (
+        <div data-testid="app-list">{`${projectDeployment.id} ${projectDeployment.enabled ? 'on' : 'off'}`}</div>
+    ),
 }));
 
 vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
@@ -139,6 +153,8 @@ describe('ProjectDeploymentList', () => {
             {agentId: '2', agentTitle: 'Elsewhere Bot', id: '51', workflows: [{workflowId: 'other-workflow'}]},
         ];
         hoisted.agents = [];
+        hoisted.appInstances = [];
+        hoisted.appsEnabled = false;
         hoisted.dataSyncDeployments = [];
         hoisted.dataSyncs = [];
         hoisted.agentListPropsMock.mockReset();
@@ -245,5 +261,30 @@ describe('ProjectDeploymentList', () => {
                 dataSyncDeployments: [expect.objectContaining({dataSyncId: '1'})],
             })
         );
+    });
+
+    it('shows an Apps tab with the apps of the deployment to a member who may see them', async () => {
+        const user = userEvent.setup();
+
+        hoisted.appInstances = [{id: '11'}, {id: '12'}];
+        hoisted.appsEnabled = true;
+
+        renderList();
+
+        expect(screen.getByTestId('tabs-trigger-apps')).toHaveTextContent('Apps (2)');
+
+        await user.click(screen.getByTestId('tabs-trigger-apps'));
+
+        expect(screen.getByTestId('app-list')).toHaveTextContent('50 on');
+
+        act(() => useProjectDeploymentsEnabledStore.getState().setProjectDeploymentEnabled(50, false));
+
+        expect(screen.getByTestId('app-list')).toHaveTextContent('50 off');
+    });
+
+    it('shows no Apps tab to a member who may not see apps', () => {
+        renderList();
+
+        expect(screen.queryByTestId('tabs-trigger-apps')).not.toBeInTheDocument();
     });
 });

@@ -12,12 +12,14 @@
             <column name="app_id" type="BIGINT">
                 <constraints nullable="false"/>
             </column>
-            <column name="name" type="VARCHAR(256)">
+            <column name="project_version" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="needs" type="TEXT">
                 <constraints nullable="false"/>
             </column>
             <column name="git_ref" type="VARCHAR(256)"/>
             <column name="git_commit_sha" type="VARCHAR(64)"/>
-            <column name="description" type="TEXT"/>
             <column name="created_by" type="VARCHAR(50)">
                 <constraints nullable="false"/>
             </column>
@@ -29,8 +31,8 @@
             </column>
         </createTable>
 
-        <addUniqueConstraint tableName="app_version" columnNames="app_id, name"
-            constraintName="uk_app_version_app_name"/>
+        <addUniqueConstraint tableName="app_version" columnNames="app_id, project_version"
+            constraintName="uk_app_version_app_project_version"/>
 
         <addForeignKeyConstraint
             baseTableName="app_version"
@@ -55,6 +57,7 @@
             </column>
             <column name="provider_deployment_id" type="VARCHAR(256)"/>
             <column name="url" type="VARCHAR(2048)"/>
+            <column name="git_commit_sha" type="VARCHAR(64)"/>
             <column name="status" type="INT">
                 <constraints nullable="false"/>
             </column>
@@ -66,6 +69,7 @@
             <column name="created_date" type="TIMESTAMP">
                 <constraints nullable="false"/>
             </column>
+            <column name="started_date" type="TIMESTAMP"/>
             <column name="finished_date" type="TIMESTAMP"/>
             <column name="version" type="INT" defaultValueNumeric="0">
                 <constraints nullable="false"/>
@@ -84,7 +88,8 @@
             baseColumnNames="app_version_id"
             constraintName="fk_app_deployment_app_version"
             referencedTableName="app_version"
-            referencedColumnNames="id"/>
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
 
         <createIndex tableName="app_deployment" indexName="idx_app_deployment_app_instance">
             <column name="app_instance_id"/>

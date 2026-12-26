@@ -15,7 +15,6 @@ export type EnvironmentPromotionPreviewQueryVariables = Exact<{
   sourceEnvironmentId: string | number;
   sourceId: string | number;
   targetEnvironmentId: string | number;
-  parameters?: Array<Types.PromotionParameterInput> | Types.PromotionParameterInput | null | undefined;
 }>;
 
 
@@ -731,34 +730,21 @@ export type WorkspaceChatAgentsQueryVariables = Exact<{
 
 export type WorkspaceChatAgentsQuery = { workspaceChatAgents: Array<{ agentName: string, agentTitle: string, aiAgentId: string, projectDeploymentId: string, workflowExecutionId: string, workflowLabel: string }> };
 
-export type AcceptByteChefAppSourceMutationVariables = Exact<{
+export type AcceptAppDraftMutationVariables = Exact<{
   appId: string | number;
-  sha256: string;
+  sourceSha256?: string | null | undefined;
+  needsSha256: string;
 }>;
 
 
-export type AcceptByteChefAppSourceMutation = { acceptByteChefAppSource: boolean };
+export type AcceptAppDraftMutation = { acceptAppDraft: { appId: string, accepted: boolean, needsAccepted: boolean, sourceAccepted: boolean } };
 
 export type AppQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type AppQuery = { app: { id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
-
-export type AppApiCollectionsQueryVariables = Exact<{
-  appInstanceId: string | number;
-}>;
-
-
-export type AppApiCollectionsQuery = { appApiCollections: Array<{ id: string, appInstanceId: string, apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string | null, projectName: string | null, available: boolean, projectDeploymentId: string | null, projectVersion: number | null }> };
-
-export type AppBindableApiCollectionsQueryVariables = Exact<{
-  appInstanceId: string | number;
-}>;
-
-
-export type AppBindableApiCollectionsQuery = { appBindableApiCollections: Array<{ apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string, projectName: string | null, available: boolean }> };
+export type AppQuery = { app: { id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, projectId: string, workspaceId: string, kind: Types.AppKind, ownerUserId: string, status: Types.AppStatus, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> } };
 
 export type AppBindableConnectionsQueryVariables = Exact<{
   appInstanceId: string | number;
@@ -766,20 +752,6 @@ export type AppBindableConnectionsQueryVariables = Exact<{
 
 
 export type AppBindableConnectionsQuery = { appBindableConnections: Array<{ id: string, name: string, componentName: string, connectionVersion: number, componentVersion: number }> };
-
-export type AppBindableWorkflowsQueryVariables = Exact<{
-  appInstanceId: string | number;
-}>;
-
-
-export type AppBindableWorkflowsQuery = { appBindableWorkflows: Array<{ projectDeploymentId: string, projectDeploymentName: string, projectName: string, workflowUuid: string, workflowName: string, description: string | null }> };
-
-export type AppBindingsQueryVariables = Exact<{
-  appInstanceId: string | number;
-}>;
-
-
-export type AppBindingsQuery = { appBindings: Array<{ id: string, appInstanceId: string, bindingKey: string, connectionId: string, connectionName: string, componentName: string, connectionVersion: number, componentVersion: number | null, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }> };
 
 export type AppCategoriesQueryVariables = Exact<{
   workspaceId: string | number;
@@ -796,27 +768,30 @@ export type AppComponentOperationsQueryVariables = Exact<{
 
 export type AppComponentOperationsQuery = { appComponentOperations: { actionNames: Array<string>, toolNames: Array<string> } };
 
-export type AppDataTablesQueryVariables = Exact<{
+export type AppConfirmedNeedsQueryVariables = Exact<{
   appInstanceId: string | number;
 }>;
 
 
-export type AppDataTablesQuery = { appDataTables: Array<{ key: string, dataTableId: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }> };
+export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
 
-export type AppDeploymentsQueryVariables = Exact<{
-  appInstanceId: string | number;
-  limit?: number | null | undefined;
+export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> };
+
+export type AppDraftQueryVariables = Exact<{
+  appId: string | number;
 }>;
 
 
-export type AppDeploymentsQuery = { appDeployments: Array<{ id: string, appInstanceId: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, name: string, gitCommitSha: string | null } }> };
+export type AppDraftQuery = { appDraft: { appId: string, kind: Types.AppKind, accepted: boolean, acceptedDate: string | null, needsSha256: string, needsAccepted: boolean, sourceSha256: string | null, sourceAccepted: boolean, acceptedSourceSha256: string | null, gitRef: string | null, gitCommitSha: string | null, acceptedGitRef: string | null, acceptedGitCommitSha: string | null, needs: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> }, acceptedNeeds: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null } };
+
+export type AppNeedsFieldsFragment = { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> };
 
 export type AppInstanceQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type AppInstanceQuery = { appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+export type AppInstanceQuery = { appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
 
 export type AppInstanceConfigurationQueryVariables = Exact<{
   id: string | number;
@@ -832,13 +807,6 @@ export type AppInstanceDeploymentSettingsQueryVariables = Exact<{
 
 export type AppInstanceDeploymentSettingsQuery = { appInstance: { id: string, environmentId: string, hostingTarget: Types.AppHostingTarget, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, deploymentSettings: any } };
 
-export type AppInstanceDeploymentSummaryQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type AppInstanceDeploymentSummaryQuery = { appInstance: { id: string, currentDeployment: { id: string, status: Types.AppDeploymentStatus, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, name: string } } | null, deployments: Array<{ id: string, status: Types.AppDeploymentStatus, createdDate: string | null, finishedDate: string | null }> } };
-
 export type AppInstanceGrantsQueryVariables = Exact<{
   workspaceId: string | number;
   appInstanceId: string | number;
@@ -847,58 +815,30 @@ export type AppInstanceGrantsQueryVariables = Exact<{
 
 export type AppInstanceGrantsQuery = { appInstanceGrants: Array<any> };
 
-export type AppInstancePromotionSourceQueryVariables = Exact<{
+export type AppMissingNeedsQueryVariables = Exact<{
   appInstanceId: string | number;
+  projectVersion: number;
 }>;
 
 
-export type AppInstancePromotionSourceQuery = { appInstance: { id: string, currentDeployment: { id: string, appVersion: { id: string, name: string } } | null, latestCompletedPromotion: { id: string, narrowings: number, retargets: number, version: { id: string, name: string } } | null, linkedInstances: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }>, pendingPromotion: { ciDeployRequired: boolean, createdDate: string | null, id: string, narrowings: number, reason: string | null, retargets: number, reverted: number, skipped: number, status: Types.AppInstancePromotionStatus, warnings: Array<string>, widenings: number, deployment: { id: string, status: Types.AppDeploymentStatus } | null, version: { id: string, name: string } } | null } };
+export type AppMissingNeedsQuery = { appMissingNeeds: Array<{ key: string, kind: Types.AppNeedKind, label: string, need: any, needHash: string }> };
 
-export type AppInstancePromotionTargetsQueryVariables = Exact<{
-  sourceInstanceId: string | number;
-  targetEnvironmentId: string | number;
+export type AppPreviewQueryVariables = Exact<{
+  appId: string | number;
 }>;
 
 
-export type AppInstancePromotionTargetsQuery = { appInstancePromotionTargets: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }> };
+export type AppPreviewQuery = { appPreview: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
 
-export type LinkAppInstancePromotionTargetMutationVariables = Exact<{
-  sourceInstanceId: string | number;
-  targetInstanceId: string | number;
-}>;
+export type AppPreviewFieldsFragment = { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } };
 
-
-export type LinkAppInstancePromotionTargetMutation = { linkAppInstancePromotionTarget: { id: string } };
-
-export type UnlinkAppInstancePromotionTargetMutationVariables = Exact<{
-  targetInstanceId: string | number;
-}>;
-
-
-export type UnlinkAppInstancePromotionTargetMutation = { unlinkAppInstancePromotionTarget: { id: string } };
-
-export type DropAppInstancePendingPromotionMutationVariables = Exact<{
-  appInstanceId: string | number;
-}>;
-
-
-export type DropAppInstancePendingPromotionMutation = { dropAppInstancePendingPromotion: boolean };
-
-export type DismissAppInstancePromotionMutationVariables = Exact<{
-  appInstanceId: string | number;
-  promotionId: string | number;
-}>;
-
-
-export type DismissAppInstancePromotionMutation = { dismissAppInstancePromotion: boolean };
-
-export type AppInstanceVersionsQueryVariables = Exact<{
+export type AppReleasesQueryVariables = Exact<{
   appInstanceId: string | number;
   limit?: number | null | undefined;
 }>;
 
 
-export type AppInstanceVersionsQuery = { appInstanceVersions: Array<{ id: string, appId: string, name: string, gitRef: string | null, gitCommitSha: string | null, description: string | null, createdBy: string | null, createdDate: string | null }> };
+export type AppReleasesQuery = { appReleases: Array<{ id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } }> };
 
 export type AppTagsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -914,51 +854,27 @@ export type AppUserAuthAvailableQueryVariables = Exact<{
 
 export type AppUserAuthAvailableQuery = { appUserAuthAvailable: boolean };
 
-export type AppWorkflowsQueryVariables = Exact<{
-  appInstanceId: string | number;
+export type AppVersionsQueryVariables = Exact<{
+  appId: string | number;
 }>;
 
 
-export type AppWorkflowsQuery = { appWorkflows: Array<{ id: string, appInstanceId: string, workflowKey: string, projectDeploymentId: string, projectDeploymentName: string | null, workflowUuid: string, workflowName: string | null, available: boolean }> };
+export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
 
 export type AppsQueryVariables = Exact<{
   workspaceId: string | number;
 }>;
 
 
-export type AppsQuery = { apps: Array<{ id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> }> };
+export type AppsQuery = { apps: Array<{ id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, projectId: string, workspaceId: string, kind: Types.AppKind, ownerUserId: string, status: Types.AppStatus, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> }> };
 
-export type BindAppApiCollectionMutationVariables = Exact<{
-  appInstanceId: string | number;
-  apiCollectionId: string | number;
+export type AppsLeavingDraftCountQueryVariables = Exact<{
+  projectId: string | number;
+  projectVersion: number;
 }>;
 
 
-export type BindAppApiCollectionMutation = { bindAppApiCollection: { id: string, appInstanceId: string, apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string | null, projectName: string | null, available: boolean } };
-
-export type BindAppConnectionMutationVariables = Exact<{
-  appInstanceId: string | number;
-  input: Types.AppBindingInput;
-}>;
-
-
-export type BindAppConnectionMutation = { bindAppConnection: { id: string, appInstanceId: string, bindingKey: string, connectionId: string, connectionName: string, componentName: string, connectionVersion: number, componentVersion: number | null, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> } };
-
-export type BindAppDataTableMutationVariables = Exact<{
-  appInstanceId: string | number;
-  input: Types.AppDataTableBindingInput;
-}>;
-
-
-export type BindAppDataTableMutation = { bindAppDataTable: { key: string, dataTableId: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> } };
-
-export type BindAppWorkflowMutationVariables = Exact<{
-  appInstanceId: string | number;
-  input: Types.AppWorkflowBindingInput;
-}>;
-
-
-export type BindAppWorkflowMutation = { bindAppWorkflow: { id: string, appInstanceId: string, workflowKey: string, projectDeploymentId: string, projectDeploymentName: string | null, workflowUuid: string, workflowName: string | null, available: boolean } };
+export type AppsLeavingDraftCountQuery = { appsLeavingDraftCount: number };
 
 export type ByteChefAppSourceDiffQueryVariables = Exact<{
   appId: string | number;
@@ -967,32 +883,30 @@ export type ByteChefAppSourceDiffQueryVariables = Exact<{
 
 export type ByteChefAppSourceDiffQuery = { byteChefAppSourceDiff: { assetFileId: string, currentSource: string, currentSha256: string, accepted: boolean, acceptedSha256: string | null, acceptedSource: string | null, acceptedSourceAvailable: boolean } | null };
 
-export type CancelAppDeploymentMutationVariables = Exact<{
+export type CancelAppReleaseMutationVariables = Exact<{
   appInstanceId: string | number;
-  appDeploymentId: string | number;
+  appReleaseId: string | number;
 }>;
 
 
-export type CancelAppDeploymentMutation = { cancelAppDeployment: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+export type CancelAppReleaseMutation = { cancelAppRelease: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+
+export type ConfirmAppNeedsMutationVariables = Exact<{
+  appInstanceId: string | number;
+  projectVersion: number;
+  choices: Types.AppNeedChoicesInput;
+}>;
+
+
+export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
 
 export type CreateAppMutationVariables = Exact<{
-  workspaceId: string | number;
-  environmentId: string | number;
+  projectId: string | number;
   input: Types.AppInput;
 }>;
 
 
-export type CreateAppMutation = { createApp: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
-
-export type CreateAppInstanceMutationVariables = Exact<{
-  appId: string | number;
-  workspaceId: string | number;
-  environmentId: string | number;
-  input: Types.AppInstanceInput;
-}>;
-
-
-export type CreateAppInstanceMutation = { createAppInstance: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+export type CreateAppMutation = { createApp: { id: string, name: string, projectId: string, kind: Types.AppKind } };
 
 export type DeleteAppMutationVariables = Exact<{
   id: string | number;
@@ -1001,20 +915,20 @@ export type DeleteAppMutationVariables = Exact<{
 
 export type DeleteAppMutation = { deleteApp: boolean };
 
-export type DeleteAppInstanceMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteAppInstanceMutation = { deleteAppInstance: boolean };
-
-export type DeployAppInstanceMutationVariables = Exact<{
+export type DeleteDormantAppMutationVariables = Exact<{
   appInstanceId: string | number;
-  appVersionId: string | number;
 }>;
 
 
-export type DeployAppInstanceMutation = { deployAppInstance: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+export type DeleteDormantAppMutation = { deleteDormantApp: boolean };
+
+export type EnableAppInstanceMutationVariables = Exact<{
+  id: string | number;
+  enable: boolean;
+}>;
+
+
+export type EnableAppInstanceMutation = { enableAppInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
 
 export type GrantAppInstanceAccessMutationVariables = Exact<{
   workspaceId: string | number;
@@ -1025,14 +939,6 @@ export type GrantAppInstanceAccessMutationVariables = Exact<{
 
 export type GrantAppInstanceAccessMutation = { grantAppInstanceAccess: boolean };
 
-export type HostedAppInstancesQueryVariables = Exact<{
-  workspaceId: string | number;
-  environmentId: string | number;
-}>;
-
-
-export type HostedAppInstancesQuery = { hostedAppInstances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> };
-
 export type PortalAppsQueryVariables = Exact<{
   environmentId: string | number;
 }>;
@@ -1040,14 +946,28 @@ export type PortalAppsQueryVariables = Exact<{
 
 export type PortalAppsQuery = { portalApps: Array<{ id: string, name: string, description: string | null, categoryId: string | null, categoryName: string | null, hasIcon: boolean, favorite: boolean, lastUsedDate: string | null, instances: Array<{ id: string, name: string, workspaceId: string, workspaceName: string, url: string, lastUsedDate: string | null, useCount: number }> }> };
 
-export type PublishByteChefAppMutationVariables = Exact<{
-  appInstanceId: string | number;
-  versionName: string;
-  acceptedSha256: string;
+export type ProjectAppPublishReviewQueryVariables = Exact<{
+  projectId: string | number;
 }>;
 
 
-export type PublishByteChefAppMutation = { publishByteChefApp: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+export type ProjectAppPublishReviewQuery = { projectAppPublishReview: Array<{ appId: string, name: string, state: Types.AppPublishReviewState, details: string | null, sourceSha256: string | null, needsSha256: string | null, needsAcceptedAfterSource: boolean, contentKey: string | null }> };
+
+export type ProjectAppsQueryVariables = Exact<{
+  projectId: string | number;
+}>;
+
+
+export type ProjectAppsQuery = { projectApps: Array<{ id: string, name: string, description: string | null, projectId: string, kind: Types.AppKind, status: Types.AppStatus, lastModifiedDate: string | null }> };
+
+export type ProjectDeploymentAppsQueryVariables = Exact<{
+  projectDeploymentId: string | number;
+}>;
+
+
+export type ProjectDeploymentAppsQuery = { projectDeploymentApps: Array<{ id: string, workspaceId: string, environmentId: string, name: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, app: { id: string, name: string, status: Types.AppStatus }, currentDeployment: { id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } } | null, deployments: Array<{ id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } }> }> };
+
+export type AppReleaseFieldsFragment = { id: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null } };
 
 export type RecordAppLaunchMutationVariables = Exact<{
   appInstanceId: string | number;
@@ -1055,6 +975,13 @@ export type RecordAppLaunchMutationVariables = Exact<{
 
 
 export type RecordAppLaunchMutation = { recordAppLaunch: boolean };
+
+export type RetryAppReleaseMutationVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type RetryAppReleaseMutation = { retryAppRelease: { id: string, status: Types.AppDeploymentStatus } };
 
 export type RevokeAppInstanceAccessMutationVariables = Exact<{
   workspaceId: string | number;
@@ -1065,20 +992,28 @@ export type RevokeAppInstanceAccessMutationVariables = Exact<{
 
 export type RevokeAppInstanceAccessMutation = { revokeAppInstanceAccess: boolean };
 
-export type RollbackAppInstanceMutationVariables = Exact<{
-  appInstanceId: string | number;
-  appVersionId: string | number;
-}>;
-
-
-export type RollbackAppInstanceMutation = { rollbackAppInstance: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
-
 export type RotateAppInstanceSecretKeyMutationVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type RotateAppInstanceSecretKeyMutation = { rotateAppInstanceSecretKey: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+export type RotateAppInstanceSecretKeyMutation = { rotateAppInstanceSecretKey: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+
+export type RotateAppPreviewKeyMutationVariables = Exact<{
+  appId: string | number;
+}>;
+
+
+export type RotateAppPreviewKeyMutation = { rotateAppPreviewKey: { secretKey: string | null, appInstance: { id: string, secretKeyHint: string | null } } };
+
+export type SetAppCommitMutationVariables = Exact<{
+  appId: string | number;
+  gitRef?: string | null | undefined;
+  gitCommitSha: string;
+}>;
+
+
+export type SetAppCommitMutation = { setAppCommit: { gitCommitSha: string, gitRef: string | null, needsAccepted: boolean } };
 
 export type SetAppFavoriteMutationVariables = Exact<{
   appId: string | number;
@@ -1097,14 +1032,14 @@ export type SetAppInstanceVisibilityMutationVariables = Exact<{
 
 export type SetAppInstanceVisibilityMutation = { setAppInstanceVisibility: boolean };
 
-export type SetAppVisibilityMutationVariables = Exact<{
-  workspaceId: string | number;
+export type SetAppPreviewChoicesMutationVariables = Exact<{
   appId: string | number;
-  visibility: Types.ResourceVisibility;
+  choices: Types.AppNeedChoicesInput;
+  workflowProjectDeploymentId?: string | number | null | undefined;
 }>;
 
 
-export type SetAppVisibilityMutation = { setAppVisibility: boolean };
+export type SetAppPreviewChoicesMutation = { setAppPreviewChoices: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
 
 export type SetByteChefAppSourceDraftMutationVariables = Exact<{
   appId: string | number;
@@ -1114,45 +1049,13 @@ export type SetByteChefAppSourceDraftMutationVariables = Exact<{
 
 export type SetByteChefAppSourceDraftMutation = { setByteChefAppSourceDraft: boolean };
 
-export type UnbindAppApiCollectionMutationVariables = Exact<{
-  appInstanceId: string | number;
-  apiCollectionId: string | number;
-}>;
-
-
-export type UnbindAppApiCollectionMutation = { unbindAppApiCollection: boolean };
-
-export type UnbindAppConnectionMutationVariables = Exact<{
-  appInstanceId: string | number;
-  bindingKey: string;
-}>;
-
-
-export type UnbindAppConnectionMutation = { unbindAppConnection: boolean };
-
-export type UnbindAppDataTableMutationVariables = Exact<{
-  appInstanceId: string | number;
-  key: string;
-}>;
-
-
-export type UnbindAppDataTableMutation = { unbindAppDataTable: boolean };
-
-export type UnbindAppWorkflowMutationVariables = Exact<{
-  appInstanceId: string | number;
-  workflowKey: string;
-}>;
-
-
-export type UnbindAppWorkflowMutation = { unbindAppWorkflow: boolean };
-
 export type UpdateAppMutationVariables = Exact<{
   id: string | number;
   input: Types.AppUpdateInput;
 }>;
 
 
-export type UpdateAppMutation = { updateApp: { id: string, uuid: string, name: string, description: string | null, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
+export type UpdateAppMutation = { updateApp: { id: string, uuid: string, name: string, description: string | null, projectId: string, workspaceId: string, kind: Types.AppKind, ownerUserId: string, status: Types.AppStatus, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> } };
 
 export type UpdateAppInstanceMutationVariables = Exact<{
   id: string | number;
@@ -1160,7 +1063,7 @@ export type UpdateAppInstanceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAppInstanceMutation = { updateAppInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+export type UpdateAppInstanceMutation = { updateAppInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
 
 export type UpdateAppInstanceConfigurationMutationVariables = Exact<{
   id: string | number;
@@ -1178,21 +1081,29 @@ export type UpdateAppInstanceDeploymentSettingsMutationVariables = Exact<{
 
 export type UpdateAppInstanceDeploymentSettingsMutation = { updateAppInstanceDeploymentSettings: { id: string, deploymentConnectionId: string | null, deploymentSettings: any } };
 
-export type UpdateAppInstanceStatusMutationVariables = Exact<{
-  id: string | number;
-  status: Types.AppInstanceStatus;
-}>;
-
-
-export type UpdateAppInstanceStatusMutation = { updateAppInstanceStatus: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
-
 export type UpdateAppInstanceUserAuthMutationVariables = Exact<{
   id: string | number;
   userAuthMode: Types.AppUserAuthMode;
 }>;
 
 
-export type UpdateAppInstanceUserAuthMutation = { updateAppInstanceUserAuth: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+export type UpdateAppInstanceUserAuthMutation = { updateAppInstanceUserAuth: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+
+export type UpdateAppNeedsMutationVariables = Exact<{
+  appId: string | number;
+  needs: Types.AppNeedsInput;
+}>;
+
+
+export type UpdateAppNeedsMutation = { updateAppNeeds: { appId: string, accepted: boolean, needsSha256: string, needsAccepted: boolean } };
+
+export type UpdateAppPreviewUserAuthMutationVariables = Exact<{
+  appId: string | number;
+  userAuthMode: Types.AppUserAuthMode;
+}>;
+
+
+export type UpdateAppPreviewUserAuthMutation = { updateAppPreviewUserAuth: { workflowProjectDeploymentId: string | null, missingNeeds: Array<string>, appInstance: { id: string, environmentId: string, workspaceId: string, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode }, choices: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, fillingId: string | null }> } } };
 
 export type UpdateAppStatusMutationVariables = Exact<{
   id: string | number;
@@ -1200,7 +1111,7 @@ export type UpdateAppStatusMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAppStatusMutation = { updateAppStatus: { id: string, uuid: string, name: string, description: string | null, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
+export type UpdateAppStatusMutation = { updateAppStatus: { id: string, uuid: string, name: string, description: string | null, projectId: string, workspaceId: string, kind: Types.AppKind, ownerUserId: string, status: Types.AppStatus, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, projectDeploymentId: string | null, enabled: boolean, inVersion: boolean, projectVersion: number | null, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> } };
 
 export type UpdateAppTagsMutationVariables = Exact<{
   id: string | number;
@@ -1209,6 +1120,23 @@ export type UpdateAppTagsMutationVariables = Exact<{
 
 
 export type UpdateAppTagsMutation = { updateAppTags: { id: string, tagIds: Array<string> } };
+
+export type WithdrawAppNeedMutationVariables = Exact<{
+  appInstanceId: string | number;
+  kind: Types.AppNeedKind;
+  key: string;
+  needHash: string;
+}>;
+
+
+export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, usedByLiveVersion: boolean }> } };
+
+export type WorkspaceAppsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type WorkspaceAppsQuery = { apps: Array<{ id: string, name: string, projectId: string, kind: Types.AppKind, lastModifiedDate: string | null }> };
 
 export type ApprovalTaskQueryVariables = Exact<{
   id: string | number;
@@ -4743,15 +4671,111 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
-
+export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
+  appInstanceId
+  needs {
+    kind
+    key
+    needHash
+    need
+    coveredByOtherRow
+    fillingId
+    usedByLiveVersion
+  }
+}
+    `, {"fragmentName":"AppConfirmedNeedsFields"});
+export const AppNeedsFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AppNeedsFields on AppNeeds {
+  workflows {
+    key
+    projectUuid
+    workflowUuid
+    inputSchema
+    outputSchema
+  }
+  tables {
+    key
+    tableName
+    columns {
+      name
+      type
+    }
+    operations
+    ownerColumn
+    writableColumns
+    serverSetValues {
+      column
+      type
+      value
+    }
+  }
+  connections {
+    key
+    componentName
+    connectionVersion
+    actionNames
+    toolNames
+    proxyEnabled
+    proxyAllowedMethods
+  }
+  apiCollections {
+    key
+    name
+    endpoints
+  }
+}
+    `, {"fragmentName":"AppNeedsFields"});
+export const AppPreviewFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AppPreviewFields on AppPreview {
+  appInstance {
+    id
+    environmentId
+    workspaceId
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+  }
+  workflowProjectDeploymentId
+  choices {
+    appInstanceId
+    needs {
+      kind
+      key
+      needHash
+      fillingId
+    }
+  }
+  missingNeeds
+}
+    `, {"fragmentName":"AppPreviewFields"});
+export const AppReleaseFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AppReleaseFields on AppDeployment {
+  id
+  appVersion {
+    id
+    projectVersion
+    gitRef
+    gitCommitSha
+  }
+  provider
+  url
+  status
+  errorMessage
+  current
+  gitCommitSha
+  createdBy
+  createdDate
+  finishedDate
+}
+    `, {"fragmentName":"AppReleaseFields"});
 export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
-    query environmentPromotionPreview($resourceType: PromotionResourceType!, $sourceEnvironmentId: ID!, $sourceId: ID!, $targetEnvironmentId: ID!, $parameters: [PromotionParameterInput!]) {
+    query environmentPromotionPreview($resourceType: PromotionResourceType!, $sourceEnvironmentId: ID!, $sourceId: ID!, $targetEnvironmentId: ID!) {
   environmentPromotionPreview(
     resourceType: $resourceType
     sourceEnvironmentId: $sourceEnvironmentId
     sourceId: $sourceId
     targetEnvironmentId: $targetEnvironmentId
-    parameters: $parameters
   ) {
     changes {
       assetType
@@ -7304,21 +7328,30 @@ export const useWorkspaceChatAgentsQuery = <
   }
     )};
 
-export const AcceptByteChefAppSourceDocument = new TypedDocumentString(`
-    mutation acceptByteChefAppSource($appId: ID!, $sha256: String!) {
-  acceptByteChefAppSource(appId: $appId, sha256: $sha256)
+export const AcceptAppDraftDocument = new TypedDocumentString(`
+    mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $needsSha256: String!) {
+  acceptAppDraft(
+    appId: $appId
+    sourceSha256: $sourceSha256
+    needsSha256: $needsSha256
+  ) {
+    appId
+    accepted
+    needsAccepted
+    sourceAccepted
+  }
 }
     `);
 
-export const useAcceptByteChefAppSourceMutation = <
+export const useAcceptAppDraftMutation = <
       TError = unknown,
       TContext = unknown
-    >(options?: UseMutationOptions<AcceptByteChefAppSourceMutation, TError, AcceptByteChefAppSourceMutationVariables, TContext>) => {
+    >(options?: UseMutationOptions<AcceptAppDraftMutation, TError, AcceptAppDraftMutationVariables, TContext>) => {
     
-    return useMutation<AcceptByteChefAppSourceMutation, TError, AcceptByteChefAppSourceMutationVariables, TContext>(
+    return useMutation<AcceptAppDraftMutation, TError, AcceptAppDraftMutationVariables, TContext>(
       {
-    mutationKey: ['acceptByteChefAppSource'],
-    mutationFn: (variables?: AcceptByteChefAppSourceMutationVariables) => fetcher<AcceptByteChefAppSourceMutation, AcceptByteChefAppSourceMutationVariables>(AcceptByteChefAppSourceDocument, variables)(),
+    mutationKey: ['acceptAppDraft'],
+    mutationFn: (variables?: AcceptAppDraftMutationVariables) => fetcher<AcceptAppDraftMutation, AcceptAppDraftMutationVariables>(AcceptAppDraftDocument, variables)(),
     ...options
   }
     )};
@@ -7334,10 +7367,11 @@ export const AppDocument = new TypedDocumentString(`
     tagIds
     hasIcon
     portalDiscoverable
+    projectId
     workspaceId
+    kind
     ownerUserId
     status
-    visibility
     instances {
       id
       uuid
@@ -7351,7 +7385,10 @@ export const AppDocument = new TypedDocumentString(`
       environmentId
       name
       ownerUserId
-      status
+      projectDeploymentId
+      enabled
+      inVersion
+      projectVersion
       visibility
       hostingTarget
       url
@@ -7366,14 +7403,6 @@ export const AppDocument = new TypedDocumentString(`
       lastModifiedBy
       lastModifiedDate
       version
-    }
-    foreignInstances {
-      id
-      name
-      workspaceId
-      environmentId
-      status
-      currentAppDeploymentId
     }
     createdBy
     createdDate
@@ -7396,70 +7425,6 @@ export const useAppQuery = <
       {
     queryKey: ['app', variables],
     queryFn: fetcher<AppQuery, AppQueryVariables>(AppDocument, variables),
-    ...options
-  }
-    )};
-
-export const AppApiCollectionsDocument = new TypedDocumentString(`
-    query appApiCollections($appInstanceId: ID!) {
-  appApiCollections(appInstanceId: $appInstanceId) {
-    id
-    appInstanceId
-    apiCollectionId
-    name
-    contextPath
-    collectionVersion
-    projectId
-    projectName
-    available
-    projectDeploymentId
-    projectVersion
-  }
-}
-    `);
-
-export const useAppApiCollectionsQuery = <
-      TData = AppApiCollectionsQuery,
-      TError = unknown
-    >(
-      variables: AppApiCollectionsQueryVariables,
-      options?: Omit<UseQueryOptions<AppApiCollectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppApiCollectionsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppApiCollectionsQuery, TError, TData>(
-      {
-    queryKey: ['appApiCollections', variables],
-    queryFn: fetcher<AppApiCollectionsQuery, AppApiCollectionsQueryVariables>(AppApiCollectionsDocument, variables),
-    ...options
-  }
-    )};
-
-export const AppBindableApiCollectionsDocument = new TypedDocumentString(`
-    query appBindableApiCollections($appInstanceId: ID!) {
-  appBindableApiCollections(appInstanceId: $appInstanceId) {
-    apiCollectionId
-    name
-    contextPath
-    collectionVersion
-    projectId
-    projectName
-    available
-  }
-}
-    `);
-
-export const useAppBindableApiCollectionsQuery = <
-      TData = AppBindableApiCollectionsQuery,
-      TError = unknown
-    >(
-      variables: AppBindableApiCollectionsQueryVariables,
-      options?: Omit<UseQueryOptions<AppBindableApiCollectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableApiCollectionsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppBindableApiCollectionsQuery, TError, TData>(
-      {
-    queryKey: ['appBindableApiCollections', variables],
-    queryFn: fetcher<AppBindableApiCollectionsQuery, AppBindableApiCollectionsQueryVariables>(AppBindableApiCollectionsDocument, variables),
     ...options
   }
     )};
@@ -7488,70 +7453,6 @@ export const useAppBindableConnectionsQuery = <
       {
     queryKey: ['appBindableConnections', variables],
     queryFn: fetcher<AppBindableConnectionsQuery, AppBindableConnectionsQueryVariables>(AppBindableConnectionsDocument, variables),
-    ...options
-  }
-    )};
-
-export const AppBindableWorkflowsDocument = new TypedDocumentString(`
-    query appBindableWorkflows($appInstanceId: ID!) {
-  appBindableWorkflows(appInstanceId: $appInstanceId) {
-    projectDeploymentId
-    projectDeploymentName
-    projectName
-    workflowUuid
-    workflowName
-    description
-  }
-}
-    `);
-
-export const useAppBindableWorkflowsQuery = <
-      TData = AppBindableWorkflowsQuery,
-      TError = unknown
-    >(
-      variables: AppBindableWorkflowsQueryVariables,
-      options?: Omit<UseQueryOptions<AppBindableWorkflowsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableWorkflowsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppBindableWorkflowsQuery, TError, TData>(
-      {
-    queryKey: ['appBindableWorkflows', variables],
-    queryFn: fetcher<AppBindableWorkflowsQuery, AppBindableWorkflowsQueryVariables>(AppBindableWorkflowsDocument, variables),
-    ...options
-  }
-    )};
-
-export const AppBindingsDocument = new TypedDocumentString(`
-    query appBindings($appInstanceId: ID!) {
-  appBindings(appInstanceId: $appInstanceId) {
-    id
-    appInstanceId
-    bindingKey
-    connectionId
-    connectionName
-    componentName
-    connectionVersion
-    componentVersion
-    actionNames
-    toolNames
-    proxyEnabled
-    proxyAllowedMethods
-  }
-}
-    `);
-
-export const useAppBindingsQuery = <
-      TData = AppBindingsQuery,
-      TError = unknown
-    >(
-      variables: AppBindingsQueryVariables,
-      options?: Omit<UseQueryOptions<AppBindingsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindingsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppBindingsQuery, TError, TData>(
-      {
-    queryKey: ['appBindings', variables],
-    queryFn: fetcher<AppBindingsQuery, AppBindingsQueryVariables>(AppBindingsDocument, variables),
     ...options
   }
     )};
@@ -7609,11 +7510,80 @@ export const useAppComponentOperationsQuery = <
   }
     )};
 
-export const AppDataTablesDocument = new TypedDocumentString(`
-    query appDataTables($appInstanceId: ID!) {
-  appDataTables(appInstanceId: $appInstanceId) {
+export const AppConfirmedNeedsDocument = new TypedDocumentString(`
+    query appConfirmedNeeds($appInstanceId: ID!) {
+  appConfirmedNeeds(appInstanceId: $appInstanceId) {
+    ...AppConfirmedNeedsFields
+  }
+}
+    fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
+  appInstanceId
+  needs {
+    kind
     key
-    dataTableId
+    needHash
+    need
+    coveredByOtherRow
+    fillingId
+    usedByLiveVersion
+  }
+}`);
+
+export const useAppConfirmedNeedsQuery = <
+      TData = AppConfirmedNeedsQuery,
+      TError = unknown
+    >(
+      variables: AppConfirmedNeedsQueryVariables,
+      options?: Omit<UseQueryOptions<AppConfirmedNeedsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppConfirmedNeedsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppConfirmedNeedsQuery, TError, TData>(
+      {
+    queryKey: ['appConfirmedNeeds', variables],
+    queryFn: fetcher<AppConfirmedNeedsQuery, AppConfirmedNeedsQueryVariables>(AppConfirmedNeedsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppDraftDocument = new TypedDocumentString(`
+    query appDraft($appId: ID!) {
+  appDraft(appId: $appId) {
+    appId
+    kind
+    accepted
+    acceptedDate
+    needs {
+      ...AppNeedsFields
+    }
+    needsSha256
+    needsAccepted
+    acceptedNeeds {
+      ...AppNeedsFields
+    }
+    sourceSha256
+    sourceAccepted
+    acceptedSourceSha256
+    gitRef
+    gitCommitSha
+    acceptedGitRef
+    acceptedGitCommitSha
+  }
+}
+    fragment AppNeedsFields on AppNeeds {
+  workflows {
+    key
+    projectUuid
+    workflowUuid
+    inputSchema
+    outputSchema
+  }
+  tables {
+    key
+    tableName
+    columns {
+      name
+      type
+    }
     operations
     ownerColumn
     writableColumns
@@ -7623,59 +7593,34 @@ export const AppDataTablesDocument = new TypedDocumentString(`
       value
     }
   }
-}
-    `);
+  connections {
+    key
+    componentName
+    connectionVersion
+    actionNames
+    toolNames
+    proxyEnabled
+    proxyAllowedMethods
+  }
+  apiCollections {
+    key
+    name
+    endpoints
+  }
+}`);
 
-export const useAppDataTablesQuery = <
-      TData = AppDataTablesQuery,
+export const useAppDraftQuery = <
+      TData = AppDraftQuery,
       TError = unknown
     >(
-      variables: AppDataTablesQueryVariables,
-      options?: Omit<UseQueryOptions<AppDataTablesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppDataTablesQuery, TError, TData>['queryKey'] }
+      variables: AppDraftQueryVariables,
+      options?: Omit<UseQueryOptions<AppDraftQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppDraftQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<AppDataTablesQuery, TError, TData>(
+    return useQuery<AppDraftQuery, TError, TData>(
       {
-    queryKey: ['appDataTables', variables],
-    queryFn: fetcher<AppDataTablesQuery, AppDataTablesQueryVariables>(AppDataTablesDocument, variables),
-    ...options
-  }
-    )};
-
-export const AppDeploymentsDocument = new TypedDocumentString(`
-    query appDeployments($appInstanceId: ID!, $limit: Int) {
-  appDeployments(appInstanceId: $appInstanceId, limit: $limit) {
-    id
-    appInstanceId
-    appVersion {
-      id
-      name
-      gitCommitSha
-    }
-    provider
-    url
-    status
-    errorMessage
-    current
-    createdBy
-    createdDate
-    finishedDate
-  }
-}
-    `);
-
-export const useAppDeploymentsQuery = <
-      TData = AppDeploymentsQuery,
-      TError = unknown
-    >(
-      variables: AppDeploymentsQueryVariables,
-      options?: Omit<UseQueryOptions<AppDeploymentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppDeploymentsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppDeploymentsQuery, TError, TData>(
-      {
-    queryKey: ['appDeployments', variables],
-    queryFn: fetcher<AppDeploymentsQuery, AppDeploymentsQueryVariables>(AppDeploymentsDocument, variables),
+    queryKey: ['appDraft', variables],
+    queryFn: fetcher<AppDraftQuery, AppDraftQueryVariables>(AppDraftDocument, variables),
     ...options
   }
     )};
@@ -7695,7 +7640,10 @@ export const AppInstanceDocument = new TypedDocumentString(`
     environmentId
     name
     ownerUserId
-    status
+    projectDeploymentId
+    enabled
+    inVersion
+    projectVersion
     visibility
     hostingTarget
     url
@@ -7784,46 +7732,6 @@ export const useAppInstanceDeploymentSettingsQuery = <
   }
     )};
 
-export const AppInstanceDeploymentSummaryDocument = new TypedDocumentString(`
-    query appInstanceDeploymentSummary($id: ID!) {
-  appInstance(id: $id) {
-    id
-    currentDeployment {
-      id
-      appVersion {
-        id
-        name
-      }
-      status
-      createdDate
-      finishedDate
-    }
-    deployments(limit: 1) {
-      id
-      status
-      createdDate
-      finishedDate
-    }
-  }
-}
-    `);
-
-export const useAppInstanceDeploymentSummaryQuery = <
-      TData = AppInstanceDeploymentSummaryQuery,
-      TError = unknown
-    >(
-      variables: AppInstanceDeploymentSummaryQueryVariables,
-      options?: Omit<UseQueryOptions<AppInstanceDeploymentSummaryQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceDeploymentSummaryQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AppInstanceDeploymentSummaryQuery, TError, TData>(
-      {
-    queryKey: ['appInstanceDeploymentSummary', variables],
-    queryFn: fetcher<AppInstanceDeploymentSummaryQuery, AppInstanceDeploymentSummaryQueryVariables>(AppInstanceDeploymentSummaryDocument, variables),
-    ...options
-  }
-    )};
-
 export const AppInstanceGrantsDocument = new TypedDocumentString(`
     query appInstanceGrants($workspaceId: ID!, $appInstanceId: ID!) {
   appInstanceGrants(workspaceId: $workspaceId, appInstanceId: $appInstanceId)
@@ -7846,216 +7754,115 @@ export const useAppInstanceGrantsQuery = <
   }
     )};
 
-export const AppInstancePromotionSourceDocument = new TypedDocumentString(`
-    query appInstancePromotionSource($appInstanceId: ID!) {
-  appInstance(id: $appInstanceId) {
-    currentDeployment {
-      appVersion {
-        id
-        name
-      }
-      id
-    }
-    id
-    latestCompletedPromotion {
-      id
-      narrowings
-      retargets
-      version {
-        id
-        name
-      }
-    }
-    linkedInstances {
-      environmentId
-      id
-      name
-      status
-    }
-    pendingPromotion {
-      ciDeployRequired
-      createdDate
-      deployment {
-        id
-        status
-      }
-      id
-      narrowings
-      reason
-      retargets
-      reverted
-      skipped
-      status
-      version {
-        id
-        name
-      }
-      warnings
-      widenings
-    }
+export const AppMissingNeedsDocument = new TypedDocumentString(`
+    query appMissingNeeds($appInstanceId: ID!, $projectVersion: Int!) {
+  appMissingNeeds(appInstanceId: $appInstanceId, projectVersion: $projectVersion) {
+    key
+    kind
+    label
+    need
+    needHash
   }
 }
     `);
 
-export const useAppInstancePromotionSourceQuery = <
-      TData = AppInstancePromotionSourceQuery,
+export const useAppMissingNeedsQuery = <
+      TData = AppMissingNeedsQuery,
       TError = unknown
     >(
-      variables: AppInstancePromotionSourceQueryVariables,
-      options?: Omit<UseQueryOptions<AppInstancePromotionSourceQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstancePromotionSourceQuery, TError, TData>['queryKey'] }
+      variables: AppMissingNeedsQueryVariables,
+      options?: Omit<UseQueryOptions<AppMissingNeedsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppMissingNeedsQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<AppInstancePromotionSourceQuery, TError, TData>(
+    return useQuery<AppMissingNeedsQuery, TError, TData>(
       {
-    queryKey: ['appInstancePromotionSource', variables],
-    queryFn: fetcher<AppInstancePromotionSourceQuery, AppInstancePromotionSourceQueryVariables>(AppInstancePromotionSourceDocument, variables),
+    queryKey: ['appMissingNeeds', variables],
+    queryFn: fetcher<AppMissingNeedsQuery, AppMissingNeedsQueryVariables>(AppMissingNeedsDocument, variables),
     ...options
   }
     )};
 
-export const AppInstancePromotionTargetsDocument = new TypedDocumentString(`
-    query appInstancePromotionTargets($sourceInstanceId: ID!, $targetEnvironmentId: ID!) {
-  appInstancePromotionTargets(
-    sourceInstanceId: $sourceInstanceId
-    targetEnvironmentId: $targetEnvironmentId
-  ) {
+export const AppPreviewDocument = new TypedDocumentString(`
+    query appPreview($appId: ID!) {
+  appPreview(appId: $appId) {
+    ...AppPreviewFields
+  }
+}
+    fragment AppPreviewFields on AppPreview {
+  appInstance {
+    id
     environmentId
-    id
-    name
-    status
+    workspaceId
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
   }
-}
-    `);
+  workflowProjectDeploymentId
+  choices {
+    appInstanceId
+    needs {
+      kind
+      key
+      needHash
+      fillingId
+    }
+  }
+  missingNeeds
+}`);
 
-export const useAppInstancePromotionTargetsQuery = <
-      TData = AppInstancePromotionTargetsQuery,
+export const useAppPreviewQuery = <
+      TData = AppPreviewQuery,
       TError = unknown
     >(
-      variables: AppInstancePromotionTargetsQueryVariables,
-      options?: Omit<UseQueryOptions<AppInstancePromotionTargetsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstancePromotionTargetsQuery, TError, TData>['queryKey'] }
+      variables: AppPreviewQueryVariables,
+      options?: Omit<UseQueryOptions<AppPreviewQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppPreviewQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<AppInstancePromotionTargetsQuery, TError, TData>(
+    return useQuery<AppPreviewQuery, TError, TData>(
       {
-    queryKey: ['appInstancePromotionTargets', variables],
-    queryFn: fetcher<AppInstancePromotionTargetsQuery, AppInstancePromotionTargetsQueryVariables>(AppInstancePromotionTargetsDocument, variables),
+    queryKey: ['appPreview', variables],
+    queryFn: fetcher<AppPreviewQuery, AppPreviewQueryVariables>(AppPreviewDocument, variables),
     ...options
   }
     )};
 
-export const LinkAppInstancePromotionTargetDocument = new TypedDocumentString(`
-    mutation linkAppInstancePromotionTarget($sourceInstanceId: ID!, $targetInstanceId: ID!) {
-  linkAppInstancePromotionTarget(
-    sourceInstanceId: $sourceInstanceId
-    targetInstanceId: $targetInstanceId
-  ) {
+export const AppReleasesDocument = new TypedDocumentString(`
+    query appReleases($appInstanceId: ID!, $limit: Int) {
+  appReleases(appInstanceId: $appInstanceId, limit: $limit) {
+    ...AppReleaseFields
+  }
+}
+    fragment AppReleaseFields on AppDeployment {
+  id
+  appVersion {
     id
-  }
-}
-    `);
-
-export const useLinkAppInstancePromotionTargetMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<LinkAppInstancePromotionTargetMutation, TError, LinkAppInstancePromotionTargetMutationVariables, TContext>) => {
-    
-    return useMutation<LinkAppInstancePromotionTargetMutation, TError, LinkAppInstancePromotionTargetMutationVariables, TContext>(
-      {
-    mutationKey: ['linkAppInstancePromotionTarget'],
-    mutationFn: (variables?: LinkAppInstancePromotionTargetMutationVariables) => fetcher<LinkAppInstancePromotionTargetMutation, LinkAppInstancePromotionTargetMutationVariables>(LinkAppInstancePromotionTargetDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const UnlinkAppInstancePromotionTargetDocument = new TypedDocumentString(`
-    mutation unlinkAppInstancePromotionTarget($targetInstanceId: ID!) {
-  unlinkAppInstancePromotionTarget(targetInstanceId: $targetInstanceId) {
-    id
-  }
-}
-    `);
-
-export const useUnlinkAppInstancePromotionTargetMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UnlinkAppInstancePromotionTargetMutation, TError, UnlinkAppInstancePromotionTargetMutationVariables, TContext>) => {
-    
-    return useMutation<UnlinkAppInstancePromotionTargetMutation, TError, UnlinkAppInstancePromotionTargetMutationVariables, TContext>(
-      {
-    mutationKey: ['unlinkAppInstancePromotionTarget'],
-    mutationFn: (variables?: UnlinkAppInstancePromotionTargetMutationVariables) => fetcher<UnlinkAppInstancePromotionTargetMutation, UnlinkAppInstancePromotionTargetMutationVariables>(UnlinkAppInstancePromotionTargetDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const DropAppInstancePendingPromotionDocument = new TypedDocumentString(`
-    mutation dropAppInstancePendingPromotion($appInstanceId: ID!) {
-  dropAppInstancePendingPromotion(appInstanceId: $appInstanceId)
-}
-    `);
-
-export const useDropAppInstancePendingPromotionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<DropAppInstancePendingPromotionMutation, TError, DropAppInstancePendingPromotionMutationVariables, TContext>) => {
-    
-    return useMutation<DropAppInstancePendingPromotionMutation, TError, DropAppInstancePendingPromotionMutationVariables, TContext>(
-      {
-    mutationKey: ['dropAppInstancePendingPromotion'],
-    mutationFn: (variables?: DropAppInstancePendingPromotionMutationVariables) => fetcher<DropAppInstancePendingPromotionMutation, DropAppInstancePendingPromotionMutationVariables>(DropAppInstancePendingPromotionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const DismissAppInstancePromotionDocument = new TypedDocumentString(`
-    mutation dismissAppInstancePromotion($appInstanceId: ID!, $promotionId: ID!) {
-  dismissAppInstancePromotion(
-    appInstanceId: $appInstanceId
-    promotionId: $promotionId
-  )
-}
-    `);
-
-export const useDismissAppInstancePromotionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<DismissAppInstancePromotionMutation, TError, DismissAppInstancePromotionMutationVariables, TContext>) => {
-    
-    return useMutation<DismissAppInstancePromotionMutation, TError, DismissAppInstancePromotionMutationVariables, TContext>(
-      {
-    mutationKey: ['dismissAppInstancePromotion'],
-    mutationFn: (variables?: DismissAppInstancePromotionMutationVariables) => fetcher<DismissAppInstancePromotionMutation, DismissAppInstancePromotionMutationVariables>(DismissAppInstancePromotionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const AppInstanceVersionsDocument = new TypedDocumentString(`
-    query appInstanceVersions($appInstanceId: ID!, $limit: Int) {
-  appInstanceVersions(appInstanceId: $appInstanceId, limit: $limit) {
-    id
-    appId
-    name
+    projectVersion
     gitRef
     gitCommitSha
-    description
-    createdBy
-    createdDate
   }
-}
-    `);
+  provider
+  url
+  status
+  errorMessage
+  current
+  gitCommitSha
+  createdBy
+  createdDate
+  finishedDate
+}`);
 
-export const useAppInstanceVersionsQuery = <
-      TData = AppInstanceVersionsQuery,
+export const useAppReleasesQuery = <
+      TData = AppReleasesQuery,
       TError = unknown
     >(
-      variables: AppInstanceVersionsQueryVariables,
-      options?: Omit<UseQueryOptions<AppInstanceVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceVersionsQuery, TError, TData>['queryKey'] }
+      variables: AppReleasesQueryVariables,
+      options?: Omit<UseQueryOptions<AppReleasesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppReleasesQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<AppInstanceVersionsQuery, TError, TData>(
+    return useQuery<AppReleasesQuery, TError, TData>(
       {
-    queryKey: ['appInstanceVersions', variables],
-    queryFn: fetcher<AppInstanceVersionsQuery, AppInstanceVersionsQueryVariables>(AppInstanceVersionsDocument, variables),
+    queryKey: ['appReleases', variables],
+    queryFn: fetcher<AppReleasesQuery, AppReleasesQueryVariables>(AppReleasesDocument, variables),
     ...options
   }
     )};
@@ -8107,33 +7914,36 @@ export const useAppUserAuthAvailableQuery = <
   }
     )};
 
-export const AppWorkflowsDocument = new TypedDocumentString(`
-    query appWorkflows($appInstanceId: ID!) {
-  appWorkflows(appInstanceId: $appInstanceId) {
+export const AppVersionsDocument = new TypedDocumentString(`
+    query appVersions($appId: ID!) {
+  appVersions(appId: $appId) {
     id
-    appInstanceId
-    workflowKey
-    projectDeploymentId
-    projectDeploymentName
-    workflowUuid
-    workflowName
-    available
+    appId
+    projectVersion
+    gitRef
+    gitCommitSha
+    neededWorkflows {
+      projectUuid
+      workflowUuid
+    }
+    createdBy
+    createdDate
   }
 }
     `);
 
-export const useAppWorkflowsQuery = <
-      TData = AppWorkflowsQuery,
+export const useAppVersionsQuery = <
+      TData = AppVersionsQuery,
       TError = unknown
     >(
-      variables: AppWorkflowsQueryVariables,
-      options?: Omit<UseQueryOptions<AppWorkflowsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppWorkflowsQuery, TError, TData>['queryKey'] }
+      variables: AppVersionsQueryVariables,
+      options?: Omit<UseQueryOptions<AppVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppVersionsQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<AppWorkflowsQuery, TError, TData>(
+    return useQuery<AppVersionsQuery, TError, TData>(
       {
-    queryKey: ['appWorkflows', variables],
-    queryFn: fetcher<AppWorkflowsQuery, AppWorkflowsQueryVariables>(AppWorkflowsDocument, variables),
+    queryKey: ['appVersions', variables],
+    queryFn: fetcher<AppVersionsQuery, AppVersionsQueryVariables>(AppVersionsDocument, variables),
     ...options
   }
     )};
@@ -8149,10 +7959,11 @@ export const AppsDocument = new TypedDocumentString(`
     tagIds
     hasIcon
     portalDiscoverable
+    projectId
     workspaceId
+    kind
     ownerUserId
     status
-    visibility
     instances {
       id
       uuid
@@ -8166,7 +7977,10 @@ export const AppsDocument = new TypedDocumentString(`
       environmentId
       name
       ownerUserId
-      status
+      projectDeploymentId
+      enabled
+      inVersion
+      projectVersion
       visibility
       hostingTarget
       url
@@ -8179,14 +7993,6 @@ export const AppsDocument = new TypedDocumentString(`
       lastModifiedBy
       lastModifiedDate
       version
-    }
-    foreignInstances {
-      id
-      name
-      workspaceId
-      environmentId
-      status
-      currentAppDeploymentId
     }
     createdBy
     createdDate
@@ -8213,124 +8019,24 @@ export const useAppsQuery = <
   }
     )};
 
-export const BindAppApiCollectionDocument = new TypedDocumentString(`
-    mutation bindAppApiCollection($appInstanceId: ID!, $apiCollectionId: ID!) {
-  bindAppApiCollection(
-    appInstanceId: $appInstanceId
-    apiCollectionId: $apiCollectionId
-  ) {
-    id
-    appInstanceId
-    apiCollectionId
-    name
-    contextPath
-    collectionVersion
-    projectId
-    projectName
-    available
-  }
+export const AppsLeavingDraftCountDocument = new TypedDocumentString(`
+    query appsLeavingDraftCount($projectId: ID!, $projectVersion: Int!) {
+  appsLeavingDraftCount(projectId: $projectId, projectVersion: $projectVersion)
 }
     `);
 
-export const useBindAppApiCollectionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<BindAppApiCollectionMutation, TError, BindAppApiCollectionMutationVariables, TContext>) => {
+export const useAppsLeavingDraftCountQuery = <
+      TData = AppsLeavingDraftCountQuery,
+      TError = unknown
+    >(
+      variables: AppsLeavingDraftCountQueryVariables,
+      options?: Omit<UseQueryOptions<AppsLeavingDraftCountQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppsLeavingDraftCountQuery, TError, TData>['queryKey'] }
+    ) => {
     
-    return useMutation<BindAppApiCollectionMutation, TError, BindAppApiCollectionMutationVariables, TContext>(
+    return useQuery<AppsLeavingDraftCountQuery, TError, TData>(
       {
-    mutationKey: ['bindAppApiCollection'],
-    mutationFn: (variables?: BindAppApiCollectionMutationVariables) => fetcher<BindAppApiCollectionMutation, BindAppApiCollectionMutationVariables>(BindAppApiCollectionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const BindAppConnectionDocument = new TypedDocumentString(`
-    mutation bindAppConnection($appInstanceId: ID!, $input: AppBindingInput!) {
-  bindAppConnection(appInstanceId: $appInstanceId, input: $input) {
-    id
-    appInstanceId
-    bindingKey
-    connectionId
-    connectionName
-    componentName
-    connectionVersion
-    componentVersion
-    actionNames
-    toolNames
-    proxyEnabled
-    proxyAllowedMethods
-  }
-}
-    `);
-
-export const useBindAppConnectionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<BindAppConnectionMutation, TError, BindAppConnectionMutationVariables, TContext>) => {
-    
-    return useMutation<BindAppConnectionMutation, TError, BindAppConnectionMutationVariables, TContext>(
-      {
-    mutationKey: ['bindAppConnection'],
-    mutationFn: (variables?: BindAppConnectionMutationVariables) => fetcher<BindAppConnectionMutation, BindAppConnectionMutationVariables>(BindAppConnectionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const BindAppDataTableDocument = new TypedDocumentString(`
-    mutation bindAppDataTable($appInstanceId: ID!, $input: AppDataTableBindingInput!) {
-  bindAppDataTable(appInstanceId: $appInstanceId, input: $input) {
-    key
-    dataTableId
-    operations
-    ownerColumn
-    writableColumns
-    serverSetValues {
-      column
-      type
-      value
-    }
-  }
-}
-    `);
-
-export const useBindAppDataTableMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<BindAppDataTableMutation, TError, BindAppDataTableMutationVariables, TContext>) => {
-    
-    return useMutation<BindAppDataTableMutation, TError, BindAppDataTableMutationVariables, TContext>(
-      {
-    mutationKey: ['bindAppDataTable'],
-    mutationFn: (variables?: BindAppDataTableMutationVariables) => fetcher<BindAppDataTableMutation, BindAppDataTableMutationVariables>(BindAppDataTableDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const BindAppWorkflowDocument = new TypedDocumentString(`
-    mutation bindAppWorkflow($appInstanceId: ID!, $input: AppWorkflowBindingInput!) {
-  bindAppWorkflow(appInstanceId: $appInstanceId, input: $input) {
-    id
-    appInstanceId
-    workflowKey
-    projectDeploymentId
-    projectDeploymentName
-    workflowUuid
-    workflowName
-    available
-  }
-}
-    `);
-
-export const useBindAppWorkflowMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<BindAppWorkflowMutation, TError, BindAppWorkflowMutationVariables, TContext>) => {
-    
-    return useMutation<BindAppWorkflowMutation, TError, BindAppWorkflowMutationVariables, TContext>(
-      {
-    mutationKey: ['bindAppWorkflow'],
-    mutationFn: (variables?: BindAppWorkflowMutationVariables) => fetcher<BindAppWorkflowMutation, BindAppWorkflowMutationVariables>(BindAppWorkflowDocument, variables)(),
+    queryKey: ['appsLeavingDraftCount', variables],
+    queryFn: fetcher<AppsLeavingDraftCountQuery, AppsLeavingDraftCountQueryVariables>(AppsLeavingDraftCountDocument, variables),
     ...options
   }
     )};
@@ -8365,12 +8071,9 @@ export const useByteChefAppSourceDiffQuery = <
   }
     )};
 
-export const CancelAppDeploymentDocument = new TypedDocumentString(`
-    mutation cancelAppDeployment($appInstanceId: ID!, $appDeploymentId: ID!) {
-  cancelAppDeployment(
-    appInstanceId: $appInstanceId
-    appDeploymentId: $appDeploymentId
-  ) {
+export const CancelAppReleaseDocument = new TypedDocumentString(`
+    mutation cancelAppRelease($appInstanceId: ID!, $appReleaseId: ID!) {
+  cancelAppRelease(appInstanceId: $appInstanceId, appReleaseId: $appReleaseId) {
     id
     appInstanceId
     status
@@ -8378,54 +8081,62 @@ export const CancelAppDeploymentDocument = new TypedDocumentString(`
 }
     `);
 
-export const useCancelAppDeploymentMutation = <
+export const useCancelAppReleaseMutation = <
       TError = unknown,
       TContext = unknown
-    >(options?: UseMutationOptions<CancelAppDeploymentMutation, TError, CancelAppDeploymentMutationVariables, TContext>) => {
+    >(options?: UseMutationOptions<CancelAppReleaseMutation, TError, CancelAppReleaseMutationVariables, TContext>) => {
     
-    return useMutation<CancelAppDeploymentMutation, TError, CancelAppDeploymentMutationVariables, TContext>(
+    return useMutation<CancelAppReleaseMutation, TError, CancelAppReleaseMutationVariables, TContext>(
       {
-    mutationKey: ['cancelAppDeployment'],
-    mutationFn: (variables?: CancelAppDeploymentMutationVariables) => fetcher<CancelAppDeploymentMutation, CancelAppDeploymentMutationVariables>(CancelAppDeploymentDocument, variables)(),
+    mutationKey: ['cancelAppRelease'],
+    mutationFn: (variables?: CancelAppReleaseMutationVariables) => fetcher<CancelAppReleaseMutation, CancelAppReleaseMutationVariables>(CancelAppReleaseDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ConfirmAppNeedsDocument = new TypedDocumentString(`
+    mutation confirmAppNeeds($appInstanceId: ID!, $projectVersion: Int!, $choices: AppNeedChoicesInput!) {
+  confirmAppNeeds(
+    appInstanceId: $appInstanceId
+    projectVersion: $projectVersion
+    choices: $choices
+  ) {
+    ...AppConfirmedNeedsFields
+  }
+}
+    fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
+  appInstanceId
+  needs {
+    kind
+    key
+    needHash
+    need
+    coveredByOtherRow
+    fillingId
+    usedByLiveVersion
+  }
+}`);
+
+export const useConfirmAppNeedsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ConfirmAppNeedsMutation, TError, ConfirmAppNeedsMutationVariables, TContext>) => {
+    
+    return useMutation<ConfirmAppNeedsMutation, TError, ConfirmAppNeedsMutationVariables, TContext>(
+      {
+    mutationKey: ['confirmAppNeeds'],
+    mutationFn: (variables?: ConfirmAppNeedsMutationVariables) => fetcher<ConfirmAppNeedsMutation, ConfirmAppNeedsMutationVariables>(ConfirmAppNeedsDocument, variables)(),
     ...options
   }
     )};
 
 export const CreateAppDocument = new TypedDocumentString(`
-    mutation createApp($workspaceId: ID!, $environmentId: ID!, $input: AppInput!) {
-  createApp(
-    workspaceId: $workspaceId
-    environmentId: $environmentId
-    input: $input
-  ) {
-    secretKey
-    appInstance {
-      id
-      uuid
-      app {
-        id
-        name
-        description
-        status
-      }
-      workspaceId
-      environmentId
-      name
-      ownerUserId
-      status
-      visibility
-      hostingTarget
-      url
-      secretKeyHint
-      secretKeyLastUsedDate
-      userAuthMode
-      currentAppDeploymentId
-      createdBy
-      createdDate
-      lastModifiedBy
-      lastModifiedDate
-      version
-    }
+    mutation createApp($projectId: ID!, $input: AppInput!) {
+  createApp(projectId: $projectId, input: $input) {
+    id
+    name
+    projectId
+    kind
   }
 }
     `);
@@ -8439,59 +8150,6 @@ export const useCreateAppMutation = <
       {
     mutationKey: ['createApp'],
     mutationFn: (variables?: CreateAppMutationVariables) => fetcher<CreateAppMutation, CreateAppMutationVariables>(CreateAppDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const CreateAppInstanceDocument = new TypedDocumentString(`
-    mutation createAppInstance($appId: ID!, $workspaceId: ID!, $environmentId: ID!, $input: AppInstanceInput!) {
-  createAppInstance(
-    appId: $appId
-    workspaceId: $workspaceId
-    environmentId: $environmentId
-    input: $input
-  ) {
-    secretKey
-    appInstance {
-      id
-      uuid
-      app {
-        id
-        name
-        description
-        status
-      }
-      workspaceId
-      environmentId
-      name
-      ownerUserId
-      status
-      visibility
-      hostingTarget
-      url
-      secretKeyHint
-      secretKeyLastUsedDate
-      userAuthMode
-      currentAppDeploymentId
-      createdBy
-      createdDate
-      lastModifiedBy
-      lastModifiedDate
-      version
-    }
-  }
-}
-    `);
-
-export const useCreateAppInstanceMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<CreateAppInstanceMutation, TError, CreateAppInstanceMutationVariables, TContext>) => {
-    
-    return useMutation<CreateAppInstanceMutation, TError, CreateAppInstanceMutationVariables, TContext>(
-      {
-    mutationKey: ['createAppInstance'],
-    mutationFn: (variables?: CreateAppInstanceMutationVariables) => fetcher<CreateAppInstanceMutation, CreateAppInstanceMutationVariables>(CreateAppInstanceDocument, variables)(),
     ...options
   }
     )};
@@ -8515,44 +8173,69 @@ export const useDeleteAppMutation = <
   }
     )};
 
-export const DeleteAppInstanceDocument = new TypedDocumentString(`
-    mutation deleteAppInstance($id: ID!) {
-  deleteAppInstance(id: $id)
+export const DeleteDormantAppDocument = new TypedDocumentString(`
+    mutation deleteDormantApp($appInstanceId: ID!) {
+  deleteDormantApp(appInstanceId: $appInstanceId)
 }
     `);
 
-export const useDeleteAppInstanceMutation = <
+export const useDeleteDormantAppMutation = <
       TError = unknown,
       TContext = unknown
-    >(options?: UseMutationOptions<DeleteAppInstanceMutation, TError, DeleteAppInstanceMutationVariables, TContext>) => {
+    >(options?: UseMutationOptions<DeleteDormantAppMutation, TError, DeleteDormantAppMutationVariables, TContext>) => {
     
-    return useMutation<DeleteAppInstanceMutation, TError, DeleteAppInstanceMutationVariables, TContext>(
+    return useMutation<DeleteDormantAppMutation, TError, DeleteDormantAppMutationVariables, TContext>(
       {
-    mutationKey: ['deleteAppInstance'],
-    mutationFn: (variables?: DeleteAppInstanceMutationVariables) => fetcher<DeleteAppInstanceMutation, DeleteAppInstanceMutationVariables>(DeleteAppInstanceDocument, variables)(),
+    mutationKey: ['deleteDormantApp'],
+    mutationFn: (variables?: DeleteDormantAppMutationVariables) => fetcher<DeleteDormantAppMutation, DeleteDormantAppMutationVariables>(DeleteDormantAppDocument, variables)(),
     ...options
   }
     )};
 
-export const DeployAppInstanceDocument = new TypedDocumentString(`
-    mutation deployAppInstance($appInstanceId: ID!, $appVersionId: ID!) {
-  deployAppInstance(appInstanceId: $appInstanceId, appVersionId: $appVersionId) {
+export const EnableAppInstanceDocument = new TypedDocumentString(`
+    mutation enableAppInstance($id: ID!, $enable: Boolean!) {
+  enableAppInstance(id: $id, enable: $enable) {
     id
-    appInstanceId
-    status
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    projectDeploymentId
+    enabled
+    inVersion
+    projectVersion
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
   }
 }
     `);
 
-export const useDeployAppInstanceMutation = <
+export const useEnableAppInstanceMutation = <
       TError = unknown,
       TContext = unknown
-    >(options?: UseMutationOptions<DeployAppInstanceMutation, TError, DeployAppInstanceMutationVariables, TContext>) => {
+    >(options?: UseMutationOptions<EnableAppInstanceMutation, TError, EnableAppInstanceMutationVariables, TContext>) => {
     
-    return useMutation<DeployAppInstanceMutation, TError, DeployAppInstanceMutationVariables, TContext>(
+    return useMutation<EnableAppInstanceMutation, TError, EnableAppInstanceMutationVariables, TContext>(
       {
-    mutationKey: ['deployAppInstance'],
-    mutationFn: (variables?: DeployAppInstanceMutationVariables) => fetcher<DeployAppInstanceMutation, DeployAppInstanceMutationVariables>(DeployAppInstanceDocument, variables)(),
+    mutationKey: ['enableAppInstance'],
+    mutationFn: (variables?: EnableAppInstanceMutationVariables) => fetcher<EnableAppInstanceMutation, EnableAppInstanceMutationVariables>(EnableAppInstanceDocument, variables)(),
     ...options
   }
     )};
@@ -8576,54 +8259,6 @@ export const useGrantAppInstanceAccessMutation = <
       {
     mutationKey: ['grantAppInstanceAccess'],
     mutationFn: (variables?: GrantAppInstanceAccessMutationVariables) => fetcher<GrantAppInstanceAccessMutation, GrantAppInstanceAccessMutationVariables>(GrantAppInstanceAccessDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const HostedAppInstancesDocument = new TypedDocumentString(`
-    query hostedAppInstances($workspaceId: ID!, $environmentId: ID!) {
-  hostedAppInstances(workspaceId: $workspaceId, environmentId: $environmentId) {
-    id
-    uuid
-    app {
-      id
-      name
-      description
-      status
-    }
-    workspaceId
-    environmentId
-    name
-    ownerUserId
-    status
-    visibility
-    hostingTarget
-    url
-    secretKeyHint
-    secretKeyLastUsedDate
-    userAuthMode
-    currentAppDeploymentId
-    createdBy
-    createdDate
-    lastModifiedBy
-    lastModifiedDate
-    version
-  }
-}
-    `);
-
-export const useHostedAppInstancesQuery = <
-      TData = HostedAppInstancesQuery,
-      TError = unknown
-    >(
-      variables: HostedAppInstancesQueryVariables,
-      options?: Omit<UseQueryOptions<HostedAppInstancesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<HostedAppInstancesQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<HostedAppInstancesQuery, TError, TData>(
-      {
-    queryKey: ['hostedAppInstances', variables],
-    queryFn: fetcher<HostedAppInstancesQuery, HostedAppInstancesQueryVariables>(HostedAppInstancesDocument, variables),
     ...options
   }
     )};
@@ -8668,29 +8303,130 @@ export const usePortalAppsQuery = <
   }
     )};
 
-export const PublishByteChefAppDocument = new TypedDocumentString(`
-    mutation publishByteChefApp($appInstanceId: ID!, $versionName: String!, $acceptedSha256: String!) {
-  publishByteChefApp(
-    appInstanceId: $appInstanceId
-    versionName: $versionName
-    acceptedSha256: $acceptedSha256
-  ) {
-    id
-    appInstanceId
-    status
+export const ProjectAppPublishReviewDocument = new TypedDocumentString(`
+    query projectAppPublishReview($projectId: ID!) {
+  projectAppPublishReview(projectId: $projectId) {
+    appId
+    name
+    state
+    details
+    sourceSha256
+    needsSha256
+    needsAcceptedAfterSource
+    contentKey
   }
 }
     `);
 
-export const usePublishByteChefAppMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<PublishByteChefAppMutation, TError, PublishByteChefAppMutationVariables, TContext>) => {
+export const useProjectAppPublishReviewQuery = <
+      TData = ProjectAppPublishReviewQuery,
+      TError = unknown
+    >(
+      variables: ProjectAppPublishReviewQueryVariables,
+      options?: Omit<UseQueryOptions<ProjectAppPublishReviewQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ProjectAppPublishReviewQuery, TError, TData>['queryKey'] }
+    ) => {
     
-    return useMutation<PublishByteChefAppMutation, TError, PublishByteChefAppMutationVariables, TContext>(
+    return useQuery<ProjectAppPublishReviewQuery, TError, TData>(
       {
-    mutationKey: ['publishByteChefApp'],
-    mutationFn: (variables?: PublishByteChefAppMutationVariables) => fetcher<PublishByteChefAppMutation, PublishByteChefAppMutationVariables>(PublishByteChefAppDocument, variables)(),
+    queryKey: ['projectAppPublishReview', variables],
+    queryFn: fetcher<ProjectAppPublishReviewQuery, ProjectAppPublishReviewQueryVariables>(ProjectAppPublishReviewDocument, variables),
+    ...options
+  }
+    )};
+
+export const ProjectAppsDocument = new TypedDocumentString(`
+    query projectApps($projectId: ID!) {
+  projectApps(projectId: $projectId) {
+    id
+    name
+    description
+    projectId
+    kind
+    status
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useProjectAppsQuery = <
+      TData = ProjectAppsQuery,
+      TError = unknown
+    >(
+      variables: ProjectAppsQueryVariables,
+      options?: Omit<UseQueryOptions<ProjectAppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ProjectAppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ProjectAppsQuery, TError, TData>(
+      {
+    queryKey: ['projectApps', variables],
+    queryFn: fetcher<ProjectAppsQuery, ProjectAppsQueryVariables>(ProjectAppsDocument, variables),
+    ...options
+  }
+    )};
+
+export const ProjectDeploymentAppsDocument = new TypedDocumentString(`
+    query projectDeploymentApps($projectDeploymentId: ID!) {
+  projectDeploymentApps(projectDeploymentId: $projectDeploymentId) {
+    id
+    app {
+      id
+      name
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    projectDeploymentId
+    enabled
+    inVersion
+    projectVersion
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    deploymentConnectionId
+    deploymentProviderAvailable
+    currentDeployment {
+      ...AppReleaseFields
+    }
+    deployments(limit: 1) {
+      ...AppReleaseFields
+    }
+  }
+}
+    fragment AppReleaseFields on AppDeployment {
+  id
+  appVersion {
+    id
+    projectVersion
+    gitRef
+    gitCommitSha
+  }
+  provider
+  url
+  status
+  errorMessage
+  current
+  gitCommitSha
+  createdBy
+  createdDate
+  finishedDate
+}`);
+
+export const useProjectDeploymentAppsQuery = <
+      TData = ProjectDeploymentAppsQuery,
+      TError = unknown
+    >(
+      variables: ProjectDeploymentAppsQueryVariables,
+      options?: Omit<UseQueryOptions<ProjectDeploymentAppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ProjectDeploymentAppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ProjectDeploymentAppsQuery, TError, TData>(
+      {
+    queryKey: ['projectDeploymentApps', variables],
+    queryFn: fetcher<ProjectDeploymentAppsQuery, ProjectDeploymentAppsQueryVariables>(ProjectDeploymentAppsDocument, variables),
     ...options
   }
     )};
@@ -8710,6 +8446,28 @@ export const useRecordAppLaunchMutation = <
       {
     mutationKey: ['recordAppLaunch'],
     mutationFn: (variables?: RecordAppLaunchMutationVariables) => fetcher<RecordAppLaunchMutation, RecordAppLaunchMutationVariables>(RecordAppLaunchDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RetryAppReleaseDocument = new TypedDocumentString(`
+    mutation retryAppRelease($appInstanceId: ID!) {
+  retryAppRelease(appInstanceId: $appInstanceId) {
+    id
+    status
+  }
+}
+    `);
+
+export const useRetryAppReleaseMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RetryAppReleaseMutation, TError, RetryAppReleaseMutationVariables, TContext>) => {
+    
+    return useMutation<RetryAppReleaseMutation, TError, RetryAppReleaseMutationVariables, TContext>(
+      {
+    mutationKey: ['retryAppRelease'],
+    mutationFn: (variables?: RetryAppReleaseMutationVariables) => fetcher<RetryAppReleaseMutation, RetryAppReleaseMutationVariables>(RetryAppReleaseDocument, variables)(),
     ...options
   }
     )};
@@ -8737,29 +8495,6 @@ export const useRevokeAppInstanceAccessMutation = <
   }
     )};
 
-export const RollbackAppInstanceDocument = new TypedDocumentString(`
-    mutation rollbackAppInstance($appInstanceId: ID!, $appVersionId: ID!) {
-  rollbackAppInstance(appInstanceId: $appInstanceId, appVersionId: $appVersionId) {
-    id
-    appInstanceId
-    status
-  }
-}
-    `);
-
-export const useRollbackAppInstanceMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<RollbackAppInstanceMutation, TError, RollbackAppInstanceMutationVariables, TContext>) => {
-    
-    return useMutation<RollbackAppInstanceMutation, TError, RollbackAppInstanceMutationVariables, TContext>(
-      {
-    mutationKey: ['rollbackAppInstance'],
-    mutationFn: (variables?: RollbackAppInstanceMutationVariables) => fetcher<RollbackAppInstanceMutation, RollbackAppInstanceMutationVariables>(RollbackAppInstanceDocument, variables)(),
-    ...options
-  }
-    )};
-
 export const RotateAppInstanceSecretKeyDocument = new TypedDocumentString(`
     mutation rotateAppInstanceSecretKey($id: ID!) {
   rotateAppInstanceSecretKey(id: $id) {
@@ -8777,7 +8512,10 @@ export const RotateAppInstanceSecretKeyDocument = new TypedDocumentString(`
       environmentId
       name
       ownerUserId
-      status
+      projectDeploymentId
+      enabled
+      inVersion
+      projectVersion
       visibility
       hostingTarget
       url
@@ -8804,6 +8542,54 @@ export const useRotateAppInstanceSecretKeyMutation = <
       {
     mutationKey: ['rotateAppInstanceSecretKey'],
     mutationFn: (variables?: RotateAppInstanceSecretKeyMutationVariables) => fetcher<RotateAppInstanceSecretKeyMutation, RotateAppInstanceSecretKeyMutationVariables>(RotateAppInstanceSecretKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RotateAppPreviewKeyDocument = new TypedDocumentString(`
+    mutation rotateAppPreviewKey($appId: ID!) {
+  rotateAppPreviewKey(appId: $appId) {
+    appInstance {
+      id
+      secretKeyHint
+    }
+    secretKey
+  }
+}
+    `);
+
+export const useRotateAppPreviewKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RotateAppPreviewKeyMutation, TError, RotateAppPreviewKeyMutationVariables, TContext>) => {
+    
+    return useMutation<RotateAppPreviewKeyMutation, TError, RotateAppPreviewKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['rotateAppPreviewKey'],
+    mutationFn: (variables?: RotateAppPreviewKeyMutationVariables) => fetcher<RotateAppPreviewKeyMutation, RotateAppPreviewKeyMutationVariables>(RotateAppPreviewKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetAppCommitDocument = new TypedDocumentString(`
+    mutation setAppCommit($appId: ID!, $gitRef: String, $gitCommitSha: String!) {
+  setAppCommit(appId: $appId, gitRef: $gitRef, gitCommitSha: $gitCommitSha) {
+    gitCommitSha
+    gitRef
+    needsAccepted
+  }
+}
+    `);
+
+export const useSetAppCommitMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetAppCommitMutation, TError, SetAppCommitMutationVariables, TContext>) => {
+    
+    return useMutation<SetAppCommitMutation, TError, SetAppCommitMutationVariables, TContext>(
+      {
+    mutationKey: ['setAppCommit'],
+    mutationFn: (variables?: SetAppCommitMutationVariables) => fetcher<SetAppCommitMutation, SetAppCommitMutationVariables>(SetAppCommitDocument, variables)(),
     ...options
   }
     )};
@@ -8850,25 +8636,47 @@ export const useSetAppInstanceVisibilityMutation = <
   }
     )};
 
-export const SetAppVisibilityDocument = new TypedDocumentString(`
-    mutation setAppVisibility($workspaceId: ID!, $appId: ID!, $visibility: ResourceVisibility!) {
-  setAppVisibility(
-    workspaceId: $workspaceId
+export const SetAppPreviewChoicesDocument = new TypedDocumentString(`
+    mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!, $workflowProjectDeploymentId: ID) {
+  setAppPreviewChoices(
     appId: $appId
-    visibility: $visibility
-  )
+    choices: $choices
+    workflowProjectDeploymentId: $workflowProjectDeploymentId
+  ) {
+    ...AppPreviewFields
+  }
 }
-    `);
+    fragment AppPreviewFields on AppPreview {
+  appInstance {
+    id
+    environmentId
+    workspaceId
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+  }
+  workflowProjectDeploymentId
+  choices {
+    appInstanceId
+    needs {
+      kind
+      key
+      needHash
+      fillingId
+    }
+  }
+  missingNeeds
+}`);
 
-export const useSetAppVisibilityMutation = <
+export const useSetAppPreviewChoicesMutation = <
       TError = unknown,
       TContext = unknown
-    >(options?: UseMutationOptions<SetAppVisibilityMutation, TError, SetAppVisibilityMutationVariables, TContext>) => {
+    >(options?: UseMutationOptions<SetAppPreviewChoicesMutation, TError, SetAppPreviewChoicesMutationVariables, TContext>) => {
     
-    return useMutation<SetAppVisibilityMutation, TError, SetAppVisibilityMutationVariables, TContext>(
+    return useMutation<SetAppPreviewChoicesMutation, TError, SetAppPreviewChoicesMutationVariables, TContext>(
       {
-    mutationKey: ['setAppVisibility'],
-    mutationFn: (variables?: SetAppVisibilityMutationVariables) => fetcher<SetAppVisibilityMutation, SetAppVisibilityMutationVariables>(SetAppVisibilityDocument, variables)(),
+    mutationKey: ['setAppPreviewChoices'],
+    mutationFn: (variables?: SetAppPreviewChoicesMutationVariables) => fetcher<SetAppPreviewChoicesMutation, SetAppPreviewChoicesMutationVariables>(SetAppPreviewChoicesDocument, variables)(),
     ...options
   }
     )};
@@ -8892,85 +8700,6 @@ export const useSetByteChefAppSourceDraftMutation = <
   }
     )};
 
-export const UnbindAppApiCollectionDocument = new TypedDocumentString(`
-    mutation unbindAppApiCollection($appInstanceId: ID!, $apiCollectionId: ID!) {
-  unbindAppApiCollection(
-    appInstanceId: $appInstanceId
-    apiCollectionId: $apiCollectionId
-  )
-}
-    `);
-
-export const useUnbindAppApiCollectionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UnbindAppApiCollectionMutation, TError, UnbindAppApiCollectionMutationVariables, TContext>) => {
-    
-    return useMutation<UnbindAppApiCollectionMutation, TError, UnbindAppApiCollectionMutationVariables, TContext>(
-      {
-    mutationKey: ['unbindAppApiCollection'],
-    mutationFn: (variables?: UnbindAppApiCollectionMutationVariables) => fetcher<UnbindAppApiCollectionMutation, UnbindAppApiCollectionMutationVariables>(UnbindAppApiCollectionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const UnbindAppConnectionDocument = new TypedDocumentString(`
-    mutation unbindAppConnection($appInstanceId: ID!, $bindingKey: String!) {
-  unbindAppConnection(appInstanceId: $appInstanceId, bindingKey: $bindingKey)
-}
-    `);
-
-export const useUnbindAppConnectionMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UnbindAppConnectionMutation, TError, UnbindAppConnectionMutationVariables, TContext>) => {
-    
-    return useMutation<UnbindAppConnectionMutation, TError, UnbindAppConnectionMutationVariables, TContext>(
-      {
-    mutationKey: ['unbindAppConnection'],
-    mutationFn: (variables?: UnbindAppConnectionMutationVariables) => fetcher<UnbindAppConnectionMutation, UnbindAppConnectionMutationVariables>(UnbindAppConnectionDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const UnbindAppDataTableDocument = new TypedDocumentString(`
-    mutation unbindAppDataTable($appInstanceId: ID!, $key: String!) {
-  unbindAppDataTable(appInstanceId: $appInstanceId, key: $key)
-}
-    `);
-
-export const useUnbindAppDataTableMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UnbindAppDataTableMutation, TError, UnbindAppDataTableMutationVariables, TContext>) => {
-    
-    return useMutation<UnbindAppDataTableMutation, TError, UnbindAppDataTableMutationVariables, TContext>(
-      {
-    mutationKey: ['unbindAppDataTable'],
-    mutationFn: (variables?: UnbindAppDataTableMutationVariables) => fetcher<UnbindAppDataTableMutation, UnbindAppDataTableMutationVariables>(UnbindAppDataTableDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const UnbindAppWorkflowDocument = new TypedDocumentString(`
-    mutation unbindAppWorkflow($appInstanceId: ID!, $workflowKey: String!) {
-  unbindAppWorkflow(appInstanceId: $appInstanceId, workflowKey: $workflowKey)
-}
-    `);
-
-export const useUnbindAppWorkflowMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UnbindAppWorkflowMutation, TError, UnbindAppWorkflowMutationVariables, TContext>) => {
-    
-    return useMutation<UnbindAppWorkflowMutation, TError, UnbindAppWorkflowMutationVariables, TContext>(
-      {
-    mutationKey: ['unbindAppWorkflow'],
-    mutationFn: (variables?: UnbindAppWorkflowMutationVariables) => fetcher<UnbindAppWorkflowMutation, UnbindAppWorkflowMutationVariables>(UnbindAppWorkflowDocument, variables)(),
-    ...options
-  }
-    )};
-
 export const UpdateAppDocument = new TypedDocumentString(`
     mutation updateApp($id: ID!, $input: AppUpdateInput!) {
   updateApp(id: $id, input: $input) {
@@ -8978,10 +8707,11 @@ export const UpdateAppDocument = new TypedDocumentString(`
     uuid
     name
     description
+    projectId
     workspaceId
+    kind
     ownerUserId
     status
-    visibility
     instances {
       id
       uuid
@@ -8995,7 +8725,10 @@ export const UpdateAppDocument = new TypedDocumentString(`
       environmentId
       name
       ownerUserId
-      status
+      projectDeploymentId
+      enabled
+      inVersion
+      projectVersion
       visibility
       hostingTarget
       url
@@ -9008,14 +8741,6 @@ export const UpdateAppDocument = new TypedDocumentString(`
       lastModifiedBy
       lastModifiedDate
       version
-    }
-    foreignInstances {
-      id
-      name
-      workspaceId
-      environmentId
-      status
-      currentAppDeploymentId
     }
     createdBy
     createdDate
@@ -9054,7 +8779,10 @@ export const UpdateAppInstanceDocument = new TypedDocumentString(`
     environmentId
     name
     ownerUserId
-    status
+    projectDeploymentId
+    enabled
+    inVersion
+    projectVersion
     visibility
     hostingTarget
     url
@@ -9129,51 +8857,6 @@ export const useUpdateAppInstanceDeploymentSettingsMutation = <
   }
     )};
 
-export const UpdateAppInstanceStatusDocument = new TypedDocumentString(`
-    mutation updateAppInstanceStatus($id: ID!, $status: AppInstanceStatus!) {
-  updateAppInstanceStatus(id: $id, status: $status) {
-    id
-    uuid
-    app {
-      id
-      name
-      description
-      status
-    }
-    workspaceId
-    environmentId
-    name
-    ownerUserId
-    status
-    visibility
-    hostingTarget
-    url
-    secretKeyHint
-    secretKeyLastUsedDate
-    userAuthMode
-    currentAppDeploymentId
-    createdBy
-    createdDate
-    lastModifiedBy
-    lastModifiedDate
-    version
-  }
-}
-    `);
-
-export const useUpdateAppInstanceStatusMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<UpdateAppInstanceStatusMutation, TError, UpdateAppInstanceStatusMutationVariables, TContext>) => {
-    
-    return useMutation<UpdateAppInstanceStatusMutation, TError, UpdateAppInstanceStatusMutationVariables, TContext>(
-      {
-    mutationKey: ['updateAppInstanceStatus'],
-    mutationFn: (variables?: UpdateAppInstanceStatusMutationVariables) => fetcher<UpdateAppInstanceStatusMutation, UpdateAppInstanceStatusMutationVariables>(UpdateAppInstanceStatusDocument, variables)(),
-    ...options
-  }
-    )};
-
 export const UpdateAppInstanceUserAuthDocument = new TypedDocumentString(`
     mutation updateAppInstanceUserAuth($id: ID!, $userAuthMode: AppUserAuthMode!) {
   updateAppInstanceUserAuth(id: $id, userAuthMode: $userAuthMode) {
@@ -9189,7 +8872,10 @@ export const UpdateAppInstanceUserAuthDocument = new TypedDocumentString(`
     environmentId
     name
     ownerUserId
-    status
+    projectDeploymentId
+    enabled
+    inVersion
+    projectVersion
     visibility
     hostingTarget
     url
@@ -9219,6 +8905,71 @@ export const useUpdateAppInstanceUserAuthMutation = <
   }
     )};
 
+export const UpdateAppNeedsDocument = new TypedDocumentString(`
+    mutation updateAppNeeds($appId: ID!, $needs: AppNeedsInput!) {
+  updateAppNeeds(appId: $appId, needs: $needs) {
+    appId
+    accepted
+    needsSha256
+    needsAccepted
+  }
+}
+    `);
+
+export const useUpdateAppNeedsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppNeedsMutation, TError, UpdateAppNeedsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppNeedsMutation, TError, UpdateAppNeedsMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppNeeds'],
+    mutationFn: (variables?: UpdateAppNeedsMutationVariables) => fetcher<UpdateAppNeedsMutation, UpdateAppNeedsMutationVariables>(UpdateAppNeedsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppPreviewUserAuthDocument = new TypedDocumentString(`
+    mutation updateAppPreviewUserAuth($appId: ID!, $userAuthMode: AppUserAuthMode!) {
+  updateAppPreviewUserAuth(appId: $appId, userAuthMode: $userAuthMode) {
+    ...AppPreviewFields
+  }
+}
+    fragment AppPreviewFields on AppPreview {
+  appInstance {
+    id
+    environmentId
+    workspaceId
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+  }
+  workflowProjectDeploymentId
+  choices {
+    appInstanceId
+    needs {
+      kind
+      key
+      needHash
+      fillingId
+    }
+  }
+  missingNeeds
+}`);
+
+export const useUpdateAppPreviewUserAuthMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppPreviewUserAuthMutation, TError, UpdateAppPreviewUserAuthMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppPreviewUserAuthMutation, TError, UpdateAppPreviewUserAuthMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppPreviewUserAuth'],
+    mutationFn: (variables?: UpdateAppPreviewUserAuthMutationVariables) => fetcher<UpdateAppPreviewUserAuthMutation, UpdateAppPreviewUserAuthMutationVariables>(UpdateAppPreviewUserAuthDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UpdateAppStatusDocument = new TypedDocumentString(`
     mutation updateAppStatus($id: ID!, $status: AppStatus!) {
   updateAppStatus(id: $id, status: $status) {
@@ -9226,10 +8977,11 @@ export const UpdateAppStatusDocument = new TypedDocumentString(`
     uuid
     name
     description
+    projectId
     workspaceId
+    kind
     ownerUserId
     status
-    visibility
     instances {
       id
       uuid
@@ -9243,7 +8995,10 @@ export const UpdateAppStatusDocument = new TypedDocumentString(`
       environmentId
       name
       ownerUserId
-      status
+      projectDeploymentId
+      enabled
+      inVersion
+      projectVersion
       visibility
       hostingTarget
       url
@@ -9256,14 +9011,6 @@ export const UpdateAppStatusDocument = new TypedDocumentString(`
       lastModifiedBy
       lastModifiedDate
       version
-    }
-    foreignInstances {
-      id
-      name
-      workspaceId
-      environmentId
-      status
-      currentAppDeploymentId
     }
     createdBy
     createdDate
@@ -9305,6 +9052,71 @@ export const useUpdateAppTagsMutation = <
       {
     mutationKey: ['updateAppTags'],
     mutationFn: (variables?: UpdateAppTagsMutationVariables) => fetcher<UpdateAppTagsMutation, UpdateAppTagsMutationVariables>(UpdateAppTagsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const WithdrawAppNeedDocument = new TypedDocumentString(`
+    mutation withdrawAppNeed($appInstanceId: ID!, $kind: AppNeedKind!, $key: String!, $needHash: String!) {
+  withdrawAppNeed(
+    appInstanceId: $appInstanceId
+    kind: $kind
+    key: $key
+    needHash: $needHash
+  ) {
+    ...AppConfirmedNeedsFields
+  }
+}
+    fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
+  appInstanceId
+  needs {
+    kind
+    key
+    needHash
+    need
+    coveredByOtherRow
+    fillingId
+    usedByLiveVersion
+  }
+}`);
+
+export const useWithdrawAppNeedMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<WithdrawAppNeedMutation, TError, WithdrawAppNeedMutationVariables, TContext>) => {
+    
+    return useMutation<WithdrawAppNeedMutation, TError, WithdrawAppNeedMutationVariables, TContext>(
+      {
+    mutationKey: ['withdrawAppNeed'],
+    mutationFn: (variables?: WithdrawAppNeedMutationVariables) => fetcher<WithdrawAppNeedMutation, WithdrawAppNeedMutationVariables>(WithdrawAppNeedDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const WorkspaceAppsDocument = new TypedDocumentString(`
+    query workspaceApps($workspaceId: ID!) {
+  apps(workspaceId: $workspaceId) {
+    id
+    name
+    projectId
+    kind
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useWorkspaceAppsQuery = <
+      TData = WorkspaceAppsQuery,
+      TError = unknown
+    >(
+      variables: WorkspaceAppsQueryVariables,
+      options?: Omit<UseQueryOptions<WorkspaceAppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkspaceAppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkspaceAppsQuery, TError, TData>(
+      {
+    queryKey: ['workspaceApps', variables],
+    queryFn: fetcher<WorkspaceAppsQuery, WorkspaceAppsQueryVariables>(WorkspaceAppsDocument, variables),
     ...options
   }
     )};

@@ -110,6 +110,10 @@ export interface Project {
      */
     projectWorkflowIds?: Array<number>;
     /**
+     * If the project's draft version has something to publish: a workflow or other content, such as an accepted app.
+     */
+    readonly publishable?: boolean;
+    /**
      * 
      */
     tags?: Array<Tag>;
@@ -174,6 +178,7 @@ export function ProjectFromJSONTyped(json: any, ignoreDiscriminator: boolean): P
         'codeWorkflowLanguage': json['codeWorkflowLanguage'] == null ? undefined : json['codeWorkflowLanguage'],
         'developmentDeploymentCount': json['developmentDeploymentCount'] == null ? undefined : json['developmentDeploymentCount'],
         'projectWorkflowIds': json['projectWorkflowIds'] == null ? undefined : json['projectWorkflowIds'],
+        'publishable': json['publishable'] == null ? undefined : json['publishable'],
         'tags': json['tags'] == null ? undefined : ((json['tags'] as Array<any>).map(TagFromJSON)),
         'unpublishedChanges': json['unpublishedChanges'] == null ? undefined : json['unpublishedChanges'],
         'workspaceId': json['workspaceId'],
@@ -185,7 +190,7 @@ export function ProjectToJSON(json: any): Project {
     return ProjectToJSONTyped(json, false);
 }
 
-export function ProjectToJSONTyped(value?: Omit<Project, 'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'lastPublishedDate'|'lastProjectVersion'|'codeWorkflow'|'codeWorkflowLanguage'|'developmentDeploymentCount'|'unpublishedChanges'> | null, ignoreDiscriminator: boolean = false): any {
+export function ProjectToJSONTyped(value?: Omit<Project, 'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'lastPublishedDate'|'lastProjectVersion'|'codeWorkflow'|'codeWorkflowLanguage'|'developmentDeploymentCount'|'publishable'|'unpublishedChanges'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }

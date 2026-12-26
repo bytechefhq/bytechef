@@ -1,3 +1,0 @@
-mutation unbindAppDataTable($appInstanceId: ID!, $key: String!) {
-    unbindAppDataTable(appInstanceId: $appInstanceId, key: $key)
-}

@@ -20,12 +20,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
@@ -51,11 +55,13 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -75,6 +81,9 @@ class ProjectFacadeCodeWorkflowFlagTest {
     @Mock
     private ApplicationProperties applicationProperties;
 
+    @Mock(strictness = Mock.Strictness.LENIENT)
+    private ProjectContentContributor codeProjectContentContributor;
+
     @Mock
     private ComponentDefinitionHelper componentDefinitionHelper;
 
@@ -86,6 +95,9 @@ class ProjectFacadeCodeWorkflowFlagTest {
 
     @Mock
     private ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
+
+    @Mock(strictness = Mock.Strictness.LENIENT)
+    private ProjectContentContributor projectContentContributor;
 
     @Mock
     private ProjectService projectService;
@@ -110,8 +122,12 @@ class ProjectFacadeCodeWorkflowFlagTest {
             mock(ProjectWorkflowFacade.class),
             mock(SharedTemplateFileStorage.class), mock(SharedTemplateService.class), tagService,
             mock(WorkflowService.class), mock(WorkflowTestConfigurationService.class),
-            mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of());
+            mock(WorkflowNodeTestOutputService.class), List.of(), List.of(),
+            List.of(projectContentContributor, codeProjectContentContributor));
 
+        when(codeProjectContentContributor.getContentDirectory()).thenReturn("code-content/");
+        when(codeProjectContentContributor.isCodeProjectSupported()).thenReturn(true);
+        when(projectContentContributor.getContentDirectory()).thenReturn("content/");
         when(project.getId()).thenReturn(PROJECT_ID);
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(projectWorkflowService.getProjectWorkflows(anyLong(), anyInt())).thenReturn(List.of());
@@ -136,6 +152,8 @@ class ProjectFacadeCodeWorkflowFlagTest {
 
         verify(supplier).deployCodeWorkflowSource(43L, "JAVASCRIPT", "({name: 'p'})");
         verify(projectWorkflowService, never()).addWorkflow(anyLong(), anyInt(), any());
+        verify(codeProjectContentContributor).onProjectDuplicated(PROJECT_ID, 43L);
+        verify(projectContentContributor, never()).onProjectDuplicated(anyLong(), anyLong());
     }
 
     @Test
@@ -155,7 +173,15 @@ class ProjectFacadeCodeWorkflowFlagTest {
 
         assertThat(projectId).isEqualTo(44L);
 
-        verify(supplier).deployCodeWorkflowSource(44L, "JAVASCRIPT", "({name: 'imported'})");
+        InOrder importOrder = inOrder(supplier, codeProjectContentContributor);
+
+        importOrder.verify(supplier)
+            .deployCodeWorkflowSource(44L, "JAVASCRIPT", "({name: 'imported'})");
+        importOrder.verify(codeProjectContentContributor)
+            .importProjectContent(eq(44L), eq(1L), argThat(files -> files.keySet()
+                .equals(Set.of("code-content/item.json"))));
+
+        verify(projectContentContributor, never()).importProjectContent(anyLong(), anyLong(), any());
     }
 
     private static byte[] codeWorkflowExport() throws Exception {
@@ -169,6 +195,12 @@ class ProjectFacadeCodeWorkflowFlagTest {
             zipOutputStream.putNextEntry(new ZipEntry("code-workflow.JAVASCRIPT"));
             zipOutputStream.write("({name: 'imported'})".getBytes(StandardCharsets.UTF_8));
             zipOutputStream.closeEntry();
+
+            for (String contentFile : List.of("code-content/item.json", "content/item.json")) {
+                zipOutputStream.putNextEntry(new ZipEntry(contentFile));
+                zipOutputStream.write("{}".getBytes(StandardCharsets.UTF_8));
+                zipOutputStream.closeEntry();
+            }
 
             zipOutputStream.finish();
 
@@ -188,6 +220,8 @@ class ProjectFacadeCodeWorkflowFlagTest {
 
         verify(supplier).restoreCodeWorkflowSource(PROJECT_ID, 1);
         verify(projectWorkflowService, never()).getProjectWorkflows(anyLong(), anyInt());
+        verify(codeProjectContentContributor).restoreProjectContent(PROJECT_ID, 1);
+        verify(projectContentContributor, never()).restoreProjectContent(anyLong(), anyInt());
     }
 
     @Test
