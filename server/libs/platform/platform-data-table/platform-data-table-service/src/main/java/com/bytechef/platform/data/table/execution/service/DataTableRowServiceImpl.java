@@ -2061,7 +2061,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             if (isFileColumn(columnSpec) && columnValue.value() instanceof Long fileId
                 && !fileId.equals(currentFileIds.get(columnSpec.name()))) {
 
-                throw createFileValueRefusedException(columnSpec);
+                throw createFileValueRefusedException(columnSpec, ValuePolicy.SINGLE_UPDATE);
             }
         }
     }
@@ -2171,11 +2171,16 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return clearedUpsertResults;
     }
 
-    private static DataTableColumnException createFileValueRefusedException(ColumnSpec columnSpec) {
-        return new DataTableColumnException(
-            columnSpec.name(),
-            "Column '%s' accepts only an uploaded file, the file it already has, or nothing".formatted(
-                columnSpec.name()));
+    private static DataTableColumnException createFileValueRefusedException(
+        ColumnSpec columnSpec, ValuePolicy valuePolicy) {
+
+        String message = switch (valuePolicy) {
+            case BULK_UPDATE, WITHOUT_FILES -> "Column '%s' accepts no files here";
+            case SINGLE_INSERT -> "Column '%s' accepts only an uploaded file or nothing";
+            case SINGLE_UPDATE -> "Column '%s' accepts only an uploaded file, the file it already has, or nothing";
+        };
+
+        return new DataTableColumnException(columnSpec.name(), message.formatted(columnSpec.name()));
     }
 
     private static Map<String, Set<Long>> getClearedRowIds(
@@ -2386,7 +2391,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         Long fileId = valuePolicy == ValuePolicy.SINGLE_UPDATE ? toFileId(rawValue) : null;
 
         if (fileId == null) {
-            throw createFileValueRefusedException(columnSpec);
+            throw createFileValueRefusedException(columnSpec, valuePolicy);
         }
 
         return fileId;

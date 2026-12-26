@@ -130,7 +130,9 @@ abstract class AbstractDataTableFileRowIntTest {
     private static final long APP_INSTANCE_ID = 9;
     private static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
     static final long ENVIRONMENT_ID = 0;
-    private static final String REFUSED_VALUE_MESSAGE =
+    private static final String REFUSED_FILE_MESSAGE = "Column 'photo' accepts no files here";
+    private static final String REFUSED_INSERT_MESSAGE = "Column 'photo' accepts only an uploaded file or nothing";
+    private static final String REFUSED_UPDATE_MESSAGE =
         "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
     private static final long UPLOADED_BY = 7;
     private static final long WORKSPACE_ID = 1;
@@ -679,19 +681,19 @@ abstract class AbstractDataTableFileRowIntTest {
             Map<String, Object> values = Map.of("Photo", value);
 
             assertColumnRefused(
-                () -> dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID), REFUSED_INSERT_MESSAGE);
             assertColumnRefused(
-                () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         }
 
         assertColumnRefused(
             () -> dataTableRowService.updateRows(
                 productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
                 Map.of("photo", fileId), ENVIRONMENT_ID),
-            REFUSED_VALUE_MESSAGE);
+            REFUSED_FILE_MESSAGE);
         assertThatThrownBy(
             () -> dataTableRowService.insertRows(productsId, List.of(Map.of("photo", fileId)), ENVIRONMENT_ID))
-                .hasMessage("Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted");
+                .hasMessage("Record 1: " + REFUSED_FILE_MESSAGE + "; no record was inserted");
 
         List<DataTableRow> dataTableRows = dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
 
@@ -839,10 +841,10 @@ abstract class AbstractDataTableFileRowIntTest {
             Map<String, Object> values = Map.of("title", "changed", "photo", refusedValue);
 
             assertColumnRefused(
-                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_UPDATE_MESSAGE);
             assertColumnRefused(
                 () -> dataTableRowService.updateRow(productsId, emptyRowId, values, ENVIRONMENT_ID),
-                REFUSED_VALUE_MESSAGE);
+                REFUSED_UPDATE_MESSAGE);
         }
 
         assertThatThrownBy(
@@ -947,16 +949,16 @@ abstract class AbstractDataTableFileRowIntTest {
         Map<String, Object> values = Map.of("title", "changed", "photo", dataTableFileUpload);
 
         assertColumnRefused(
-            () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+            () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         assertColumnRefused(
-            () -> dataTableRowService.upsertRow(productsId, "e2", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+            () -> dataTableRowService.upsertRow(productsId, "e2", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         assertColumnRefused(
             () -> dataTableRowService.updateRows(
                 productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")), values,
                 ENVIRONMENT_ID),
-            REFUSED_VALUE_MESSAGE);
+            REFUSED_FILE_MESSAGE);
 
-        String recordMessage = "Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted";
+        String recordMessage = "Record 1: " + REFUSED_FILE_MESSAGE + "; no record was inserted";
 
         assertThatThrownBy(() -> dataTableRowService.insertRows(productsId, List.of(values), ENVIRONMENT_ID))
             .hasMessage(recordMessage);
@@ -1114,7 +1116,7 @@ abstract class AbstractDataTableFileRowIntTest {
         for (Object value : List.of(fileId, "abc", toFileValue(fileId, "cat.png", "image/png", true))) {
             assertColumnRefused(
                 () -> dataTableRowService.updateRows(productsId, conditions, Map.of("photo", value), ENVIRONMENT_ID),
-                REFUSED_VALUE_MESSAGE);
+                REFUSED_FILE_MESSAGE);
         }
 
         List<DataTableRow> updatedRows = dataTableRowService.updateRows(

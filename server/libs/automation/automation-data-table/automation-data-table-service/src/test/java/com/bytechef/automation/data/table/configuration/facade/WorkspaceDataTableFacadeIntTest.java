@@ -590,8 +590,6 @@ class WorkspaceDataTableFacadeIntTest {
             Map.of("title", "Plum", "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
             DEV_ENVIRONMENT_ID);
 
-        String message = "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
-
         Map<?, ?> fileValue = (Map<?, ?>) dataTableRow.values()
             .get("photo");
 
@@ -601,13 +599,14 @@ class WorkspaceDataTableFacadeIntTest {
             () -> workspaceDataTableFacade.updateRow(
                 dataTableId, dataTableRow.id(), Map.of("photo", otherFileId), DEV_ENVIRONMENT_ID))
                     .isInstanceOf(DataTableColumnException.class)
-                    .hasMessage(message);
+                    .hasMessage(
+                        "Column 'photo' accepts only an uploaded file, the file it already has, or nothing");
         assertThatThrownBy(
             () -> workspaceDataTableFacade.insertRows(
                 dataTableId, List.of(new NewRow(Map.of("title", "Fig", "photo", otherFileId), null)),
                 CreateStrategy.INSERT, DEV_ENVIRONMENT_ID))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Record 1: " + message + "; no record was inserted");
+                    .hasMessage("Record 1: Column 'photo' accepts no files here; no record was inserted");
 
         assertThat(workspaceDataTableFacade.listRows(dataTableId, 10, 0, DEV_ENVIRONMENT_ID))
             .containsExactly(dataTableRow);
