@@ -20,4 +20,9 @@ package com.bytechef.platform.data.table.domain;
  * @author Ivica Cardic
  */
 public record DataTableStoredUpload(String uploadId, String name, String mimeType, long sizeBytes, boolean picture) {
+
+    @Override
+    public String toString() {
+        return "DataTableStoredUpload[hidden]";
+    }
 }

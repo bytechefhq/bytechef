@@ -34,6 +34,7 @@ import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.file.storage.FileStorageServiceRegistry;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
+import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.category.service.CategoryService;
@@ -46,6 +47,7 @@ import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -56,7 +58,12 @@ import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacadeImpl;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
+import com.bytechef.platform.data.table.file.service.DataTableFileServiceImpl;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
@@ -69,9 +76,16 @@ import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import org.apache.tika.Tika;
+import org.apache.tika.mime.MimeTypes;
+import org.apache.tika.parser.EmptyParser;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -112,6 +126,8 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration
 public class AppIntTestConfiguration {
 
+    public static final long MAX_DATA_TABLE_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
     @Bean
     ActionDefinitionFacade actionDefinitionFacade() {
         return Mockito.mock(ActionDefinitionFacade.class);
@@ -142,6 +158,11 @@ public class AppIntTestConfiguration {
 
         workflow.setDefaultWait(Duration.ofSeconds(30));
         workflow.setMaxWait(Duration.ofSeconds(60));
+
+        ApplicationProperties.DataTable.File dataTableFile = applicationProperties.getDataTable()
+            .getFile();
+
+        dataTableFile.setMaxSizeBytes(MAX_DATA_TABLE_FILE_SIZE_BYTES);
 
         ApplicationProperties.FileStorage fileStorage = applicationProperties.getFileStorage();
 
@@ -190,8 +211,32 @@ public class AppIntTestConfiguration {
     }
 
     @Bean
-    DataTableFileService dataTableFileService() {
-        return Mockito.mock(DataTableFileService.class);
+    DataTableFileFacade dataTableFileFacade(
+        DataTableFileService dataTableFileService, DataTableFileStorage dataTableFileStorage,
+        @Qualifier("dataTableFileTika") Tika tika) {
+
+        return new DataTableFileFacadeImpl(dataTableFileService, dataTableFileStorage, tika);
+    }
+
+    @Bean
+    DataTableFileService dataTableFileService(
+        ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
+        DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileRepository dataTableFileRepository,
+        DataTableRepository dataTableRepository) {
+
+        return new DataTableFileServiceImpl(
+            applicationEventPublisher, applicationProperties, dataTableFileColumnRepository, dataTableFileRepository,
+            dataTableRepository);
+    }
+
+    @Bean
+    DataTableFileStorage dataTableFileStorage(FilesystemFileStorageService filesystemFileStorageService) {
+        return new DataTableFileStorageImpl(filesystemFileStorageService);
+    }
+
+    @Bean(defaultCandidate = false)
+    Tika dataTableFileTika() {
+        return new Tika(MimeTypes.getDefaultMimeTypes(), EmptyParser.INSTANCE);
     }
 
     @Bean
@@ -235,6 +280,13 @@ public class AppIntTestConfiguration {
     @Bean
     FileStorageServiceRegistry fileStorageServiceRegistry() {
         return new FileStorageServiceRegistry(List.of(new Base64FileStorageService()));
+    }
+
+    @Bean
+    FilesystemFileStorageService filesystemFileStorageService() throws IOException {
+        Path tempDirectoryPath = Files.createTempDirectory("app-data-table-files");
+
+        return Mockito.spy(new FilesystemFileStorageService(tempDirectoryPath.toString()));
     }
 
     @Bean

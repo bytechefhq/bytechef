@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
@@ -14,6 +15,7 @@ import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -39,4 +41,8 @@ public interface AppTableExecutionFacade {
     AppTableSummaryDTO summarize(String key, @Nullable AppTableRows rows, AppTableSummaryQueryDTO query);
 
     Map<String, Object> update(String key, @Nullable AppTableRows rows, long rowId, Map<String, Object> values);
+
+    AppFileUploadDTO uploadFile(
+        String key, @Nullable AppTableRows rows, String column, String name, long announcedLength,
+        InputStream inputStream);
 }

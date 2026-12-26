@@ -45,6 +45,8 @@ class AppFacadeGuardsTest {
         "apiCollectionId", "assetFileId", "connectionId", "deploymentConnectionId", "projectId", "rowId", "userId",
         "workspaceId");
 
+    private static final Set<String> NUMBERS_OTHER_THAN_IDS = Set.of("announcedLength");
+
     private static final Pattern PARENTHESES_PATTERN = Pattern.compile("\\([^()]*\\)");
 
     private static final Set<String> USES_OF_THE_APP = Set.of(
@@ -113,7 +115,7 @@ class AppFacadeGuardsTest {
         List<String> idNames = Arrays.stream(method.getParameters())
             .filter(parameter -> parameter.getType() == long.class || parameter.getType() == Long.class)
             .map(Parameter::getName)
-            .filter(name -> !IDS_OF_OTHER_RESOURCES.contains(name))
+            .filter(name -> !IDS_OF_OTHER_RESOURCES.contains(name) && !NUMBERS_OTHER_THAN_IDS.contains(name))
             .toList();
 
         if (idNames.isEmpty()) {

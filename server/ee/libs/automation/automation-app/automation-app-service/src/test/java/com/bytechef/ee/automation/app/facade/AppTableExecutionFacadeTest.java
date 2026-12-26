@@ -15,6 +15,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,6 +36,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
@@ -63,6 +66,9 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
@@ -80,9 +86,12 @@ import com.bytechef.platform.data.table.execution.exception.DataTableColumnExcep
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -95,6 +104,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
@@ -102,6 +112,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.EnumSource.Mode;
@@ -136,11 +147,19 @@ class AppTableExecutionFacadeTest {
     private static final long OTHER_DATA_TABLE_ID = 7L;
     private static final String UNAVAILABLE_MESSAGE =
         "The data table bound under 'requests' no longer fits its binding";
+    private static final InputStream UNREADABLE = new InputStream() {
+
+        @Override
+        public int read() {
+            throw new AssertionError("The body was read");
+        }
+    };
     private static final long USER_ID = 4L;
     private static final String USER_REQUIRED_MESSAGE = "The data table 'requests' needs a signed-in person.";
     private static final long WORKSPACE_ID = 3L;
 
     private final App app = mock(App.class);
+    private final AppFileUploadLimiter appFileUploadLimiter = mock(AppFileUploadLimiter.class);
     private final AppInstance appInstance = mock(AppInstance.class);
     private final AppInstanceUsageService appInstanceUsageService = mock(AppInstanceUsageService.class);
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
@@ -148,6 +167,7 @@ class AppTableExecutionFacadeTest {
     private AppTableExecutionFacade appTableExecutionFacade;
     private final AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(Duration.ofMillis(50));
     private final StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+    private final DataTableFileFacade dataTableFileFacade = mock(DataTableFileFacade.class);
     private final DataTableRowFacade dataTableRowFacade = mock(DataTableRowFacade.class);
     private final DataTableRowService dataTableRowService = mock(DataTableRowService.class);
     private final DataTableService dataTableService = mock(DataTableService.class);
@@ -174,9 +194,14 @@ class AppTableExecutionFacadeTest {
 
         allow(AppDataTableOperation.READ);
 
+        when(appFileUploadLimiter.runWithPlace(any(), any())).thenAnswer(
+            invocation -> invocation.<Supplier<?>>getArgument(1)
+                .get());
+
         appTableExecutionFacade = new AppTableExecutionFacadeImpl(
-            appInstanceService, appInstanceUsageService, applicationProperties, appReachResolver, appService,
-            appTableSummaryPlaces,
+            new AppFileBodyReader(), appFileUploadLimiter, appInstanceService, appInstanceUsageService,
+            applicationProperties, appReachResolver, appService,
+            appTableSummaryPlaces, beanFactory.getBeanProvider(DataTableFileFacade.class),
             beanFactory.getBeanProvider(DataTableRowFacade.class),
             beanFactory.getBeanProvider(DataTableRowService.class),
             beanFactory.getBeanProvider(DataTableService.class), externalInvocationRecorder,
@@ -1023,7 +1048,278 @@ class AppTableExecutionFacadeTest {
                 "Value 'a' is not a valid link for column 'customer'", DataTableErrorType.ROW_VALUE_INVALID));
     }
 
+    @Test
+    void testUploadIsCheckedStepByStepBeforeTheBodyIsRead() {
+        addDataTableModule();
+        reach(newPhotoReach(1, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.READ));
+
+        AppCallLimitExceededException countException = new AppCallLimitExceededException("count", 7);
+        AppCallLimitExceededException placeException = new AppCallLimitExceededException("place", 2);
+
+        doThrow(countException).when(appFileUploadLimiter)
+            .count(any());
+        doThrow(placeException).when(appFileUploadLimiter)
+            .runWithPlace(any(), any());
+        doThrow(new DataTableException("The space for files is used up", DataTableErrorType.FILE_SPACE_EXCEEDED))
+            .when(dataTableFileFacade)
+            .checkUpload(any());
+        when(dataTableFileFacade.getMaxFileSizeBytes()).thenReturn(5L);
+
+        ThrowingCallable call = () -> appTableExecutionFacade.uploadFile(
+            "requests", null, "photo", "photo.png", 6, UNREADABLE);
+
+        authenticateAs(null);
+
+        assertRefused(call, AppErrorType.APP_USER_REQUIRED, USER_REQUIRED_MESSAGE);
+
+        authenticateAs(new AppUser(USER_ID, "user"));
+
+        assertThatExceptionOfType(AppCallLimitExceededException.class).isThrownBy(call)
+            .isSameAs(countException);
+
+        doNothing().when(appFileUploadLimiter)
+            .count(any());
+
+        assertRefused(
+            call, AppErrorType.APP_OPERATION_NOT_ALLOWED, "The app may not upload files for 'photo'");
+
+        reach(newPhotoReach(1, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.CREATE));
+
+        assertRefused(call, AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+
+        whenDataTableHas(new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("title", ColumnType.STRING));
+
+        assertThatExceptionOfType(AppCallLimitExceededException.class).isThrownBy(call)
+            .isSameAs(placeException);
+
+        verifyNoInteractions(dataTableFileFacade);
+
+        doAnswer(invocation -> invocation.<Supplier<?>>getArgument(1)
+            .get()).when(appFileUploadLimiter)
+                .runWithPlace(any(), any());
+
+        assertRefused(call, AppErrorType.APP_FILE_SPACE_EXCEEDED, "The space for files is used up");
+
+        doNothing().when(dataTableFileFacade)
+            .checkUpload(any());
+
+        assertRefused(call, AppErrorType.APP_FILE_TOO_LARGE, "The file is larger than 5 bytes");
+
+        verify(dataTableFileFacade, never()).uploadFile(any(), any());
+        verify(externalInvocationRecorder, times(5)).record(any());
+        verifyNoInteractions(platformTransactionManager);
+    }
+
+    @Test
+    void testUploadIsStoredForThePersonOfThePrincipal() {
+        reachPhotoUpload();
+
+        when(dataTableFileFacade.uploadFile(any(), any())).thenReturn(
+            new DataTableStoredUpload("upload-1", "photo.png", "image/png", 3, true));
+
+        byte[] content = {
+            1, 2, 3
+        };
+
+        AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
+            "requests", null, "photo", "../photo.png", -1, new ByteArrayInputStream(content));
+
+        assertThat(appFileUpload).isEqualTo(new AppFileUploadDTO("upload-1", "photo.png", 3, "image/png", true));
+
+        DataTableFileUploadRequest expectedRequest = new DataTableFileUploadRequest(
+            DATA_TABLE_ID, 0, "photo", "../photo.png", USER_ID, APP_INSTANCE_ID);
+
+        verify(dataTableFileFacade).checkUpload(expectedRequest);
+        verify(dataTableFileFacade).uploadFile(expectedRequest, content);
+        verifyNoInteractions(platformTransactionManager);
+
+        ExternalInvocationEvent event = captureRecordedEvent();
+
+        assertThat(event.operationName()).isEqualTo("UPLOAD");
+        assertThat(event.status()).isEqualTo(ExternalInvocationStatus.SUCCESS);
+        assertThat(event.userId()).isEqualTo(USER_ID);
+        assertThat(String.valueOf(event)).doesNotContain("upload-1");
+    }
+
+    @Test
+    void testUploadUsesTheNeedThatCreatesBeforeTheOneThatUpdates() {
+        reachPhotoUpload();
+
+        TableReach createTableReach = newPhotoReach(
+            1, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.CREATE);
+        TableReach updateTableReach = newPhotoReach(
+            2, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.UPDATE);
+        TableReach readTableReach = newPhotoReach(
+            3, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.READ, AppDataTableOperation.DELETE);
+
+        for (List<TableReach> tableReaches : List.of(
+            List.of(updateTableReach, withOutdatedColumn(createTableReach)),
+            List.of(withOutdatedColumn(createTableReach), updateTableReach))) {
+
+            reach(tableReaches.toArray(TableReach[]::new));
+
+            assertRefused(this::uploadPhoto, AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        }
+
+        for (List<TableReach> tableReaches : List.of(
+            List.of(createTableReach), List.of(updateTableReach),
+            List.of(readTableReach, updateTableReach),
+            List.of(withOutdatedColumn(updateTableReach), createTableReach),
+            List.of(
+                newPhotoReach(4, DATA_TABLE_ID, List.of("title"), AppDataTableOperation.CREATE), updateTableReach))) {
+
+            reach(tableReaches.toArray(TableReach[]::new));
+
+            assertThat(uploadPhoto()).isNotNull();
+        }
+
+        for (List<TableReach> tableReaches : List.of(
+            List.of(readTableReach),
+            List.of(newPhotoReach(4, DATA_TABLE_ID, List.of("title"), AppDataTableOperation.values())),
+            List.of(readTableReach, newPhotoReach(5, OTHER_DATA_TABLE_ID, List.of("photo"),
+                AppDataTableOperation.CREATE)))) {
+
+            reach(tableReaches.toArray(TableReach[]::new));
+
+            assertRefused(
+                this::uploadPhoto, AppErrorType.APP_OPERATION_NOT_ALLOWED,
+                "The app may not upload files for 'photo'");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+        "title|'title' does not hold files", "secret|'secret' is not a column of the data table",
+        "missing|'missing' is not a column of the data table",
+        "PHOTO|The column 'PHOTO' doesn't exist, use 'photo'"
+    })
+    void testUploadIsRefusedForAColumnWithoutFiles(String columnName, String message) {
+        reachPhotoUpload();
+
+        assertRefused(
+            () -> appTableExecutionFacade.uploadFile("requests", null, columnName, "photo.png", 3, UNREADABLE),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, message);
+
+        verifyNoInteractions(dataTableFileFacade);
+    }
+
+    @Test
+    void testUploadIsRefusedWhenTheColumnStopsHoldingFilesMeanwhile() {
+        reachPhotoUpload();
+
+        doThrow(new DataTableException("Column 'photo' is not a file column", DataTableErrorType.COLUMN_NOT_FOUND))
+            .when(dataTableFileFacade)
+            .checkUpload(any());
+
+        assertRefused(
+            this::uploadPhoto, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'photo' does not hold files");
+    }
+
+    @ParameterizedTest
+    @MethodSource("fileErrors")
+    void testFileErrorsKeepTheirTextAndTellNoCause(
+        DataTableErrorType dataTableErrorType, AppErrorType appErrorType, String message) {
+
+        reachPhotoUpload();
+
+        when(dataTableFileFacade.uploadFile(any(), any())).thenThrow(
+            new DataTableException(message, dataTableErrorType));
+
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> assertThatExceptionOfType(ConfigurationException.class)
+                .isThrownBy(this::uploadPhoto)
+                .withMessage(message)
+                .withNoCause()
+                .extracting(ConfigurationException::getErrorKey)
+                .isEqualTo(appErrorType.getErrorKey()));
+
+        assertRecordedMessage(message);
+        assertThat(loggingEvents).singleElement()
+            .satisfies(event -> {
+                assertThat(event.getFormattedMessage()).isEqualTo(
+                    "The file call of app instance 2 under 'requests' was refused: " +
+                        AppErrorType.nameOf(appErrorType.getErrorKey()));
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+    }
+
+    @Test
+    void testAnotherDataTableErrorOfAnUploadKeepsTheGenericText() {
+        reachPhotoUpload();
+
+        when(dataTableFileFacade.uploadFile(any(), any())).thenThrow(
+            new DataTableException("Data table 5 not found", DataTableErrorType.DATA_TABLE_NOT_FOUND));
+
+        assertRefused(this::uploadPhoto, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, CALL_REFUSED_MESSAGE);
+        assertRecordedMessage(CALL_REFUSED_MESSAGE);
+    }
+
+    @Test
+    void testUploadIsUnavailableWithoutTheDataTableModule() {
+        reach(newPhotoReach(1, DATA_TABLE_ID, List.of("photo"), AppDataTableOperation.CREATE));
+
+        assertRefused(this::uploadPhoto, AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+    }
+
+    @Test
+    void testUploadOfAStandaloneAppRecordsTheUse() {
+        reachPhotoUpload();
+
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+
+        appTableExecutionFacade.uploadFile(
+            "requests", AppTableRows.ALL, "photo", "photo.png", 1, new ByteArrayInputStream(new byte[1]));
+
+        verify(appInstanceUsageService).touchLastUsedDate(USER_ID, APP_INSTANCE_ID);
+    }
+
+    @ParameterizedTest
+    @MethodSource("sentFileValues")
+    void testOnlyAnUploadIdAloneBecomesAnUpload(Object sentValue, Object expectedValue) {
+        reachPhotoUpload();
+
+        when(dataTableRowFacade.insertRow(anyLong(), anyMap(), anyLong())).thenThrow(
+            new QueryTimeoutException("refused"));
+
+        assertThatExceptionOfType(QueryTimeoutException.class).isThrownBy(
+            () -> appTableExecutionFacade.insert("requests", null, Map.of("photo", sentValue)));
+
+        verify(dataTableRowFacade).insertRow(DATA_TABLE_ID, Map.of("photo", expectedValue), 0);
+    }
+
+    @Test
+    void testAnUploadIdForAnotherColumnStaysAMap() {
+        reachPhotoUpload();
+
+        when(dataTableRowFacade.insertRow(anyLong(), anyMap(), anyLong())).thenThrow(
+            new QueryTimeoutException("refused"));
+
+        Map<String, Object> values = Map.of("title", Map.of("uploadId", "upload-1"));
+
+        assertThatExceptionOfType(QueryTimeoutException.class).isThrownBy(
+            () -> appTableExecutionFacade.insert("requests", null, values));
+
+        verify(dataTableRowFacade).insertRow(DATA_TABLE_ID, values, 0);
+    }
+
+    @Test
+    void testAVisitorHasNoUpload() {
+        reachPhotoUpload();
+        authenticateAs(null);
+
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+
+        assertRefused(
+            () -> appTableExecutionFacade.insert(
+                "requests", AppTableRows.ALL, Map.of("photo", Map.of("uploadId", "upload-1"))),
+            AppErrorType.APP_FILE_UPLOAD_NOT_FOUND, "The file is no longer there. Please choose it again.");
+
+        verifyNoInteractions(dataTableRowFacade);
+    }
+
     private void addDataTableModule() {
+        beanFactory.addBean("dataTableFileFacade", dataTableFileFacade);
         beanFactory.addBean("dataTableRowFacade", dataTableRowFacade);
         beanFactory.addBean("dataTableRowService", dataTableRowService);
         beanFactory.addBean("dataTableService", dataTableService);
@@ -1263,6 +1559,88 @@ class AppTableExecutionFacadeTest {
             Map.of());
 
         reach(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID));
+    }
+
+    private void reachPhotoUpload() {
+        addDataTableModule();
+        whenDataTableHas(
+            new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("title", ColumnType.STRING),
+            new ColumnSpec("secret", ColumnType.STRING));
+
+        when(dataTableFileFacade.getMaxFileSizeBytes()).thenReturn(10L);
+        when(dataTableFileFacade.uploadFile(any(), any())).thenReturn(
+            new DataTableStoredUpload("upload-1", "photo.png", "image/png", 1, true));
+
+        reach(newPhotoReach(1, DATA_TABLE_ID, List.of("photo", "title"), AppDataTableOperation.values()));
+    }
+
+    private static TableReach newPhotoReach(
+        long id, long dataTableId, List<String> writableColumns, AppDataTableOperation... operations) {
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("photo", ColumnType.FILE, "title", ColumnType.STRING), Set.of(operations), null,
+            writableColumns, Map.of());
+
+        return new TableReach(id, "requests", tableNeed, dataTableId);
+    }
+
+    private static TableReach withOutdatedColumn(TableReach tableReach) {
+        TableNeed need = tableReach.need();
+
+        TableNeed outdatedNeed = new TableNeed(
+            need.tableName(), Map.of("photo", ColumnType.FILE, "title", ColumnType.NUMBER), need.operations(), null,
+            need.writableColumns(), Map.of());
+
+        return new TableReach(tableReach.id(), tableReach.key(), outdatedNeed, tableReach.dataTableId());
+    }
+
+    private AppFileUploadDTO uploadPhoto() {
+        return appTableExecutionFacade.uploadFile(
+            "requests", null, "photo", "photo.png", 1, new ByteArrayInputStream(new byte[1]));
+    }
+
+    private ExternalInvocationEvent captureRecordedEvent() {
+        ArgumentCaptor<ExternalInvocationEvent> eventCaptor = ArgumentCaptor.forClass(ExternalInvocationEvent.class);
+
+        verify(externalInvocationRecorder).record(eventCaptor.capture());
+
+        return eventCaptor.getValue();
+    }
+
+    private static Stream<Arguments> fileErrors() {
+        return Stream.of(
+            Arguments.of(
+                DataTableErrorType.FILE_UPLOAD_NOT_FOUND, AppErrorType.APP_FILE_UPLOAD_NOT_FOUND,
+                "The file is no longer there. Please choose it again."),
+            Arguments.of(
+                DataTableErrorType.FILE_TOO_LARGE, AppErrorType.APP_FILE_TOO_LARGE, "The file is larger than 10 MB"),
+            Arguments.of(
+                DataTableErrorType.FILE_TOO_LARGE, AppErrorType.APP_FILE_TOO_LARGE,
+                "Files cannot be uploaded on this server"),
+            Arguments.of(
+                DataTableErrorType.FILE_SPACE_EXCEEDED, AppErrorType.APP_FILE_SPACE_EXCEEDED,
+                "The space for files is used up"),
+            Arguments.of(DataTableErrorType.FILE_EMPTY, AppErrorType.APP_FILE_EMPTY, "The file is empty"),
+            Arguments.of(
+                DataTableErrorType.FILE_NOT_STORED, AppErrorType.APP_FILE_NOT_STORED, "The file could not be stored"),
+            Arguments.of(
+                DataTableErrorType.FILE_NOT_READ, AppErrorType.APP_FILE_NOT_READ, "The file could not be read"),
+            Arguments.of(
+                DataTableErrorType.FILE_NAME_INVALID, AppErrorType.APP_FILE_NAME_INVALID,
+                "The name of the file is longer than 255 characters"));
+    }
+
+    private static Stream<Arguments> sentFileValues() {
+        Map<String, Object> longUploadId = Map.of("uploadId", "u".repeat(65));
+        Map<String, Object> numberUploadId = Map.of("uploadId", 5);
+        Map<String, Object> uploadIdWithName = Map.of("uploadId", "upload-1", "name", "photo.png");
+
+        return Stream.of(
+            Arguments.of(
+                Map.of("uploadId", "u".repeat(64)),
+                new DataTableFileUpload("u".repeat(64), USER_ID, APP_INSTANCE_ID)),
+            Arguments.of(longUploadId, longUploadId), Arguments.of(numberUploadId, numberUploadId),
+            Arguments.of(uploadIdWithName, uploadIdWithName), Arguments.of("upload-1", "upload-1"));
     }
 
     private AtomicReference<String> reachWithChangingOwnerColumn() {

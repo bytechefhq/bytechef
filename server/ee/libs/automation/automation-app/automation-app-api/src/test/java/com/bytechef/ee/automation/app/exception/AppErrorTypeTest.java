@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(87);
+        assertThat(constantCount).isEqualTo(96);
     }
 
     @Test
@@ -238,6 +238,37 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.APP_NEEDS_CHANGED.getErrorKey()).isEqualTo(197);
         assertThat(AppErrorType.nameOf(197)).isEqualTo("APP_NEEDS_CHANGED");
         assertThat(AppErrorStatuses.toHttpStatus(197)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testFileErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_FILE_NOT_FOUND.getErrorKey()).isEqualTo(198);
+        assertThat(AppErrorType.nameOf(198)).isEqualTo("APP_FILE_NOT_FOUND");
+        assertThat(AppErrorStatuses.toHttpStatus(198)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorType.APP_FILE_UPLOAD_NOT_FOUND.getErrorKey()).isEqualTo(199);
+        assertThat(AppErrorType.nameOf(199)).isEqualTo("APP_FILE_UPLOAD_NOT_FOUND");
+        assertThat(AppErrorStatuses.toHttpStatus(199)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorType.APP_FILE_TOO_LARGE.getErrorKey()).isEqualTo(200);
+        assertThat(AppErrorType.nameOf(200)).isEqualTo("APP_FILE_TOO_LARGE");
+        assertThat(AppErrorStatuses.toHttpStatus(200)).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(AppErrorType.APP_FILE_EMPTY.getErrorKey()).isEqualTo(201);
+        assertThat(AppErrorType.nameOf(201)).isEqualTo("APP_FILE_EMPTY");
+        assertThat(AppErrorStatuses.toHttpStatus(201)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorType.APP_FILE_NAME_INVALID.getErrorKey()).isEqualTo(202);
+        assertThat(AppErrorType.nameOf(202)).isEqualTo("APP_FILE_NAME_INVALID");
+        assertThat(AppErrorStatuses.toHttpStatus(202)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorType.APP_FILE_SPACE_EXCEEDED.getErrorKey()).isEqualTo(203);
+        assertThat(AppErrorType.nameOf(203)).isEqualTo("APP_FILE_SPACE_EXCEEDED");
+        assertThat(AppErrorStatuses.toHttpStatus(203)).isEqualTo(HttpStatus.INSUFFICIENT_STORAGE);
+        assertThat(AppErrorType.APP_FILE_NOT_STORED.getErrorKey()).isEqualTo(204);
+        assertThat(AppErrorType.nameOf(204)).isEqualTo("APP_FILE_NOT_STORED");
+        assertThat(AppErrorStatuses.toHttpStatus(204)).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(AppErrorType.APP_FILE_NOT_READ.getErrorKey()).isEqualTo(205);
+        assertThat(AppErrorType.nameOf(205)).isEqualTo("APP_FILE_NOT_READ");
+        assertThat(AppErrorStatuses.toHttpStatus(205)).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(AppErrorType.APP_FILE_NOT_RECEIVED.getErrorKey()).isEqualTo(206);
+        assertThat(AppErrorType.nameOf(206)).isEqualTo("APP_FILE_NOT_RECEIVED");
+        assertThat(AppErrorStatuses.toHttpStatus(206)).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
