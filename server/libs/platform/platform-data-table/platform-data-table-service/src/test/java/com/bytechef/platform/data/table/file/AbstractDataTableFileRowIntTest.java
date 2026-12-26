@@ -124,7 +124,7 @@ abstract class AbstractDataTableFileRowIntTest {
 
     private static final long APP_INSTANCE_ID = 9;
     private static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
-    private static final long ENVIRONMENT_ID = 0;
+    static final long ENVIRONMENT_ID = 0;
     private static final String REFUSED_VALUE_MESSAGE =
         "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
     private static final long UPLOADED_BY = 7;
@@ -143,7 +143,7 @@ abstract class AbstractDataTableFileRowIntTest {
     private DataTableFileFacade dataTableFileFacade;
 
     @Autowired
-    private DataTableFileService dataTableFileService;
+    DataTableFileService dataTableFileService;
 
     @Autowired
     private DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -152,10 +152,10 @@ abstract class AbstractDataTableFileRowIntTest {
     private DataTableRepository dataTableRepository;
 
     @Autowired
-    private DataTableRowService dataTableRowService;
+    DataTableRowService dataTableRowService;
 
     @Autowired
-    private DataTableService dataTableService;
+    DataTableService dataTableService;
 
     @Autowired
     private DataTableWebhookService dataTableWebhookService;
@@ -169,9 +169,9 @@ abstract class AbstractDataTableFileRowIntTest {
     @Autowired
     private RecordingMessageBroker recordingMessageBroker;
 
-    private long ordersId;
-    private long productsId;
-    private TransactionTemplate transactionTemplate;
+    long ordersId;
+    long productsId;
+    TransactionTemplate transactionTemplate;
 
     abstract Integer countBlockedSessions();
 
@@ -1141,6 +1141,74 @@ abstract class AbstractDataTableFileRowIntTest {
     }
 
     @Test
+    void testFileReplacedTwiceAtOnceLeavesOneFile() {
+        long rowId = insertRow(productsId, "Plum", null);
+        long fileId = attachPhoto(rowId);
+        DataTableFileUpload firstUpload = storeUpload(productsId, "photo");
+        DataTableFileUpload secondUpload = storeUpload(productsId, "photo");
+
+        CompletableFuture<DataTableRow> secondUpdate = transactionTemplate.execute(status -> {
+            dataTableRowService.updateRow(productsId, rowId, Map.of("photo", firstUpload), ENVIRONMENT_ID);
+
+            CompletableFuture<DataTableRow> completableFuture = CompletableFuture.supplyAsync(
+                () -> dataTableRowService.updateRow(
+                    productsId, rowId, Map.of("photo", secondUpload), ENVIRONMENT_ID));
+
+            await().pollInterval(Duration.ofMillis(20))
+                .untilAsserted(() -> assertThat(countBlockedSessions()).isPositive());
+
+            return completableFuture;
+        });
+
+        assertThat(secondUpdate).succeedsWithin(Duration.ofSeconds(30));
+
+        long secondFileId = getUploadedFileId(secondUpload);
+
+        assertRow(
+            dataTableRowService.getRow(productsId, rowId, ENVIRONMENT_ID), "Plum",
+            toFileValue(secondFileId, "cat.png", "image/png", true), null);
+        assertThat(getAttachedFileIds()).containsExactly(secondFileId);
+
+        awaitFilesGone(fileId);
+    }
+
+    @Test
+    void testUploadInAnotherColumnIsRefused() {
+        Map<String, ColumnType> columnTypes = Map.of(
+            "amount", ColumnType.NUMBER, "pieces", ColumnType.INTEGER, "active", ColumnType.BOOLEAN, "day",
+            ColumnType.DATE);
+
+        columnTypes.forEach(
+            (columnName, columnType) -> dataTableService.addColumn(
+                ordersId, new ColumnSpec(columnName, columnType), ENVIRONMENT_ID));
+
+        long rowId = insertRow(ordersId, "order", "e1");
+        DataTableFileUpload dataTableFileUpload = storeUpload(ordersId, "receipt");
+
+        for (String columnName : List.of("title", "amount", "pieces", "active", "day", "product")) {
+            Map<String, Object> values = Map.of(columnName, dataTableFileUpload);
+            String message = "Column '%s' does not accept a file".formatted(columnName);
+
+            assertColumnRefused(() -> dataTableRowService.insertRow(ordersId, values, ENVIRONMENT_ID), message);
+            assertColumnRefused(
+                () -> dataTableRowService.updateRow(ordersId, rowId, values, ENVIRONMENT_ID), message);
+            assertColumnRefused(
+                () -> dataTableRowService.updateRows(
+                    ordersId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "order")), values,
+                    ENVIRONMENT_ID),
+                message);
+            assertColumnRefused(
+                () -> dataTableRowService.upsertRow(ordersId, "e1", values, ENVIRONMENT_ID), message);
+            assertThatThrownBy(() -> dataTableRowService.insertRows(ordersId, List.of(values), ENVIRONMENT_ID))
+                .hasMessage("Record 1: " + message + "; no record was inserted");
+        }
+
+        assertThat(dataTableRowService.listRows(ordersId, 10, 0, ENVIRONMENT_ID)).singleElement()
+            .satisfies(dataTableRow -> assertThat(dataTableRow.values()).containsEntry("title", "order"));
+        assertThat(getFileState(getUploadedFileId(dataTableFileUpload))).isEqualTo(DataTableFileState.WAITING);
+    }
+
+    @Test
     void testWebhooksLeaveAfterTheCommit() {
         String workflowExecutionId = String.valueOf(
             WorkflowExecutionId.of(PlatformType.AUTOMATION, 1, "workflow-uuid", "trigger"));
@@ -1224,7 +1292,7 @@ abstract class AbstractDataTableFileRowIntTest {
         return fileId;
     }
 
-    private long attachFile(
+    long attachFile(
         long dataTableId, long rowId, String columnName, String name, String mimeType, boolean picture) {
 
         long fileId = claimFile(dataTableId, columnName, name, mimeType, picture);
@@ -1236,7 +1304,7 @@ abstract class AbstractDataTableFileRowIntTest {
         return fileId;
     }
 
-    private long attachPhoto(long rowId) {
+    long attachPhoto(long rowId) {
         return attachFile(productsId, rowId, "photo", "cat.png", "image/png", true);
     }
 
@@ -1267,6 +1335,19 @@ abstract class AbstractDataTableFileRowIntTest {
 
     private DataTableRowService createDataTableRowService(
         DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService) {
+
+        return createDataTableRowService(dataTableFileColumnRepository, dataTableFileService, jdbcTemplate);
+    }
+
+    DataTableRowService createDataTableRowService(
+        DataTableFileService dataTableFileService, JdbcTemplate jdbcTemplate) {
+
+        return createDataTableRowService(dataTableFileColumnRepository, dataTableFileService, jdbcTemplate);
+    }
+
+    private DataTableRowService createDataTableRowService(
+        DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
+        JdbcTemplate jdbcTemplate) {
 
         return new DataTableRowServiceImpl(
             applicationEventPublisher, dataTableFileColumnRepository, dataTableFileService,
@@ -1313,7 +1394,7 @@ abstract class AbstractDataTableFileRowIntTest {
             "SELECT id FROM data_table_file WHERE state = " + DataTableFileState.ATTACHED.ordinal(), Long.class);
     }
 
-    private static long getFileId(DataTableRow dataTableRow, String columnName) {
+    static long getFileId(DataTableRow dataTableRow, String columnName) {
         Map<String, Object> values = dataTableRow.values();
 
         assertThat(values.get(columnName)).isInstanceOf(Map.class);
@@ -1343,14 +1424,14 @@ abstract class AbstractDataTableFileRowIntTest {
         return "\"" + DataTablePhysicalNameUtils.getPhysicalName(ENVIRONMENT_ID, dataTableId) + "\"";
     }
 
-    private long insertRow(long dataTableId, String title, @Nullable String externalId) {
+    long insertRow(long dataTableId, String title, @Nullable String externalId) {
         DataTableRow dataTableRow = dataTableRowService.insertRow(
             dataTableId, Map.of("title", title), externalId, ENVIRONMENT_ID);
 
         return dataTableRow.id();
     }
 
-    private DataTableFileUpload storeUpload(long dataTableId, String columnName) {
+    DataTableFileUpload storeUpload(long dataTableId, String columnName) {
         return storeUpload(dataTableId, columnName, "cat.png", "image/png", true);
     }
 
@@ -1376,7 +1457,7 @@ abstract class AbstractDataTableFileRowIntTest {
         return DataTableRowConditions.anyOf(List.of(List.of(dataTableRowFilter)));
     }
 
-    private static Map<String, Object> toFileValue(long id, String name, String type, boolean picture) {
+    static Map<String, Object> toFileValue(long id, String name, String type, boolean picture) {
         return Map.of("id", id, "name", name, "size", (long) CONTENT.length, "type", type, "isPicture", picture);
     }
 
