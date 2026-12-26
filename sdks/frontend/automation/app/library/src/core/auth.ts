@@ -3,7 +3,7 @@ import type {CallOptions} from './connections';
 import type {ContextApiI} from './context';
 import {BytechefAppError} from './errors';
 import {createCodeChallenge, generateCodeVerifier, generateState} from './pkce';
-import {abortError, type Requester, untilAborted} from './request';
+import {abortError, discardBody, type Requester, unreachableError, untilAborted} from './request';
 import {expectObject} from './response';
 import type {AppContext, AppCurrentUser} from './types';
 
@@ -210,13 +210,11 @@ async function postTokenRequest(
                 throw abortError(controller.signal);
             }
 
-            throw new BytechefAppError('NETWORK_ERROR', 'The authorization server could not be reached', {
-                cause: error,
-            });
+            throw unreachableError('The authorization server could not be reached', error, config);
         }
 
         if (isRedirectResponse(response)) {
-            await response.body?.cancel();
+            discardBody(response);
 
             throw new BytechefAppError(
                 'SIGN_IN_MISCONFIGURED',

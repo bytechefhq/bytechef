@@ -1,3 +1,4 @@
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {
     act,
     mockScrollIntoView,
@@ -8,6 +9,7 @@ import {
     windowResizeObserver,
     within,
 } from '@/shared/util/test-utils';
+import {QueryClient} from '@tanstack/react-query';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppPreviewTab from '../AppPreviewTab';
@@ -23,19 +25,34 @@ const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
 
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
+    acceptedNeedsSha256: 'shown-hash',
     preview: undefined as Record<string, unknown> | undefined,
+    scopes: [] as string[],
+    scopesLoading: false,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
-    useAppDraftQuery: vi.fn(() => ({data: {appDraft: {acceptedNeeds: hoisted.acceptedNeeds, appId: '5'}}})),
+    useAppDraftQuery: vi.fn(() => ({
+        data: {
+            appDraft: {
+                acceptedNeeds: hoisted.acceptedNeeds,
+                acceptedNeedsSha256: hoisted.acceptedNeedsSha256,
+                appId: '5',
+            },
+        },
+    })),
     useAppPreviewQuery: vi.fn(() => ({data: {appPreview: hoisted.preview}, error: null, isLoading: false})),
     useAppUserAuthAvailableQuery: vi.fn(() => ({data: {appUserAuthAvailable: true}, isLoading: false})),
-    useDataTablesQuery: vi.fn(() =>
-        projectsHoisted.failing
-            ? {data: undefined, isError: true}
+    useDataTablesQuery: vi.fn((_variables: unknown, options?: {enabled?: boolean}) =>
+        projectsHoisted.failing || options?.enabled === false
+            ? {data: undefined, isError: projectsHoisted.failing}
             : {data: {dataTables: [{baseName: 'requests', columns: RENAMED_LINK_COLUMNS, id: '40'}]}}
     ),
+    useMyWorkspaceScopesQuery: vi.fn(() => ({
+        data: hoisted.scopesLoading ? undefined : {myWorkspaceScopes: hoisted.scopes},
+        isLoading: hoisted.scopesLoading,
+    })),
     useRotateAppPreviewKeyMutation: vi.fn(),
     useSetAppPreviewChoicesMutation: vi.fn(),
     useUpdateAppPreviewUserAuthMutation: vi.fn(),
@@ -71,7 +88,9 @@ vi.mock('@/shared/queries/automation/projectDeployments.queries', async () => ({
 vi.mock('@/shared/queries/automation/connections.queries', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/queries/automation/connections.queries')),
     useGetWorkspaceConnectionsQuery: vi.fn(() =>
-        projectsHoisted.failing ? {data: undefined, isError: true} : {data: []}
+        projectsHoisted.failing
+            ? {data: undefined, isError: true}
+            : {data: [{componentName: 'slack', id: 5, name: 'Team Slack'}]}
     ),
 }));
 
@@ -79,8 +98,12 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
     useGetApiCollectionsQuery: vi.fn(() => (projectsHoisted.failing ? {data: undefined, isError: true} : {data: []})),
 }));
 
-const {useRotateAppPreviewKeyMutation, useSetAppPreviewChoicesMutation, useUpdateAppPreviewUserAuthMutation} =
-    await import('@/shared/middleware/graphql');
+const {
+    useDataTablesQuery,
+    useRotateAppPreviewKeyMutation,
+    useSetAppPreviewChoicesMutation,
+    useUpdateAppPreviewUserAuthMutation,
+} = await import('@/shared/middleware/graphql');
 
 const setChoicesMutation = stubMutation(vi.mocked(useSetAppPreviewChoicesMutation));
 const rotateKeyMutation = stubMutation(vi.mocked(useRotateAppPreviewKeyMutation));
@@ -106,6 +129,9 @@ describe('AppPreviewTab', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
+        hoisted.acceptedNeedsSha256 = 'shown-hash';
+        hoisted.scopes = ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'];
+        hoisted.scopesLoading = false;
         projectsHoisted.failing = false;
         projectsHoisted.loading = false;
 
@@ -153,6 +179,7 @@ describe('AppPreviewTab', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
         expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
             appId: '5',
             choices: {
                 apiCollections: [],
@@ -251,6 +278,7 @@ describe('AppPreviewTab', () => {
             await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
 
             expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+                acceptedNeedsSha256: 'shown-hash',
                 appId: '5',
                 choices: {
                     apiCollections: [],
@@ -259,6 +287,27 @@ describe('AppPreviewTab', () => {
                     tables: [{id: '40', key: 'requests'}],
                 },
             });
+        });
+
+        it.each([
+            ['says that the needs changed while only the moved link can be saved', ['customer'], 1],
+            ['says nothing of changed needs once the link fits again', [], 0],
+        ])('%s', (_label, movedLinkColumns, alertCount) => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            useTableNeed([toLinkNeed('customer', 'customers')], true, ['customer']);
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            useTableNeed([toLinkNeed('customer', 'clients')], true, movedLinkColumns);
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.queryAllByRole('alert')).toHaveLength(alertCount);
         });
 
         it('names the moved one of several links and says no longer what it opened', () => {
@@ -285,6 +334,570 @@ describe('AppPreviewTab', () => {
 
             expect(screen.queryByText(/no longer links to the table/)).not.toBeInTheDocument();
             expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+        });
+    });
+
+    describe('of a standalone app with a data table', () => {
+        const visitorSentence = 'Whoever the app lets in can see these rows.';
+
+        const signInSentence = 'This table needs sign-in, which is switched off for this app.';
+
+        const useTableNeed = (
+            overrides: Record<string, unknown> = {},
+            savedTableId?: string,
+            movedLinkColumns: string[] = []
+        ) => {
+            hoisted.acceptedNeeds = {
+                ...emptyNeeds,
+                connections: [
+                    {
+                        actionNames: [],
+                        componentName: 'slack',
+                        connectionVersion: 1,
+                        key: 'chat',
+                        proxyAllowedMethods: [],
+                        proxyEnabled: false,
+                        toolNames: [],
+                    },
+                ],
+                tables: [
+                    {
+                        columns: [],
+                        key: 'requests',
+                        links: [],
+                        operations: ['READ'],
+                        ownerColumn: null,
+                        serverSetValues: [],
+                        tableName: 'requests',
+                        writableColumns: [],
+                        ...overrides,
+                    },
+                ],
+            };
+            hoisted.preview = {
+                ...hoisted.preview,
+                choices: {
+                    appInstanceId: '77',
+                    needs: savedTableId
+                        ? [
+                              {
+                                  fillingId: savedTableId,
+                                  key: 'requests',
+                                  kind: 'TABLE',
+                                  movedLinkColumns,
+                                  needHash: 'h',
+                              },
+                          ]
+                        : [],
+                },
+            };
+        };
+
+        const renderTab = (kind = 'STANDALONE') =>
+            render(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+
+        it('lists the data tables of Development and saves the choice', async () => {
+            useTableNeed();
+
+            renderTab();
+
+            await chooseOption('Data table for requests', 'requests');
+
+            expect(screen.getByText(visitorSentence).parentElement).toHaveClass('text-content-warning-primary');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: true}
+            );
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({tables: [{id: '40', key: 'requests'}]}),
+                })
+            );
+        });
+
+        it.each([
+            ['NONE', {ownerColumn: 'owner_id'}, [signInSentence], [visitorSentence]],
+            ['REQUIRED', {ownerColumn: 'owner_id'}, [], [visitorSentence, signInSentence]],
+            [
+                'NONE',
+                {serverSetValues: [{column: 'created_by', type: 'CALLER_ID', value: null}]},
+                [visitorSentence, signInSentence],
+                [],
+            ],
+        ])('says what fits the sign-in %s and the need %o', (userAuthMode, overrides, sentences, missingSentences) => {
+            useTableNeed(overrides);
+
+            hoisted.preview = {...hoisted.preview, appInstance: {...previewInstance, userAuthMode}};
+
+            renderTab();
+
+            sentences.forEach((sentence) => expect(screen.getByText(sentence)).toBeInTheDocument());
+            missingSentences.forEach((sentence) => expect(screen.queryByText(sentence)).not.toBeInTheDocument());
+        });
+
+        it('says nothing about visitors or sign-in for an app ByteChef runs', () => {
+            useTableNeed({serverSetValues: [{column: 'created_by', type: 'CALLER_ID', value: null}]});
+
+            renderTab('BYTECHEF');
+
+            expect(screen.queryByText(visitorSentence)).not.toBeInTheDocument();
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it('asks for no data tables before it knows the rights of the person', () => {
+            useTableNeed();
+
+            hoisted.scopesLoading = true;
+
+            renderTab();
+
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: false}
+            );
+        });
+
+        it.each([
+            ['known', false],
+            ['loading', true],
+        ])('asks for no table rights for an app ByteChef runs while the cached rights are %s', (_label, loading) => {
+            useTableNeed({operations: ['READ', 'DELETE']});
+
+            hoisted.scopes = ['APP_MANAGE'];
+            hoisted.scopesLoading = loading;
+
+            renderTab('BYTECHEF');
+
+            expect(screen.getByRole('combobox', {name: 'Data table for requests'})).toBeInTheDocument();
+            expect(screen.queryByText(/you need the right/i)).not.toBeInTheDocument();
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: true}
+            );
+        });
+
+        it('asks for no data tables for a person who may not see them', () => {
+            useTableNeed();
+
+            hoisted.scopes = ['APP_MANAGE'];
+
+            renderTab();
+
+            expect(vi.mocked(useDataTablesQuery)).toHaveBeenLastCalledWith(
+                {environmentId: '0', workspaceId: '7'},
+                {enabled: false}
+            );
+        });
+
+        it('says that whoever the app lets in can search a linked table', () => {
+            useTableNeed({
+                links: [
+                    {
+                        column: 'customer',
+                        columns: [{name: 'name', type: 'STRING'}],
+                        labelColumn: 'name',
+                        tableName: 'customers',
+                    },
+                ],
+                operations: ['CREATE'],
+                writableColumns: ['customer'],
+            });
+
+            renderTab();
+
+            expect(
+                screen.getByText(
+                    "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+                )
+            ).toBeInTheDocument();
+        });
+
+        it.each([
+            ['the right is missing', ['APP_MANAGE', 'DATA_TABLE_VIEW'], false],
+            ['the rights are not known yet', ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'], true],
+        ])('leaves out a table with a moved link while %s', async (_label, scopes, loading) => {
+            useTableNeed({operations: ['DELETE']}, '40', ['customer']);
+
+            hoisted.scopes = scopes;
+            hoisted.scopesLoading = loading;
+
+            renderTab();
+
+            expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+            await chooseOption('Connection for chat', 'Team Slack');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables: []}),
+                })
+            );
+        });
+
+        it.each(['STANDALONE', 'BYTECHEF'])(
+            'does not send back a table someone else changed meanwhile (%s)',
+            async (kind) => {
+                useTableNeed({}, '40');
+
+                const {rerender} = renderTab(kind);
+
+                await chooseOption('Connection for chat', 'Team Slack');
+
+                useTableNeed({}, '41');
+
+                rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+
+                await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+                expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables: []}),
+                    })
+                );
+            }
+        );
+
+        it.each(['STANDALONE', 'BYTECHEF'])(
+            'sends the shown table when the person picked it again (%s)',
+            async (kind) => {
+                useTableNeed({}, '41');
+
+                const {rerender} = renderTab(kind);
+
+                await chooseOption('Data table for requests', 'requests');
+
+                useTableNeed({}, '40');
+
+                rerender(<AppPreviewTab app={{id: '5', kind, projectId: '3', workspaceId: '7'} as never} />);
+
+                await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+                expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        choices: expect.objectContaining({connections: [], tables: [{id: '40', key: 'requests'}]}),
+                    })
+                );
+            }
+        );
+
+        it('sends no unchanged table, so that someone without its right can save another choice', async () => {
+            useTableNeed({}, '40');
+
+            hoisted.scopes = ['APP_MANAGE'];
+
+            renderTab();
+
+            await chooseOption('Connection for chat', 'Team Slack');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({connections: [{id: '5', key: 'chat'}], tables: []}),
+                })
+            );
+        });
+
+        it('sends the same table again after its link moved', async () => {
+            useTableNeed({}, '40', ['customer']);
+
+            renderTab();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    choices: expect.objectContaining({tables: [{id: '40', key: 'requests'}]}),
+                })
+            );
+        });
+
+        it.each([
+            [
+                ['APP_MANAGE'],
+                ['READ'],
+                'You need the right to see data tables in Development to connect one to this app.',
+            ],
+            [
+                ['APP_MANAGE', 'DATA_TABLE_VIEW'],
+                ['DELETE'],
+                'The app writes to this table, so you need the right to edit data tables in Development to connect it.',
+            ],
+        ])('names the right that is missing with %s for %s', (scopes, operations, sentence) => {
+            useTableNeed({operations});
+
+            hoisted.scopes = scopes;
+
+            renderTab();
+
+            expect(screen.getByText(sentence)).toBeInTheDocument();
+            expect(screen.queryByRole('combobox', {name: 'Data table for requests'})).not.toBeInTheDocument();
+        });
+    });
+
+    it('sends only the connection, collection and deployment that were edited', async () => {
+        hoisted.acceptedNeeds = {
+            ...emptyNeeds,
+            apiCollections: [{endpoints: [], key: 'billing', name: 'Billing'}],
+            connections: ['chat', 'team'].map((key) => ({
+                actionNames: [],
+                componentName: 'slack',
+                connectionVersion: 1,
+                key,
+                proxyAllowedMethods: [],
+                proxyEnabled: false,
+                toolNames: [],
+            })),
+            workflows: [
+                {inputSchema: null, key: 'approve', outputSchema: null, projectUuid: 'project-3', workflowUuid: 'w1'},
+                {inputSchema: null, key: 'notify', outputSchema: null, projectUuid: 'project-4', workflowUuid: 'w2'},
+            ],
+        };
+        hoisted.preview = {
+            ...hoisted.preview,
+            choices: {
+                appInstanceId: '77',
+                needs: [
+                    {fillingId: '8', key: 'billing', kind: 'API_COLLECTION', movedLinkColumns: [], needHash: 'a'},
+                    {fillingId: '6', key: 'team', kind: 'CONNECTION', movedLinkColumns: [], needHash: 'b'},
+                    {fillingId: '91', key: 'notify', kind: 'WORKFLOW', movedLinkColumns: [], needHash: 'c'},
+                ],
+            },
+            workflowProjectDeploymentId: '90',
+        };
+
+        render(<AppPreviewTab app={{id: '5', kind: 'STANDALONE', projectId: '3', workspaceId: '7'} as never} />);
+
+        await chooseOption('Connection for chat', 'Team Slack');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {
+                apiCollections: [],
+                connections: [{id: '5', key: 'chat'}],
+                projectDeployments: [],
+                tables: [],
+            },
+        });
+    });
+
+    it('saves the deployment of this project alone', async () => {
+        render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+        await chooseOption('Development deployment of this project', 'Billing dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {apiCollections: [], connections: [], projectDeployments: [], tables: []},
+            workflowProjectDeploymentId: '90',
+        });
+    });
+
+    it('loads the needs again after a save and then sends only what is picked next', async () => {
+        const invalidateQueries = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        await chooseOption('Data table for requests', 'requests');
+        await chooseOption('Development deployment of this project', 'Billing dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        expect(invalidateQueries).not.toHaveBeenCalled();
+
+        act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+        expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appDraft']});
+        expect(screen.getByRole('button', {name: 'Save choices'})).toBeDisabled();
+
+        await chooseOption('Deployment for notify', 'Shared dev');
+        await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+        const [lastVariables] = vi.mocked(setChoicesMutation.mutate).mock.lastCall ?? [];
+
+        expect(lastVariables).toStrictEqual({
+            acceptedNeedsSha256: 'shown-hash',
+            appId: '5',
+            choices: {
+                apiCollections: [],
+                connections: [],
+                projectDeployments: [{id: '91', key: 'notify'}],
+                tables: [],
+            },
+        });
+
+        invalidateQueries.mockRestore();
+    });
+
+    describe('when the needs changed since they were shown', () => {
+        const refusal = new GraphQLResponseError('The needs of app 5 changed', {
+            entityClass: 'App',
+            errorKey: 197,
+        });
+
+        const changedSentence =
+            'The needs of this app changed since you opened them, so your choices were not saved. The new needs are shown above. Check them and save again.';
+
+        it('says so, loads the new needs and sends the choices that still fit with the new hash', async () => {
+            const invalidateQueries = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+            await chooseOption('Deployment for notify', 'Shared dev');
+            await chooseOption('Development deployment of this project', 'Billing dev');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            act(() => setChoicesMutation.triggerOnError(refusal, undefined));
+
+            expect(screen.getByRole('alert')).toHaveTextContent(changedSentence);
+            expect(screen.getByRole('alert').nextElementSibling).toBe(
+                screen.getByRole('button', {name: 'Save choices'})
+            );
+            expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appDraft']});
+            expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['appPreview']});
+
+            hoisted.acceptedNeeds = {...hoisted.acceptedNeeds, workflows: []};
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith({
+                acceptedNeedsSha256: 'new-hash',
+                appId: '5',
+                choices: {
+                    apiCollections: [],
+                    connections: [],
+                    projectDeployments: [],
+                    tables: [{id: '40', key: 'requests'}],
+                },
+            });
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            invalidateQueries.mockRestore();
+        });
+
+        it.each([
+            ['Data table for requests', 'requests'],
+            ['Development deployment of this project', 'Billing dev'],
+        ])('says so before a save when they changed after the first pick of %s', async (label, option) => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption(label, option);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'The needs of this app changed since you opened them. The new needs are shown above. Check them and save again.'
+            );
+
+            await chooseOption('Deployment for notify', 'Shared dev');
+
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
+                expect.objectContaining({acceptedNeedsSha256: 'new-hash'})
+            );
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+
+        it('says so again when they change a second time', async () => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            const firstAlert = screen.getByRole('alert');
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).toBe(firstAlert);
+
+            hoisted.acceptedNeedsSha256 = 'newest-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).not.toBe(firstAlert);
+        });
+
+        it('says nothing when the needs change after a save, before the next pick', async () => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            act(() => setChoicesMutation.triggerOnSuccess(undefined, undefined));
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+
+        it.each([
+            ['another reason', [new Error('down')]],
+            ['changed needs and then for another reason', [refusal, new Error('down')]],
+        ])('still says so before the next save when a save failed for %s', async (_label, errors) => {
+            const app = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+            const {rerender} = render(<AppPreviewTab app={app} />);
+
+            await chooseOption('Data table for requests', 'requests');
+
+            errors.forEach((error) => act(() => setChoicesMutation.triggerOnError(error, undefined)));
+
+            hoisted.acceptedNeedsSha256 = 'new-hash';
+
+            rerender(<AppPreviewTab app={app} />);
+
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenLastCalledWith(
+                expect.objectContaining({acceptedNeedsSha256: 'new-hash'})
+            );
+        });
+
+        it('says nothing of changed needs for another error', async () => {
+            render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+            act(() => setChoicesMutation.triggerOnError(new Error('down'), undefined));
+
+            expect(screen.queryByText(changedSentence)).not.toBeInTheDocument();
         });
     });
 

@@ -9,6 +9,7 @@ describe('downloads', () => {
     let calls: typeof import('../calls');
     let downloads: typeof import('../downloads');
     let messages: WorkerMessageType[];
+    let summaries: typeof import('../summaries');
 
     const toContent = (content: unknown, fileName: unknown = 'requests.csv') =>
         downloads.toDownloadContent(fileName as string, content as Parameters<typeof downloads.toDownloadContent>[1]);
@@ -24,6 +25,7 @@ describe('downloads', () => {
 
         calls = await import('../calls');
         downloads = await import('../downloads');
+        summaries = await import('../summaries');
     });
 
     afterEach(() => {
@@ -61,6 +63,28 @@ describe('downloads', () => {
             ['a function', () => 5, null],
         ])('turns %s into a cell', (name, value, cell) => {
             expect(toContent({columns: ['value'], rows: [{value}]})).toMatchObject({rows: [[cell]]});
+        });
+
+        it.each(['Not all rows are shown', 'Not all groups are shown'])('says that rows are missing: %s', (note) => {
+            const rows = [
+                {id: 1, item: 'Chair'},
+                {id: 2, item: 'Desk'},
+            ];
+
+            summaries.rememberPartialRows(rows, note);
+
+            const file = {columns: ['item'], fileName: 'requests.csv'};
+
+            expect(toContent({columns: ['item'], rows})).toEqual({
+                ...file,
+                isPartial: true,
+                rows: [['Chair'], ['Desk']],
+            });
+            expect(toContent({columns: ['item'], rows: rows.slice(1)})).toEqual({
+                ...file,
+                isPartial: true,
+                rows: [['Desk']],
+            });
         });
 
         it('takes a text', () => {

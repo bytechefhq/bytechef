@@ -14,7 +14,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.config.Customizer.withDefaults;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -52,6 +54,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,7 +83,9 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -107,6 +112,8 @@ class AppApiKeyFilterChainTest {
     private static final String ISSUER = "https://bytechef.example.com";
     private static final String MEMBER_LOGIN = "member";
     private static final RSAKey SIGNING_KEY = generateSigningKey();
+    private static final String TABLE_ROW_PATH = "/api/app/v1/tables/orders/rows/12";
+    private static final String TABLES_PATH = "/api/app/v1/tables";
     private static final String USER_PATH = "/api/app/v1/user";
     private static final String USER_TOKEN_HEADER = "X-ByteChef-User-Token";
     private static final String OTHER_PATH = "/api/other/v1/ping";
@@ -506,6 +513,67 @@ class AppApiKeyFilterChainTest {
     }
 
     @Test
+    void testOnlyTheListOfTablesWorksWithoutAPersonWhenSignInIsRequired() throws Exception {
+        withInstance(AppUserAuthMode.REQUIRED, CLIENT_ID);
+
+        mockMvc.perform(get(TABLES_PATH).header("Authorization", "Bearer " + appKey))
+            .andExpect(status().isOk())
+            .andExpect(content().string("none"));
+
+        for (MockHttpServletRequestBuilder requestBuilder : getTableCalls()) {
+            mockMvc.perform(requestBuilder.header("Authorization", "Bearer " + appKey))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(APP_ERROR_HEADER, "true"))
+                .andExpect(content().string(containsString("\"code\":\"APP_USER_REQUIRED\"")));
+        }
+
+        mockMvc.perform(
+            delete(TABLE_ROW_PATH).header("Authorization", "Bearer " + appKey)
+                .header(USER_TOKEN_HEADER, userToken(CLIENT_ID)))
+            .andExpect(status().isOk())
+            .andExpect(content().string("6:member"));
+    }
+
+    @Test
+    void testTableRoutesRefuseEveryKeyThatIsNotTheirs() throws Exception {
+        String unknownKey = TenantKey.of()
+            .toString();
+        String otherTenantKey = TenantKey.of("000042")
+            .toString();
+
+        for (String key : List.of(unknownKey, otherTenantKey, userKey, disabledAppKey, "not-a-key")) {
+            List<MockHttpServletRequestBuilder> requestBuilders = new ArrayList<>(getTableCalls());
+
+            requestBuilders.add(get(TABLES_PATH));
+
+            for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+                mockMvc.perform(requestBuilder.header("Authorization", "Bearer " + key))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(APP_ERROR_HEADER, "true"))
+                    .andExpect(content().string(containsString("\"code\":")));
+            }
+        }
+    }
+
+    @Test
+    void testTableRoutesRefuseABrokenUserToken() throws Exception {
+        withInstance(AppUserAuthMode.OPTIONAL, CLIENT_ID);
+
+        List<MockHttpServletRequestBuilder> requestBuilders = new ArrayList<>(getTableCalls());
+
+        requestBuilders.add(get(TABLES_PATH));
+
+        for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+            mockMvc.perform(
+                requestBuilder.header("Authorization", "Bearer " + appKey)
+                    .header(USER_TOKEN_HEADER, "broken"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(APP_ERROR_HEADER, "true"))
+                .andExpect(content().string(containsString("\"code\":\"APP_USER_TOKEN_INVALID\"")));
+        }
+    }
+
+    @Test
     void testMalformedOrMissingKeyIsRejected() throws Exception {
         mockMvc.perform(post(APP_PATH).header("Authorization", "Bearer not-a-key"))
             .andExpect(status().isUnauthorized())
@@ -515,6 +583,13 @@ class AppApiKeyFilterChainTest {
             .andExpect(status().isUnauthorized())
             .andExpect(header().string(APP_ERROR_HEADER, "true"))
             .andExpect(content().string(containsString(UNAUTHORIZED_CODE)));
+    }
+
+    private static List<MockHttpServletRequestBuilder> getTableCalls() {
+        return List.of(
+            get(TABLES_PATH + "/"), get(TABLES_PATH + "/orders"), post(TABLES_PATH),
+            post(TABLES_PATH + "/orders/rows/query"), post(TABLES_PATH + "/orders/rows"), patch(TABLE_ROW_PATH),
+            delete(TABLE_ROW_PATH), post(TABLES_PATH + "/orders/summary"), post(TABLES_PATH + "/orders/options"));
     }
 
     private AppInstance withInstance(AppUserAuthMode userAuthMode, String registeredClientId) {
@@ -704,7 +779,7 @@ class AppApiKeyFilterChainTest {
         }
 
         @GetMapping({
-            CONTEXT_PATH, USER_PATH
+            CONTEXT_PATH, TABLES_PATH, USER_PATH
         })
         String getUser(Authentication authentication) {
             AppPrincipal appPrincipal = (AppPrincipal) Objects.requireNonNull(authentication.getPrincipal());
@@ -712,6 +787,11 @@ class AppApiKeyFilterChainTest {
             AppUser appUser = appPrincipal.user();
 
             return appUser == null ? "none" : appUser.id() + ":" + appUser.login();
+        }
+
+        @DeleteMapping(TABLE_ROW_PATH)
+        String deleteRow(Authentication authentication) {
+            return getUser(authentication);
         }
 
         @PostMapping({

@@ -256,6 +256,38 @@ class AppGraphQlControllerIntTest {
     }
 
     @Test
+    void testAppVersionsNamesTheTablesAVersionNeedsToWhoeverMaySeeTheVersion() {
+        AppVersion appVersion = newAppVersion(71L, 2);
+
+        appVersion.setNeeds(
+            new AppNeeds(
+                Map.of(),
+                Map.of(
+                    "requests",
+                    new TableNeed(
+                        "requests", Map.of("owner_id", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
+                        "owner_id", List.of(), Map.of())),
+                Map.of(), Map.of()));
+
+        when(appVersionService.getAppVersions(APP)).thenReturn(List.of(appVersion));
+
+        String document = "query { appVersions(appId: \"10\") { neededTables { key ownerColumn callerIdColumns } } }";
+
+        execute(VIEWER, document)
+            .path("appVersions[0].neededTables[0].key")
+            .entity(String.class)
+            .isEqualTo("requests")
+            .path("appVersions[0].neededTables[0].ownerColumn")
+            .entity(String.class)
+            .isEqualTo("owner_id")
+            .path("appVersions[0].neededTables[0].callerIdColumns")
+            .entityList(String.class)
+            .hasSize(0);
+
+        assertNotFound(OUTSIDER, document);
+    }
+
+    @Test
     void testProjectDeploymentAppsListsTheAppsOfTheDeployment() {
         AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
 

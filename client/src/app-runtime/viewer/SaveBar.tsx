@@ -5,12 +5,15 @@ import {useEarlyInputGuard} from './useEarlyInputGuard';
 
 interface SaveBarProps {
     fileName: string;
+    isPartial?: boolean;
     onDismiss: () => void;
     onSave: () => void;
     ref?: Ref<HTMLDivElement>;
 }
 
-export const SaveBar = ({fileName, onDismiss, onSave, ref}: SaveBarProps) => {
+export const PARTIAL_FILE_TEXT = 'There are more rows than this file holds.';
+
+export const SaveBar = ({fileName, isPartial, onDismiss, onSave, ref}: SaveBarProps) => {
     const {ignoreKeys, refuseEarlyInput} = useEarlyInputGuard();
 
     const dismiss = (event: MouseEvent) => {
@@ -32,9 +35,13 @@ export const SaveBar = ({fileName, onDismiss, onSave, ref}: SaveBarProps) => {
             onKeyUp={ignoreKeys}
             ref={ref}
         >
-            <p className="min-w-0 flex-1 break-words">
-                The app prepared a file: <bdi>{fileName}</bdi>
-            </p>
+            <div className="min-w-0 flex-1 break-words">
+                <p>
+                    The app prepared a file: <bdi>{fileName}</bdi>
+                </p>
+
+                {isPartial && <p className="text-content-warning-primary">{PARTIAL_FILE_TEXT}</p>}
+            </div>
 
             <Button aria-label={`Save ${fileName}`} label="Save" onClick={save} size="sm" />
 

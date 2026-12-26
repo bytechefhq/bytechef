@@ -111,6 +111,7 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_DATA_TABLE_LINKED_ROW_NOT_FOUND = new AppErrorType(194);
     public static final AppErrorType APP_DATA_TABLE_ROW_IN_USE = new AppErrorType(195);
     public static final AppErrorType APP_DATA_TABLE_DELETE_NOT_ALLOWED = new AppErrorType(196);
+    public static final AppErrorType APP_NEEDS_CHANGED = new AppErrorType(197);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -198,7 +199,8 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_DATA_TABLE_TIMEOUT.getErrorKey(), "APP_DATA_TABLE_TIMEOUT"),
         Map.entry(APP_DATA_TABLE_LINKED_ROW_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_LINKED_ROW_NOT_FOUND"),
         Map.entry(APP_DATA_TABLE_ROW_IN_USE.getErrorKey(), "APP_DATA_TABLE_ROW_IN_USE"),
-        Map.entry(APP_DATA_TABLE_DELETE_NOT_ALLOWED.getErrorKey(), "APP_DATA_TABLE_DELETE_NOT_ALLOWED"));
+        Map.entry(APP_DATA_TABLE_DELETE_NOT_ALLOWED.getErrorKey(), "APP_DATA_TABLE_DELETE_NOT_ALLOWED"),
+        Map.entry(APP_NEEDS_CHANGED.getErrorKey(), "APP_NEEDS_CHANGED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

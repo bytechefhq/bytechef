@@ -813,6 +813,7 @@ export type AppConfirmedNeed = {
   fillingId?: Maybe<Scalars['ID']['output']>;
   key: Scalars['String']['output'];
   kind: AppNeedKind;
+  liveNeeds: Array<Scalars['Map']['output']>;
   movedLinkColumns: Array<Scalars['String']['output']>;
   need: Scalars['Map']['output'];
   needHash: Scalars['String']['output'];
@@ -951,6 +952,7 @@ export type AppDraft = {
   acceptedGitCommitSha?: Maybe<Scalars['String']['output']>;
   acceptedGitRef?: Maybe<Scalars['String']['output']>;
   acceptedNeeds?: Maybe<AppNeeds>;
+  acceptedNeedsSha256: Scalars['String']['output'];
   acceptedSourceSha256?: Maybe<Scalars['String']['output']>;
   appId: Scalars['ID']['output'];
   gitCommitSha?: Maybe<Scalars['String']['output']>;
@@ -1072,6 +1074,14 @@ export enum AppNeedKind {
   Workflow = 'WORKFLOW'
 }
 
+export type AppNeededTable = {
+  __typename?: 'AppNeededTable';
+  callerIdColumns: Array<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  operations: Array<AppDataTableOperation>;
+  ownerColumn?: Maybe<Scalars['String']['output']>;
+};
+
 export type AppNeededWorkflow = {
   __typename?: 'AppNeededWorkflow';
   projectUuid: Scalars['ID']['output'];
@@ -1178,6 +1188,7 @@ export type AppVersion = {
   gitCommitSha?: Maybe<Scalars['String']['output']>;
   gitRef?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  neededTables: Array<AppNeededTable>;
   neededWorkflows: Array<AppNeededWorkflow>;
   projectVersion: Scalars['Int']['output'];
 };
@@ -5377,6 +5388,7 @@ export type MutationSetAppInstanceVisibilityArgs = {
 
 
 export type MutationSetAppPreviewChoicesArgs = {
+  acceptedNeedsSha256?: InputMaybe<Scalars['String']['input']>;
   appId: Scalars['ID']['input'];
   choices: AppNeedChoicesInput;
   workflowProjectDeploymentId?: InputMaybe<Scalars['ID']['input']>;

@@ -10,6 +10,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("liquibase.duplicateFileMode", "SILENT")
 }
 
+tasks.named<Test>("test") {
+    inputs.files(
+        rootProject.file("client/src/pages/automation/apps/utils/appLinkTexts.ts"),
+        rootProject.file("client/src/pages/automation/apps/utils/appTableVisitorTexts.ts")
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     api(project(":server:ee:libs:automation:automation-app:automation-app-api"))
 

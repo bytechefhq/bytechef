@@ -31,7 +31,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  */
 @JsonPropertyOrder({
   AppPreviewChoicesUpdateModel.JSON_PROPERTY_CHOICES,
-  AppPreviewChoicesUpdateModel.JSON_PROPERTY_WORKFLOW_PROJECT_DEPLOYMENT_ID
+  AppPreviewChoicesUpdateModel.JSON_PROPERTY_WORKFLOW_PROJECT_DEPLOYMENT_ID,
+  AppPreviewChoicesUpdateModel.JSON_PROPERTY_ACCEPTED_NEEDS_SHA256
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppPreviewChoicesUpdateModel {
@@ -42,6 +43,10 @@ public class AppPreviewChoicesUpdateModel {
   public static final String JSON_PROPERTY_WORKFLOW_PROJECT_DEPLOYMENT_ID = "workflowProjectDeploymentId";
   @jakarta.annotation.Nullable
   private Long workflowProjectDeploymentId;
+
+  public static final String JSON_PROPERTY_ACCEPTED_NEEDS_SHA256 = "acceptedNeedsSha256";
+  @jakarta.annotation.Nullable
+  private String acceptedNeedsSha256;
 
   public AppPreviewChoicesUpdateModel() { 
   }
@@ -94,6 +99,30 @@ public class AppPreviewChoicesUpdateModel {
   }
 
 
+  public AppPreviewChoicesUpdateModel acceptedNeedsSha256(@jakarta.annotation.Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+    return this;
+  }
+
+  /**
+   * The acceptedNeedsSha256 of the draft whose needs the choices were made for. When the accepted needs have another hash by now, nothing is saved and the answer is 409 APP_NEEDS_CHANGED. Absent skips the check.
+   * @return acceptedNeedsSha256
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_ACCEPTED_NEEDS_SHA256, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getAcceptedNeedsSha256() {
+    return acceptedNeedsSha256;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_ACCEPTED_NEEDS_SHA256, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setAcceptedNeedsSha256(@jakarta.annotation.Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+  }
+
+
   /**
    * Return true if this AppPreviewChoicesUpdate object is equal to o.
    */
@@ -107,12 +136,13 @@ public class AppPreviewChoicesUpdateModel {
     }
     AppPreviewChoicesUpdateModel appPreviewChoicesUpdate = (AppPreviewChoicesUpdateModel) o;
     return Objects.equals(this.choices, appPreviewChoicesUpdate.choices) &&
-        Objects.equals(this.workflowProjectDeploymentId, appPreviewChoicesUpdate.workflowProjectDeploymentId);
+        Objects.equals(this.workflowProjectDeploymentId, appPreviewChoicesUpdate.workflowProjectDeploymentId) &&
+        Objects.equals(this.acceptedNeedsSha256, appPreviewChoicesUpdate.acceptedNeedsSha256);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(choices, workflowProjectDeploymentId);
+    return Objects.hash(choices, workflowProjectDeploymentId, acceptedNeedsSha256);
   }
 
   @Override
@@ -121,6 +151,7 @@ public class AppPreviewChoicesUpdateModel {
     sb.append("class AppPreviewChoicesUpdateModel {\n");
     sb.append("    choices: ").append(toIndentedString(choices)).append("\n");
     sb.append("    workflowProjectDeploymentId: ").append(toIndentedString(workflowProjectDeploymentId)).append("\n");
+    sb.append("    acceptedNeedsSha256: ").append(toIndentedString(acceptedNeedsSha256)).append("\n");
     sb.append("}");
     return sb.toString();
   }

@@ -1,8 +1,12 @@
-import useAppWorkspaceScopes from '@/pages/automation/apps/hooks/useAppWorkspaceScopes';
+import {APP_ENVIRONMENT_ENUMS, DATA_TABLE_EDIT_SCOPE, DATA_TABLE_VIEW_SCOPE} from '@/pages/automation/apps/constants';
+import {useMyWorkspaceScopesQuery} from '@/shared/middleware/graphql';
 
 export interface AppNeedListScopesI {
     apiCollections: boolean;
     connections: boolean;
+    editTables: boolean;
+    failed: boolean;
+    loading: boolean;
     projectDeployments: boolean;
     projects: boolean;
     tables: boolean;
@@ -14,17 +18,21 @@ interface AppNeedListTargetI {
 }
 
 export default function useAppNeedListScopes(target: AppNeedListTargetI): AppNeedListScopesI {
-    const hasApiCollectionScope = useAppWorkspaceScopes([target], 'API_PLATFORM_VIEW');
-    const hasConnectionScope = useAppWorkspaceScopes([target], 'CONNECTION_VIEW');
-    const hasDeploymentScope = useAppWorkspaceScopes([target], 'DEPLOYMENT_VIEW');
-    const hasTableScope = useAppWorkspaceScopes([target], 'DATA_TABLE_VIEW');
-    const hasWorkflowScope = useAppWorkspaceScopes([target], 'WORKFLOW_VIEW');
+    const {data, isError} = useMyWorkspaceScopesQuery({
+        environment: APP_ENVIRONMENT_ENUMS[Number(target.environmentId)],
+        workspaceId: target.workspaceId,
+    });
+
+    const scopes = data?.myWorkspaceScopes ?? [];
 
     return {
-        apiCollections: hasApiCollectionScope(target.workspaceId, target.environmentId),
-        connections: hasConnectionScope(target.workspaceId, target.environmentId),
-        projectDeployments: hasDeploymentScope(target.workspaceId, target.environmentId),
-        projects: hasWorkflowScope(target.workspaceId, target.environmentId),
-        tables: hasTableScope(target.workspaceId, target.environmentId),
+        apiCollections: scopes.includes('API_PLATFORM_VIEW'),
+        connections: scopes.includes('CONNECTION_VIEW'),
+        editTables: scopes.includes(DATA_TABLE_EDIT_SCOPE),
+        failed: !data && isError,
+        loading: !data && !isError,
+        projectDeployments: scopes.includes('DEPLOYMENT_VIEW'),
+        projects: scopes.includes('WORKFLOW_VIEW'),
+        tables: scopes.includes(DATA_TABLE_VIEW_SCOPE),
     };
 }

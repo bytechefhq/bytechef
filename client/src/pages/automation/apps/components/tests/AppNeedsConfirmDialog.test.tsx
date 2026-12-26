@@ -14,7 +14,16 @@ import AppNeedsConfirmDialog from '../AppNeedsConfirmDialog';
 
 const hoisted = vi.hoisted(() => ({
     failing: false,
-    listScopes: {apiCollections: true, connections: true, projectDeployments: true, projects: true, tables: true},
+    listScopes: {
+        apiCollections: true,
+        connections: true,
+        editTables: true,
+        failed: false,
+        loading: false,
+        projectDeployments: true,
+        projects: true,
+        tables: true,
+    },
 }));
 
 vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
@@ -102,11 +111,21 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
     })),
 }));
 
-const {AppNeedKind, useConfirmAppNeedsMutation, useDataTablesQuery} = await import('@/shared/middleware/graphql');
+const {AppHostingTarget, AppNeedKind, AppUserAuthMode, useConfirmAppNeedsMutation, useDataTablesQuery} =
+    await import('@/shared/middleware/graphql');
 
 const confirmMutation = stubMutation(vi.mocked(useConfirmAppNeedsMutation));
 
-const appInstance = {app: {name: 'Customer portal'}, environmentId: '2', id: '13', workspaceId: '7'};
+const appInstance: ComponentProps<typeof AppNeedsConfirmDialog>['appInstance'] = {
+    app: {name: 'Customer portal'},
+    environmentId: '2',
+    hostingTarget: AppHostingTarget.Bytechef,
+    id: '13',
+    userAuthMode: AppUserAuthMode.None,
+    workspaceId: '7',
+};
+
+const standaloneInstance = {...appInstance, hostingTarget: AppHostingTarget.Vercel};
 
 const workflowNeed = (key: string, projectUuid: string) => ({
     key,
@@ -144,11 +163,12 @@ const FIRST_NEEDS = [
 
 const renderDialog = (
     canManage: boolean,
-    missingNeeds: ComponentProps<typeof AppNeedsConfirmDialog>['missingNeeds'] = FIRST_NEEDS
+    missingNeeds: ComponentProps<typeof AppNeedsConfirmDialog>['missingNeeds'] = FIRST_NEEDS,
+    shownAppInstance = appInstance
 ) =>
     render(
         <AppNeedsConfirmDialog
-            appInstance={appInstance}
+            appInstance={shownAppInstance}
             canManage={canManage}
             missingNeeds={missingNeeds}
             onOpenChange={vi.fn()}
@@ -172,6 +192,9 @@ describe('AppNeedsConfirmDialog', () => {
         hoisted.listScopes = {
             apiCollections: true,
             connections: true,
+            editTables: true,
+            failed: false,
+            loading: false,
             projectDeployments: true,
             projects: true,
             tables: true,
@@ -251,6 +274,143 @@ describe('AppNeedsConfirmDialog', () => {
 
             expect(screen.getByText(readSentence)).toBeInTheDocument();
             expect(screen.getByText(movedSentence)).toBeInTheDocument();
+        });
+    });
+
+    describe('for a standalone app', () => {
+        const visitorSentence = 'Whoever the app lets in can see these rows.';
+
+        const signInSentence = 'This table needs sign-in, which is switched off for this app.';
+
+        const toTableNeed = (overrides: Record<string, unknown>) => ({
+            ...TABLE_NEED,
+            need: {...TABLE_NEED.need, ...overrides},
+        });
+
+        it.each([true, false])('says under the table who reaches its rows (manager: %s)', (canManage) => {
+            renderDialog(canManage, [TABLE_NEED], standaloneInstance);
+
+            const text = within(screen.getByRole('listitem', {name: 'table "stock"'})).getByText(visitorSentence);
+
+            expect(text.parentElement).toHaveClass('text-content-warning-primary');
+            expect(
+                text.compareDocumentPosition(
+                    screen.getAllByRole('button', {name: canManage ? 'Confirm' : 'Close'}).at(-1)!
+                ) & Node.DOCUMENT_POSITION_FOLLOWING
+            ).toBeTruthy();
+        });
+
+        it('says that a table needs sign-in, and still lets a manager confirm it', async () => {
+            renderDialog(true, [toTableNeed({ownerColumn: 'owner_id'})], standaloneInstance);
+
+            expect(screen.getByText(signInSentence)).toBeInTheDocument();
+            expect(screen.queryByText(visitorSentence)).not.toBeInTheDocument();
+
+            await chooseOption('Data table for "stock"', 'stock');
+
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeEnabled();
+        });
+
+        it.each([AppUserAuthMode.Optional, AppUserAuthMode.Required])(
+            'does not ask for sign-in while it is %s',
+            (userAuthMode) => {
+                renderDialog(true, [toTableNeed({ownerColumn: 'owner_id'})], {...standaloneInstance, userAuthMode});
+
+                expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+            }
+        );
+
+        it('says both of a table that stores who calls', () => {
+            renderDialog(true, [toTableNeed({serverSetValues: {created_by: {type: 'CALLER_ID'}}})], standaloneInstance);
+
+            expect(screen.getByText(visitorSentence)).toBeInTheDocument();
+            expect(screen.getByText(signInSentence)).toBeInTheDocument();
+        });
+
+        it.each([true, false])(
+            'says that whoever the app lets in can search a linked table, also after the link moved (manager: %s)',
+            (canManage) => {
+                const linkedNeed = {
+                    ...toTableNeed({
+                        columns: {customer: 'LINK'},
+                        links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                        operations: ['CREATE'],
+                        writableColumns: ['customer'],
+                    }),
+                    linkColumn: 'customer',
+                };
+
+                renderDialog(canManage, [linkedNeed], standaloneInstance);
+
+                expect(screen.getByText('Whoever the app lets in can add rows to this table.')).toBeInTheDocument();
+                expect(
+                    screen.getByText(
+                        "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+                    )
+                ).toBeInTheDocument();
+                expect(screen.getByText(/^The column 'customer' no longer links to the table/)).toBeInTheDocument();
+            }
+        );
+
+        it('says nothing about visitors or sign-in for an app ByteChef runs', () => {
+            renderDialog(true, [toTableNeed({serverSetValues: {created_by: {type: 'CALLER_ID'}}})]);
+
+            expect(screen.queryByText(visitorSentence)).not.toBeInTheDocument();
+            expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            [
+                {editTables: false, tables: false},
+                ['READ'],
+                'You need the right to see data tables in Production to connect one to this app.',
+            ],
+            [
+                {editTables: false, tables: true},
+                ['UPDATE'],
+                'The app writes to this table, so you need the right to edit data tables in Production to connect it.',
+            ],
+        ])('names the right that is missing with %o for %s', (scopes, operations, sentence) => {
+            hoisted.listScopes = {...hoisted.listScopes, ...scopes};
+
+            renderDialog(true, [toTableNeed({operations})], standaloneInstance);
+
+            expect(screen.getByText(sentence)).toBeInTheDocument();
+            expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+        });
+
+        it.each([
+            [{failed: false, loading: true}, 'Loading…'],
+            [{failed: true, loading: false}, 'The data tables could not be loaded.'],
+        ])('names no missing right while it does not know the rights (%o)', (state, text) => {
+            hoisted.listScopes = {...hoisted.listScopes, editTables: false, tables: false, ...state};
+
+            const {unmount} = renderDialog(true, [TABLE_NEED], standaloneInstance);
+
+            expect(screen.getByText(text)).toBeInTheDocument();
+            expect(screen.queryByText(/you need the right/i)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+
+            unmount();
+
+            renderDialog(true, [TABLE_NEED]);
+
+            expect(screen.getByText('You cannot list tables here.')).toBeInTheDocument();
+        });
+
+        it('needs no right to edit tables for a table the app only reads, or for an app ByteChef runs', () => {
+            hoisted.listScopes = {...hoisted.listScopes, editTables: false};
+
+            const {unmount} = renderDialog(true, [TABLE_NEED], standaloneInstance);
+
+            expect(screen.getByRole('combobox', {name: 'Data table for "stock"'})).toBeInTheDocument();
+
+            unmount();
+
+            renderDialog(true, [toTableNeed({operations: ['UPDATE']})]);
+
+            expect(screen.getByRole('combobox', {name: 'Data table for "stock"'})).toBeInTheDocument();
         });
     });
 

@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.LongPredicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +57,14 @@ public class AppLinkedTables {
         long workspaceId, long environmentId, DataTableInfo dataTableInfo, TableNeed need,
         @Nullable Confirmed<TableNeed> confirmed, boolean chosen) {
 
+        return resolve(
+            workspaceId, environmentId, dataTableInfo, need, confirmed, chosen, linkedDataTableId -> true);
+    }
+
+    Map<String, Long> resolve(
+        long workspaceId, long environmentId, DataTableInfo dataTableInfo, TableNeed need,
+        @Nullable Confirmed<TableNeed> confirmed, boolean chosen, LongPredicate linkedDataTablePredicate) {
+
         Map<String, LinkNeed> links = need.links();
         Map<String, Long> storedDataTableIds = confirmed == null ? Map.of() : confirmed.linkedDataTableIds();
         Map<String, Long> confirmedDataTableIds = confirmed == null
@@ -75,6 +84,7 @@ public class AppLinkedTables {
             }
 
             DataTableInfo targetDataTableInfo = fetchDataTableInfo(workspaceId, environmentId, targetDataTableId)
+                .filter(linkedDataTableInfo -> linkedDataTablePredicate.test(linkedDataTableInfo.id()))
                 .orElseThrow(() -> newInvalidException(
                     ("The link column '%s' of data table '%s' links to a table that was not found in the workspace "
                         + "and environment of the app").formatted(linkColumn, dataTableInfo.name())));

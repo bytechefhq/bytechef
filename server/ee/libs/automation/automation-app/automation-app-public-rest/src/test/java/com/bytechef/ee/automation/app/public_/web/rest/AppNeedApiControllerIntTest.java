@@ -109,8 +109,13 @@ class AppNeedApiControllerIntTest {
         mockMvc.perform(get("/v1/app-instances/30/confirmed-needs").header("X-Environment", "PRODUCTION"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.appInstanceId").value(30))
-            .andExpect(jsonPath("$.needs[0].kind").value("API_COLLECTION"))
-            .andExpect(jsonPath("$.needs[0].usedByLiveVersion").value(true));
+            .andExpect(jsonPath("$.needs[0].kind").value("TABLE"))
+            .andExpect(jsonPath("$.needs[0].usedByLiveVersion").value(true))
+            .andExpect(jsonPath("$.needs[0].need.ownerColumn").doesNotExist())
+            .andExpect(jsonPath("$.needs[0].liveNeeds.length()").value(1))
+            .andExpect(jsonPath("$.needs[0].liveNeeds[0].ownerColumn").value("requester"))
+            .andExpect(jsonPath("$.needs[1].usedByLiveVersion").value(false))
+            .andExpect(jsonPath("$.needs[1].liveNeeds").isEmpty());
     }
 
     @Test
@@ -125,7 +130,8 @@ class AppNeedApiControllerIntTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"projectVersion\":2,\"choices\":{\"connections\":{\"crm\":6}}}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.appInstanceId").value(30));
+            .andExpect(jsonPath("$.appInstanceId").value(30))
+            .andExpect(jsonPath("$.needs[0].liveNeeds[0].ownerColumn").value("requester"));
 
         InOrder inOrder = inOrder(appInstanceFacade, appConfirmedNeedsFacade);
 
@@ -160,9 +166,10 @@ class AppNeedApiControllerIntTest {
         return new ConfirmedNeedsDTO(
             30L,
             List.of(
-                new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false,
-                    List.of()),
+                new ConfirmedNeedDTO(
+                    "table", "requests", "hash-1", Map.of("tableName", "requests"), 4L, true, false, List.of(),
+                    List.of(Map.of("tableName", "requests", "ownerColumn", "requester"))),
                 new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false,
-                    List.of("customer"))));
+                    List.of("customer"), List.of())));
     }
 }

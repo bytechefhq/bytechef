@@ -22,8 +22,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
@@ -37,7 +39,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   AppConfirmedNeedModel.JSON_PROPERTY_NEED_HASH,
   AppConfirmedNeedModel.JSON_PROPERTY_NEED,
   AppConfirmedNeedModel.JSON_PROPERTY_FILLING_ID,
-  AppConfirmedNeedModel.JSON_PROPERTY_USED_BY_LIVE_VERSION
+  AppConfirmedNeedModel.JSON_PROPERTY_USED_BY_LIVE_VERSION,
+  AppConfirmedNeedModel.JSON_PROPERTY_LIVE_NEEDS
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppConfirmedNeedModel {
@@ -64,6 +67,10 @@ public class AppConfirmedNeedModel {
   public static final String JSON_PROPERTY_USED_BY_LIVE_VERSION = "usedByLiveVersion";
   @jakarta.annotation.Nullable
   private Boolean usedByLiveVersion;
+
+  public static final String JSON_PROPERTY_LIVE_NEEDS = "liveNeeds";
+  @jakarta.annotation.Nullable
+  private List<Map<String, Object>> liveNeeds = new ArrayList<>();
 
   public AppConfirmedNeedModel() { 
   }
@@ -220,6 +227,38 @@ public class AppConfirmedNeedModel {
   }
 
 
+  public AppConfirmedNeedModel liveNeeds(@jakarta.annotation.Nullable List<Map<String, Object>> liveNeeds) {
+    this.liveNeeds = liveNeeds;
+    return this;
+  }
+
+  public AppConfirmedNeedModel addLiveNeedsItem(Map<String, Object> liveNeedsItem) {
+    if (this.liveNeeds == null) {
+      this.liveNeeds = new ArrayList<>();
+    }
+    this.liveNeeds.add(liveNeedsItem);
+    return this;
+  }
+
+  /**
+   * The needs of the live versions of the app that this row serves, each as that version declares it. They can differ from the confirmed need, for example when a version only adds an owner column. For a preview it is the accepted need of the draft. Empty when no live version uses the row.
+   * @return liveNeeds
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_LIVE_NEEDS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public List<Map<String, Object>> getLiveNeeds() {
+    return liveNeeds;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_LIVE_NEEDS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setLiveNeeds(@jakarta.annotation.Nullable List<Map<String, Object>> liveNeeds) {
+    this.liveNeeds = liveNeeds;
+  }
+
+
   /**
    * Return true if this AppConfirmedNeed object is equal to o.
    */
@@ -237,12 +276,13 @@ public class AppConfirmedNeedModel {
         Objects.equals(this.needHash, appConfirmedNeed.needHash) &&
         Objects.equals(this.need, appConfirmedNeed.need) &&
         Objects.equals(this.fillingId, appConfirmedNeed.fillingId) &&
-        Objects.equals(this.usedByLiveVersion, appConfirmedNeed.usedByLiveVersion);
+        Objects.equals(this.usedByLiveVersion, appConfirmedNeed.usedByLiveVersion) &&
+        Objects.equals(this.liveNeeds, appConfirmedNeed.liveNeeds);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, key, needHash, need, fillingId, usedByLiveVersion);
+    return Objects.hash(kind, key, needHash, need, fillingId, usedByLiveVersion, liveNeeds);
   }
 
   @Override
@@ -255,6 +295,7 @@ public class AppConfirmedNeedModel {
     sb.append("    need: ").append(toIndentedString(need)).append("\n");
     sb.append("    fillingId: ").append(toIndentedString(fillingId)).append("\n");
     sb.append("    usedByLiveVersion: ").append(toIndentedString(usedByLiveVersion)).append("\n");
+    sb.append("    liveNeeds: ").append(toIndentedString(liveNeeds)).append("\n");
     sb.append("}");
     return sb.toString();
   }

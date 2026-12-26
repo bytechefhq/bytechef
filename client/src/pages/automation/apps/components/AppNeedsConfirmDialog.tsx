@@ -18,11 +18,23 @@ import {
     MissingAppNeedType,
     describeMissingAppNeed,
     getMissingNeedLinkTexts,
+    getMissingNeedVisitorTexts,
     toRecord,
 } from '@/pages/automation/apps/utils/appDeployedNeeds';
 import {AppLinkTextI} from '@/pages/automation/apps/utils/appLinkTexts';
+import {
+    TABLE_VISITORS_LABEL,
+    describeMissingTableRight,
+    toTableVisitorContext,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {toEnvironmentName} from '@/shared/constants';
-import {AppNeedKind, useConfirmAppNeedsMutation, useDataTablesQuery} from '@/shared/middleware/graphql';
+import {
+    AppHostingTarget,
+    AppNeedKind,
+    AppUserAuthMode,
+    useConfirmAppNeedsMutation,
+    useDataTablesQuery,
+} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
@@ -63,6 +75,7 @@ interface NeedChoiceI {
     note?: string;
     status: NeedChoiceStatusType;
     suggestion?: string;
+    visitorTexts: AppLinkTextI[];
 }
 
 const sameName = (first: string | undefined, second: string | undefined) =>
@@ -82,7 +95,9 @@ const hasKind = (missingNeeds: MissingAppNeedType[], kind: AppNeedKind) =>
 export interface AppNeedsConfirmDialogInstanceI {
     app: {name: string};
     environmentId: string;
+    hostingTarget: AppHostingTarget;
     id: string;
+    userAuthMode: AppUserAuthMode;
     workspaceId: string;
 }
 
@@ -149,6 +164,13 @@ const AppNeedsConfirmDialog = ({
 
     const environmentName = toEnvironmentName(Number(appInstance.environmentId));
 
+    const {hostingTarget, userAuthMode} = appInstance;
+
+    const visitorContext = useMemo(
+        () => toTableVisitorContext({hostingTarget, userAuthMode}),
+        [hostingTarget, userAuthMode]
+    );
+
     const needChoices = useMemo(
         (): NeedChoiceI[] =>
             missingNeeds.map((missingNeed): NeedChoiceI => {
@@ -162,7 +184,8 @@ const AppNeedsConfirmDialog = ({
                     key,
                     kind,
                     label: `${KIND_CHOICE_LABELS[kind]} for "${key}"`,
-                    linkTexts: getMissingNeedLinkTexts(missingNeed),
+                    linkTexts: getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone),
+                    visitorTexts: getMissingNeedVisitorTexts(missingNeed, visitorContext),
                 };
 
                 if (kind === AppNeedKind.Workflow) {
@@ -201,6 +224,23 @@ const AppNeedsConfirmDialog = ({
                 }
 
                 if (kind === AppNeedKind.Table) {
+                    if (visitorContext.isStandalone && (listScopes.loading || listScopes.failed)) {
+                        return toMissingList(base, listScopes.failed);
+                    }
+
+                    const missingRight = visitorContext.isStandalone
+                        ? describeMissingTableRight({
+                              canEdit: listScopes.editTables,
+                              canView: listScopes.tables,
+                              environmentName,
+                              operations: Array.isArray(need.operations) ? need.operations : [],
+                          })
+                        : undefined;
+
+                    if (missingRight) {
+                        return {...base, note: missingRight, status: 'cannotList'};
+                    }
+
                     if (!listScopes.tables) {
                         return {...base, note: CANNOT_LIST_NOTES[kind], status: 'cannotList'};
                     }
@@ -271,6 +311,7 @@ const AppNeedsConfirmDialog = ({
             projectId,
             projects,
             projectsError,
+            visitorContext,
         ]
     );
 
@@ -334,6 +375,11 @@ const AppNeedsConfirmDialog = ({
                                       >
                                           <p className="text-sm font-medium">{needChoice.description}</p>
 
+                                          <AppLinkTexts
+                                              ariaLabel={TABLE_VISITORS_LABEL}
+                                              texts={needChoice.visitorTexts}
+                                          />
+
                                           <AppLinkTexts texts={needChoice.linkTexts} />
 
                                           {needChoice.status === 'pick' && (
@@ -386,7 +432,14 @@ const AppNeedsConfirmDialog = ({
                                       >
                                           <p>{describeMissingAppNeed(missingNeed)}</p>
 
-                                          <AppLinkTexts texts={getMissingNeedLinkTexts(missingNeed)} />
+                                          <AppLinkTexts
+                                              ariaLabel={TABLE_VISITORS_LABEL}
+                                              texts={getMissingNeedVisitorTexts(missingNeed, visitorContext)}
+                                          />
+
+                                          <AppLinkTexts
+                                              texts={getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone)}
+                                          />
                                       </li>
                                   ))}
                         </ul>

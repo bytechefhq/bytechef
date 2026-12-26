@@ -69,6 +69,40 @@ describe('createChartDescription', () => {
         summaries = await import('../summaries');
     });
 
+    describe('days in UTC', () => {
+        const UTC_DAYS = 'Days are in UTC, not in your time zone';
+
+        const rememberUtcDays = (groups: GroupsType, query: SummaryQueryI) => {
+            summaries.rememberSummary(groups, query, false, [], true);
+
+            return {error: null, groups, isLoading: false};
+        };
+
+        it.each(['bar', 'line', 'pie'] as const)('are named below a %s chart', (type) => {
+            const summary = rememberUtcDays([{created: '2026-12-01', total: 3}], createQuery());
+
+            expect(draw({summary, type}).note).toBe(UTC_DAYS);
+        });
+
+        it('are named when the chart is split by a date', () => {
+            const groups = [{created: '2026-12-01', status: 'open', total: 3}];
+            const summary = rememberUtcDays(groups, createQuery({groupBy: [STATUS, MONTH]}));
+
+            expect(draw({splitBy: 'created', summary, x: 'status'}).note).toBe(UTC_DAYS);
+        });
+
+        it('are not named without a date or in the time zone of the browser', () => {
+            const query = createQuery({groupBy: [STATUS]});
+
+            expect(
+                draw({summary: rememberUtcDays([{status: 'open', total: 3}], query), x: 'status'})
+            ).not.toHaveProperty('note');
+            expect(draw({summary: remember([{created: '2026-12-01', total: 3}], createQuery())})).not.toHaveProperty(
+                'note'
+            );
+        });
+    });
+
     describe('periods of a summary', () => {
         it.each<[SummaryUnitType | undefined, string[], string[]]>([
             ['MONTH', ['2026-10-01', '2026-12-01'], ['Oct 2026', 'Nov 2026', 'Dec 2026']],

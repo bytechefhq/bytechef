@@ -20,6 +20,8 @@ tags:
     description: "The App API Collection Public API"
   - name: "app-api"
     description: "The App API Platform endpoint calls"
+  - name: "app-table"
+    description: "The App Data Table Public API"
 paths:
   /context:
     get:
@@ -437,6 +439,297 @@ paths:
           $ref: "#/components/responses/forbidden"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /tables:
+    get:
+      description: "Lists the data tables the calling app may reach, one entry per key and kind of rows. Needs only the\
+        \ instance key and names no person, no id and no name of a table. It does not count towards the limit of calls\
+        \ per minute."
+      summary: "Lists the data tables of the calling app"
+      tags:
+        - "app-table"
+      operationId: "getTables"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "The data tables."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppTable"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /tables/{tableKey}/rows/query:
+    post:
+      description: "Lists rows of a data table by conditions, sorted and in pages. The conditions are in the body, so\
+        \ no value of a row ends up in an address."
+      summary: "Lists rows of a data table"
+      tags:
+        - "app-table"
+      operationId: "queryTableRows"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppTableQuery"
+      responses:
+        "200":
+          description: "A page of rows."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppTablePage"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
+  /tables/{tableKey}/rows:
+    post:
+      description: "Inserts a row into a data table. Without the operation READ the answer holds only the id."
+      summary: "Inserts a row into a data table"
+      tags:
+        - "app-table"
+      operationId: "insertTableRow"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppTableRowValues"
+      responses:
+        "201":
+          description: "The new row."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppTableRow"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
+        "507":
+          $ref: "#/components/responses/insufficientStorage"
+  /tables/{tableKey}/rows/{rowId}:
+    patch:
+      description: "Updates the sent columns of a row. Without the operation READ the answer holds only the id."
+      summary: "Updates a row of a data table"
+      tags:
+        - "app-table"
+      operationId: "updateTableRow"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRowId"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppTableRowValues"
+      responses:
+        "200":
+          description: "The row after the update."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppTableRow"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
+        "507":
+          $ref: "#/components/responses/insufficientStorage"
+    delete:
+      description: "Deletes a row of a data table."
+      summary: "Deletes a row of a data table"
+      tags:
+        - "app-table"
+      operationId: "deleteTableRow"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRowId"
+        - $ref: "#/components/parameters/tableRows"
+      responses:
+        "204":
+          description: "The row is deleted."
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
+  /tables/{tableKey}/summary:
+    post:
+      description: "Groups the rows of a data table and computes a count, a sum, an average, a minimum or a maximum per\
+        \ group."
+      summary: "Summarizes the rows of a data table"
+      tags:
+        - "app-table"
+      operationId: "summarizeTableRows"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppTableSummaryQuery"
+      responses:
+        "200":
+          description: "The groups."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppTableSummary"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
+  /tables/{tableKey}/options:
+    post:
+      description: "Lists the rows a writable link column may point to, for a choice in a form."
+      summary: "Lists the rows a link column may point to"
+      tags:
+        - "app-table"
+      operationId: "getTableOptions"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppTableOptionsQuery"
+      responses:
+        "200":
+          description: "The rows to choose from."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppTableOptions"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "504":
+          $ref: "#/components/responses/gatewayTimeout"
   /api/{path}:
     parameters:
       - name: "path"
@@ -661,10 +954,34 @@ components:
         \ on every operation and required by /me. When present it is verified on every call: a token that fails\
         \ verification answers 401 APP_USER_TOKEN_INVALID, never a request without a user, and a user who may no\
         \ longer use the instance answers 403 APP_USER_FORBIDDEN. Without it, an instance whose userAuthMode is\
-        \ REQUIRED answers every operation but /context with 401 APP_USER_REQUIRED."
+        \ REQUIRED answers every operation with 401 APP_USER_REQUIRED, except GET /context and the lists GET\
+        \ /connections, /actions, /tools, /workflows, /api-collections and /tables."
       type: apiKey
       in: header
       name: "X-ByteChef-User-Token"
+  parameters:
+    tableKey:
+      name: "tableKey"
+      description: "The key of a data table, as GET /tables lists it."
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+    tableRowId:
+      name: "rowId"
+      description: "The id of a row, a whole number of 64 bits."
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+    tableRows:
+      name: "rows"
+      description: "Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of\
+        \ everybody. A call that does not fit the need of the app is refused, never answered with other rows."
+      in: "query"
+      required: true
+      schema:
+        $ref: "#/components/schemas/AppTableRows"
   headers:
     AppError:
       description: "Present with the value true on an error ByteChef itself answers with; absent on a status, headers\
@@ -673,6 +990,10 @@ components:
         type: "string"
         enum:
           - "true"
+    RetryAfter:
+      description: "The number of seconds to wait before the next call."
+      schema:
+        type: "integer"
   responses:
     badRequest:
       description: "Bad request"
@@ -737,6 +1058,26 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    unsupportedMediaType:
+      description: "Unsupported media type"
+      headers:
+        X-ByteChef-App-Error:
+          $ref: "#/components/headers/AppError"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    tooManyRequests:
+      description: "Too many requests"
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        X-ByteChef-App-Error:
+          $ref: "#/components/headers/AppError"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     badGateway:
       description: "Bad gateway"
       headers:
@@ -757,6 +1098,15 @@ components:
             $ref: "#/components/schemas/Error"
     internalServerError:
       description: "Internal server error"
+      headers:
+        X-ByteChef-App-Error:
+          $ref: "#/components/headers/AppError"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    insufficientStorage:
+      description: "Insufficient storage"
       headers:
         X-ByteChef-App-Error:
           $ref: "#/components/headers/AppError"
@@ -1158,3 +1508,340 @@ components:
           description: "The hosted approval form on APPROVAL_REQUIRED, when the server has a public URL."
           type: "string"
           nullable: true
+    AppTableRows:
+      description: "Whose rows: ALL or only those of the signed-in person."
+      type: "string"
+      enum:
+        - "ALL"
+        - "OWN"
+    AppTableColumnType:
+      type: "string"
+      enum:
+        - "STRING"
+        - "NUMBER"
+        - "INTEGER"
+        - "DATE"
+        - "DATE_TIME"
+        - "BOOLEAN"
+        - "LINK"
+    AppTableOperation:
+      type: "string"
+      enum:
+        - "READ"
+        - "CREATE"
+        - "UPDATE"
+        - "DELETE"
+    AppTable:
+      description: "A data table the calling app may reach, for one kind of rows."
+      type: "object"
+      required:
+        - "tableKey"
+        - "rows"
+        - "available"
+        - "columns"
+        - "writableColumns"
+        - "operations"
+        - "links"
+        - "needsUser"
+      properties:
+        tableKey:
+          type: "string"
+        rows:
+          $ref: "#/components/schemas/AppTableRows"
+        available:
+          description: "False when the table is gone or no longer fits what was confirmed for the app; calls then\
+            \ fail with 409."
+          type: "boolean"
+        columns:
+          description: "The columns that 'list' returns, with their types. Without the operation READ, the columns the\
+            \ app named."
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppTableColumnType"
+        writableColumns:
+          type: "array"
+          items:
+            type: "string"
+        operations:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppTableOperation"
+        links:
+          description: "What the app sees of the row a link column points to, by link column."
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppTableLink"
+        needsUser:
+          description: "True when the calls need a signed-in person; without one they fail with 401\
+            \ APP_USER_REQUIRED."
+          type: "boolean"
+    AppTableLink:
+      type: "object"
+      required:
+        - "columns"
+        - "labelColumn"
+      properties:
+        columns:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppTableColumnType"
+        labelColumn:
+          type: "string"
+    AppTableRow:
+      description: "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or\
+        \ minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link\
+        \ is null or an object with id, label and values."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "An integer, or a string when the id is beyond plus or minus 9007199254740991."
+      additionalProperties: true
+    AppTableRowValues:
+      type: "object"
+      required:
+        - "values"
+      properties:
+        values:
+          description: "The values by writable column. A link takes the id of a row or null."
+          type: "object"
+          additionalProperties: true
+    AppTableCondition:
+      type: "object"
+      required:
+        - "column"
+        - "operation"
+      properties:
+        column:
+          type: "string"
+        operation:
+          type: "string"
+          enum:
+            - "EQUALS"
+            - "EQUALS_IGNORE_CASE"
+            - "NOT_EQUALS"
+            - "CONTAINS"
+            - "CONTAINS_IGNORE_CASE"
+            - "NOT_CONTAINS"
+            - "STARTS_WITH"
+            - "ENDS_WITH"
+            - "GREATER"
+            - "GREATER_EQUALS"
+            - "LESS"
+            - "LESS_EQUALS"
+            - "IN"
+            - "BETWEEN"
+            - "EMPTY"
+            - "NOT_EMPTY"
+        value:
+          description: "A single value; a list for IN, a list of two for BETWEEN, nothing for EMPTY and NOT_EMPTY."
+    AppTableSort:
+      type: "object"
+      required:
+        - "column"
+        - "direction"
+      properties:
+        column:
+          type: "string"
+        direction:
+          type: "string"
+          enum:
+            - "ASC"
+            - "DESC"
+    AppTableQuery:
+      type: "object"
+      properties:
+        conditions:
+          description: "Groups of conditions: a row fits when it fits every condition of at least one group."
+          type: "array"
+          maxItems: 20
+          items:
+            type: "array"
+            items:
+              $ref: "#/components/schemas/AppTableCondition"
+        sorts:
+          type: "array"
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/AppTableSort"
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 200
+          default: 50
+        offset:
+          type: "integer"
+          minimum: 0
+          default: 0
+    AppTablePage:
+      type: "object"
+      required:
+        - "rows"
+        - "total"
+      properties:
+        rows:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppTableRow"
+        total:
+          description: "The number of rows that fit the conditions, on all pages. An integer, or a string when it is\
+            \ beyond plus or minus 9007199254740991."
+    AppTableGroupBy:
+      type: "object"
+      required:
+        - "column"
+      properties:
+        column:
+          type: "string"
+        unit:
+          description: "The unit a date column is grouped by."
+          type: "string"
+          nullable: true
+          enum:
+            - "DAY"
+            - "WEEK"
+            - "MONTH"
+            - "QUARTER"
+            - "YEAR"
+    AppTableMeasure:
+      type: "object"
+      required:
+        - "name"
+        - "function"
+      properties:
+        name:
+          type: "string"
+          maxLength: 100
+        function:
+          type: "string"
+          enum:
+            - "AVERAGE"
+            - "COUNT"
+            - "MAXIMUM"
+            - "MINIMUM"
+            - "SUM"
+        column:
+          description: "Required for every function but COUNT, which takes none."
+          type: "string"
+          nullable: true
+    AppTableSummaryQuery:
+      type: "object"
+      required:
+        - "measures"
+      properties:
+        conditions:
+          description: "Groups of conditions: a row fits when it fits every condition of at least one group."
+          type: "array"
+          maxItems: 20
+          items:
+            type: "array"
+            items:
+              $ref: "#/components/schemas/AppTableCondition"
+        groupBy:
+          type: "array"
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/AppTableGroupBy"
+        measures:
+          type: "array"
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/AppTableMeasure"
+        sorts:
+          description: "Sorts by a group column or by the name of a measure."
+          type: "array"
+          maxItems: 7
+          items:
+            $ref: "#/components/schemas/AppTableSort"
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 500
+          default: 100
+        timeZone:
+          description: "The time zone date and time columns are grouped in; UTC when omitted or unknown."
+          type: "string"
+          nullable: true
+    AppTableGroup:
+      type: "object"
+      required:
+        - "keys"
+        - "values"
+      properties:
+        keys:
+          description: "The value per group column; for a link an object with id and label."
+          type: "object"
+          additionalProperties: true
+        values:
+          description: "The result per measure."
+          type: "object"
+          additionalProperties: true
+    AppTableSummary:
+      type: "object"
+      required:
+        - "groups"
+        - "isTruncated"
+        - "timeZone"
+      properties:
+        groups:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppTableGroup"
+        isTruncated:
+          description: "True when there are more groups than the limit."
+          type: "boolean"
+        timeZone:
+          description: "The time zone that was used."
+          type: "string"
+    AppTableOptionsQuery:
+      type: "object"
+      required:
+        - "column"
+      properties:
+        column:
+          description: "A writable link column."
+          type: "string"
+        search:
+          description: "Text the label must contain."
+          type: "string"
+          nullable: true
+          maxLength: 200
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 50
+          default: 50
+        offset:
+          type: "integer"
+          minimum: 0
+          maximum: 10000
+          default: 0
+    AppTableOption:
+      type: "object"
+      required:
+        - "id"
+        - "label"
+        - "values"
+      properties:
+        id:
+          description: "An integer, or a string when the id is beyond plus or minus 9007199254740991."
+        label:
+          type: "string"
+        values:
+          type: "object"
+          additionalProperties: true
+    AppTableOptions:
+      type: "object"
+      required:
+        - "options"
+        - "isTruncated"
+      properties:
+        options:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppTableOption"
+        isTruncated:
+          description: "True when there are more rows to choose from."
+          type: "boolean"

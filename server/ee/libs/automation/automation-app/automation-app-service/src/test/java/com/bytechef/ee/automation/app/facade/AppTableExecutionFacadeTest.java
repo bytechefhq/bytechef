@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getLogEvents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -14,10 +15,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -30,20 +34,26 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
 import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -53,6 +63,8 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
@@ -73,29 +85,36 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
  * @version ee
@@ -109,8 +128,17 @@ class AppTableExecutionFacadeTest {
     private static final long DATA_TABLE_ID = 5L;
     private static final DataTableRowGroups GROUPS = new DataTableRowGroups(
         List.of(new Group(Map.of("status", "Waiting"), Map.of("rows", 3L))), true);
+    private static final long LINKED_DATA_TABLE_ID = 6L;
+    private static final long OTHER_DATA_TABLE_ID = 7L;
+    private static final String UNAVAILABLE_MESSAGE =
+        "The data table bound under 'requests' no longer fits its binding";
+    private static final long USER_ID = 4L;
+    private static final String USER_REQUIRED_MESSAGE = "The data table 'requests' needs a signed-in person.";
     private static final long WORKSPACE_ID = 3L;
 
+    private final App app = mock(App.class);
+    private final AppInstance appInstance = mock(AppInstance.class);
+    private final AppInstanceUsageService appInstanceUsageService = mock(AppInstanceUsageService.class);
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final AppReachResolver appReachResolver = mock(AppReachResolver.class);
     private AppTableExecutionFacade appTableExecutionFacade;
@@ -120,11 +148,10 @@ class AppTableExecutionFacadeTest {
     private final DataTableRowService dataTableRowService = mock(DataTableRowService.class);
     private final DataTableService dataTableService = mock(DataTableService.class);
     private final ExternalInvocationRecorder externalInvocationRecorder = mock(ExternalInvocationRecorder.class);
+    private final PlatformTransactionManager platformTransactionManager = mock(PlatformTransactionManager.class);
 
     @BeforeEach
     void beforeEach() {
-        AppInstance appInstance = mock(AppInstance.class);
-
         when(appInstance.getAppId()).thenReturn(1L);
         when(appInstance.getId()).thenReturn(APP_INSTANCE_ID);
         when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.BYTECHEF);
@@ -132,8 +159,6 @@ class AppTableExecutionFacadeTest {
         when(appInstance.isEnabled()).thenReturn(true);
         when(appInstance.isInVersion()).thenReturn(true);
         when(appInstance.isProjectDeploymentEnabled()).thenReturn(true);
-
-        App app = mock(App.class);
 
         when(app.getStatus()).thenReturn(AppStatus.ACTIVE);
 
@@ -146,19 +171,14 @@ class AppTableExecutionFacadeTest {
         allow(AppDataTableOperation.READ);
 
         appTableExecutionFacade = new AppTableExecutionFacadeImpl(
-            appInstanceService, applicationProperties, appReachResolver, appService, appTableSummaryPlaces,
+            appInstanceService, appInstanceUsageService, applicationProperties, appReachResolver, appService,
+            appTableSummaryPlaces,
             beanFactory.getBeanProvider(DataTableRowFacade.class),
             beanFactory.getBeanProvider(DataTableRowService.class),
             beanFactory.getBeanProvider(DataTableService.class), externalInvocationRecorder,
-            mock(PlatformTransactionManager.class));
+            platformTransactionManager);
 
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        securityContext.setAuthentication(
-            new TestingAuthenticationToken(
-                new AppPrincipal(
-                    "public", 1L, APP_INSTANCE_ID, WORKSPACE_ID, Environment.PRODUCTION, new AppUser(4L, "user")),
-                null));
+        authenticateAs(new AppUser(USER_ID, "user"));
     }
 
     @AfterEach
@@ -169,7 +189,7 @@ class AppTableExecutionFacadeTest {
     @Test
     void testCallIsRefusedWithoutTheDataTableModule() {
         assertRefused(
-            () -> appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0)),
+            () -> appTableExecutionFacade.list("requests", null, new AppTableQueryDTO(null, null, 10, 0)),
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
 
         verify(externalInvocationRecorder).record(any());
@@ -180,7 +200,7 @@ class AppTableExecutionFacadeTest {
         addDataTableModule();
         whenSummarized(GROUPS);
 
-        AppTableSummaryDTO summary = appTableExecutionFacade.summarize("requests", newQuery("status", null));
+        AppTableSummaryDTO summary = appTableExecutionFacade.summarize("requests", null, newQuery("status", null));
 
         assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
         assertRecorded(ExternalInvocationStatus.SUCCESS);
@@ -192,7 +212,7 @@ class AppTableExecutionFacadeTest {
         allow(AppDataTableOperation.CREATE);
 
         assertRefused(
-            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)),
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
         assertRecorded(ExternalInvocationStatus.ERROR);
     }
@@ -205,7 +225,7 @@ class AppTableExecutionFacadeTest {
             .thenThrow(new QueryTimeoutException("SELECT secret"));
 
         assertRefused(
-            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)),
             AppErrorType.APP_DATA_TABLE_TIMEOUT, "The summary took too long. Narrow the filter.");
         assertRecorded(ExternalInvocationStatus.ERROR);
     }
@@ -224,7 +244,7 @@ class AppTableExecutionFacadeTest {
 
         dataTable.setSummaryTimeout(summaryTimeout);
 
-        appTableExecutionFacade.summarize("requests", newQuery("status", null));
+        appTableExecutionFacade.summarize("requests", null, newQuery("status", null));
 
         verify(dataTableRowService).summarizeRows(
             eq(DATA_TABLE_ID), any(), any(), eq(expectedTimeout), anyLong());
@@ -245,7 +265,7 @@ class AppTableExecutionFacadeTest {
         dataTable.setSummaryTimeout(summaryTimeout);
 
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)))
             .withMessage(
                 "bytechef.app.data-table.summary-timeout must be a positive duration, but was " + summaryTimeout);
 
@@ -263,7 +283,8 @@ class AppTableExecutionFacadeTest {
             List.of(new DataTableRowSort("a\n" + "b".repeat(200), Direction.ASC)), 100, null);
 
         assertRefused(
-            () -> appTableExecutionFacade.summarize("requests", query), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+            () -> appTableExecutionFacade.summarize("requests", null, query),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
             "Sort 'a?" + "b".repeat(98) + "' names neither a group column nor a measure");
     }
 
@@ -280,10 +301,22 @@ class AppTableExecutionFacadeTest {
         List<DataTableRowSort> sorts = List.of(
             new DataTableRowSort("rows", Direction.DESC), new DataTableRowSort("Status", Direction.ASC));
 
-        AppTableSummaryDTO summary = appTableExecutionFacade.summarize(
-            "requests", new AppTableSummaryQueryDTO(null, groupColumns, measures, sorts, 7, "Europe/Zagreb"));
+        AtomicReference<AppTableSummaryDTO> summaryReference = new AtomicReference<>();
 
-        assertThat(summary).isEqualTo(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> summaryReference.set(
+                appTableExecutionFacade.summarize(
+                    "requests", null,
+                    new AppTableSummaryQueryDTO(null, groupColumns, measures, sorts, 7, "Europe/Zagreb"))));
+
+        assertThat(summaryReference).hasValue(new AppTableSummaryDTO(GROUPS.groups(), true, "UTC"));
+        assertThat(loggingEvents).singleElement()
+            .satisfies(loggingEvent -> {
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo(
+                    "The database does not know the time zone 'Europe/Zagreb'. The totals are grouped in UTC.");
+            });
 
         ArgumentCaptor<DataTableRowSummary> summaryCaptor = ArgumentCaptor.forClass(DataTableRowSummary.class);
 
@@ -294,6 +327,39 @@ class AppTableExecutionFacadeTest {
             new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("Europe/Zagreb")),
             new DataTableRowSummary(groupColumns, measures, sorts, 7, ZoneId.of("UTC")));
         assertRecorded(ExternalInvocationStatus.SUCCESS);
+    }
+
+    @Test
+    void testUnknownNameOfATimeZoneIsLoggedCleanedAndCut() {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> appTableExecutionFacade.summarize(
+                "requests", null, newQuery("status", "a\n" + "b".repeat(200))));
+
+        assertThat(loggingEvents).singleElement()
+            .satisfies(loggingEvent -> {
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.INFO);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo(
+                    "The time zone 'a?" + "b".repeat(98) + "' is unknown. The totals are grouped in UTC.");
+            });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "UTC", "Europe/Zagreb"
+    })
+    void testKnownOrMissingTimeZoneIsNotLogged(@Nullable String timeZone) {
+        addDataTableModule();
+        whenSummarized(GROUPS);
+
+        assertThat(
+            getLogEvents(
+                AppTableExecutionFacadeImpl.class,
+                () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", timeZone)))).isEmpty();
     }
 
     @ParameterizedTest
@@ -317,8 +383,8 @@ class AppTableExecutionFacadeTest {
         List<Thread> threads = occupyPlaces(firstAppInstanceId, placeCount, finishLatch);
 
         try {
-            assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
-                .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+            assertThatExceptionOfType(AppCallLimitExceededException.class)
+                .isThrownBy(() -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)))
                 .withMessage(expectedMessage)
                 .satisfies(exception -> assertThat(exception.getRetryAfterSeconds()).isEqualTo(2));
 
@@ -332,7 +398,7 @@ class AppTableExecutionFacadeTest {
                 });
 
             assertRefused(
-                () -> appTableExecutionFacade.summarize("requests", newQuery("salary", null)),
+                () -> appTableExecutionFacade.summarize("requests", null, newQuery("salary", null)),
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'salary' is not a column of the data table");
         } finally {
             finishLatch.countDown();
@@ -356,7 +422,7 @@ class AppTableExecutionFacadeTest {
             });
 
         assertThatExceptionOfType(ConfigurationException.class)
-            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", newQuery("status", null)))
+            .isThrownBy(() -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)))
             .withMessageNotContaining("salary")
             .extracting(ConfigurationException::getErrorKey)
             .isEqualTo(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey());
@@ -405,7 +471,7 @@ class AppTableExecutionFacadeTest {
             .thenThrow(dataTableColumnException);
 
         assertRefusedWithFixedText(
-            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, CALL_REFUSED_MESSAGE, dataTableColumnException);
     }
 
@@ -422,7 +488,7 @@ class AppTableExecutionFacadeTest {
         when(dataTableRowFacade.updateRow(anyLong(), anyLong(), anyMap(), anyLong())).thenThrow(dataTableException);
 
         assertRefusedWithFixedText(
-            () -> appTableExecutionFacade.update("requests", 8L, Map.of()),
+            () -> appTableExecutionFacade.update("requests", null, 8L, Map.of()),
             AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, "The chosen entry no longer exists.",
             dataTableException);
     }
@@ -439,7 +505,7 @@ class AppTableExecutionFacadeTest {
         when(dataTableRowService.deleteRows(anyLong(), any(), anyLong())).thenThrow(dataTableException);
 
         assertRefusedWithFixedText(
-            () -> appTableExecutionFacade.delete("requests", 8L), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
+            () -> appTableExecutionFacade.delete("requests", null, 8L), AppErrorType.APP_DATA_TABLE_ROW_IN_USE,
             "This row is still used by other data and cannot be deleted.", dataTableException);
     }
 
@@ -471,7 +537,7 @@ class AppTableExecutionFacadeTest {
             .thenThrow(new DataTableUnknownTimeZoneException(ZoneId.of("UTC")));
 
         assertRefused(
-            () -> appTableExecutionFacade.summarize("requests", newQuery("status", null)),
+            () -> appTableExecutionFacade.summarize("requests", null, newQuery("status", null)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The database does not know the time zone 'UTC'");
     }
 
@@ -483,16 +549,397 @@ class AppTableExecutionFacadeTest {
 
         assertRefused(
             () -> appTableExecutionFacade.summarize(
-                "requests",
+                "requests", null,
                 new AppTableSummaryQueryDTO(null, List.of(), List.of(measure, measure), List.of(), 100, null)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
             "Measure 'rows' has the name of another measure or of a group column");
         assertRefused(
             () -> appTableExecutionFacade.summarize(
-                "requests",
+                "requests", null,
                 new AppTableSummaryQueryDTO(null, List.of(), List.of(measure), List.of(), 501, null)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
             "The limit of a summary must be from 1 to 500, got 501");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AppHostingTarget.class, names = "BYTECHEF", mode = EnumSource.Mode.EXCLUDE)
+    void testCallOfAStandaloneAppThatDoesNotSayWhoseRowsReadsNothing(AppHostingTarget hostingTarget) {
+        addDataTableModule();
+        reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+        when(appInstance.getHostingTarget()).thenReturn(hostingTarget);
+
+        for (ThrowingCallable call : getEveryCall(null)) {
+            assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(call);
+        }
+
+        verifyNoInteractions(appReachResolver);
+        assertDataTablesUntouched();
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppTableRows.class)
+    void testCallOfAnAppRunByByteChefThatSaysWhoseRowsReadsNothing(AppTableRows rows) {
+        addDataTableModule();
+        reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+        for (ThrowingCallable call : getEveryCall(rows)) {
+            assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(call);
+        }
+
+        verifyNoInteractions(appReachResolver);
+        assertDataTablesUntouched();
+    }
+
+    @Test
+    void testCallOfAnAppRunByByteChefWithoutAPersonReadsNothing() {
+        addDataTableModule();
+        reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+        authenticateAs(null);
+
+        for (ThrowingCallable call : getEveryCall(null)) {
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(call);
+        }
+
+        assertDataTablesUntouched();
+    }
+
+    @Test
+    void testTablesWithoutTheDataTableModuleAreListedAsUnavailable() {
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+        reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(false, AppTableDTO::available);
+        verifyNoInteractions(externalInvocationRecorder, appInstanceUsageService);
+    }
+
+    @Test
+    void testTablesOfADisabledAppAreNotListed() {
+        useStandaloneApp(null);
+        when(appInstance.isEnabled()).thenReturn(false);
+
+        assertThatExceptionOfType(ConfigurationException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables())
+            .returns(AppErrorType.APP_DISABLED.getErrorKey(), ConfigurationException::getErrorKey);
+        verifyNoInteractions(appReachResolver, dataTableService);
+    }
+
+    @Test
+    void testTablesOfAnAppRunByByteChefAreNotListed() {
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+
+        authenticateAs(null);
+
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+
+        SecurityContextHolder.clearContext();
+
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> appTableExecutionFacade.getTables());
+    }
+
+    @Test
+    void testTablesListEachDataTableOnce() {
+        useStandaloneApp(null);
+        reach(
+            newStatusReach(AppDataTableOperation.READ), newStatusReach(AppDataTableOperation.CREATE),
+            newReach(DATA_TABLE_ID, "requester", AppDataTableOperation.values()));
+
+        List<AppTableDTO> tables = appTableExecutionFacade.getTables();
+
+        assertThat(tables).extracting(AppTableDTO::rows)
+            .containsExactly(AppTableRows.ALL, AppTableRows.OWN);
+        assertThat(tables).extracting(AppTableDTO::available)
+            .containsExactly(true, false);
+        assertThat(tables.getFirst()).returns(
+            List.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), AppTableDTO::operations);
+        verify(dataTableService).getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong());
+        verifyNoMoreInteractions(dataTableService);
+    }
+
+    @Test
+    void testWritableColumnsComeFromTheNeedThatWrites() {
+        useStandaloneApp(null);
+
+        TableNeed readNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        reach(
+            new TableReach(1L, "requests", readNeed, DATA_TABLE_ID), newStatusReach(AppDataTableOperation.UPDATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(List.of("status"), AppTableDTO::writableColumns);
+    }
+
+    @Test
+    void testATableIsAvailableWhenAnotherNeedOnItAnswersTheOperation() {
+        useStandaloneAppWithLinkedTable();
+
+        TableReach movedTableReach = newLinkReach(
+            Map.of("customer", ColumnType.LINK), OTHER_DATA_TABLE_ID, AppDataTableOperation.READ);
+
+        reach(
+            movedTableReach,
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), LINKED_DATA_TABLE_ID,
+                AppDataTableOperation.READ));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(true, AppTableDTO::available)
+            .returns(Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), AppTableDTO::columns);
+
+        reach(
+            movedTableReach,
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK, "status", ColumnType.STRING), LINKED_DATA_TABLE_ID,
+                AppDataTableOperation.CREATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(false, AppTableDTO::available)
+            .returns(Map.of("customer", ColumnType.LINK), AppTableDTO::columns);
+    }
+
+    @Test
+    void testColumnsAndLinksComeFromTheNeedThatReads() {
+        useStandaloneAppWithLinkedTable();
+        reach(
+            newStatusReach(AppDataTableOperation.CREATE),
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK), LINKED_DATA_TABLE_ID, AppDataTableOperation.READ));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(Map.of("customer", ColumnType.LINK), AppTableDTO::columns)
+            .returns(
+                Map.of("customer", new AppTableDTO.Link(Map.of("name", ColumnType.STRING), "name")),
+                AppTableDTO::links);
+    }
+
+    @Test
+    void testColumnsAndLinksComeFromTheFirstNeedWhenNoNeedReads() {
+        useStandaloneAppWithLinkedTable();
+        reach(
+            newStatusReach(AppDataTableOperation.CREATE),
+            newLinkReach(
+                Map.of("customer", ColumnType.LINK), LINKED_DATA_TABLE_ID, AppDataTableOperation.UPDATE));
+
+        assertThat(appTableExecutionFacade.getTables()).singleElement()
+            .returns(Map.of("status", ColumnType.STRING), AppTableDTO::columns)
+            .returns(Map.of(), AppTableDTO::links);
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppTableRows.class)
+    void testCallThatNeedsAPersonTouchesNothingWithoutOne(AppTableRows rows) {
+        useStandaloneApp(null);
+
+        TableReach tableReach = newReach(
+            DATA_TABLE_ID, rows == AppTableRows.OWN ? "requester" : null, AppDataTableOperation.values());
+
+        reach(rows == AppTableRows.OWN ? tableReach : withCallerId(tableReach));
+
+        assertEveryCallTouchesNothing(rows, AppErrorType.APP_USER_REQUIRED, USER_REQUIRED_MESSAGE);
+    }
+
+    @Test
+    void testAnyNeedOnTheTableThatDependsOnThePersonNeedsOne() {
+        useStandaloneApp(null);
+        reach(
+            newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()),
+            withCallerId(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values())));
+
+        assertEveryCallTouchesNothing(AppTableRows.ALL, AppErrorType.APP_USER_REQUIRED, USER_REQUIRED_MESSAGE);
+    }
+
+    @Test
+    void testOnlyTheNeedsThatAllowACallAskForAPerson() {
+        useStandaloneApp(null);
+        reach(
+            newStatusReach(AppDataTableOperation.READ),
+            withCallerId(newStatusReach(AppDataTableOperation.CREATE)));
+
+        assertThat(list(AppTableRows.ALL)).isEqualTo(new AppTablePageDTO(List.of(), 0));
+        assertRefused(
+            () -> appTableExecutionFacade.insert("requests", AppTableRows.ALL, Map.of("status", "Waiting")),
+            AppErrorType.APP_USER_REQUIRED, USER_REQUIRED_MESSAGE);
+        assertRefused(
+            () -> appTableExecutionFacade.delete("requests", AppTableRows.ALL, 8L),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED,
+            "The app may not use the operation DELETE on the data table 'requests'");
+    }
+
+    @Test
+    void testCallForTheOtherKindOfRowsTouchesNothing() {
+        for (AppUser appUser : Arrays.asList(null, new AppUser(USER_ID, "user"))) {
+            useStandaloneApp(appUser);
+            reach(newReach(DATA_TABLE_ID, "requester", AppDataTableOperation.values()));
+
+            assertEveryCallTouchesNothing(
+                AppTableRows.ALL, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+                "Each person sees only their own rows of 'requests'. Ask for rows=OWN.");
+
+            reach(newReach(DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+            assertEveryCallTouchesNothing(
+                AppTableRows.OWN, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+                "The live version of the app has no owner column for 'requests', so there are no own rows.");
+        }
+    }
+
+    @Test
+    void testRefusedStandaloneCallsTouchNothing() {
+        useStandaloneApp(new AppUser(USER_ID, "user"));
+        reach();
+
+        assertEveryCallTouchesNothing(
+            AppTableRows.ALL, AppErrorType.APP_DATA_TABLE_NOT_FOUND,
+            "No data table is bound to the app under 'requests'");
+
+        reach(
+            newReach(DATA_TABLE_ID, null, AppDataTableOperation.READ),
+            newReach(OTHER_DATA_TABLE_ID, null, AppDataTableOperation.values()));
+
+        assertRefused(
+            () -> appTableExecutionFacade.delete("requests", AppTableRows.ALL, 8L),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED,
+            "The app may not use the operation DELETE on the data table 'requests'");
+        assertRefused(
+            () -> appTableExecutionFacade.options("requests", AppTableRows.ALL, "customer", null, 10, 0),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED,
+            "The app may not choose rows for 'customer' of the data table 'requests'");
+
+        when(app.getStatus()).thenReturn(AppStatus.SUSPENDED);
+
+        assertEveryCallTouchesNothing(AppTableRows.ALL, AppErrorType.APP_DISABLED, "App is disabled");
+    }
+
+    @Test
+    void testNoCallWithoutAPersonFiltersByAnOwnerColumn() {
+        useStandaloneApp(null);
+
+        AtomicReference<String> ownerColumnReference = reachWithChangingOwnerColumn();
+
+        DataTableInfo dataTableInfo = newDataTableInfo();
+
+        when(dataTableService.fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong())).thenAnswer(invocation -> {
+            ownerColumnReference.set("requester");
+
+            return Optional.of(dataTableInfo);
+        });
+
+        for (ThrowingCallable call : List.<ThrowingCallable>of(
+            () -> list(AppTableRows.ALL),
+            () -> appTableExecutionFacade.summarize("requests", AppTableRows.ALL, newQuery("status", null)),
+            () -> appTableExecutionFacade.update("requests", AppTableRows.ALL, 8L, Map.of()),
+            () -> appTableExecutionFacade.delete("requests", AppTableRows.ALL, 8L))) {
+
+            ownerColumnReference.set(null);
+
+            assertRefused(call, AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+        }
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppTableRows.class)
+    void testNoCallWithoutAPersonStoresAValueThatNamesOne(AppTableRows rows) {
+        useStandaloneApp(null);
+
+        AtomicReference<String> ownerColumnReference = reachWithChangingOwnerColumn();
+
+        DataTableInfo dataTableInfo = newDataTableInfo();
+
+        when(dataTableService.fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong())).thenAnswer(invocation -> {
+            ownerColumnReference.set(rows == AppTableRows.OWN ? "requester" : "CALLER_ID");
+
+            return Optional.of(dataTableInfo);
+        });
+
+        assertRefused(
+            () -> appTableExecutionFacade.insert("requests", AppTableRows.ALL, Map.of()),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService, platformTransactionManager);
+    }
+
+    @Test
+    void testNoRowOfAnOwnerIsInsertedWithoutAPerson() {
+        useStandaloneApp(null);
+
+        AtomicReference<String> ownerColumnReference = reachWithChangingOwnerColumn();
+
+        when(platformTransactionManager.getTransaction(any())).thenAnswer(invocation -> {
+            ownerColumnReference.set("requester");
+
+            return new SimpleTransactionStatus();
+        });
+
+        assertRefused(
+            () -> appTableExecutionFacade.insert("requests", AppTableRows.ALL, Map.of()),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
+    }
+
+    @Test
+    void testTheCheckAfterAReadStillAsksWhoseRows() {
+        useStandaloneApp(null);
+
+        AtomicReference<String> ownerColumnReference = reachWithChangingOwnerColumn();
+
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong()))
+            .thenAnswer(invocation -> {
+                ownerColumnReference.set("requester");
+
+                throw new IllegalArgumentException("Unknown column: status");
+            });
+
+        assertRefused(
+            () -> list(AppTableRows.ALL), AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+    }
+
+    @Test
+    void testCallOfAPersonRecordsTheUseOfAStandaloneApp() {
+        useStandaloneApp(new AppUser(USER_ID, "user"));
+        allow(AppDataTableOperation.READ);
+
+        list(AppTableRows.ALL);
+
+        verify(appInstanceUsageService).touchLastUsedDate(USER_ID, APP_INSTANCE_ID);
+        verifyNoMoreInteractions(appInstanceUsageService);
+    }
+
+    @Test
+    void testCallWorksWhenItsUseCannotBeRecorded() {
+        useStandaloneApp(new AppUser(USER_ID, "user"));
+        allow(AppDataTableOperation.READ);
+
+        doThrow(new QueryTimeoutException("slow")).when(appInstanceUsageService)
+            .touchLastUsedDate(USER_ID, APP_INSTANCE_ID);
+
+        assertThat(list(AppTableRows.ALL)).isEqualTo(new AppTablePageDTO(List.of(), 0));
+    }
+
+    @Test
+    void testOnlyACallOfAStandaloneAppWithAPersonRecordsTheUse() {
+        addDataTableModule();
+
+        list();
+
+        useStandaloneApp(null);
+        allow(AppDataTableOperation.READ);
+
+        list(AppTableRows.ALL);
+
+        useStandaloneApp(new AppUser(USER_ID, "user"));
+
+        assertRefused(() -> list(AppTableRows.OWN), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+
+        verifyNoInteractions(appInstanceUsageService);
     }
 
     static Stream<RuntimeException> errorsThatTheAppDoesNotSee() {
@@ -597,10 +1044,10 @@ class AppTableExecutionFacadeTest {
     }
 
     private AppTablePageDTO list() {
-        return appTableExecutionFacade.list("requests", new AppTableQueryDTO(null, null, 10, 0));
+        return appTableExecutionFacade.list("requests", null, new AppTableQueryDTO(null, null, 10, 0));
     }
 
-    private static AppTableSummaryQueryDTO newQuery(String columnName, String timeZone) {
+    private static AppTableSummaryQueryDTO newQuery(String columnName, @Nullable String timeZone) {
         return new AppTableSummaryQueryDTO(
             null, List.of(new GroupColumn(columnName, null)), List.of(new Measure("rows", Function.COUNT, null)),
             List.of(), 100, timeZone);
@@ -646,6 +1093,138 @@ class AppTableExecutionFacadeTest {
                 Optional.of(
                     new DataTableInfo(
                         DATA_TABLE_ID, "requests", WORKSPACE_ID, null, List.of(columnSpecs), Instant.EPOCH)));
+    }
+
+    private void assertDataTablesUntouched() {
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService, appInstanceUsageService);
+        verify(dataTableService, never()).fetchDataTableInfo(anyLong(), anyLong());
+        verify(dataTableService, never()).getLinksTo(anyLong(), anyLong());
+    }
+
+    private void assertEveryCallTouchesNothing(AppTableRows rows, AppErrorType appErrorType, String message) {
+        for (ThrowingCallable call : getEveryCall(rows)) {
+            assertRefused(call, appErrorType, message);
+        }
+
+        assertDataTablesUntouched();
+    }
+
+    private static void authenticateAs(@Nullable AppUser appUser) {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken(
+                new AppPrincipal("public", 1L, APP_INSTANCE_ID, WORKSPACE_ID, Environment.PRODUCTION, appUser), null));
+    }
+
+    private List<ThrowingCallable> getEveryCall(@Nullable AppTableRows rows) {
+        return List.of(
+            () -> list(rows), () -> appTableExecutionFacade.summarize("requests", rows, newQuery("status", null)),
+            () -> appTableExecutionFacade.options("requests", rows, "customer", null, 10, 0),
+            () -> appTableExecutionFacade.insert("requests", rows, Map.of("status", "Waiting")),
+            () -> appTableExecutionFacade.update("requests", rows, 8L, Map.of("status", "Waiting")),
+            () -> appTableExecutionFacade.delete("requests", rows, 8L));
+    }
+
+    private AppTablePageDTO list(@Nullable AppTableRows rows) {
+        return appTableExecutionFacade.list("requests", rows, new AppTableQueryDTO(null, null, 10, 0));
+    }
+
+    private static DataTableInfo newDataTableInfo() {
+        return new DataTableInfo(
+            DATA_TABLE_ID, "requests", WORKSPACE_ID, null,
+            List.of(new ColumnSpec("status", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING)),
+            Instant.EPOCH);
+    }
+
+    private static TableReach newReach(
+        long dataTableId, @Nullable String ownerColumn, AppDataTableOperation... operations) {
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING, "customer", ColumnType.LINK), Set.of(operations),
+            ownerColumn, List.of("status", "customer"), Map.of(),
+            Map.of("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
+
+        return new TableReach(1L, "requests", tableNeed, dataTableId, Map.of("customer", LINKED_DATA_TABLE_ID));
+    }
+
+    private static TableReach newLinkReach(
+        Map<String, ColumnType> columns, long linkedDataTableId, AppDataTableOperation operation) {
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", columns, Set.of(operation), null, List.of(), Map.of(),
+            Map.of("customer", new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")));
+
+        return new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID, Map.of("customer", linkedDataTableId));
+    }
+
+    private static TableReach newStatusReach(AppDataTableOperation operation) {
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("status", ColumnType.STRING), Set.of(operation), null, List.of("status"), Map.of());
+
+        return new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID);
+    }
+
+    private void useStandaloneAppWithLinkedTable() {
+        useStandaloneApp(null);
+
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            DATA_TABLE_ID, "requests", WORKSPACE_ID, null,
+            List.of(
+                new ColumnSpec("status", ColumnType.STRING),
+                new ColumnSpec(
+                    "customer", ColumnType.LINK, new LinkSpec(LINKED_DATA_TABLE_ID, LinkDeleteRule.BLOCK, null))),
+            Instant.EPOCH);
+
+        when(dataTableService.getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong())).thenReturn(
+            List.of(dataTableInfo));
+    }
+
+    private void reach(TableReach... tableReaches) {
+        when(appReachResolver.getReach(any())).thenReturn(
+            new AppReach(List.of(), List.of(), List.of(tableReaches), List.of()));
+    }
+
+    private AtomicReference<String> reachWithChangingOwnerColumn() {
+        AtomicReference<String> ownerColumnReference = new AtomicReference<>();
+
+        TableNeed tableNeed = mock(TableNeed.class);
+
+        when(tableNeed.columns()).thenReturn(Map.of("status", ColumnType.STRING));
+        when(tableNeed.links()).thenReturn(Map.of());
+        when(tableNeed.operations()).thenReturn(Set.of(AppDataTableOperation.values()));
+        when(tableNeed.writableColumns()).thenReturn(List.of("status"));
+        when(tableNeed.ownerColumn()).thenAnswer(
+            invocation -> "requester".equals(ownerColumnReference.get()) ? "requester" : null);
+        when(tableNeed.serverSetValues()).thenAnswer(
+            invocation -> "CALLER_ID".equals(ownerColumnReference.get())
+                ? Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)) : Map.of());
+
+        reach(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID));
+
+        return ownerColumnReference;
+    }
+
+    private void useStandaloneApp(@Nullable AppUser appUser) {
+        addDataTableModule();
+        authenticateAs(appUser);
+
+        when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.SELF_HOSTED);
+        when(dataTableService.fetchDataTableInfo(eq(DATA_TABLE_ID), anyLong())).thenReturn(
+            Optional.of(newDataTableInfo()));
+        when(dataTableService.getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong())).thenReturn(
+            List.of(newDataTableInfo()));
+    }
+
+    private static TableReach withCallerId(TableReach tableReach) {
+        TableNeed need = tableReach.need();
+
+        return new TableReach(
+            2L, tableReach.key(),
+            new TableNeed(
+                need.tableName(), need.columns(), need.operations(), need.ownerColumn(), need.writableColumns(),
+                Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)), need.links()),
+            tableReach.dataTableId(), tableReach.linkedDataTableIds());
     }
 
     private void whenListed(RuntimeException runtimeException) {

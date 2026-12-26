@@ -293,8 +293,8 @@ order:
 
 1. No user token: the call has no user. If the instance is `REQUIRED`, 401 `APP_USER_REQUIRED`. The exceptions are
    the read-only requests that describe the instance and carry nothing of any user: `GET /context`, so an app can read
-   its sign-in settings, and the discovery lists `GET /connections`, `/actions`, `/tools`, `/workflows` and
-   `/api-collections`, so `bytechef:status` and a coding agent can see what the app may call (one anchored regex in
+   its sign-in settings, and the discovery lists `GET /connections`, `/actions`, `/tools`, `/workflows`,
+   `/api-collections` and `/tables`, so `bytechef:status` and a coding agent can see what the app may call (one anchored regex in
    `AppApiKeySecurityConfigurer`). Every call that runs something, `/me`, `/workflow-runs/{id}` and the app API path stay
    refused without a user.
 2. A user token: `AppUserTokenVerifier` decodes it with the authorization server's `JwtDecoder` and requires a valid
@@ -557,6 +557,7 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 194 | `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND` | 400 |
 | 195 | `APP_DATA_TABLE_ROW_IN_USE` | 409 |
 | 196 | `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | 409 |
+| 197 | `APP_NEEDS_CHANGED` | 409 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -585,10 +586,13 @@ own context object is shared by its parallel requests.
 - A number that a `NUMBER` column (`DECIMAL(38,9)`) cannot hold, or number text over 1000 characters, is refused by
   `NumberColumnValues` of `platform-data-table-api` before it is expanded: 400 `APP_DATA_TABLE_REQUEST_INVALID`.
 - `APP_DISABLED` is 409 here and 403 on `/api/app/v1`. Other statuses come from `AppErrorStatuses`.
-- `ByteChefAppCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
-  ids included, as decimal text. `rowId` accepts both forms.
+- `AppTableCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
+  ids included, as decimal text. That includes every whole number beyond 9007199254740991 in either direction, and a
+  decimal number with more digits than a JavaScript number keeps. `rowId` accepts both forms. The calls of a standalone
+  app get the same answers.
 - The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
-  window on each node, failed calls included; 429 carries `Retry-After`.
+  window on each node, failed calls included; 429 carries `Retry-After`. The table calls of a standalone app are counted by
+  the same `AppCallRateLimiter` (**Data tables of standalone apps**).
 - A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
   rule applies also when the need does not name the owner column.
 
@@ -605,7 +609,8 @@ where `DataTableSummaryQuery` builds the SQL. In the app it is `useSummary`.
   The name of a measure has 1 to 100 characters. Filters have the limits of `list`.
 - **Measures.** `COUNT` counts rows, `SUM` and `AVERAGE` take numbers, `MINIMUM` and `MAXIMUM` numbers and dates. Over
   nothing `COUNT` and `SUM` are 0, the others `null`. An average is rounded to 9 digits after the point and then to 15
-  significant digits, so it always reaches the app as a number. A sum is exact and can arrive as text.
+  significant digits, so it reaches the app as a number, unless it is a whole number beyond 9007199254740991, which
+  arrives as text. A sum is exact and can arrive as text.
 - **Groups.** A link column is grouped by the linked row, never by its label (**Linked data tables**). An empty text and
   no value are one group, `null`. A date without a unit is
   grouped by day, weeks start on Monday, and a key is the first day of the period. Periods without rows are missing.
@@ -642,6 +647,11 @@ grouped as it is. The answer always names the zone it used.
   constant map. The six `SystemV/*` names with summer time are refused.
 - A refused zone, or one the database does not know, falls back to UTC, by asking once more. This happens for example
   with `Europe/Kyiv` on a server whose time zone data is older than 2022b.
+- **The server logs each fallback:** an unknown name at info level, because the app chooses it, cut to 100 characters and
+  without control characters; a zone the database doesn't know at warn level, because the server can be repaired.
+- **A chart says it.** The worker compares the zone of the answer with the one it sent (`RememberedSummaryI.hasUtcDays`).
+  A chart with a period or a day on its axis or as its colors then shows "Days are in UTC, not in your time zone". The
+  worker doesn't know the type of a column, so the note also appears for a plain date, where nothing moved.
 - **H2 has its own date expression.** On PostgreSQL the local time is `("c" AT TIME ZONE 'UTC') AT TIME ZONE ?`. H2
   refuses that form, and it turns a value with a zone into a date in the zone of the JVM, so 1 December can become 30
   November. There the value becomes text with `+00`, is moved to the zone, and loses its offset before it is cut to the
@@ -687,6 +697,10 @@ column in `columns` and in `links`:
   is no link gets 400 `APP_DATA_TABLE_REQUEST_INVALID`. Each of its up to three queries stops after
   `bytechef.app.data-table.summary-timeout`: 504 `APP_DATA_TABLE_TIMEOUT`. In the app it is `LinkSelect`, which always
   starts at offset 0.
+- **Without its label column a table can't be searched.** `options` with a search text then answers 409
+  `APP_DATA_TABLE_UNAVAILABLE`, "This list cannot be searched.", and logs one warning with the app instance, the
+  table key and the column, never the search text. `LinkSelect` shows the sentence and keeps the entries it has. Without
+  a search text the entries come as before, with their ids as labels.
 - **Summaries** group by the linked row, so two customers with one name are two groups. The answer carries the label and
   the id: `customer` and `customerId` in `useSummary`.
 
@@ -742,6 +756,77 @@ the server log. The third is refused before anything is deleted, without a log l
 `byteChefAppLinks.spec.ts` shows the whole path in three browsers. The attacks are in `byteChefAppHostileApp.spec.ts`,
 which compares whole answers: a new field in an answer fails there.
 
+### Data tables of standalone apps
+
+A `STANDALONE` app reads and writes its data tables with its instance key under `/api/app/v1/tables`
+(`AppTableApiController`, module `automation-app-public-rest`). The calls go through the same `AppTableExecutionFacade` as
+those of an app run by ByteChef, so columns, filters, links, summaries and their limits are the ones above. In the SDK it
+is `client.tables`.
+
+| Route | What it does | Answer |
+|---|---|---|
+| `GET /tables` | The tables the app may use, one entry per key and kind of rows, without rows | 200 |
+| `POST /tables/{key}/rows/query` | A page of rows; conditions and sorts are in the body | 200 |
+| `POST /tables/{key}/rows` | Inserts a row (`{values}`) | 201 |
+| `PATCH /tables/{key}/rows/{rowId}` | Changes the sent columns | 200 |
+| `DELETE /tables/{key}/rows/{rowId}` | Deletes a row | 204 |
+| `POST /tables/{key}/summary` | A summary | 200 |
+| `POST /tables/{key}/options` | The rows a link column may point to | 200 |
+
+**`rows` says whose rows a call means.** Every route but the first requires the query parameter `rows`, `OWN` or `ALL`; a
+missing, repeated or other value is 400 `APP_CALL_INVALID`. `OWN` fits a need with an owner column, `ALL` one without. A
+call that fits no need is 400 `APP_DATA_TABLE_REQUEST_INVALID`, with a text that names the other choice.
+
+- **Why the caller says it.** The key of an app doesn't tell which version of its code calls, and ByteChef often can't know
+  what the host runs, so new code can call while ByteChef still has the old version, and the other way round.
+  If the server chose alone, code written for own rows would get everybody's rows in that moment. With `rows` it is refused.
+- **An app run by ByteChef never sends it.** Its page and its needs come from one version. The facade gets `rows` as `null`
+  there and refuses the mix of the two.
+
+**Which need answers.** An instance with a deployment connection can have two live versions while a release runs
+(`AppLiveVersions`: the online one first, then the started one). `AppTableExecutionFacadeImpl.getTableCall` chooses:
+
+1. of the confirmed needs under the key, those that fit `rows`;
+2. of these, those on the same data table as the first one, so a started release doesn't move a call to another table;
+3. of these, those that allow the operation, else 403 `APP_OPERATION_NOT_ALLOWED`;
+4. without a person, 401 `APP_USER_REQUIRED` when any of these has an owner column or a `CALLER_ID` value;
+5. the first whose links still point to the confirmed tables. When none does, the call is 409 `APP_DATA_TABLE_UNAVAILABLE`.
+
+**Calls without a person.** With the sign-in `NONE` or `OPTIONAL` a call can come without `X-ByteChef-User-Token`. Then only
+tables without an owner column and without a `CALLER_ID` value work. With `REQUIRED` only `GET /tables` works without a
+person, as the other discovery lists do. Who may see the rows of such a table is decided by the app, not by ByteChef: the
+instance key is enough. So every screen and command where a person fills or confirms the need, and the dialog that changes
+the sign-in to `NONE` or `OPTIONAL`, says what whoever the app lets in can do. The texts are in `appTableVisitorTexts.ts` (screens), `AppTableVisitors` (promotion)
+and `AppTableWarnings` (CLI, compared with the first by `AppTableWarningsTest`).
+
+**Filling the need** of a standalone app takes `DATA_TABLE_VIEW` on the table and on every linked table, and
+`DATA_TABLE_EDIT` on the table when the need writes (`AppNeedFillings`), besides `APP_MANAGE`. A table the person may not see
+answers like one that does not exist.
+
+**The limit.** `AppCallRateLimiter` counts per tenant, instance and person on each node, 600 calls a minute by default. All
+calls without a person are one caller, so all visitors of a public page share one limit. `GET /tables` is not counted; it
+reads its tables in one batch. Over the limit it is 429 `APP_CALL_LIMIT_EXCEEDED` with `Retry-After`, which the SDK gives as
+`retryAfterSeconds` and doesn't repeat. The settings keep the name `bytechef-hosting`, although they hold for both kinds of
+app.
+
+**Why the controller doesn't implement the generated `AppTableApi`.** With it Spring would read the body into models before
+the controller runs. Then a call could not be counted before its body is read, the size could not be stopped at
+`max-request-bytes`, and an unknown or repeated field could not be refused. So the controller takes the raw request and
+reads it with `AppTableCallReader`, the reader that the calls of apps run by ByteChef use too. For the same reason it checks
+the content type (415) and `rows` itself, without `consumes` and `@RequestParam`. A test compares the registered routes with
+`openapi.yaml`, from which the types of the SDK are made.
+
+- **Order of a call:** content type, limit, size, JSON and its fields, `rows`, row id, then the facade.
+- **Answers.** Rows and lists have `Cache-Control: no-store`. A row from an insert or a change holds only its `id` when the
+  need doesn't allow `READ`. Every error has the header `X-ByteChef-App-Error: true`, a wrong method (405) and an unknown path
+  (404) below `/tables` included.
+- **`GET /tables`** gives `available` (whether every allowed operation would work now) and `needsUser` (whether one of them
+  needs a person). `columns` and `links` are those of the need that answers `READ`.
+- **Adding an owner column to a table in use.** Without a deployment connection only the deployed version counts, so the calls
+  stop between the new code and the new version. A second key for the same table avoids it: the README of the SDK
+  (`library/README.md`, "Data tables") has the steps. The old key keeps opening all rows with `ALL` until no live version
+  has it. Rows written before have no owner, so `OWN` returns them to nobody until somebody fills the column.
+
 ## Needs and accepting a draft
 
 `AppNeeds` (package `...app.needs`) says what an app may use, by key: workflows, data tables, connections and API
@@ -775,7 +860,7 @@ or accept either.
   changed, or the draft came back to them), `App.setNeeds` writes them to `acceptedNeeds` and the draft's ref and commit to the
   accepted ones, so "accepted" always means that the draft and what was accepted are equal.
 - **Checks on saving** (`AppNeedNormalizer`): keys, `AppDataTableBindingRules` for tables, closed input schemas and no
-  connections or API collections for an app run by ByteChef, no tables for a `STANDALONE` one. A workflow of the app's
+  connections or API collections for an app run by ByteChef. A `STANDALONE` app may use all four kinds. A workflow of the app's
   project must be in the project's draft and callable. One of another project is only recorded; a caller who adds or
   changes such a need must have access to that project, and an unknown one answers the same `APP_PROJECT_NOT_FOUND`. An
   unchanged one (same key, uuids and schemas) may stay or go without access.
@@ -811,6 +896,25 @@ listeners), so a refusal leaves the deployment unchanged.
   which apps are created, updated or leave the version, and which needs somebody still has to confirm in the target. A
   table that the same promotion creates is shown as such. It confirms nothing and copies no filling, and promoting a
   version with apps needs `APP_DEPLOY` in the target environment.
+  For a standalone app each table of the change also says what whoever the app lets in can do with its rows, and that it
+  needs sign-in when it has an owner column or a `CALLER_ID` column and the target's sign-in is `NONE`
+  (`AppTableVisitors`; an app without an instance in the target counts with the mode a new instance gets).
+- **Sign-in in the deployment review.** `appVersions` names the tables each version needs (`neededTables`: key,
+  operations, owner column, `CALLER_ID` columns, never a constant), with the right of the version itself. The review of a deployment warns
+  about sign-in from it, also when every need is confirmed, and that warning does not block the deployment. For a
+  switched-off app the sentence goes on: "This table needs sign-in, which is switched off for this app, so its calls will
+  fail once the app is switched on."
+- **A lost owner column in the deployment review.** For each table key that has an owner column in a live version
+  (`getLiveProjectVersions`, the rule of `AppLiveVersions`) and none in the new one, the review says who can then see,
+  change or delete the rows people saved as their own. It does so for apps run by ByteChef too, and doesn't block the
+  deployment.
+- **Save waits for these warnings.** Until `appVersions` has loaded, nobody can save the deployment, not even when the
+  app is switched off, because both warnings come from it. When it can't be loaded, the review says that the app could
+  not be checked, and saving is possible again.
+- **The same sentences in four places.** What visitors can do with a table is worded in `appTableVisitorTexts.ts` and
+  `appLinkTexts.ts` of the client, `AppTableVisitors` of the promotion and `AppTableWarnings` of the CLI.
+  `AppTableVisitorsTest` and `AppTableWarningsTest` read the constants of the client files and fail when a sentence
+  differs. The CLI and the promotion leave out the longer form for a switched-off app.
 
 ## The preview
 
@@ -819,6 +923,14 @@ Each app has one preview, an instance of Development that has no project deploym
 confirm (`AppPreviewFacade.setChoices`, `APP_PREVIEW_CHOICES_SET`), `rotateKey` returns its key and `updateUserAuth`
 sets its sign-in mode. When the draft's needs change, `AppPreviews` moves each confirmed row whose filling still fits to
 the new hash and withdraws the others. A deploy to Development starts the new instance from the preview's choices.
+
+- **A key left out of the choices keeps what fills it.** So a screen sends only what the person edited, and an old screen
+  does not undo someone else's choice. Over GraphQL a workflow deployment left out is kept too; over REST its absence
+  clears it.
+- **The choices belong to the needs the person read.** `appDraft` carries `acceptedNeedsSha256`, and a caller that showed
+  the needs sends it back with the choices. When the accepted needs have another hash by then, nothing is stored and the
+  answer is `APP_NEEDS_CHANGED` (409). A need that is saved but not accepted changes nothing here. A caller that never
+  showed the needs (`automation app preview set`, the app builder, which checks `expectedPlanSha256`) sends no hash.
 
 ## Confirmed needs
 
@@ -846,15 +958,24 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   callable by an app in the chosen deployment of the needed project, in the instance's workspace and visible to the
   caller, with a closed input schema for an app run by ByteChef (`APP_WORKFLOW_NOT_BINDABLE`); a data table must pass
   `AppDataTableBindingRules` (owner column, writable columns, no conflicting owner columns between needs), an API
-  collection must be bindable (`APP_API_COLLECTION_NOT_BINDABLE`). Keys and schemas were already checked when the needs
+  collection must be bindable (`APP_API_COLLECTION_NOT_BINDABLE`). For a standalone app the caller also needs rights on the
+  table (**Data tables of standalone apps**). Keys and schemas were already checked when the needs
   were saved (**Needs and accepting a draft**).
 - **At call time** (`AppReachResolver`) the instance may use what its live versions need. `AppLiveVersions` says which
   those are: the version of the project deployment, or, for an instance with a deployment connection, the version that
   is online and the one whose release is running. The preview uses the accepted needs of the draft. Each need takes the
   confirmed row that matches it (`AppNeedRules.match`). When no row is equal and the wider ones have different fillings,
   none is taken and the call fails as not bound. `ConfirmedNeedDTO.usedByLiveVersion` says whether a live version uses a
-  row. A filling that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's
-  `*_UNAVAILABLE`.
+  row, and `liveNeeds` lists the needs of those versions as they declare them (for the preview the accepted need of the
+  draft), in GraphQL and in REST. They can differ from the confirmed need: a version that only adds an owner column is
+  still covered by the need confirmed before. The dialog of the sign-in mode, the panel of a deployed standalone app,
+  `app status` and `app confirm` therefore describe `liveNeeds`. The dialog, the panel and `app confirm` describe a row no
+  live version uses by its own need. The dialog appears for a change to `NONE` or `OPTIONAL` and says one sentence per
+  table where one is enough: what several versions open is joined, and a table that needs a person has only the sentence
+  about sign-in. The panel's title and details of a row stay those of the confirmed need. `app status` lists the data
+  tables to see whether a connected one still exists. When that answers 403, the table is `not checked`, in JSON
+  `"checked": false`, and `filled` only says that a table is connected. A filling
+  that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
 
@@ -976,9 +1097,15 @@ Where each check lives:
 - **`loadAll()`** of `useTable` (`worker/hooks.ts`) reads every row that matches the filter, 200 at a time, and throws
   above 5,000 rows (`MAXIMUM_DOWNLOAD_ROWS`). It sorts by `id` and asks for the rows with an `id` greater than the last
   one it got, not by offset, so that rows added or deleted meanwhile don't make it skip or repeat others. The order of
-  `sort` is made in the worker at the end. This rests on the server: `id` can be filtered and sorted without being a
+  `sort` is made in the worker at the end. The worker doesn't know the type of a column: it sorts by value when at least
+  one value is a JavaScript number, so a number column whose values all arrive as text is sorted as text. This rests on the server: `id` can be filtered and sorted without being a
   column of the need, also as text, and the own-rows rule applies to every page.
   `AppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
+- **A file made from a part of the rows says so.** `toDownloadContent` (`worker/downloads.ts`) asks `findNote` whether the
+  rows are a page of `useTable` or cut groups, and sends `isPartial: true`. The app is not trusted, so only `true` passes
+  `readDownload`, and the viewer words it: "There are more rows than this file holds." beside Save and in the text
+  for screen readers. Saving isn't blocked. Rows of `loadAll()` never get the note. Rows the app copied into new objects and a
+  `{text}` file can't be recognized, so they get none.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
   cookies belong to a host name, not to a port.
@@ -1375,6 +1502,8 @@ duplicate, export, import, Git push and pull, and restore.
   opens the side panel (`DeployedAppPanel`): address, key, sign-in, sharing, configuration, hosting, confirmed needs and
   releases. `ProjectAppPublishReview` is the apps part of the publish dialog, `ProjectDeploymentAppsReview` that of the
   deployment dialog, which blocks Save while a switched-on app has unconfirmed needs in the new version.
+  On the classic Deployments page the row of a deployment without workflows opens on its Apps tab. When no project has
+  anything but apps (`AutomationJourneyI.onlyApps`), the empty Deployments page speaks of apps instead of workflows.
 
 ## Versions and deployments
 
@@ -2098,7 +2227,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `app confirm`), `AutomationAppReleaseCommand` (`automation app release record|list|retry|cancel`),
   `AutomationAppInstanceCommand` (`automation app instance list|update` and the deployment-settings commands) and
   `AutomationConnectionCommand` (`automation connection list`). They share `AppCommandSupport`, `AppLinkFile` and
-  `EnvFile`. `AuthInterceptor` sends the profile's environment on every request.
+  `EnvFile`. `needs set`, `preview set` and `confirm` join a repeated option with its comma-separated list
+  (`joinValues`) and refuse a key that is listed twice. `AuthInterceptor` sends the profile's environment on every request.
 - **DEVELOPMENT only, refused locally before any request** (the server's `APP_OPERATION_DEVELOPMENT_ONLY` is the rule
   that counts): `create`, `link`, `needs set`, `needs list`, `commit set`, `preview set`, `key rotate --preview` and
   `connection list`, and the options `--app-commit` and `--app-ref`. Every other command runs in every environment.
@@ -2130,6 +2260,9 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
 - **Confirming.** `confirm --project-deployment <id> --version <n>` (with `--app-id` outside DEVELOPMENT, where the
   link file does not count) finds the app's instance through
   `GET /project-deployments/{id}/apps` and sends `POST /app-instances/{id}/confirmed-needs` with the same fill options.
+  When a table is among the confirmed needs it then reads the instance and prints on standard error what visitors can do
+  with each table of a standalone app, and which one needs sign-in while it is `NONE`. A row in use is described by its
+  `liveNeeds`, another one by its own need. The exit code stays 0.
 - **Instance resolution** (`AppCommandSupport`): `--project-deployment` names the app's instance in that project
   deployment and `--instance-id` an instance directly, the preview included. `GET /apps/{id}` never lists the preview, so
   without either option `link`, and `status` in a directory that is not linked, take it from `GET /apps/{id}/preview` in
@@ -2163,7 +2296,10 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `git check-ignore` decides the not-ignored warning (silent outside a repository).
 - **`status`** lists the instances and their sign-in modes, then what the addressed instance may call, read from the
   `connections`, `api-collections` and `workflows` routes; each connection's component version comes from
-  `bindable-connections`, and a 403 there shows `none` (`null` in JSON).
+  `bindable-connections`, and a 403 there shows `none` (`null` in JSON). The data tables (`tables` in JSON) come from the
+  confirmed and the missing needs of a deployed instance, or from the draft and the preview (`AppTableStatuses`), with the
+  same sentences as `confirm`. The list of data tables gives the names and tells which table was removed. A 403 on the
+  needs prints a notice and gives `null`; a 403 on the list prints a notice and leaves out the names.
 - **Template:** `AGENTS.md`'s "Setting up the app with ByteChef" section carries the loop: create in a project with
   `--env-file`, link, declare and fill the needs, set the commit, record releases.
   `AppTemplateCliCommandDriftTest` (server-app, next to `PluginSkillTagDriftIntTest`) fails when it, or a README of the
@@ -2171,7 +2307,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `bytechef …` command or option with no `@Command`/`@Option` under `cli/commands`. `check:template` cannot do this:
   its job has no CLI binary.
 - **Plugin:** the `bytechef-app-builder` skill. It states the order of preference (API Platform endpoint →
-  Call-workflow need → direct action or tool → proxy, saying why past the first) and the decision table, the
+  Call-workflow need → direct action or tool → proxy, saying why past the first), the table need for rows without further
+  logic, asking the person before `--accept` for a table that visitors can reach, and the decision table, the
   CLI/MCP rule, the needs and releases, and the visual workflow loop. It has `cli` fences only: the app loop is not
   part of the management MCP server instructions; app-loop detail an MCP client needs lives in the EE tool
   descriptions (`deployProject`, `createAppApiCollection`, `updateAppApiCollectionVersion`).
@@ -2284,6 +2421,9 @@ handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-ma
   generated schema with `inputSchema` narrowed to the SDK's `JsonSchema`, exported from `@bytechef/app`. A server that
   predates `/actions` answers 404 without a `{code, message}` body, which surfaces as `BytechefAppError` code
   `HTTP_ERROR` with status 404; callers treat that as "no action schemas on this server".
+- **Data tables.** `tables.own` and `tables.all` have `list`, `insert`, `update`, `delete`, `summarize` and `options`, and send
+  `rows=OWN` or `rows=ALL`; there is no `tables.list`, so the choice can't be forgotten. `tables.describe()` is `GET /tables`.
+  `tables.own` without a `userToken` is sent, and the server answers `APP_USER_REQUIRED`.
 - **Environment variables.** `BYTECHEF_URL` and `BYTECHEF_APP_KEY`, read lazily on the first request, never under a
   `VITE_` prefix (Vite inlines those into the client bundle); client construction throws in a browser. Explicit
   `createBytechefClient` options win. `test-app/scripts/check-bundle.mjs` (`npm run check:test-app`) fails the build if
@@ -2515,7 +2655,7 @@ nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `DataTab
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
 server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute and 1048576
-request bytes for apps run by ByteChef; summaries of data tables 10 s; execution concurrency limit 10 and timeout
+request bytes for apps run by ByteChef and for the table calls of standalone apps; summaries of data tables 10 s; execution concurrency limit 10 and timeout
 60 s; proxy 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s,
 run retention 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout
@@ -2630,7 +2770,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - Action input schemas come from `ActionInputSchemaGenerator`, while tools keep the flat
   `JsonSchemaGeneratorUtils.generateInputSchema`; moving tools over is an open follow-up.
 - Push to the app's `url` when scheduled results are ready (spec Decision 5) is a later follow-up: today the app reads
-  them by calling the read endpoint.
+  them by calling the read endpoint or through a table need.
 
 ### Summaries of data tables
 
@@ -2641,6 +2781,38 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The error about
   different options goes only to the bar above the app and to the report of a preview, not to the app.
 - Data tables have no index on their columns except on links, so a summary usually reads the whole table.
+
+### Data tables of standalone apps
+
+- **From the start of a release until ByteChef sees its end** the need of the online version answers, or the one of the started
+  version on the same table when only that one allows the call. A key that the new version moves to another table, or gives
+  another owner column, uses the old ones until then. A column that only the new version names is refused or missing for the
+  new code, and a new `CALLER_ID` value isn't set. When the code reaches the host without a release, this lasts until the
+  version is switched in ByteChef.
+- When the need of the online version is withdrawn while a release runs whose need has the same key and kind of rows on
+  another table, the calls go to that other table.
+- For an app without a deployment connection, adding or removing an owner column stops the calls for that table between the
+  two steps, new code and new version, in either order.
+- Code that says `all` for a table that should have an owner column shows everybody's rows. The screens and the CLI say so;
+  nothing can stop it.
+- Three public apps can hold all 10 places for summaries of a server (see **Summaries of data tables**).
+- All visitors without a sign-in share 600 calls a minute and app, counted on each node for itself.
+- Who fills a table need of an app run by ByteChef needs no right on the table, unlike for a standalone app.
+- While two versions are live, `needsUser` can be true although one of the operations works without a person.
+- `available` can be true while a call is refused: a list whose rows link to a table that was removed answers 409, and so does
+  a summary by a link whose label column is gone.
+- A request that is refused before it reaches the controller, for example for `%2F` in its path, doesn't have the error form
+  of the app API. A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted.
+- The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
+  no `loadAll`.
+- `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
+  When that version only adds an owner column, the need confirmed before still covers it. Unless `confirm` names the table
+  again with `--table`, the CLI says that the table needs sign-in only in `app status` after the deployment. The review of
+  the deployment in ByteChef says it before.
+- A version without the owner column that a live version has opens the rows people saved as their own, and needs no new
+  confirmation when a need without that column is still confirmed. Only the review of the deployment in ByteChef warns
+  about it. A deployment changed by the CLI, the API or the assistant has no such warning; `app status` then says what
+  whoever the app lets in can do. The review compares by table key, so it also warns when the key moves to another table.
 
 ### Linked data tables
 

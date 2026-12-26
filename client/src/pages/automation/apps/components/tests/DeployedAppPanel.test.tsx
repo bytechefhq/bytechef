@@ -16,7 +16,15 @@ vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppConfirmedNeedsQuery: vi.fn(() => ({
-        data: {appConfirmedNeeds: {appInstanceId: '13', needs: hoisted.confirmedNeeds}},
+        data: {
+            appConfirmedNeeds: {
+                appInstanceId: '13',
+                needs: hoisted.confirmedNeeds.map((confirmedNeed) => ({
+                    liveNeeds: confirmedNeed.usedByLiveVersion ? [confirmedNeed.need] : [],
+                    ...confirmedNeed,
+                })),
+            },
+        },
         error: null,
         isLoading: false,
     })),
@@ -276,6 +284,120 @@ describe('DeployedAppPanel', () => {
                 "With each row, the app also shows name of its entry in 'cust<U+202E>omers; all' (column 'customer')."
             )
         ).toBeInTheDocument();
+    });
+
+    it('says who reaches the rows of a confirmed table of a standalone app, and that it needs sign-in', () => {
+        hoisted.confirmedNeeds = [
+            {
+                ...hoisted.confirmedNeeds[0],
+                need: {
+                    columns: {created_by: 'NUMBER', customer: 'LINK'},
+                    links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+                    operations: ['CREATE', 'READ'],
+                    serverSetValues: {created_by: {type: 'CALLER_ID'}},
+                    tableName: 'stock',
+                    writableColumns: ['customer'],
+                },
+            },
+        ];
+
+        const toInstance = (overrides: object) => ({...(standaloneInstance as object), ...overrides}) as never;
+
+        const {unmount} = renderPanel({appInstance: toInstance({userAuthMode: 'NONE'})});
+
+        const stockItem = within(screen.getByRole('listitem', {name: 'table stock'}));
+
+        expect(stockItem.getByText('Whoever the app lets in can see and add these rows.')).toBeInTheDocument();
+        expect(
+            stockItem.getByText('This table needs sign-in, which is switched off for this app.')
+        ).toBeInTheDocument();
+        expect(
+            stockItem.getByText(
+                "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+            )
+        ).toBeInTheDocument();
+
+        unmount();
+
+        renderPanel({appInstance: toInstance({hostingTarget: 'BYTECHEF', userAuthMode: 'NONE'})});
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/needs sign-in/)).not.toBeInTheDocument();
+    });
+
+    describe('for a table the live versions use in another way than it was confirmed', () => {
+        const openSentence = 'Whoever the app lets in can see and add these rows.';
+
+        const openSearchSentence =
+            "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one.";
+
+        const ownedSearchSentence =
+            "Everyone who can use the app can search and see every entry in 'customers' (name), to choose one.";
+
+        const shownSentence = "With each row, the app also shows name of its entry in 'customers' (column 'customer').";
+
+        const signInSentence = 'This table needs sign-in, which is switched off for this app.';
+
+        const openNeed = {
+            columns: {customer: 'LINK', owner_id: 'STRING'},
+            links: {customer: {columns: {name: 'STRING'}, labelColumn: 'name', tableName: 'customers'}},
+            operations: ['CREATE', 'READ'],
+            ownerColumn: null,
+            tableName: 'stock',
+            writableColumns: ['customer'],
+        };
+
+        const ownedNeed = {...openNeed, ownerColumn: 'owner_id'};
+
+        const getSentences = (need: object, liveNeeds: object[], hostingTarget = 'VERCEL') => {
+            hoisted.confirmedNeeds = [
+                {...hoisted.confirmedNeeds[0], liveNeeds, need, usedByLiveVersion: liveNeeds.length > 0},
+            ];
+
+            renderPanel({
+                appInstance: {...(standaloneInstance as object), hostingTarget, userAuthMode: 'NONE'} as never,
+            });
+
+            return within(screen.getByRole('listitem', {name: 'table stock'}))
+                .getAllByRole('listitem')
+                .map((item) => item.textContent);
+        };
+
+        it('describes an added owner column', () => {
+            expect(getSentences(openNeed, [ownedNeed])).toEqual([signInSentence, shownSentence, ownedSearchSentence]);
+        });
+
+        it('describes what was confirmed when no live version uses it, as after a removed owner column', () => {
+            expect(getSentences(ownedNeed, [])).toEqual([signInSentence, shownSentence, ownedSearchSentence]);
+            expect(screen.getByText('Not used by the live version')).toBeInTheDocument();
+        });
+
+        it('describes both of two live versions and says nothing twice', () => {
+            expect(getSentences(openNeed, [openNeed, ownedNeed])).toEqual([
+                openSentence,
+                signInSentence,
+                shownSentence,
+                openSearchSentence,
+                ownedSearchSentence,
+            ]);
+        });
+
+        it('keeps the texts of the confirmed need for an app ByteChef runs', () => {
+            expect(getSentences(openNeed, [{...openNeed, writableColumns: []}], 'BYTECHEF')).toEqual([
+                shownSentence,
+                ownedSearchSentence,
+            ]);
+        });
+
+        it('leaves out a moved link of the live version too', () => {
+            hoisted.confirmedNeeds = [{...hoisted.confirmedNeeds[0], movedLinkColumns: ['customer']}];
+
+            expect(getSentences(openNeed, [ownedNeed])).toEqual([
+                signInSentence,
+                expect.stringMatching(/^The column 'customer' no longer links to the table/),
+                expect.stringMatching(/until you confirm it again/),
+            ]);
+        });
     });
 
     it.each([

@@ -143,6 +143,7 @@ export function createWorkflowsApi(
                     if (error instanceof BytechefAppError) {
                         throw new BytechefAppError(error.code, error.message, {
                             cause: error,
+                            retryAfterSeconds: error.retryAfterSeconds,
                             runId: run.runId,
                             status: error.status,
                         });

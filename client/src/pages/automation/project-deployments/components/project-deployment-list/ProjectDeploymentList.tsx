@@ -104,9 +104,10 @@ const ProjectDeploymentList = ({
 
                         <CollapsibleContent className="pl-8">
                             <ProjectDeploymentTabs
-                                activeTab={activeTabByProjectDeploymentId[projectDeployment.id!] || defaultActiveTab}
+                                activeTab={activeTabByProjectDeploymentId[projectDeployment.id!]}
                                 className="px-3 py-2"
                                 componentDefinitions={componentDefinitions}
+                                defaultActiveTab={defaultActiveTab}
                                 hideOpenWorkflowInProject={hideOpenWorkflowInProject}
                                 onActiveTabChange={(activeTab) =>
                                     setActiveTabByProjectDeploymentId((previous) => ({

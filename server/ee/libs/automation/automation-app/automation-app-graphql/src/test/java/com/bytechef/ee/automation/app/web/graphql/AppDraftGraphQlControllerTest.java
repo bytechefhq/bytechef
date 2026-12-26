@@ -123,7 +123,8 @@ class AppDraftGraphQlControllerTest {
         assertThat(controller.appDraft(APP_ID)).isEqualTo(
             new AppDraftResponse(
                 APP_ID, AppKind.STANDALONE, false, "2026-01-01T00:00:00Z", needsResponse, "needs-hash", false, null,
-                "source-hash", false, "accepted-source-hash", "main", "commit", "release", "accepted-commit"));
+                "accepted-needs-hash", "source-hash", false, "accepted-source-hash", "main", "commit", "release",
+                "accepted-commit"));
     }
 
     @Test
@@ -236,6 +237,7 @@ class AppDraftGraphQlControllerTest {
     private static AppDraftDTO newAppDraft() {
         return new AppDraftDTO(
             APP_ID, AppKind.STANDALONE, false, Instant.parse("2026-01-01T00:00:00Z"), NEEDS, "needs-hash", false, null,
-            "source-hash", false, "accepted-source-hash", false, "main", "commit", "release", "accepted-commit");
+            "accepted-needs-hash", "source-hash", false, "accepted-source-hash", false, "main", "commit", "release",
+            "accepted-commit");
     }
 }

@@ -812,6 +812,8 @@ describe('hooks', () => {
 
             const sortedRows = await promise;
 
+            expect(summaries.findNote(sortedRows)).toBeUndefined();
+
             return sortedRows.map(({id}) => id);
         };
 
@@ -1523,6 +1525,7 @@ describe('hooks', () => {
             await answer(calls[0], toAnswer(1));
 
             const expected = {
+                hasUtcDays: false,
                 isTruncated: false,
                 linkColumns: [],
                 query: expect.objectContaining({groupBy: [{column: 'status'}]}),
@@ -1551,6 +1554,17 @@ describe('hooks', () => {
             expect(summaries.findSummary(first.result.current.groups)).toBeDefined();
             expect(second.result.current.groups).toEqual([]);
             expect(summaries.findSummary(second.result.current.groups)).toBeUndefined();
+        });
+
+        it.each([
+            ['UTC', TIME_ZONE !== 'UTC'],
+            [TIME_ZONE, false],
+        ])('remembers whether days in %s are not those of the browser', async (timeZone, hasUtcDays) => {
+            const {result} = renderStatus();
+
+            await answer(calls[0], toAnswer(1, timeZone));
+
+            expect(summaries.findSummary(result.current.groups)!.hasUtcDays).toBe(hasUtcDays);
         });
 
         it.each([

@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Clock;
 import java.time.Duration;
@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
  *
  * @author Ivica Cardic
  */
-class ByteChefAppCallRateLimiterTest {
+class AppCallRateLimiterTest {
 
     private static final int CALLS_PER_MINUTE = 3;
     private static final int MAX_TRACKED_CALLERS = 50;
@@ -44,13 +44,13 @@ class ByteChefAppCallRateLimiterTest {
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-16T10:00:00Z"));
 
-    private ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
+    private AppCallRateLimiterImpl appCallRateLimiter;
 
     @BeforeEach
     void beforeEach() {
         setCallsPerMinute(CALLS_PER_MINUTE);
 
-        byteChefAppCallRateLimiter = new ByteChefAppCallRateLimiter(applicationProperties, clock, MAX_TRACKED_CALLERS);
+        appCallRateLimiter = new AppCallRateLimiterImpl(applicationProperties, clock, MAX_TRACKED_CALLERS);
     }
 
     @Test
@@ -63,7 +63,7 @@ class ByteChefAppCallRateLimiterTest {
 
         clock.advance(Duration.ofMillis(20_500));
 
-        ByteChefAppCallLimitExceededException exception = assertRefused(appPrincipal);
+        AppCallLimitExceededException exception = assertRefused(appPrincipal);
 
         assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey());
         assertThat(exception.getRetryAfterSeconds()).isEqualTo(40);
@@ -77,7 +77,7 @@ class ByteChefAppCallRateLimiterTest {
 
         clock.advance(Duration.ofMillis(59_999));
 
-        ByteChefAppCallLimitExceededException exception = assertRefused(appPrincipal);
+        AppCallLimitExceededException exception = assertRefused(appPrincipal);
 
         assertThat(exception.getRetryAfterSeconds()).isEqualTo(1);
 
@@ -101,6 +101,37 @@ class ByteChefAppCallRateLimiterTest {
     }
 
     @Test
+    void testCountsCallsWithoutAUserTogetherAndApartFromUsers() {
+        assertAccepted(principalWithoutUser("public", 5L));
+        assertAccepted(principalWithoutUser("public", 5L));
+        assertAccepted(principalWithoutUser("public", 5L));
+
+        clock.advance(Duration.ofMillis(20_500));
+
+        AppCallLimitExceededException exception = assertRefused(principalWithoutUser("public", 5L));
+
+        assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey());
+        assertThat(exception.getRetryAfterSeconds()).isEqualTo(40);
+
+        for (long userId : new long[] {
+            -1L, 0L, 5L, 11L
+        }) {
+            assertAccepted(principal("public", 5L, userId));
+        }
+
+        assertAccepted(principalWithoutUser("public", 6L));
+        assertAccepted(principalWithoutUser("000001", 5L));
+    }
+
+    @Test
+    void testAUserNeverSharesTheLimitOfCallsWithoutAUser() {
+        exhaust(principal("public", 5L, 0L));
+
+        assertRefused(principal("public", 5L, 0L));
+        assertAccepted(principalWithoutUser("public", 5L));
+    }
+
+    @Test
     void testStartsANewWindowWhenTheClockWasSetBack() {
         AppPrincipal appPrincipal = principal("public", 11L, 5L);
 
@@ -114,21 +145,21 @@ class ByteChefAppCallRateLimiterTest {
     @Test
     void testKeepsABoundedNumberOfCallers() {
         for (long userId = 1; userId <= MAX_TRACKED_CALLERS * 20L; userId++) {
-            byteChefAppCallRateLimiter.countCall(principal("public", 11L, userId));
+            appCallRateLimiter.countCall(principal("public", 11L, userId));
         }
 
-        assertThat(byteChefAppCallRateLimiter.getTrackedCallerCount()).isBetween(1L, (long) MAX_TRACKED_CALLERS);
+        assertThat(appCallRateLimiter.getTrackedCallerCount()).isBetween(1L, (long) MAX_TRACKED_CALLERS);
     }
 
     @Test
     void testForgetsIdleCallers() {
         assertAccepted(principal("public", 11L, 5L));
 
-        assertThat(byteChefAppCallRateLimiter.getTrackedCallerCount()).isEqualTo(1);
+        assertThat(appCallRateLimiter.getTrackedCallerCount()).isEqualTo(1);
 
         clock.advance(Duration.ofMinutes(2));
 
-        assertThat(byteChefAppCallRateLimiter.getTrackedCallerCount()).isZero();
+        assertThat(appCallRateLimiter.getTrackedCallerCount()).isZero();
     }
 
     @Test
@@ -151,10 +182,10 @@ class ByteChefAppCallRateLimiterTest {
 
                     for (int j = 0; j < limit; j++) {
                         try {
-                            byteChefAppCallRateLimiter.countCall(appPrincipal);
+                            appCallRateLimiter.countCall(appPrincipal);
 
                             acceptedCallCount.incrementAndGet();
-                        } catch (ByteChefAppCallLimitExceededException exception) {
+                        } catch (AppCallLimitExceededException exception) {
                             assertThat(exception.getRetryAfterSeconds()).isPositive();
                         }
                     }
@@ -174,26 +205,30 @@ class ByteChefAppCallRateLimiterTest {
     }
 
     private void assertAccepted(AppPrincipal appPrincipal) {
-        assertThatCode(() -> byteChefAppCallRateLimiter.countCall(appPrincipal)).doesNotThrowAnyException();
+        assertThatCode(() -> appCallRateLimiter.countCall(appPrincipal)).doesNotThrowAnyException();
     }
 
-    private ByteChefAppCallLimitExceededException assertRefused(AppPrincipal appPrincipal) {
-        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
-            .isThrownBy(() -> byteChefAppCallRateLimiter.countCall(appPrincipal));
+    private AppCallLimitExceededException assertRefused(AppPrincipal appPrincipal) {
+        assertThatExceptionOfType(AppCallLimitExceededException.class)
+            .isThrownBy(() -> appCallRateLimiter.countCall(appPrincipal));
 
         return catchThrowableOfType(
-            ByteChefAppCallLimitExceededException.class, () -> byteChefAppCallRateLimiter.countCall(appPrincipal));
+            AppCallLimitExceededException.class, () -> appCallRateLimiter.countCall(appPrincipal));
     }
 
     private void exhaust(AppPrincipal appPrincipal) {
         for (int i = 0; i < CALLS_PER_MINUTE; i++) {
-            byteChefAppCallRateLimiter.countCall(appPrincipal);
+            appCallRateLimiter.countCall(appPrincipal);
         }
     }
 
     private static AppPrincipal principal(String tenantId, long appInstanceId, long userId) {
         return new AppPrincipal(
             tenantId, 1L, appInstanceId, 7L, Environment.PRODUCTION, new AppUser(userId, "user" + userId));
+    }
+
+    private static AppPrincipal principalWithoutUser(String tenantId, long appInstanceId) {
+        return new AppPrincipal(tenantId, 1L, appInstanceId, 7L, Environment.PRODUCTION);
     }
 
     private void setCallsPerMinute(int callsPerMinute) {

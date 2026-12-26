@@ -11,8 +11,8 @@ describe('SaveBar', () => {
 
     const wait = (time: number) => act(() => vi.advanceTimersByTime(time));
 
-    const showBar = () => {
-        render(<SaveBar fileName="requests.csv" onDismiss={onDismiss} onSave={onSave} />);
+    const showBar = (isPartial = false) => {
+        render(<SaveBar fileName="requests.csv" isPartial={isPartial} onDismiss={onDismiss} onSave={onSave} />);
 
         act(() => {
             vi.advanceTimersToNextFrame();
@@ -65,6 +65,24 @@ describe('SaveBar', () => {
         expect(name.parentElement).toHaveTextContent(/^The app prepared a file: requests\.csv$/);
         expect(getButton('Save requests.csv')).toHaveTextContent(/^Save$/);
         expect(getButton('Dismiss')).toBeInTheDocument();
+    });
+
+    it('says that rows are missing and still saves', () => {
+        showBar(true);
+
+        expect(screen.getByText('There are more rows than this file holds.')).toBeInTheDocument();
+
+        wait(500);
+
+        fireEvent.click(getButton('Save requests.csv'));
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing about rows when they are all there', () => {
+        showBar();
+
+        expect(screen.queryByText(/Not all rows/)).not.toBeInTheDocument();
     });
 
     it.each(['Save requests.csv', 'Dismiss'])('takes a first click on %s after 500 ms', (name) => {

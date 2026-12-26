@@ -568,6 +568,12 @@ describe('AppDialog', () => {
         expect(screen.getByText('New App')).toBeInTheDocument();
         expect(screen.queryByText('Icon')).not.toBeInTheDocument();
 
+        expect(
+            screen.getByText(
+                'You host the app yourself. It calls ByteChef with a key and can use workflows, data tables, connections and API collections.'
+            )
+        ).toBeInTheDocument();
+
         await userEvent.type(screen.getByLabelText('Name'), 'Invoice approvals');
         await userEvent.click(screen.getByRole('radio', {name: /Runs on its own host/}));
         await userEvent.click(screen.getByRole('button', {name: 'Create'}));

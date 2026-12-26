@@ -171,7 +171,8 @@ class AutomationAppCommandTest {
             "GET " + INSTANCES_PATH + "/7/connections", RoutedStubApi.response(200, BINDINGS),
             "GET " + INSTANCES_PATH + "/7/bindable-connections", RoutedStubApi.response(bindableStatus, bindableBody),
             "GET " + INSTANCES_PATH + "/7/workflows", RoutedStubApi.response(200, WORKFLOW_BINDINGS),
-            "GET " + INSTANCES_PATH + "/7/api-collections", RoutedStubApi.response(200, API_COLLECTION_BINDINGS));
+            "GET " + INSTANCES_PATH + "/7/api-collections", RoutedStubApi.response(200, API_COLLECTION_BINDINGS),
+            "GET " + INSTANCES_PATH + "/7/confirmed-needs", RoutedStubApi.response(200, "{\"needs\":[]}"));
     }
 
     private static Map<String, RoutedStubApi.Response> previewRoutes(String app) {
@@ -182,7 +183,8 @@ class AutomationAppCommandTest {
             "GET " + INSTANCES_PATH + "/9/connections", RoutedStubApi.response(200, "[]"),
             "GET " + INSTANCES_PATH + "/9/bindable-connections", RoutedStubApi.response(200, "[]"),
             "GET " + INSTANCES_PATH + "/9/workflows", RoutedStubApi.response(200, "[]"),
-            "GET " + INSTANCES_PATH + "/9/api-collections", RoutedStubApi.response(200, "[]"));
+            "GET " + INSTANCES_PATH + "/9/api-collections", RoutedStubApi.response(200, "[]"),
+            "GET " + APPS_PATH + "/42/draft", RoutedStubApi.response(200, "{\"appId\":42}"));
     }
 
     private static Map<String, RoutedStubApi.Response> createRoutes() {
@@ -783,6 +785,7 @@ class AutomationAppCommandTest {
         routes.put("GET " + INSTANCES_PATH + "/8/bindable-connections", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/workflows", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/api-collections", RoutedStubApi.response(200, "[]"));
+        routes.put("GET " + INSTANCES_PATH + "/8/confirmed-needs", RoutedStubApi.response(200, "{\"needs\":[]}"));
 
         try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
             Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));

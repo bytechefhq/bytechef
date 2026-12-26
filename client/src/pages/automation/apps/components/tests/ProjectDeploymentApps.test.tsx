@@ -244,6 +244,32 @@ describe('ProjectDeploymentApps', () => {
         expect(screen.getByTestId('app-needs-confirm-dialog')).toHaveTextContent('7: table requests');
     });
 
+    it('lets a manager confirm a moved link of a standalone app again', async () => {
+        hoisted.missingNeeds['13'] = [
+            {key: 'requests', kind: 'TABLE', label: 'table requests', need: {}, needHash: 'hash-requests'},
+        ];
+        hoisted.appInstances = [
+            appInstance({
+                app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+                hostingTarget: 'SELF_HOSTED',
+                id: '13',
+                movedLinks: [{key: 'requests', linkColumn: 'customer'}],
+            }),
+        ];
+
+        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+
+        const portalRow = within(getRow('Customer portal'));
+
+        expect(
+            portalRow.getByText(/^Table "requests": the column customer no longer links to the confirmed table\./)
+        ).toBeInTheDocument();
+
+        await userEvent.click(portalRow.getByRole('button', {name: 'Confirm again'}));
+
+        expect(screen.getByTestId('app-needs-confirm-dialog')).toHaveTextContent('7: table requests');
+    });
+
     it('tells someone who may not manage apps who can confirm a moved link again', () => {
         hoisted.scopes = ['APP_VIEW'];
         hoisted.appInstances = [

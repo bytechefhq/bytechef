@@ -5,9 +5,13 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.automation.app.web.rest;
+package com.bytechef.ee.automation.app.table;
 
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -26,12 +30,14 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-final class ByteChefAppCallResults {
+public final class AppTableCallResults {
 
-    private ByteChefAppCallResults() {
+    private static final BigDecimal MAX_SAFE_INTEGER = BigDecimal.valueOf(9007199254740991L);
+
+    private AppTableCallResults() {
     }
 
-    static @Nullable Object toJsonValue(@Nullable Object value) {
+    public static @Nullable Object toJsonValue(@Nullable Object value) {
         return switch (value) {
             case Map<?, ?> map -> toJsonObject(map);
             case Collection<?> collection -> toJsonArray(collection);
@@ -42,11 +48,56 @@ final class ByteChefAppCallResults {
             case BigDecimal number -> toJsonNumber(number);
             case BigInteger number -> toJsonNumber(new BigDecimal(number));
             case Long number -> toJsonNumber(BigDecimal.valueOf(number));
+            case Double number when isUnsafeWholeNumber(number) -> toJsonNumber(new BigDecimal(number.toString()));
+            case Float number when isUnsafeWholeNumber(number) -> toJsonNumber(new BigDecimal(number.toString()));
             case LinkKey linkKey -> toLinkObject(linkKey);
             case DataTableRow dataTableRow -> throw new IllegalStateException(
                 "The answer holds the whole data table row " + dataTableRow.id());
             case null, default -> value;
         };
+    }
+
+    public static Map<String, Object> toJson(AppTablePageDTO appTablePageDTO) {
+        Map<String, Object> page = new LinkedHashMap<>();
+
+        page.put("rows", appTablePageDTO.rows());
+        page.put("total", appTablePageDTO.total());
+
+        return page;
+    }
+
+    public static Map<String, Object> toJson(AppTableSummaryDTO appTableSummaryDTO) {
+        List<Map<String, Object>> groups = new ArrayList<>();
+
+        for (Group group : appTableSummaryDTO.groups()) {
+            Map<String, Object> groupValues = new LinkedHashMap<>();
+
+            groupValues.put("keys", group.keys());
+            groupValues.put("values", group.values());
+
+            groups.add(groupValues);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+
+        summary.put("groups", groups);
+        summary.put("isTruncated", appTableSummaryDTO.truncated());
+        summary.put("timeZone", appTableSummaryDTO.timeZone());
+
+        return summary;
+    }
+
+    public static Map<String, Object> toJson(AppTableOptionsDTO appTableOptionsDTO) {
+        Map<String, Object> options = new LinkedHashMap<>();
+
+        options.put("options", appTableOptionsDTO.options());
+        options.put("isTruncated", appTableOptionsDTO.truncated());
+
+        return options;
+    }
+
+    private static boolean isUnsafeWholeNumber(double number) {
+        return Double.isFinite(number) && Math.abs(number) > MAX_SAFE_INTEGER.doubleValue();
     }
 
     private static List<Object> toJsonArray(Collection<?> collection) {
@@ -62,12 +113,19 @@ final class ByteChefAppCallResults {
     private static Object toJsonNumber(BigDecimal number) {
         BigDecimal strippedNumber = number.stripTrailingZeros();
 
+        if (strippedNumber.scale() <= 0) {
+            BigDecimal absoluteNumber = strippedNumber.abs();
+
+            return absoluteNumber.compareTo(MAX_SAFE_INTEGER) > 0
+                ? strippedNumber.toPlainString() : strippedNumber.setScale(0);
+        }
+
         double javaScriptNumber = number.doubleValue();
 
         if (Double.isFinite(javaScriptNumber) &&
             strippedNumber.compareTo(new BigDecimal(Double.toString(javaScriptNumber))) == 0) {
 
-            return strippedNumber.scale() < 0 ? strippedNumber.setScale(0) : strippedNumber;
+            return strippedNumber;
         }
 
         return strippedNumber.toPlainString();

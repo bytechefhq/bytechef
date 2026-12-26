@@ -1,7 +1,7 @@
 import {BytechefAppError} from './errors';
 import type {RequestResult} from './request';
 
-function invalidResponse(status: number, path: string, expected: string): BytechefAppError {
+export function invalidResponse(status: number, path: string, expected: string): BytechefAppError {
     return new BytechefAppError(
         'INVALID_RESPONSE',
         `ByteChef answered ${status} to ${path} without ${expected}; check that BYTECHEF_URL points at the ByteChef server`,

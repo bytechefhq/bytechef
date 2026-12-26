@@ -40,7 +40,7 @@ public class AppApiKeySecurityConfigurer extends AbstractApiKeyHttpConfigurer {
     public static final String USER_TOKEN_HEADER = "X-ByteChef-User-Token";
 
     private static final String USER_OPTIONAL_PATH_PATTERN =
-        "^/api/app/v[0-9]+/(context|connections|actions|tools|workflows|api-collections)(\\?.*)?$";
+        "^/api/app/v[0-9]+/(context|connections|actions|tools|workflows|api-collections|tables)(\\?.*)?$";
 
     private final AppApiSecurityErrorHandler appApiSecurityErrorHandler = new AppApiSecurityErrorHandler();
 
@@ -77,8 +77,8 @@ public class AppApiKeySecurityConfigurer extends AbstractApiKeyHttpConfigurer {
          * {@link BadCredentialsException}. The {@value AppApiKeySecurityConfigurer#USER_TOKEN_HEADER} header is carried
          * to the provider unread. An instance that requires sign-in answers only the read-only requests that describe
          * the instance without a user: {@code GET /context}, where an app reads its sign-in settings, and the discovery
-         * lists {@code GET /connections}, {@code /actions}, {@code /tools}, {@code /workflows} and
-         * {@code /api-collections}, which carry what the app may call and nothing of any user.
+         * lists {@code GET /connections}, {@code /actions}, {@code /tools}, {@code /workflows},
+         * {@code /api-collections} and {@code /tables}, which carry what the app may call and nothing of any user.
          */
         @Override
         public Authentication convert(HttpServletRequest request) {

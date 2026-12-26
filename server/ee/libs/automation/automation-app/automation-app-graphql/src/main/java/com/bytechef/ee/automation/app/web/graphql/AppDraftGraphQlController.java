@@ -148,7 +148,8 @@ class AppDraftGraphQlController {
             appDraft.appId(), appDraft.kind(), appDraft.accepted(),
             AppGraphQlMapper.toDateString(appDraft.acceptedDate()), toNeedsResponse(appDraft.needs()),
             appDraft.needsSha256(), appDraft.needsAccepted(),
-            acceptedNeeds == null ? null : toNeedsResponse(acceptedNeeds), appDraft.sourceSha256(),
+            acceptedNeeds == null ? null : toNeedsResponse(acceptedNeeds), appDraft.acceptedNeedsSha256(),
+            appDraft.sourceSha256(),
             appDraft.sourceAccepted(), appDraft.acceptedSourceSha256(), appDraft.gitRef(), appDraft.gitCommitSha(),
             appDraft.acceptedGitRef(), appDraft.acceptedGitCommitSha());
     }
@@ -234,6 +235,7 @@ class AppDraftGraphQlController {
     public record AppDraftResponse(
         long appId, AppKind kind, boolean accepted, @Nullable String acceptedDate, AppNeedsResponse needs,
         String needsSha256, boolean needsAccepted, @Nullable AppNeedsResponse acceptedNeeds,
+        String acceptedNeedsSha256,
         @Nullable String sourceSha256, boolean sourceAccepted, @Nullable String acceptedSourceSha256,
         @Nullable String gitRef, @Nullable String gitCommitSha, @Nullable String acceptedGitRef,
         @Nullable String acceptedGitCommitSha) {

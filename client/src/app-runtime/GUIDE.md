@@ -116,7 +116,8 @@ timeZone}`. Use it for totals; never add up `rows`, which hold one page. It need
 - `limit` is 100 by default, at most 500. `isTruncated`: groups are missing, the oldest ones when the first grouping is a
   date and there is no `sort`.
 - Totals follow a moment after a write.
-- Show `timeZone` only when it differs from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+- Show `timeZone` only when it differs from `Intl.DateTimeFormat().resolvedOptions().timeZone`. A chart with `summary`
+  says it itself.
 
 `useWorkflow(key)` returns `{run(input), data, error, isRunning}`. `input` is an object. `run` resolves with the workflow's
 output, however long it takes, or with `{status: 'WAITING', runId}` when a person has to decide first; the app can't
@@ -143,7 +144,8 @@ list only once; copy it to send it twice.
 - `DownloadButton {fileName, getContent, variant?, disabled?}`: `getContent` returns, or resolves with,
   `{rows, columns: (string | {key, title})[]}` for a CSV file or `{text}`, a string such as `JSON.stringify(rows)`, for
   `.txt` and `.json`; the person then saves the file in ByteChef's bar. At most 5,000 rows, 50 columns and 5 MB. The
-  button shows an error itself.
+  button shows an error itself. With `rows` of `useTable` the bar says that rows are missing when the page doesn't hold
+  them all; use `loadAll()`.
 - `Form {onSubmit}`: calls `onSubmit` when the person submits and the required fields are filled
 - `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
 - `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.

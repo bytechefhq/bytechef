@@ -1,6 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import {APP_NEED_GROUP_LABELS, AppNeedChangeI, AppNeedChangeKindType} from '@/pages/automation/apps/utils/appNeeds';
+import {TABLE_VISITORS_LABEL} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
 const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
@@ -70,6 +71,8 @@ const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps)
                 ) : (
                     <NeedLines lines={change.after ?? change.before} />
                 )}
+
+                <AppLinkTexts ariaLabel={TABLE_VISITORS_LABEL} texts={change.visitorTexts ?? []} />
 
                 <AppLinkTexts texts={change.linkTexts ?? []} />
             </li>

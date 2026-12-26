@@ -7,6 +7,10 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.assertRefused;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.getCustomerColumns;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.linkTo;
+import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newStandaloneNeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,9 +33,14 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.repository.AppDeploymentRepository;
 import com.bytechef.ee.automation.app.repository.AppFavoriteRepository;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
@@ -39,6 +48,9 @@ import com.bytechef.ee.automation.app.repository.AppInstanceUsageRepository;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.repository.AppVersionRepository;
 import com.bytechef.ee.automation.app.repository.AppWorkflowRunRepository;
+import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -47,6 +59,11 @@ import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
@@ -63,6 +80,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +91,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -94,6 +116,9 @@ class AppProjectFacadesH2IntTest {
     private static final String TENANT_ID = "public";
     private static final long USER_ID = 1L;
     private static final long WORKSPACE_ID = 1L;
+
+    @Autowired
+    private AppDataTableService appDataTableService;
 
     @Autowired
     private AppDeploymentRepository appDeploymentRepository;
@@ -135,6 +160,9 @@ class AppProjectFacadesH2IntTest {
     private AppService appService;
 
     @Autowired
+    private AppTableExecutionFacade appTableExecutionFacade;
+
+    @Autowired
     private AppVersionRepository appVersionRepository;
 
     @Autowired
@@ -142,6 +170,12 @@ class AppProjectFacadesH2IntTest {
 
     @Autowired
     private AppWorkflowRunRepository appWorkflowRunRepository;
+
+    @Autowired
+    private DataTableRowService dataTableRowService;
+
+    @Autowired
+    private DataTableService dataTableService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -179,6 +213,8 @@ class AppProjectFacadesH2IntTest {
 
     @AfterEach
     void afterEach() {
+        SecurityContextHolder.clearContext();
+
         Mockito.reset(permissionService, projectService, userService);
 
         appRepository.deleteAll();
@@ -539,6 +575,99 @@ class AppProjectFacadesH2IntTest {
         appInstanceUsageRepository.deleteAllByUserIdAndAppInstanceIdIn(PORTAL_USER_ID, List.of(appInstanceId));
     }
 
+    @Test
+    void testTableCallsWithALink() {
+        int environmentId = Environment.PRODUCTION.ordinal();
+
+        long customersTableId = dataTableService.createTable(
+            WORKSPACE_ID, "h2_customers", null, List.of(getCustomerColumns()), environmentId);
+        long ticketsTableId = dataTableService.createTable(
+            WORKSPACE_ID, "h2_tickets", null,
+            List.of(
+                new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING),
+                linkTo("customer", customersTableId)),
+            environmentId);
+
+        try {
+            AppTestFixture appTestFixture = new AppTestFixture(
+                appInstanceService, appService, appVersionService, jdbcTemplate);
+
+            AppInstance appInstance = appTestFixture.insertAppInstance(
+                createApp(), Environment.PRODUCTION, AppHostingTarget.VERCEL);
+
+            long appInstanceId = Objects.requireNonNull(appInstance.getId());
+
+            confirmTable(
+                appInstanceId, "tickets", newStandaloneNeed("requester", AppDataTableOperation.values()),
+                ticketsTableId, Map.of("customer", customersTableId));
+            confirmTable(
+                appInstanceId, "customers",
+                new TableNeed(
+                    "customers", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.DELETE), null,
+                    List.of(), Map.of()),
+                customersTableId, Map.of());
+
+            long anaId = insertCustomer(customersTableId, "Ana");
+            long ivoId = insertCustomer(customersTableId, "Ivo");
+
+            authenticateAs(appInstance, USER_ID);
+
+            Map<String, Object> ticket = appTableExecutionFacade.insert(
+                "tickets", AppTableRows.OWN, Map.of("title", "Laptop", "customer", anaId));
+
+            long ticketId = (long) ticket.get("id");
+
+            assertCustomer(ticket, anaId, "Ana");
+            assertThat(getOptionIds("AN")).containsExactly(anaId);
+            assertThat(getOptionIds(null)).containsExactly(anaId, ivoId);
+            assertRefused(
+                () -> appTableExecutionFacade.insert(
+                    "tickets", AppTableRows.OWN, Map.of("title", "Phone", "customer", 999_999)),
+                AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND);
+
+            authenticateAs(appInstance, PORTAL_USER_ID);
+
+            assertThat(listTickets()).isEmpty();
+            assertRefused(
+                () -> appTableExecutionFacade.update(
+                    "tickets", AppTableRows.OWN, ticketId, Map.of("title", "Phone")),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+            assertRefused(
+                () -> appTableExecutionFacade.delete("tickets", AppTableRows.OWN, ticketId),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+
+            authenticateAs(appInstance, USER_ID);
+
+            appTableExecutionFacade.update(
+                "tickets", AppTableRows.OWN, ticketId, Map.of("title", "Desk", "customer", ivoId));
+
+            assertThat(listTickets()).singleElement()
+                .satisfies(row -> {
+                    assertThat(row).containsEntry("title", "Desk");
+                    assertCustomer(row, ivoId, "Ivo");
+                });
+
+            assertRefused(
+                () -> appTableExecutionFacade.delete("customers", AppTableRows.ALL, ivoId),
+                AppErrorType.APP_DATA_TABLE_ROW_IN_USE);
+
+            appTableExecutionFacade.delete("customers", AppTableRows.ALL, anaId);
+            appTableExecutionFacade.delete("tickets", AppTableRows.OWN, ticketId);
+
+            assertThat(dataTableRowService.listRows(ticketsTableId, 10, 0, environmentId)).isEmpty();
+            assertThat(dataTableRowService.listRows(customersTableId, 10, 0, environmentId)).hasSize(1);
+        } finally {
+            dataTableService.dropTable(ticketsTableId, environmentId);
+            dataTableService.dropTable(customersTableId, environmentId);
+        }
+    }
+
+    private static void assertCustomer(Map<String, Object> row, long customerId, String label) {
+        assertThat(row.get("customer")).asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry("id", customerId)
+            .containsEntry("label", label);
+    }
+
     private void assertSecondLockIsNotGranted(Runnable lockingRunnable, Runnable otherLockingRunnable) {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
@@ -566,6 +695,27 @@ class AppProjectFacadesH2IntTest {
         }
     }
 
+    private static void authenticateAs(AppInstance appInstance, long userId) {
+        AppPrincipal appPrincipal = new AppPrincipal(
+            TENANT_ID, appInstance.getAppId(), Objects.requireNonNull(appInstance.getId()), WORKSPACE_ID,
+            appInstance.getEnvironment(), new AppUser(userId, "user" + userId));
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(new TestingAuthenticationToken(appPrincipal, null));
+    }
+
+    private void confirmTable(
+        long appInstanceId, String key, TableNeed tableNeed, long dataTableId, Map<String, Long> linkedDataTableIds) {
+
+        appDataTableService.confirm(appInstanceId, key, tableNeed, dataTableId, linkedDataTableIds);
+
+        AppTestFixture appTestFixture = new AppTestFixture(
+            appInstanceService, appService, appVersionService, jdbcTemplate);
+
+        appTestFixture.nameConfirmedNeeds(appInstanceId);
+    }
+
     private static AppNeeds connectionNeeds(String actionName) {
         return new AppNeeds(
             Map.of(), Map.of(),
@@ -591,6 +741,11 @@ class AppProjectFacadesH2IntTest {
             .getId();
     }
 
+    private List<Object> getOptionIds(@Nullable String search) {
+        return AppTableTestHelper.getOptionIds(
+            appTableExecutionFacade.options("tickets", AppTableRows.OWN, "customer", search, 10, 0));
+    }
+
     private long insertAppInstance(long appId) {
         AppInstance appInstance = new AppInstance();
 
@@ -603,6 +758,20 @@ class AppProjectFacadesH2IntTest {
         AppInstance createdAppInstance = appInstanceService.create(appInstance);
 
         return createdAppInstance.getId();
+    }
+
+    private long insertCustomer(long customersTableId, String name) {
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            customersTableId, Map.of("name", name), Environment.PRODUCTION.ordinal());
+
+        return dataTableRow.id();
+    }
+
+    private List<Map<String, Object>> listTickets() {
+        AppTablePageDTO page = appTableExecutionFacade.list(
+            "tickets", AppTableRows.OWN, new AppTableQueryDTO(null, null, 10, 0));
+
+        return page.rows();
     }
 
     private void publish() {

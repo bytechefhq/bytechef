@@ -7,7 +7,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.lang.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -26,7 +29,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppConfirmedNeed", description = "A need confirmed for an app instance, with what fills it.")
 @JsonTypeName("AppConfirmedNeed")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T13:00:31.593025+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppConfirmedNeedModel {
 
   private @Nullable AppNeedKindModel kind;
@@ -40,6 +43,8 @@ public class AppConfirmedNeedModel {
   private @Nullable Long fillingId;
 
   private @Nullable Boolean usedByLiveVersion;
+
+  private List<Map<String, Object>> liveNeeds = new ArrayList<>();
 
   public AppConfirmedNeedModel kind(@Nullable AppNeedKindModel kind) {
     this.kind = kind;
@@ -175,6 +180,35 @@ public class AppConfirmedNeedModel {
     this.usedByLiveVersion = usedByLiveVersion;
   }
 
+  public AppConfirmedNeedModel liveNeeds(List<Map<String, Object>> liveNeeds) {
+    this.liveNeeds = liveNeeds;
+    return this;
+  }
+
+  public AppConfirmedNeedModel addLiveNeedsItem(Map<String, Object> liveNeedsItem) {
+    if (this.liveNeeds == null) {
+      this.liveNeeds = new ArrayList<>();
+    }
+    this.liveNeeds.add(liveNeedsItem);
+    return this;
+  }
+
+  /**
+   * The needs of the live versions of the app that this row serves, each as that version declares it. They can differ from the confirmed need, for example when a version only adds an owner column. For a preview it is the accepted need of the draft. Empty when no live version uses the row.
+   * @return liveNeeds
+   */
+  
+  @Schema(name = "liveNeeds", description = "The needs of the live versions of the app that this row serves, each as that version declares it. They can differ from the confirmed need, for example when a version only adds an owner column. For a preview it is the accepted need of the draft. Empty when no live version uses the row.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("liveNeeds")
+  public List<Map<String, Object>> getLiveNeeds() {
+    return liveNeeds;
+  }
+
+  @JsonProperty("liveNeeds")
+  public void setLiveNeeds(List<Map<String, Object>> liveNeeds) {
+    this.liveNeeds = liveNeeds;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -189,12 +223,13 @@ public class AppConfirmedNeedModel {
         Objects.equals(this.needHash, appConfirmedNeed.needHash) &&
         Objects.equals(this.need, appConfirmedNeed.need) &&
         Objects.equals(this.fillingId, appConfirmedNeed.fillingId) &&
-        Objects.equals(this.usedByLiveVersion, appConfirmedNeed.usedByLiveVersion);
+        Objects.equals(this.usedByLiveVersion, appConfirmedNeed.usedByLiveVersion) &&
+        Objects.equals(this.liveNeeds, appConfirmedNeed.liveNeeds);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, key, needHash, need, fillingId, usedByLiveVersion);
+    return Objects.hash(kind, key, needHash, need, fillingId, usedByLiveVersion, liveNeeds);
   }
 
   @Override
@@ -207,6 +242,7 @@ public class AppConfirmedNeedModel {
     sb.append("    need: ").append(toIndentedString(need)).append("\n");
     sb.append("    fillingId: ").append(toIndentedString(fillingId)).append("\n");
     sb.append("    usedByLiveVersion: ").append(toIndentedString(usedByLiveVersion)).append("\n");
+    sb.append("    liveNeeds: ").append(toIndentedString(liveNeeds)).append("\n");
     sb.append("}");
     return sb.toString();
   }

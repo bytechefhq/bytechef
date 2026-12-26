@@ -190,6 +190,26 @@ describe('AppDraftPanel', () => {
         expect(acceptMutation.mutate).toHaveBeenCalledWith({appId: '5', needsSha256: 'n'.repeat(64)});
     });
 
+    it('says who reaches the rows before the needs of a standalone app are accepted', () => {
+        hoisted.draft = {...changedDraft, kind: 'STANDALONE', sourceSha256: null};
+
+        const {unmount} = render(<AppDraftPanel app={standaloneApp} />);
+
+        expect(
+            within(screen.getByRole('region', {name: 'Needs'})).getByText(
+                'Whoever the app lets in can see and delete these rows.'
+            )
+        ).toBeInTheDocument();
+
+        unmount();
+
+        hoisted.draft = changedDraft;
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+    });
+
     it('after a refused accept shows what changed since the person reviewed the draft', async () => {
         render(<AppDraftPanel app={byteChefApp} />);
 
@@ -228,6 +248,32 @@ describe('AppDraftPanel', () => {
             needsSha256: 'm'.repeat(64),
             sourceSha256: 'd'.repeat(64),
         });
+    });
+
+    it('says after a refused accept who reaches the rows of a changed table of a standalone app', async () => {
+        const standaloneDraft = {...changedDraft, kind: 'STANDALONE', sourceSha256: null};
+
+        hoisted.draft = standaloneDraft;
+
+        render(<AppDraftPanel app={standaloneApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        hoisted.draft = {
+            ...standaloneDraft,
+            needs: {...emptyNeeds, tables: [{...tableNeed, operations: ['READ', 'UPDATE', 'DELETE']}]},
+            needsSha256: 'm'.repeat(64),
+        };
+
+        act(() => {
+            acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        expect(
+            within(screen.getByRole('alert')).getByText(
+                'Whoever the app lets in can see, change and delete these rows.'
+            )
+        ).toBeInTheDocument();
     });
 
     it('announces a draft that a refetch replaced while it was shown', () => {

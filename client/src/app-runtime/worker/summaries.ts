@@ -28,6 +28,7 @@ interface SummaryAnswerI {
 }
 
 export interface RememberedSummaryI {
+    hasUtcDays: boolean;
     isTruncated: boolean;
     linkColumns: string[];
     query: SummaryQueryI;
@@ -59,6 +60,8 @@ const UNITS: Record<string, SummaryUnitType> = {
 };
 
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const UTC = 'UTC';
 
 const rowNotes = new WeakMap<object, string>();
 const summariesByGroups = new WeakMap<object, RememberedSummaryI>();
@@ -96,7 +99,7 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
 
     const groups = toGroups(answer, linkColumns);
 
-    rememberSummary(groups, query, isTruncated, linkColumns);
+    rememberSummary(groups, query, isTruncated, linkColumns, timeZone === UTC && query.timeZone !== UTC);
 
     return {groups, isTruncated, timeZone};
 }
@@ -121,9 +124,10 @@ export function rememberSummary(
     groups: SummaryGroupType[],
     query: SummaryQueryI,
     isTruncated: boolean,
-    linkColumns: string[] = []
+    linkColumns: string[] = [],
+    hasUtcDays = false
 ) {
-    summariesByGroups.set(groups, {isTruncated, linkColumns, query});
+    summariesByGroups.set(groups, {hasUtcDays, isTruncated, linkColumns, query});
 
     if (isTruncated) {
         rememberPartialRows(groups, NOT_ALL_GROUPS_NOTE);

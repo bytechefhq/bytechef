@@ -8,18 +8,32 @@ import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCol
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField from '@/pages/automation/apps/components/AppNeedChoiceField';
 import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
-import {APP_NEED_LIST_ERRORS, APP_USER_AUTH_MODE_LABELS} from '@/pages/automation/apps/constants';
+import {
+    APP_NEED_LIST_ERRORS,
+    APP_USER_AUTH_MODE_LABELS,
+    DATA_TABLE_EDIT_SCOPE,
+    DATA_TABLE_VIEW_SCOPE,
+} from '@/pages/automation/apps/constants';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
+import {isAppNeedsChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppNeedGroupType, AppTableNeedType, EMPTY_APP_NEEDS} from '@/pages/automation/apps/utils/appNeeds';
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {
+    TABLE_VISITORS_LABEL,
+    describeMissingTableRight,
+    getTableVisitorTexts,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
+import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import {
     AppKind,
     AppNeedKind,
     AppUserAuthMode,
+    EnvironmentEnum,
     useAppDraftQuery,
     useAppPreviewQuery,
     useDataTablesQuery,
+    useMyWorkspaceScopesQuery,
     useRotateAppPreviewKeyMutation,
     useSetAppPreviewChoicesMutation,
     useUpdateAppPreviewUserAuthMutation,
@@ -42,10 +56,12 @@ const NEED_KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
     [AppNeedKind.Workflow]: 'projectDeployments',
 };
 
-const toChoiceInputs = (choices: Record<string, string>) =>
-    Object.entries(choices)
-        .filter(([, id]) => !!id)
-        .map(([key, id]) => ({id, key}));
+const toEditedChoiceInputs = (editedChoices: Record<string, string> | undefined, needs: {key: string}[]) =>
+    needs.flatMap(({key}) => {
+        const id = editedChoices?.[key];
+
+        return id ? [{id, key}] : [];
+    });
 
 const getListError = (kind: AppNeedKind, failed: boolean) => (failed ? APP_NEED_LIST_ERRORS[kind] : undefined);
 
@@ -54,10 +70,14 @@ interface AppPreviewTabProps {
 }
 
 const AppPreviewTab = ({app}: AppPreviewTabProps) => {
-    const [editedChoices, setEditedChoices] = useState<ChoicesType | undefined>();
+    const [editedChoices, setEditedChoices] = useState<Partial<ChoicesType> | undefined>();
     const [editedWorkflowProjectDeploymentId, setEditedWorkflowProjectDeploymentId] = useState<string | undefined>();
+    const [needsChanged, setNeedsChanged] = useState(false);
+    const [shownNeedsSha256, setShownNeedsSha256] = useState<string | undefined>();
     const [rotateDialogOpen, setRotateDialogOpen] = useState(false);
     const [secretKey, setSecretKey] = useState<string | undefined>();
+
+    const standalone = app.kind === AppKind.Standalone;
 
     const queryClient = useQueryClient();
 
@@ -65,9 +85,18 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const {data: previewData, error, isLoading} = useAppPreviewQuery({appId: app.id});
 
+    const {data: scopesData, isLoading: scopesLoading} = useMyWorkspaceScopesQuery(
+        {environment: EnvironmentEnum.Development, workspaceId: app.workspaceId},
+        {enabled: standalone}
+    );
+
+    const developmentScopes = standalone ? scopesData?.myWorkspaceScopes : undefined;
+
+    const rightsLoading = standalone && scopesLoading;
+
     const {data: dataTablesData, isError: dataTablesError} = useDataTablesQuery(
         {environmentId: String(DEVELOPMENT_ENVIRONMENT), workspaceId: app.workspaceId},
-        {enabled: app.kind !== AppKind.Standalone}
+        {enabled: !rightsLoading && (!developmentScopes || developmentScopes.includes(DATA_TABLE_VIEW_SCOPE))}
     );
 
     const {
@@ -99,11 +128,18 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     };
 
     const setAppPreviewChoicesMutation = useSetAppPreviewChoicesMutation({
+        onError: (error) => {
+            setNeedsChanged(isAppNeedsChangedError(error));
+
+            void invalidateAppDraftQueries(queryClient);
+        },
         onSuccess: () => {
             setEditedChoices(undefined);
             setEditedWorkflowProjectDeploymentId(undefined);
+            setNeedsChanged(false);
+            setShownNeedsSha256(undefined);
 
-            invalidatePreview();
+            void invalidateAppDraftQueries(queryClient);
         },
     });
 
@@ -118,9 +154,11 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const updateAppPreviewUserAuthMutation = useUpdateAppPreviewUserAuthMutation({onSuccess: invalidatePreview});
 
-    const standalone = app.kind === AppKind.Standalone;
-
     const acceptedNeeds = draftData?.appDraft.acceptedNeeds ?? EMPTY_APP_NEEDS;
+
+    const acceptedNeedsSha256 = draftData?.appDraft.acceptedNeedsSha256 ?? undefined;
+
+    const needsChangedSinceShown = !!shownNeedsSha256 && shownNeedsSha256 !== acceptedNeedsSha256;
 
     const preview = previewData?.appPreview;
 
@@ -136,7 +174,12 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
         return choices;
     }, [preview?.choices?.needs]);
 
-    const choices = editedChoices ?? savedChoices;
+    const choices: ChoicesType = {
+        apiCollections: {...savedChoices.apiCollections, ...editedChoices?.apiCollections},
+        connections: {...savedChoices.connections, ...editedChoices?.connections},
+        projectDeployments: {...savedChoices.projectDeployments, ...editedChoices?.projectDeployments},
+        tables: {...savedChoices.tables, ...editedChoices?.tables},
+    };
 
     const workflowProjectDeploymentId =
         editedWorkflowProjectDeploymentId ?? preview?.workflowProjectDeploymentId ?? undefined;
@@ -170,19 +213,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     );
 
     const setChoice = (group: ChoiceGroupType, key: string, id: string) =>
-        setEditedChoices({...choices, [group]: {...choices[group], [key]: id}});
-
-    const saveChoices = () =>
-        setAppPreviewChoicesMutation.mutate({
-            appId: app.id,
-            choices: {
-                apiCollections: toChoiceInputs(choices.apiCollections),
-                connections: toChoiceInputs(choices.connections),
-                projectDeployments: toChoiceInputs(choices.projectDeployments),
-                tables: toChoiceInputs(choices.tables),
-            },
-            ...(workflowProjectDeploymentId ? {workflowProjectDeploymentId} : {}),
-        });
+        setEditedChoices({...editedChoices, [group]: {...editedChoices?.[group], [key]: id}});
 
     const getMovedLinkColumns = (tableKey: string) =>
         choices.tables[tableKey] === savedChoices.tables[tableKey]
@@ -191,15 +222,65 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                   .flatMap(({movedLinkColumns}) => movedLinkColumns)
             : [];
 
+    const getTableError = ({operations}: AppTableNeedType) =>
+        (developmentScopes &&
+            describeMissingTableRight({
+                canEdit: developmentScopes.includes(DATA_TABLE_EDIT_SCOPE),
+                canView: developmentScopes.includes(DATA_TABLE_VIEW_SCOPE),
+                environmentName: toEnvironmentName(DEVELOPMENT_ENVIRONMENT),
+                operations,
+            })) ||
+        getListError(AppNeedKind.Table, !dataTablesData && dataTablesError);
+
+    const lockedTableKeys = standalone
+        ? acceptedNeeds.tables
+              .filter((tableNeed) => rightsLoading || !!getTableError(tableNeed))
+              .map((tableNeed) => tableNeed.key)
+        : [];
+
+    const choicesToSave = {
+        apiCollections: toEditedChoiceInputs(editedChoices?.apiCollections, acceptedNeeds.apiCollections),
+        connections: toEditedChoiceInputs(editedChoices?.connections, acceptedNeeds.connections),
+        projectDeployments: toEditedChoiceInputs(editedChoices?.projectDeployments, otherWorkflowNeeds),
+        tables: acceptedNeeds.tables.flatMap(({key}) => {
+            const id =
+                editedChoices?.tables?.[key] ||
+                (getMovedLinkColumns(key).length > 0 ? savedChoices.tables[key] : undefined);
+
+            return id && !lockedTableKeys.includes(key) ? [{id, key}] : [];
+        }),
+    };
+
+    const workflowProjectDeploymentIdToSave =
+        ownWorkflowNeeds.length > 0 ? editedWorkflowProjectDeploymentId : undefined;
+
+    const hasChoicesToSave =
+        !!workflowProjectDeploymentIdToSave ||
+        Object.values(choicesToSave).some((choiceInputs) => choiceInputs.length > 0);
+
+    const hasEdits = !!editedChoices || !!editedWorkflowProjectDeploymentId;
+
+    if (!shownNeedsSha256 && acceptedNeedsSha256 && hasChoicesToSave) {
+        setShownNeedsSha256(acceptedNeedsSha256);
+    } else if (shownNeedsSha256 && !hasChoicesToSave && !hasEdits) {
+        setShownNeedsSha256(undefined);
+    }
+
+    const saveChoices = () =>
+        setAppPreviewChoicesMutation.mutate({
+            acceptedNeedsSha256,
+            appId: app.id,
+            choices: choicesToSave,
+            ...(workflowProjectDeploymentIdToSave
+                ? {workflowProjectDeploymentId: workflowProjectDeploymentIdToSave}
+                : {}),
+        });
+
     const getLinkTexts = (tableNeed: AppTableNeedType) => {
         const movedLinkColumns = getMovedLinkColumns(tableNeed.key);
 
-        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns)];
+        return [...describeMovedLinks(movedLinkColumns), ...getTableLinkTexts(tableNeed, movedLinkColumns, standalone)];
     };
-
-    const linkMoved = acceptedNeeds.tables.some(({key}) => getMovedLinkColumns(key).length > 0);
-
-    const choicesChanged = editedChoices !== undefined || editedWorkflowProjectDeploymentId !== undefined;
 
     return (
         <PageLoader errors={[error as Error | null]} loading={isLoading || projectsLoading}>
@@ -254,11 +335,20 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                         {acceptedNeeds.tables.map((tableNeed) => (
                             <div className="space-y-1" key={tableNeed.key}>
                                 <AppNeedChoiceField
-                                    error={getListError(AppNeedKind.Table, !dataTablesData && dataTablesError)}
+                                    error={getTableError(tableNeed)}
                                     items={tableItems}
                                     label={`Data table for ${tableNeed.key}`}
                                     onChange={(id) => setChoice('tables', tableNeed.key, id)}
                                     value={choices.tables[tableNeed.key]}
+                                />
+
+                                <AppLinkTexts
+                                    ariaLabel={TABLE_VISITORS_LABEL}
+                                    texts={getTableVisitorTexts({
+                                        isSignInOff: preview.appInstance.userAuthMode === AppUserAuthMode.None,
+                                        isStandalone: standalone,
+                                        tableNeed,
+                                    })}
                                 />
 
                                 <AppLinkTexts texts={getLinkTexts(tableNeed)} />
@@ -292,8 +382,18 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                             />
                         ))}
 
+                        {(needsChanged || needsChangedSinceShown) && (
+                            <p
+                                className="rounded-md border border-stroke-destructive-secondary p-3 text-sm"
+                                key={acceptedNeedsSha256}
+                                role="alert"
+                            >
+                                {`The needs of this app changed since you opened them${needsChanged ? ', so your choices were not saved' : ''}. The new needs are shown above. Check them and save again.`}
+                            </p>
+                        )}
+
                         <Button
-                            disabled={(!choicesChanged && !linkMoved) || setAppPreviewChoicesMutation.isPending}
+                            disabled={!hasChoicesToSave || setAppPreviewChoicesMutation.isPending}
                             label="Save choices"
                             onClick={saveChoices}
                         />

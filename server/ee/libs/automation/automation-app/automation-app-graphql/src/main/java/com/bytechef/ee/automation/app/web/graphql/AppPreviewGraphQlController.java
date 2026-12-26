@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.facade.AppPreviewFacade;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import com.bytechef.ee.automation.app.web.graphql.AppConfirmedNeedsGraphQlController.AppConfirmedNeedsResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppConfirmedNeedsGraphQlController.AppNeedChoicesInput;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
@@ -54,11 +55,14 @@ class AppPreviewGraphQlController {
     @MutationMapping
     public AppPreviewResponse setAppPreviewChoices(
         @Argument long appId, @Argument AppNeedChoicesInput choices,
-        @Argument @Nullable Long workflowProjectDeploymentId) {
+        @Argument @Nullable Long workflowProjectDeploymentId, @Argument @Nullable String acceptedNeedsSha256) {
 
         return toResponse(
             appPreviewFacade.setChoices(
-                appId, AppConfirmedNeedsGraphQlController.toNeedChoices(choices), workflowProjectDeploymentId));
+                appId,
+                new AppPreviewChoices(
+                    AppConfirmedNeedsGraphQlController.toNeedChoices(choices), workflowProjectDeploymentId,
+                    workflowProjectDeploymentId == null, acceptedNeedsSha256)));
     }
 
     @MutationMapping

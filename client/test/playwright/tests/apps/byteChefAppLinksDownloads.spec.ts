@@ -13,6 +13,7 @@ const test = mergeTests(loginTest(), byteChefAppTest);
 
 const AFTER_EARLY_TIME_MILLISECONDS = 800;
 const EARLY_TIME_MILLISECONDS = 500;
+const POINTER_HANDOVER_MILLISECONDS = 200;
 const QUIET_PERIOD_MILLISECONDS = 2000;
 const TAP_INTERVAL_MILLISECONDS = 200;
 
@@ -356,6 +357,8 @@ test.describe('Links and downloads of apps run by ByteChef', () => {
                 await expectClosedByEscape();
 
                 await expectFocusInApp(page);
+
+                await page.waitForTimeout(POINTER_HANDOVER_MILLISECONDS);
             });
         }
 

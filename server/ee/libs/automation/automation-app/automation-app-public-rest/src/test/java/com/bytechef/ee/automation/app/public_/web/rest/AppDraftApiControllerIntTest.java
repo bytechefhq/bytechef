@@ -126,6 +126,7 @@ class AppDraftApiControllerIntTest {
             .andExpect(jsonPath("$.needs.workflows.lookup.projectUuid").value(PROJECT_UUID))
             .andExpect(jsonPath("$.gitCommitSha").value("abc123"))
             .andExpect(jsonPath("$.needsSha256").value("needs-hash"))
+            .andExpect(jsonPath("$.acceptedNeedsSha256").value("accepted-needs-hash"))
             .andExpect(jsonPath("$.sourceSha256").value("source-hash"))
             .andExpect(jsonPath("$.acceptedSourceSha256").value("accepted-source-hash"));
     }
@@ -246,7 +247,8 @@ class AppDraftApiControllerIntTest {
 
         when(appDraftFacade.getDraft(1L)).thenReturn(
             new AppDraftDTO(
-                1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, null, false, null, false, null,
+                1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, "accepted-needs-hash", null,
+                false, null, false, null,
                 null, null, null));
 
         mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
@@ -376,7 +378,8 @@ class AppDraftApiControllerIntTest {
             Map.of());
 
         return new AppDraftDTO(
-            1L, AppKind.STANDALONE, true, null, needs, "needs-hash", true, needs, "source-hash", false,
+            1L, AppKind.STANDALONE, true, null, needs, "needs-hash", true, needs, "accepted-needs-hash", "source-hash",
+            false,
             "accepted-source-hash", false, "main",
             "abc123", "main", "abc123");
     }

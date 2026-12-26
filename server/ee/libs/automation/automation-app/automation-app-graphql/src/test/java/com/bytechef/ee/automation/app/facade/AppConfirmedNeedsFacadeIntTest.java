@@ -27,6 +27,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
@@ -56,13 +57,17 @@ import com.bytechef.platform.data.table.domain.LinkSpec;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -918,6 +923,50 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testAConfirmedTableNamesTheNeedOfTheLiveVersionThatAddsAnOwnerColumn() {
+        stubRequestsDataTable(REQUESTS_ID);
+
+        long appId = createStandaloneApp("Portal");
+        int openVersion = publishTableNeeds(appId, Map.of("requests", requestsNeed(null)));
+        long projectDeploymentId = deploy(openVersion, Environment.PRODUCTION);
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, openVersion,
+            new AppNeedChoices(Map.of("requests", REQUESTS_ID), Map.of(), Map.of(), Map.of()));
+
+        assertThat(getLiveOwnerColumns(appInstanceId)).containsExactly(Collections.singletonList(null));
+
+        changeVersion(projectDeploymentId, publishTableNeeds(appId, Map.of("requests", requestsNeed("requester"))));
+
+        assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
+            .needs()).singleElement()
+                .satisfies(confirmedNeed -> assertThat(confirmedNeed.need()
+                    .get("ownerColumn")).isNull());
+        assertThat(getLiveOwnerColumns(appInstanceId)).containsExactly(List.of("requester"));
+    }
+
+    @Test
+    void testAConfirmedTableNamesNoNeedOfTheLiveVersionThatRemovesTheOwnerColumn() {
+        stubRequestsDataTable(REQUESTS_ID);
+
+        long appId = createStandaloneApp("Portal");
+        int ownedVersion = publishTableNeeds(appId, Map.of("requests", requestsNeed("requester")));
+        long projectDeploymentId = deploy(ownedVersion, Environment.PRODUCTION);
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, ownedVersion,
+            new AppNeedChoices(Map.of("requests", REQUESTS_ID), Map.of(), Map.of(), Map.of()));
+
+        assertThat(getLiveOwnerColumns(appInstanceId)).containsExactly(List.of("requester"));
+
+        changeVersion(projectDeploymentId, publishTableNeeds(appId, Map.of("requests", requestsNeed(null))));
+
+        assertThat(getLiveOwnerColumns(appInstanceId)).containsExactly(List.of());
+    }
+
+    @Test
     void testConfirmingAndWithdrawingAreAudited() {
         long appId = publishStandaloneApp("sendMessage");
         long appInstanceId = getAppInstance(appId, deploy(1, Environment.PRODUCTION)).getId();
@@ -1014,6 +1063,174 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
             .needs()).isEmpty();
     }
 
+    @Test
+    void testAStandaloneAppIsSwitchedOnOnlyWithItsTableConfirmed() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        long appId = createStandaloneApp("Portal");
+
+        AppNeeds chatNeeds = chatNeeds("sendMessage");
+        AppNeeds itemsNeeds = itemsNeeds(AppDataTableOperation.READ, AppDataTableOperation.DELETE);
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(workflowNeeds.workflows(), itemsNeeds.tables(), chatNeeds.connections(), Map.of()));
+
+        int projectVersion = publishProject();
+
+        AppVersion appVersion = getAppVersion(appId, projectVersion);
+
+        assertThat(appVersion.getNeeds()
+            .tables()).isEqualTo(itemsNeeds.tables());
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+        long connectionId = createConnection(Environment.PRODUCTION);
+
+        stubDataTable(REQUESTS_ID, workspaceId, ColumnType.STRING);
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, chatChoice(connectionId)),
+            AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+        assertErrorType(
+            () -> appInstanceFacade.enableAppInstance(appInstanceId, true), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion,
+            new AppNeedChoices(Map.of(ITEMS, REQUESTS_ID), Map.of(CHAT, connectionId), Map.of(), Map.of()));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        assertThat(appInstanceService.getAppInstance(appInstanceId)
+            .isEnabled()).isTrue();
+    }
+
+    @Test
+    void testConfirmRefusesATableOfAStandaloneAppTheCallerMayNotSee() {
+        long appId = publishStandaloneTableNeeds(itemsNeeds().tables());
+        long appInstanceId = getAppInstance(appId, deploy(1, Environment.PRODUCTION)).getId();
+
+        stubDataTable(REQUESTS_ID, workspaceId, ColumnType.NUMBER);
+        denyDataTableScope(REQUESTS_ID, "DATA_TABLE_VIEW");
+
+        when(dataTableService.fetchDataTableInfo(eq(CLIENTS_ID), anyLong())).thenReturn(Optional.empty());
+
+        assertDataTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, 1, itemsChoice(REQUESTS_ID)), REQUESTS_ID);
+        assertDataTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, 1, itemsChoice(CLIENTS_ID)), CLIENTS_ID);
+        assertThat(appDataTableService.getConfirmedRows(appInstanceId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AppDataTableOperation.class, names = {
+        "CREATE", "UPDATE", "DELETE"
+    })
+    void testConfirmRefusesATableAStandaloneAppWritesAndTheCallerMayNotEdit(AppDataTableOperation operation) {
+        long appId = publishStandaloneTableNeeds(Map.of(ITEMS, writingItemsNeed(operation)));
+        long appInstanceId = getAppInstance(appId, deploy(1, Environment.PRODUCTION)).getId();
+
+        stubDataTable(REQUESTS_ID, workspaceId, ColumnType.STRING);
+        denyDataTableScope(REQUESTS_ID, "DATA_TABLE_EDIT");
+
+        assertDataTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, 1, itemsChoice(REQUESTS_ID)), REQUESTS_ID);
+
+        grantEverything();
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, 1, itemsChoice(REQUESTS_ID));
+
+        assertThat(confirmedNeeds.needs()).hasSize(1);
+    }
+
+    @Test
+    void testAMovedLinkOfAStandaloneAppNeedsTheRightToSeeTheNewLinkedTable() {
+        long appId = publishStandaloneTableNeeds(Map.of("requests", linkedRequestsNeed("customers", "name")));
+        long appInstanceId = getAppInstance(appId, deploy(1, Environment.PRODUCTION)).getId();
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+        denyDataTableScope(CUSTOMERS_ID, "DATA_TABLE_VIEW");
+
+        assertLinkedTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, 1, requestsChoice(REQUESTS_ID)));
+
+        grantEverything();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, 1, requestsChoice(REQUESTS_ID));
+
+        replaceCustomersByAnotherTable();
+        denyDataTableScope(CLIENTS_ID, "DATA_TABLE_VIEW");
+
+        assertLinkedTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, 1, requestsChoice(REQUESTS_ID)));
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
+
+        grantEverything();
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, 1, requestsChoice(REQUESTS_ID));
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CLIENTS_ID));
+    }
+
+    @Test
+    void testAConfirmedTableOfAStandaloneAppIsNotAskedAgainButEveryChoiceIsChecked() {
+        long appId = publishStandaloneTableNeeds(
+            Map.of("requests", linkedRequestsNeed("customers", "name", "city")));
+        long projectDeploymentId = deploy(1, Environment.PRODUCTION);
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubRequestsLinkedTo(SUPPLIERS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name", "city");
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, 1, requestsChoice(REQUESTS_ID));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        for (long dataTableId : List.of(REQUESTS_ID, SUPPLIERS_ID, CUSTOMERS_ID)) {
+            denyDataTableScope(dataTableId, "DATA_TABLE_VIEW");
+        }
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(), Map.of("requests", linkedRequestsNeed("customers", "name")), Map.of(), Map.of()));
+
+        int narrowerVersion = publishProject();
+
+        changeVersion(projectDeploymentId, narrowerVersion);
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, narrowerVersion, AppNeedChoices.empty());
+
+        assertDataTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, narrowerVersion, requestsChoice(SUPPLIERS_ID)),
+            SUPPLIERS_ID);
+        assertDataTableNotFound(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, narrowerVersion, requestsChoice(REQUESTS_ID)),
+            REQUESTS_ID);
+        assertThat(appDataTableService.getConfirmedRows(appInstanceId))
+            .extracting(AppDataTable::getDataTableId)
+            .containsOnly(REQUESTS_ID);
+    }
+
+    @Test
+    void testTheDataTableRightsOfTheCallerDoNotMatterForAByteChefApp() {
+        long appId = createByteChefApp("Linked");
+        int projectVersion = publishRequestsNeed(appId, linkedRequestsNeed("customers", "name"));
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        stubRequestsLinkedTo(REQUESTS_ID, CUSTOMERS_ID);
+        stubLinkedTable(CUSTOMERS_ID, "customers", "name");
+
+        for (long dataTableId : List.of(REQUESTS_ID, CUSTOMERS_ID)) {
+            denyDataTableScope(dataTableId, "DATA_TABLE_VIEW");
+            denyDataTableScope(dataTableId, "DATA_TABLE_EDIT");
+        }
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, requestsChoice(REQUESTS_ID));
+
+        assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
+    }
+
     private void assertMovedLinks(long appInstanceId, String... linkColumns) {
         ConfirmedNeedDTO usedConfirmedNeed = getUsedConfirmedNeed(appInstanceId);
 
@@ -1085,6 +1302,20 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
 
     private static AppNeedChoices requestsChoice(long dataTableId) {
         return new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of());
+    }
+
+    private List<List<Object>> getLiveOwnerColumns(long appInstanceId) {
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId);
+
+        return confirmedNeeds.needs()
+            .stream()
+            .map(AbstractAppDeploymentIntTest::toLiveOwnerColumns)
+            .toList();
+    }
+
+    private static TableNeed requestsNeed(@Nullable String ownerColumn) {
+        return new TableNeed(
+            "requests", REQUEST_COLUMNS, Set.of(AppDataTableOperation.READ), ownerColumn, List.of(), Map.of());
     }
 
     private void stubRequestsDataTable(long dataTableId) {

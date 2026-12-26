@@ -1,7 +1,13 @@
 import {AppNeedKind} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
-import {describeMissingAppNeed, fromConfirmedAppNeed, getMissingNeedLinkTexts, toRecord} from '../appDeployedNeeds';
+import {
+    describeMissingAppNeed,
+    fromConfirmedAppNeed,
+    getMissingNeedLinkTexts,
+    getMissingNeedVisitorTexts,
+    toRecord,
+} from '../appDeployedNeeds';
 
 describe('appDeployedNeeds', () => {
     it('describes a missing need with its key in quotes', () => {
@@ -110,5 +116,30 @@ describe('appDeployedNeeds', () => {
             group: 'workflows',
             need: {inputSchema: null, key: '', outputSchema: null, projectUuid: 'p1', workflowUuid: 'w1'},
         });
+    });
+});
+
+describe('getMissingNeedVisitorTexts', () => {
+    const missingNeed = {
+        kind: AppNeedKind.Table,
+        need: {
+            columns: {created_by: 'NUMBER'},
+            operations: ['READ'],
+            serverSetValues: {created_by: {type: 'CALLER_ID'}},
+            tableName: 'requests',
+        },
+    };
+
+    it('reads the stored form of a table need and warns', () => {
+        expect(getMissingNeedVisitorTexts(missingNeed, {isSignInOff: true, isStandalone: true})).toEqual([
+            {text: 'Whoever the app lets in can see these rows.', warning: true},
+            {text: 'This table needs sign-in, which is switched off for this app.', warning: true},
+        ]);
+    });
+
+    it('says nothing for another kind of need', () => {
+        expect(
+            getMissingNeedVisitorTexts({kind: AppNeedKind.Workflow, need: {}}, {isSignInOff: true, isStandalone: true})
+        ).toEqual([]);
     });
 });

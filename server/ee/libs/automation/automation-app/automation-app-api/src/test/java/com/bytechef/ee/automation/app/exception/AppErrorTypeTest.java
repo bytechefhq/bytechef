@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(86);
+        assertThat(constantCount).isEqualTo(87);
     }
 
     @Test
@@ -231,6 +231,13 @@ class AppErrorTypeTest {
         assertThat(AppErrorStatuses.toHttpStatus(194)).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(AppErrorStatuses.toHttpStatus(195)).isEqualTo(HttpStatus.CONFLICT);
         assertThat(AppErrorStatuses.toHttpStatus(196)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testNeedsChangedContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_NEEDS_CHANGED.getErrorKey()).isEqualTo(197);
+        assertThat(AppErrorType.nameOf(197)).isEqualTo("APP_NEEDS_CHANGED");
+        assertThat(AppErrorStatuses.toHttpStatus(197)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
