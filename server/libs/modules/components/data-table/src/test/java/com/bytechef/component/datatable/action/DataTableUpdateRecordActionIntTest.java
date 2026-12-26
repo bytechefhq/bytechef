@@ -109,7 +109,7 @@ class DataTableUpdateRecordActionIntTest {
         clearedValues.put("photo", null);
 
         assertThat(valuesArgumentCaptor.getAllValues()).containsExactly(
-            clearedValues, clearedValues, clearedValues, Map.of("title", "Plum"));
+            clearedValues, Map.of("title", "Plum"), clearedValues, Map.of("title", "Plum"));
     }
 
     private static TaskHandler<?> createTaskHandler(ModifiableActionDefinition actionDefinition) {

@@ -12,7 +12,7 @@ tasks:
     values:
       title: "Plum"
       photo: true
-- name: "removeFileByNull"
+- name: "keepFileByNull"
   type: "dataTable/v1/updateRecord"
   parameters:
     table: "conversations"

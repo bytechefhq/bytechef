@@ -672,7 +672,7 @@ public final class DataTableUtils {
                 continue;
             }
 
-            String text = value == null ? "true" : String.valueOf(value);
+            String text = value == null ? "" : String.valueOf(value);
 
             if ("true".equalsIgnoreCase(text)) {
                 updateValues.put(columnName, null);

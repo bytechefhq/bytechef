@@ -95,7 +95,6 @@ class DataTableUpdateRecordActionTest extends AbstractDataTableActionTest {
 
         assertEquals(clearedValues, performUpdate(Map.of("photo", true)));
         assertEquals(clearedValues, performUpdate(Map.of("photo", "true")));
-        assertEquals(clearedValues, performUpdate(clearedValues));
 
         Map<String, Object> keptValues = Map.of("title", "Plum", "done", true);
 
@@ -103,6 +102,12 @@ class DataTableUpdateRecordActionTest extends AbstractDataTableActionTest {
         assertEquals(keptValues, performUpdate(Map.of("title", "Plum", "done", true, "photo", "false")));
         assertEquals(keptValues, performUpdate(Map.of("title", "Plum", "done", true, "photo", "")));
         assertEquals(keptValues, performUpdate(keptValues));
+
+        Map<String, Object> valuesWithNull = new HashMap<>(keptValues);
+
+        valuesWithNull.put("photo", null);
+
+        assertEquals(keptValues, performUpdate(valuesWithNull));
     }
 
     @Test
