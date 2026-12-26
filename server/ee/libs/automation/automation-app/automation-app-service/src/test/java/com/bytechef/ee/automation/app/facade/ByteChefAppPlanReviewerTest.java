@@ -45,6 +45,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -197,6 +199,34 @@ class ByteChefAppPlanReviewerTest {
             problem -> assertThat(problem).contains(
                 "Column 'photo' needs a type that an app can use, one of " +
                     "[STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK]"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "photo, item", "PHOTO, item", "item, photo"
+    })
+    void testReviewRefusesAnExistingFileColumn(String column, String writableColumn) {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(
+                Optional.of(
+                    new DataTableInfo(
+                        DATA_TABLE_ID, "equipment", WORKSPACE_ID, null,
+                        List.of(new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
+                        Instant.EPOCH)));
+
+        PlannedTable table = new PlannedTable(
+            "requests", DATA_TABLE_ID, null, null, List.of(column), Set.of(AppDataTableOperation.CREATE), null,
+            List.of(writableColumn), null);
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
+            new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()));
+
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': Column 'photo' holds files, which an app that ByteChef runs cannot show yet. " +
+                "Leave it out");
     }
 
     private static ByteChefAppPlanDTO newPlan() {

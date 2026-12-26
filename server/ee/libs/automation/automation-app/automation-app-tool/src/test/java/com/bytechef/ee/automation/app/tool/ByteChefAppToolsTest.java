@@ -352,7 +352,7 @@ class ByteChefAppToolsTest {
         List<Object> values = new ArrayList<>(Arrays.asList(AppDataTableOperation.values()));
 
         values.addAll(Arrays.asList(AppServerSetValueType.values()));
-        values.addAll(AppColumnTypes.TYPES);
+        values.addAll(AppColumnTypes.PLAN_TYPES);
 
         for (Object value : values) {
             assertThat(inputSchema).contains(String.valueOf(value));

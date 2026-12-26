@@ -86,6 +86,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -658,6 +659,28 @@ class AppTableExecutionFacadeTest {
             List.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), AppTableDTO::operations);
         verify(dataTableService).getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong());
         verifyNoMoreInteractions(dataTableService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "FILE, STRING", "STRING, FILE"
+    })
+    void testAColumnThatIsAFileOnlyInTheNeedOrTheTableIsUnavailable(ColumnType needType, ColumnType tableType) {
+        addDataTableModule();
+        whenDataTableHas(new ColumnSpec("photo", tableType));
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("photo", needType), Set.of(AppDataTableOperation.values()), null, List.of("photo"),
+            Map.of());
+
+        reach(new TableReach(1L, "requests", tableNeed, DATA_TABLE_ID));
+
+        assertRefused(this::list, AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+        assertRefused(
+            () -> appTableExecutionFacade.insert("requests", null, Collections.singletonMap("photo", null)),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+
+        verifyNoInteractions(dataTableRowFacade, dataTableRowService);
     }
 
     @Test

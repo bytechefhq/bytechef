@@ -242,9 +242,9 @@ final class ByteChefAppPlanTableReviewer {
             return "Column '%s' is planned more than once".formatted(columnName);
         }
 
-        if (column.type() == null || !AppColumnTypes.TYPES.contains(column.type())) {
+        if (column.type() == null || !AppColumnTypes.PLAN_TYPES.contains(column.type())) {
             return "Column '%s' needs a type that an app can use, one of %s".formatted(
-                columnName, AppColumnTypes.TYPES);
+                columnName, AppColumnTypes.PLAN_TYPES);
         }
 
         return ByteChefAppPlanLinks.getTargetProblem(table, column, tables);
@@ -302,6 +302,12 @@ final class ByteChefAppPlanTableReviewer {
     private static @Nullable String getExistingColumnsProblem(
         PlannedTable table, DataTableInfo dataTableInfo, Optional<PlannedTable> currentTable) {
 
+        String fileColumnProblem = getFileColumnProblem(table, dataTableInfo);
+
+        if (fileColumnProblem != null) {
+            return fileColumnProblem;
+        }
+
         Map<String, String> existingColumns = new LinkedHashMap<>();
 
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
@@ -341,6 +347,29 @@ final class ByteChefAppPlanTableReviewer {
 
             if (existingColumns.containsKey(usedColumnKey) && !columnKeys.contains(usedColumnKey)) {
                 return "the column '%s' must also be listed in columns".formatted(usedColumn);
+            }
+        }
+
+        return null;
+    }
+
+    private static @Nullable String getFileColumnProblem(PlannedTable table, DataTableInfo dataTableInfo) {
+        Set<String> namedColumnKeys = new HashSet<>();
+
+        for (String column : table.columns()) {
+            namedColumnKeys.add(AppDataTableBindingRules.toColumnKey(column));
+        }
+
+        for (String usedColumn : getUsedColumns(table)) {
+            namedColumnKeys.add(AppDataTableBindingRules.toColumnKey(usedColumn));
+        }
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            if (columnSpec.type() == ColumnType.FILE &&
+                namedColumnKeys.contains(AppDataTableBindingRules.toColumnKey(columnSpec.name()))) {
+
+                return "Column '%s' holds files, which an app that ByteChef runs cannot show yet. Leave it out"
+                    .formatted(columnSpec.name());
             }
         }
 

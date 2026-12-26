@@ -202,17 +202,25 @@ class AppDraftApiControllerIntTest {
     }
 
     @Test
-    void testUpdateAppNeedsWithAFileColumnIs400() throws Exception {
+    void testUpdateAppNeedsKeepsAFileColumn() throws Exception {
+        TableNeed fileNeed = new TableNeed(
+            "orders", Map.of("photo", ColumnType.FILE), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of());
+
+        AppNeeds needs = new AppNeeds(Map.of(), Map.of("orders", fileNeed), Map.of(), Map.of());
+
+        when(appDraftFacade.updateNeeds(1L, needs, NeedsAcceptance.LEAVE_UNACCEPTED)).thenReturn(draftDto(needs));
+
         mockMvc
             .perform(
                 put("/v1/apps/1/draft/needs").header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(needsBody(true, "\"total\": \"number\"", "\"photo\": \"FILE\"")))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("APP_NEEDS_INVALID"))
-            .andExpect(jsonPath("$.message").value("Column 'photo' of table 'orders' has the unknown type 'FILE'"));
-
-        verifyNoInteractions(appDraftFacade);
+                    .content(
+                        """
+                            {"needs": {"tables": {"orders": {"tableName": "orders", "columns": {"photo": "file"},
+                              "operations": ["READ"]}}}}
+                            """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.needs.tables.orders.columns.photo").value("FILE"));
     }
 
     @Test
@@ -237,7 +245,6 @@ class AppDraftApiControllerIntTest {
     @CsvSource(delimiter = '|', textBlock = """
         "name": "string" | "name": null    | The link column 'customer' lists 'name' without a type
         "name": "string" | "name": "money" | The link column 'customer' lists 'name' with the unknown type 'money'
-        "name": "string" | "photo": "FILE" | The link column 'customer' lists 'photo' with the unknown type 'FILE'
         "customer": {"tableName": "customers", "columns": {"name": "string"}, "labelColumn": "name"} \
         | "customer": null | The link column 'customer' of table 'orders' has an empty entry in links
         """)
@@ -260,11 +267,7 @@ class AppDraftApiControllerIntTest {
     void testGetAppDraftReturnsTheLinks() throws Exception {
         AppNeeds needs = new AppNeeds(Map.of(), Map.of("orders", linkedNeed()), Map.of(), Map.of());
 
-        when(appDraftFacade.getDraft(1L)).thenReturn(
-            new AppDraftDTO(
-                1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, "accepted-needs-hash", null,
-                false, null, false, null,
-                null, null, null));
+        when(appDraftFacade.getDraft(1L)).thenReturn(draftDto(needs));
 
         mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
             .andExpect(status().isOk())
@@ -379,6 +382,12 @@ class AppDraftApiControllerIntTest {
     private static String linkedNeedsBody(String valid, String invalid) {
         return "{\"needs\": {\"tables\": {\"orders\": {\"tableName\": \"orders\", " + LINKS.replace(valid, invalid) +
             "}}}}";
+    }
+
+    private static AppDraftDTO draftDto(AppNeeds needs) {
+        return new AppDraftDTO(
+            1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, "accepted-needs-hash", null, false,
+            null, false, null, null, null, null);
     }
 
     private static AppDraftDTO draftDto() {

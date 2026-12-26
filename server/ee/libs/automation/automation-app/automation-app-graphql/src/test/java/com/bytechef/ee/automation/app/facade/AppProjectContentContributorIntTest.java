@@ -539,6 +539,37 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         assertThat(importedNeeds.workflows()).containsOnlyKeys("approve");
     }
 
+    @ParameterizedTest
+    @EnumSource(AppKind.class)
+    void testExportAndImportKeepAFileColumn(AppKind appKind) {
+        long appId = appKind == AppKind.BYTECHEF ? createByteChefApp("Requests") : createStandaloneApp("Requests");
+
+        AppNeeds needs = new AppNeeds(
+            Map.of(),
+            Map.of(
+                "requests",
+                new TableNeed(
+                    "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
+                    Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("photo"),
+                    Map.of())),
+            Map.of(), Map.of());
+
+        saveUnacceptedNeeds(appId, needs);
+        acceptDraft(appId);
+
+        App app = appService.getApp(appId);
+
+        assertThat(app.getAcceptedNeeds()).isEqualTo(needs);
+
+        long importedProjectId = projectFacade.importProject(projectFacade.exportProject(projectId, null), workspaceId);
+
+        App importedApp = getDraftApp(importedProjectId);
+
+        assertThat(importedApp.getKind()).isEqualTo(appKind);
+        assertThat(importedApp.getNeeds()).isEqualTo(needs);
+        assertThat(importedApp.getAcceptedNeeds()).isNull();
+    }
+
     @Test
     void testExportOfAPublishedVersionHoldsWhatThatVersionHolds() throws IOException {
         long appId = createAcceptedByteChefApp("Requests");

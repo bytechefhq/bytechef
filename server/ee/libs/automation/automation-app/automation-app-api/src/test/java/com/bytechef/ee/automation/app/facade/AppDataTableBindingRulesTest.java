@@ -177,6 +177,19 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
+    void testCheckColumnsTellsAFileColumnFromAnotherType() {
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            6L, "requests", 1L, null,
+            List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
+            Instant.EPOCH);
+
+        assertInvalid(() -> AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("title", ColumnType.FILE)));
+        assertInvalid(() -> AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("photo", ColumnType.STRING)));
+
+        AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("photo", ColumnType.FILE));
+    }
+
+    @Test
     void testAnotherNeedMayNotWriteOrServerSetTheOwnerColumn() {
         List<AppDataTableBindingDTO> ownerBindings = List.of(owning("mine", "requester"));
 
@@ -252,16 +265,36 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
-    void testFileColumnIsRefused() {
+    void testSavedNeedsKeepAWritableFileColumn() {
+        TableNeed fileNeed = fileNeed(null, List.of("photo"), Map.of());
+
+        Map<String, TableNeed> normalizedNeeds = AppDataTableBindingRules.normalizeNeeds(Map.of("mine", fileNeed));
+
+        TableNeed normalizedNeed = normalizedNeeds.get("mine");
+
+        assertThat(normalizedNeed).isEqualTo(fileNeed);
+        assertThat(AppDataTableBindingRules.isWritable(normalizedNeed, "photo")).isTrue();
+    }
+
+    @Test
+    void testSavedNeedsRefuseAFileColumnOfALinkedTable() {
+        assertLinkInvalid(newLinkNeed("photo", ColumnType.FILE), "'photo'");
+    }
+
+    @Test
+    void testSavedNeedsRefuseAFileColumnAsOwnerColumn() {
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(Map.of("mine", fileNeed("photo", List.of(), Map.of()))),
+            "'photo' of type FILE cannot hold a user id");
+    }
+
+    @ParameterizedTest
+    @MethodSource("serverSetValuesOfEveryKind")
+    void testSavedNeedsRefuseAFileColumnAsServerSetColumn(AppServerSetValue serverSetValue) {
         assertInvalid(
             () -> AppDataTableBindingRules.normalizeNeeds(
-                Map.of(
-                    "mine",
-                    new TableNeed(
-                        "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
-                        Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()))),
-            "'photo'");
-        assertLinkInvalid(newLinkNeed("photo", ColumnType.FILE), "'photo'");
+                Map.of("mine", fileNeed(null, List.of(), Map.of("photo", serverSetValue)))),
+            "'photo' of type FILE cannot hold the server-set value");
     }
 
     @Test
@@ -406,6 +439,14 @@ class AppDataTableBindingRulesTest {
             .containsOnlyKeys("requests", "customers");
     }
 
+    private static Stream<AppServerSetValue> serverSetValuesOfEveryKind() {
+        return Stream.of(
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, 5),
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, "photo.png"),
+            new AppServerSetValue(AppServerSetValueType.CALLER_ID, null),
+            new AppServerSetValue(AppServerSetValueType.NOW, null));
+    }
+
     private static Stream<Arguments> serverSetValuesTheColumnTypeCannotHold() {
         return Stream.of(
             Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "abc")),
@@ -454,6 +495,15 @@ class AppDataTableBindingRulesTest {
         Map<String, AppServerSetValue> serverSetValues) {
 
         return new AppDataTableBindingDTO("requests", 5L, operations, ownerColumn, writableColumns, serverSetValues);
+    }
+
+    private static TableNeed fileNeed(
+        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues) {
+
+        return new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), ownerColumn, writableColumns,
+            serverSetValues);
     }
 
     private static AppDataTableBindingDTO keyed(String key, AppDataTableBindingDTO binding) {

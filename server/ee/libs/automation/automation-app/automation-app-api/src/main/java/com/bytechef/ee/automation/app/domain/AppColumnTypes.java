@@ -8,7 +8,6 @@
 package com.bytechef.ee.automation.app.domain;
 
 import com.bytechef.platform.data.table.domain.ColumnType;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -18,7 +17,9 @@ import java.util.List;
  */
 public final class AppColumnTypes {
 
-    public static final List<ColumnType> TYPES = Arrays.stream(ColumnType.values())
+    public static final List<ColumnType> TYPES = List.of(ColumnType.values());
+
+    public static final List<ColumnType> PLAN_TYPES = TYPES.stream()
         .filter(columnType -> columnType != ColumnType.FILE)
         .toList();
 
