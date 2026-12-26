@@ -45,6 +45,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,6 +64,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -295,6 +298,51 @@ class DataTableFileApiControllerIntTest {
     }
 
     @Test
+    @Timeout(60)
+    void testPeopleWhoSignInThroughAProviderHavePlacesOfTheirOwn() throws Exception {
+        stubFile("cat.png", "image/png");
+
+        CountDownLatch writingLatch = new CountDownLatch(4);
+        CountDownLatch finishLatch = new CountDownLatch(1);
+        List<Future<ResultActions>> futures = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(5)) {
+            try {
+                for (int index = 0; index < 4; index++) {
+                    futures.add(
+                        executorService.submit(
+                            () -> getFileAs(
+                                createProviderUser("ana"), new BlockingOutputStream(writingLatch, finishLatch))));
+                }
+
+                writingLatch.await();
+
+                Future<ResultActions> ivoFuture = executorService.submit(
+                    () -> getFileAs(createProviderUser("ivo"), new ByteArrayOutputStream()));
+
+                ResultActions ivoResultActions = ivoFuture.get();
+
+                ivoResultActions.andExpect(status().isOk());
+
+                Future<ResultActions> anaFuture = executorService.submit(
+                    () -> getFileAs(createProviderUser("ana"), new ByteArrayOutputStream()));
+
+                ResultActions anaResultActions = anaFuture.get();
+
+                anaResultActions.andExpect(status().isTooManyRequests());
+            } finally {
+                finishLatch.countDown();
+            }
+
+            for (Future<ResultActions> future : futures) {
+                ResultActions resultActions = future.get();
+
+                resultActions.andExpect(status().isOk());
+            }
+        }
+    }
+
+    @Test
     void testPlaceIsFreeAfterTheReaderHungUp() throws Exception {
         stubFile("cat.png", "image/png");
 
@@ -337,16 +385,20 @@ class DataTableFileApiControllerIntTest {
             .andExpect(content().bytes(content));
     }
 
+    private static OAuth2User createProviderUser(String login) {
+        return new DefaultOAuth2User(List.of(), Map.of("login", login), "login");
+    }
+
     private ResultActions getFile(OutputStream outputStream) throws Exception {
         return mockMvc.perform(
             get(URL)
                 .requestAttr(ResponseStreamFilter.OUTPUT_STREAM_ATTRIBUTE, outputStream));
     }
 
-    private ResultActions getFileAs(String login, OutputStream outputStream) throws Exception {
+    private ResultActions getFileAs(Object principal, OutputStream outputStream) throws Exception {
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
-        securityContext.setAuthentication(new UsernamePasswordAuthenticationToken(login, "", List.of()));
+        securityContext.setAuthentication(new UsernamePasswordAuthenticationToken(principal, "", List.of()));
 
         SecurityContextHolder.setContext(securityContext);
 

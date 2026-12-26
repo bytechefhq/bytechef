@@ -32,11 +32,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,9 +79,7 @@ public class DataTableFileApiController {
         @RequestParam long environmentId, HttpServletResponse httpServletResponse) throws IOException {
 
         DataTableFileReader dataTableFileReader = new DataTableFileReader(
-            TenantContext.getCurrentTenantId(), SecurityUtils.fetchCurrentUserLogin()
-                .orElse(null),
-            null);
+            TenantContext.getCurrentTenantId(), fetchLogin(), null);
 
         try {
             dataTableFileReadLimiter.read(
@@ -101,6 +103,19 @@ public class DataTableFileApiController {
         log.debug("A file of a data table was not sent completely: {}", exceptionClass.getName());
 
         throw ioException;
+    }
+
+    private static @Nullable String fetchLogin() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        if (authentication == null) {
+            return null;
+        }
+
+        return SecurityUtils.fetchCurrentUserLogin()
+            .orElseGet(authentication::getName);
     }
 
     private DataTableFileContent getFileContent(long id, long rowId, String columnName, long environmentId) {
