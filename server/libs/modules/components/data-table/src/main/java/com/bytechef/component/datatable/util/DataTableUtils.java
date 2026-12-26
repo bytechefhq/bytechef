@@ -71,12 +71,15 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
@@ -108,7 +111,8 @@ public final class DataTableUtils {
     }
 
     public static ActionDefinition.OptionsFunction<String> getActionColumnOptions(
-        DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+        DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
+        boolean fileColumnsIncluded) {
 
         return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> {
             String name = inputParameters.getString(TABLE);
@@ -129,6 +133,10 @@ public final class DataTableUtils {
 
             if (dataTableInfo != null && dataTableInfo.columns() != null) {
                 for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+                    if (columnSpec.type() == ColumnType.FILE && !fileColumnsIncluded) {
+                        continue;
+                    }
+
                     if (Objects.nonNull(searchText) && !Strings.CI.contains(columnSpec.name(), searchText)) {
                         continue;
                     }
@@ -211,7 +219,8 @@ public final class DataTableUtils {
                                 string(COLUMN)
                                     .label("Column")
                                     .description("The column to compare.")
-                                    .options(getActionColumnOptions(dataTableService, dataTableWorkspaceResolver))
+                                    .options(
+                                        getActionColumnOptions(dataTableService, dataTableWorkspaceResolver, true))
                                     .optionsLookupDependsOn(TABLE)
                                     .required(true),
                                 string(OPERATION)
@@ -423,7 +432,7 @@ public final class DataTableUtils {
             .orElseThrow(() -> createNotFoundException(name));
     }
 
-    public static long resolveDataTableId(
+    public static DataTableInfo resolveDataTable(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
         ActionContext actionContext, String name) {
 
@@ -431,8 +440,16 @@ public final class DataTableUtils {
 
         long environmentId = Objects.requireNonNull(actionContextAware.getEnvironmentId());
 
-        DataTableInfo dataTableInfo = resolveDataTable(
+        return resolveDataTable(
             dataTableService, resolveWorkspaceId(dataTableWorkspaceResolver, actionContext), name, environmentId);
+    }
+
+    public static long resolveDataTableId(
+        DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
+        ActionContext actionContext, String name) {
+
+        DataTableInfo dataTableInfo = resolveDataTable(
+            dataTableService, dataTableWorkspaceResolver, actionContext, name);
 
         return dataTableInfo.id();
     }
@@ -589,7 +606,7 @@ public final class DataTableUtils {
 
     public static ActionDefinition.PropertiesFunction createDynamicProperties(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
-        boolean singleRecord) {
+        boolean singleRecord, FileColumnField fileColumnField) {
 
         return (inputParameters, connectionParameters, dependencyPaths, context) -> {
             String name = inputParameters.getString(TABLE);
@@ -609,7 +626,13 @@ public final class DataTableUtils {
             List<Property.ValueProperty<?>> columnProperties = new ArrayList<>();
 
             for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-                columnProperties.add(mapColumn(columnSpec));
+                if (columnSpec.type() != ColumnType.FILE) {
+                    columnProperties.add(mapColumn(columnSpec));
+                } else if (fileColumnField == FileColumnField.REMOVE_FILE) {
+                    String columnName = columnSpec.name();
+
+                    columnProperties.add(bool(columnName).label("Remove the file from " + columnName));
+                }
             }
 
             if (singleRecord) {
@@ -628,6 +651,37 @@ public final class DataTableUtils {
 
             return List.of(recordsArray);
         };
+    }
+
+    public static Map<String, Object> toUpdateValues(DataTableInfo dataTableInfo, Map<String, Object> values) {
+        Set<String> fileColumnNames = dataTableInfo.columns()
+            .stream()
+            .filter(columnSpec -> columnSpec.type() == ColumnType.FILE)
+            .map(columnSpec -> StringUtils.lowerCase(columnSpec.name(), Locale.ROOT))
+            .collect(Collectors.toSet());
+
+        Map<String, Object> updateValues = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            String columnName = entry.getKey();
+            Object value = entry.getValue();
+
+            if (!fileColumnNames.contains(StringUtils.lowerCase(columnName, Locale.ROOT))) {
+                updateValues.put(columnName, value);
+
+                continue;
+            }
+
+            String text = value == null ? "true" : String.valueOf(value);
+
+            if ("true".equalsIgnoreCase(text)) {
+                updateValues.put(columnName, null);
+            } else if (!"false".equalsIgnoreCase(text) && !text.isBlank()) {
+                updateValues.put(columnName, value);
+            }
+        }
+
+        return updateValues;
     }
 
     private static Object toOutputValue(@Nullable Object value) {
@@ -762,5 +816,9 @@ public final class DataTableUtils {
         };
 
         return new DataTableRowFilter(columnName, operation, value);
+    }
+
+    public enum FileColumnField {
+        LEFT_OUT, REMOVE_FILE
     }
 }

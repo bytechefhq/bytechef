@@ -102,7 +102,7 @@ class DataTableUtilsTest {
                     Instant.EPOCH)));
 
         ActionDefinition.OptionsFunction<String> optionsFunction = DataTableUtils.getActionColumnOptions(
-            dataTableService, dataTableWorkspaceResolver);
+            dataTableService, dataTableWorkspaceResolver, false);
 
         Parameters inputParameters = MockParametersFactory.create(Map.of("table", "orders"));
 

@@ -30,6 +30,7 @@ import static com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import static com.bytechef.platform.configuration.domain.Environment.DEVELOPMENT;
 
 import com.bytechef.component.datatable.util.DataTableUtils;
+import com.bytechef.component.datatable.util.DataTableUtils.FileColumnField;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
@@ -99,7 +100,8 @@ public class DataTableUpdateRecordsAction {
                 dynamicProperties(VALUES)
                     .propertiesLookupDependsOn(TABLE)
                     .properties(
-                        DataTableUtils.createDynamicProperties(dataTableService, dataTableWorkspaceResolver, true))
+                        DataTableUtils.createDynamicProperties(
+                            dataTableService, dataTableWorkspaceResolver, true, FileColumnField.LEFT_OUT))
                     .required(true))
             .output(this::output)
             .help("", "https://docs.bytechef.io/reference/components/data-table_v1#update-records")

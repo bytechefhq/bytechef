@@ -22,16 +22,27 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
+import com.bytechef.component.definition.ActionDefinition.PropertiesFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.DynamicOptionsProperty;
+import com.bytechef.component.definition.Option;
+import com.bytechef.component.definition.OptionsDataSource;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.PropertiesDataSource;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.Property.DynamicPropertiesProperty;
+import com.bytechef.component.definition.Property.ValueProperty;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
@@ -107,6 +118,53 @@ abstract class AbstractDataTableActionTest {
             .hasMessage("Unable to determine the workspace of this workflow");
     }
 
+    protected void stubColumns(ColumnSpec... columnSpecs) {
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            DATA_TABLE_ID, TABLE_NAME, WORKSPACE_ID, null, List.of(columnSpecs), Instant.EPOCH);
+
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(Optional.of(dataTableInfo));
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, ENVIRONMENT_ID)).thenReturn(Optional.of(dataTableInfo));
+    }
+
+    protected static Property getProperty(List<? extends Property> properties, String name) {
+        return properties.stream()
+            .filter(property -> name.equals(property.getName()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    protected static List<String> getOptionValues(Property property) throws Exception {
+        OptionsDataSource<?> optionsDataSource = ((DynamicOptionsProperty<?>) property).getOptionsDataSource()
+            .orElseThrow();
+
+        OptionsFunction<String> optionsFunction = (OptionsFunction<String>) optionsDataSource.getOptions();
+
+        List<? extends Option<String>> options = optionsFunction.apply(
+            MockParametersFactory.create(Map.of("table", TABLE_NAME)), MockParametersFactory.create(Map.of()),
+            Map.of(), null, createActionContext(WORKFLOW_ID, null));
+
+        return options.stream()
+            .map(Option::getValue)
+            .toList();
+    }
+
+    protected static List<? extends ValueProperty<?>> getDynamicProperties(
+        ModifiableActionDefinition actionDefinition, String propertyName) throws Exception {
+
+        DynamicPropertiesProperty dynamicPropertiesProperty = (DynamicPropertiesProperty) getProperty(
+            actionDefinition.getProperties(), propertyName);
+
+        PropertiesDataSource<?> propertiesDataSource = dynamicPropertiesProperty.getDynamicPropertiesDataSource();
+
+        PropertiesFunction propertiesFunction = (PropertiesFunction) propertiesDataSource.getProperties();
+
+        return propertiesFunction.apply(
+            MockParametersFactory.create(Map.of("table", TABLE_NAME)), MockParametersFactory.create(Map.of()),
+            Map.of(), createActionContext(WORKFLOW_ID, null));
+    }
+
     protected abstract ModifiableActionDefinition createActionDefinition();
 
     protected abstract Map<String, Object> createInputParameters(String tableName);
@@ -124,6 +182,13 @@ abstract class AbstractDataTableActionTest {
         PerformFunction performFunction = (PerformFunction) actionDefinition.getPerform()
             .orElseThrow();
 
+        Parameters parameters = MockParametersFactory.create(inputParameters);
+
+        return performFunction.apply(
+            parameters, MockParametersFactory.create(Map.of()), createActionContext(workflowId, jobPrincipalId));
+    }
+
+    private static ActionContext createActionContext(@Nullable String workflowId, @Nullable Long jobPrincipalId) {
         ActionContext actionContext = mock(
             ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class));
 
@@ -134,8 +199,6 @@ abstract class AbstractDataTableActionTest {
         when(actionContextAware.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
         when(actionContextAware.getWorkflowId()).thenReturn(workflowId);
 
-        Parameters parameters = MockParametersFactory.create(inputParameters);
-
-        return performFunction.apply(parameters, MockParametersFactory.create(Map.of()), actionContext);
+        return actionContext;
     }
 }

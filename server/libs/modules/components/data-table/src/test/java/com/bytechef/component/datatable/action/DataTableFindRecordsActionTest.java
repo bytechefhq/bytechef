@@ -28,6 +28,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.Property.ArrayProperty;
+import com.bytechef.component.definition.Property.ObjectProperty;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
@@ -50,6 +55,27 @@ class DataTableFindRecordsActionTest extends AbstractDataTableActionTest {
         DataTableRowConditions.class);
     @SuppressWarnings("unchecked")
     private final ArgumentCaptor<List<DataTableRowSort>> sortArgumentCaptor = ArgumentCaptor.forClass(List.class);
+
+    @Test
+    void testFileColumnIsOfferedInConditionsButNotToSortBy() throws Exception {
+        stubColumns(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+
+        List<? extends Property> properties = createActionDefinition().getProperties();
+
+        assertEquals(List.of("id", "title"), getOptionValues(getProperty(properties, "sortColumn")));
+
+        ArrayProperty orConditionsProperty = (ArrayProperty) getProperty(properties, "conditions");
+
+        ArrayProperty andConditionsProperty = (ArrayProperty) orConditionsProperty.getItems()
+            .getFirst();
+
+        ObjectProperty conditionProperty = (ObjectProperty) andConditionsProperty.getItems()
+            .getFirst();
+
+        assertEquals(
+            List.of("id", "title", "photo"),
+            getOptionValues(getProperty(conditionProperty.getProperties(), "column")));
+    }
 
     @Test
     void testPerformEmitsFlatRows() throws Exception {

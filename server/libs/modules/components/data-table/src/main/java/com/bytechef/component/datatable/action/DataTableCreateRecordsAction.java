@@ -28,7 +28,9 @@ import static com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import static com.bytechef.platform.configuration.domain.Environment.DEVELOPMENT;
 
 import com.bytechef.component.datatable.util.DataTableUtils;
+import com.bytechef.component.datatable.util.DataTableUtils.FileColumnField;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionDefinition.PropertiesFunction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
 import com.bytechef.definition.BaseProperty.ResourceType;
@@ -77,6 +79,9 @@ public class DataTableCreateRecordsAction {
     }
 
     private ModifiableActionDefinition build() {
+        PropertiesFunction propertiesFunction = DataTableUtils.createDynamicProperties(
+            dataTableService, dataTableWorkspaceResolver, false, FileColumnField.LEFT_OUT);
+
         return action("createRecords")
             .title("Create Record(s)")
             .description(
@@ -88,14 +93,13 @@ public class DataTableCreateRecordsAction {
                     .resourceReference(ResourceType.DATA_TABLE)
                     .required(true)
                     .options(DataTableUtils.getActionTableOptions(dataTableService, dataTableWorkspaceResolver)),
-                dynamicProperties(RECORDS,
-                    DataTableUtils.createDynamicProperties(dataTableService, dataTableWorkspaceResolver, false))
-                        .description(
-                            "The records to insert, as an object with a values array holding one object per record " +
-                                "that maps column names to values: {\"values\": [{\"<column>\": <value>}, ...]}. " +
-                                "A plain array or a flat object of column values is not accepted.")
-                        .propertiesLookupDependsOn(TABLE)
-                        .required(true))
+                dynamicProperties(RECORDS, propertiesFunction)
+                    .description(
+                        "The records to insert, as an object with a values array holding one object per record " +
+                            "that maps column names to values: {\"values\": [{\"<column>\": <value>}, ...]}. " +
+                            "A plain array or a flat object of column values is not accepted.")
+                    .propertiesLookupDependsOn(TABLE)
+                    .required(true))
             .output(this::output)
             .help("", "https://docs.bytechef.io/reference/components/data-table_v1#create-records")
             .perform(this::perform);
