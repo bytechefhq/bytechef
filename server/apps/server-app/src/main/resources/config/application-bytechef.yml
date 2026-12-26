@@ -272,6 +272,11 @@ bytechef:
     # threads, so it must stay comfortably above Quartz's thread count on its own.
     maximum-pool-size: 30
   data-table:
+    file:
+      cleanup-cron: "0 50 2 * * *"
+      max-size-bytes: 10485760
+      max-total-size-bytes: 1073741824
+      removal-concurrency-limit: 4
     maxSizeBytes:  52428800
   # Microservice discovery service provider. Possible value: REDIS.
   discovery-service:

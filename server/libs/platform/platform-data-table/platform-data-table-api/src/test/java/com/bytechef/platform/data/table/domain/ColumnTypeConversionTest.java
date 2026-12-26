@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -54,5 +55,13 @@ class ColumnTypeConversionTest {
     void testConversionIsUnsupported(ColumnType fromColumnType, ColumnType toColumnType) {
         assertThat(ColumnTypeConversion.of(fromColumnType, toColumnType))
             .isEqualTo(ColumnTypeConversion.UNSUPPORTED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ColumnType.class, mode = EnumSource.Mode.EXCLUDE, names = "FILE")
+    void testFileIsUnsupportedInBothDirections(ColumnType columnType) {
+        assertThat(ColumnTypeConversion.of(ColumnType.FILE, columnType)).isEqualTo(ColumnTypeConversion.UNSUPPORTED);
+        assertThat(ColumnTypeConversion.of(columnType, ColumnType.FILE)).isEqualTo(ColumnTypeConversion.UNSUPPORTED);
+        assertThat(ColumnTypeConversion.of(ColumnType.FILE, ColumnType.FILE)).isEqualTo(ColumnTypeConversion.LOSSLESS);
     }
 }

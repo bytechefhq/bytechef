@@ -202,6 +202,20 @@ class AppDraftApiControllerIntTest {
     }
 
     @Test
+    void testUpdateAppNeedsWithAFileColumnIs400() throws Exception {
+        mockMvc
+            .perform(
+                put("/v1/apps/1/draft/needs").header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(needsBody(true, "\"total\": \"number\"", "\"photo\": \"FILE\"")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("APP_NEEDS_INVALID"))
+            .andExpect(jsonPath("$.message").value("Column 'photo' of table 'orders' has the unknown type 'FILE'"));
+
+        verifyNoInteractions(appDraftFacade);
+    }
+
+    @Test
     void testUpdateAppNeedsKeepsTheLinks() throws Exception {
         when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
 
@@ -223,6 +237,7 @@ class AppDraftApiControllerIntTest {
     @CsvSource(delimiter = '|', textBlock = """
         "name": "string" | "name": null    | The link column 'customer' lists 'name' without a type
         "name": "string" | "name": "money" | The link column 'customer' lists 'name' with the unknown type 'money'
+        "name": "string" | "photo": "FILE" | The link column 'customer' lists 'photo' with the unknown type 'FILE'
         "customer": {"tableName": "customers", "columns": {"name": "string"}, "labelColumn": "name"} \
         | "customer": null | The link column 'customer' of table 'orders' has an empty entry in links
         """)

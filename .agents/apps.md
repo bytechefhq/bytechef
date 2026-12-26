@@ -756,6 +756,62 @@ the server log. The third is refused before anything is deleted, without a log l
 `byteChefAppLinks.spec.ts` shows the whole path in three browsers. The attacks are in `byteChefAppHostileApp.spec.ts`,
 which compares whole answers: a new field in an answer fails there.
 
+### File columns
+
+A `FILE` column of a data table holds files that people upload. The code is in `platform-data-table`, not in the Apps
+modules; what stores, marks and removes files is in the packages `com.bytechef.platform.data.table.file.*`.
+
+**Not open yet.** `createTable`, `addColumn` and a change of a column to `FILE` refuse it, and
+`ColumnType.availableTypes()` leaves it out of the types that tools offer and that the needs of an app may name. Only
+tests create such a column, with SQL. Use `availableTypes()`, not `values()`, wherever a person or an assistant chooses
+a type.
+
+**Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
+`BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
+
+| State | Meaning |
+|---|---|
+| `WAITING` | Uploaded, but in no row yet. The daily job marks uploads older than 24 hours as deleted. |
+| `ATTACHED` | In a cell. The save of the row claims the upload in its transaction, so after a failed save it waits again. |
+| `DELETED` | No longer in use. It doesn't count for the space limit, and its content can be removed. |
+
+**Mark, then remove.** A transaction only marks files as `DELETED`. The content goes after the commit, on
+`webhookDeliveryExecutor`: at most 100 files per change, and by default at most 4 changes at once on each node. What is
+left, also after an error of the storage, is removed by the daily job `DataTableFileCleanupScheduler` (02:50 by
+default). If the storage has no content under the name, the row of the file is deleted all the same, with a warning.
+That is normal after a failed upload, but also happens when `bytechef.file-storage.provider` was changed while files
+existed: their content stays in the old storage, and nothing knows of it any more. After a change to `jdbc` there is no
+warning, because files stored in the database have no name to look up.
+
+**A copy of a table has empty file cells.** A file belongs to one cell.
+
+**One lock order: the table first, then its files.**
+
+- Removing a column or dropping a table runs the `ALTER` or `DROP` first, then deletes the marker row, then marks the
+  files, once.
+- `insertRow` with an upload touches the table (`lockTable`) before it claims the upload.
+
+In the reverse order a save and a removal can wait for each other, and PostgreSQL stops one of them with a deadlock. H2
+commits before each `ALTER` or `DROP`, so when that statement fails, files that are still in use would stay marked.
+
+**Links to a row must not wait for its file.** A save that changes a file locks the row with `FOR NO KEY UPDATE` on
+PostgreSQL. `FOR UPDATE` would block the foreign key check of every row that links to it. A link can't point to its own
+table, but two tables can link to each other, and then two rows that link to each other could deadlock when both are
+saved at the same moment. For the same reason the unique index of the column (`uk_dt_file_<id>`) is partial on
+PostgreSQL (`WHERE ... IS NOT NULL`): with a full one the column counts as a key column, and the `UPDATE` itself takes
+the strong lock. H2 has no partial indexes and uses a full one and `FOR UPDATE`.
+
+**No `FileEntry` in the entity,** unlike `AssetFile`. When files are stored in the database, the URL of a `FileEntry`
+holds the whole content, and every list of files would load it. `DataTableFile` has `storage_name` instead, a random
+name that is saved before the content is stored, and files are deleted by it. The column `storage_url` is not mapped.
+Rows, events, answers, errors and logs never contain the storage name or the URL: build them from `DataTableFileInfo` or
+`DataTableStoredUpload`, never from `DataTableFile`.
+
+**The daily job can take long.** It removes files one after the other, so its first run after a large delete can last.
+With virtual threads, the default of `server-app`, every run has a thread of its own. With
+`spring.threads.virtual.enabled=false` all scheduled jobs of `server-app` share 2 threads
+(`spring.task.scheduling.pool.size`), and a long run holds one of them while the other nightly jobs wait for the second.
+
 ### Data tables of standalone apps
 
 A `STANDALONE` app reads and writes its data tables with its instance key under `/api/app/v1/tables`

@@ -294,6 +294,12 @@ public final class AppDataTableBindingRules {
                     "The link column '%s' lists '%s', which is a link column itself".formatted(
                         columnName, linkedColumnName));
             }
+
+            if (entry.getValue() == ColumnType.FILE) {
+                throw newInvalidException(
+                    "The link column '%s' lists '%s', which is a file column that an app cannot use".formatted(
+                        columnName, linkedColumnName));
+            }
         }
 
         String labelColumn = link.labelColumn();
@@ -346,6 +352,12 @@ public final class AppDataTableBindingRules {
             checkColumnName(tableName, columnName);
 
             ColumnType columnType = entry.getValue();
+
+            if (columnType == ColumnType.FILE) {
+                throw newInvalidException(
+                    "Column '%s' of data table '%s' is a file column that an app cannot use".formatted(
+                        columnName, tableName));
+            }
 
             columnSpecs.add(
                 new ColumnSpec(columnName, columnType, columnType == ColumnType.LINK ? UNRESOLVED_LINK_SPEC : null));

@@ -661,6 +661,7 @@ public final class DataTableUtils {
             case DATE_TIME -> LocalDateTime.now();
             case BOOLEAN -> false;
             case LINK -> 1L;
+            case FILE -> Map.of(ID, 1L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true);
         };
     }
 
@@ -691,6 +692,8 @@ public final class DataTableUtils {
             case DATE_TIME -> dateTime(name);
             case BOOLEAN -> bool(name);
             case LINK -> integer(name).description("Target row id, or {\"externalId\": \"...\"}");
+            case FILE -> object(name)
+                .properties(integer(ID), string("name"), integer("size"), string("type"), bool("isPicture"));
         };
     }
 

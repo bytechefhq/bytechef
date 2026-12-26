@@ -18,10 +18,12 @@ package com.bytechef.platform.data.table.configuration.service;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileColumn;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
@@ -31,8 +33,10 @@ import com.bytechef.platform.data.table.domain.DataTableNames;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.DatabaseMetaData;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,9 +47,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,15 +63,20 @@ import org.springframework.util.Assert;
 @Service
 public class DataTableServiceImpl implements DataTableService {
 
+    private final DataTableFileColumnRepository dataTableFileColumnRepository;
+    private final DataTableFileService dataTableFileService;
     private final DataTableLinkColumnRepository dataTableLinkColumnRepository;
     private final DataTableRepository dataTableRepository;
     private final JdbcTemplate jdbcTemplate;
 
     @SuppressFBWarnings("EI")
     public DataTableServiceImpl(
+        DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
         DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
         JdbcTemplate jdbcTemplate) {
 
+        this.dataTableFileColumnRepository = dataTableFileColumnRepository;
+        this.dataTableFileService = dataTableFileService;
         this.dataTableLinkColumnRepository = dataTableLinkColumnRepository;
         this.dataTableRepository = dataTableRepository;
         this.jdbcTemplate = jdbcTemplate;
@@ -78,6 +89,7 @@ public class DataTableServiceImpl implements DataTableService {
         Assert.notNull(columnSpec, "column must not be null");
 
         validateColumnName(columnSpec.name());
+        validateColumnTypeAvailable(columnSpec);
 
         DataTable dataTable = getDataTable(dataTableId);
 
@@ -142,10 +154,12 @@ public class DataTableServiceImpl implements DataTableService {
                 DataTableErrorType.COLUMN_NOT_FOUND);
         }
 
-        if (currentColumnType == ColumnType.LINK || columnType == ColumnType.LINK) {
-            throw new IllegalArgumentException(
-                "Changing the type of column '" + columnName + "' from " + currentColumnType + " to " + columnType +
-                    " is not supported for LINK columns");
+        for (ColumnType fixedColumnType : List.of(ColumnType.LINK, ColumnType.FILE)) {
+            if (currentColumnType == fixedColumnType || columnType == fixedColumnType) {
+                throw new IllegalArgumentException(
+                    "Changing the type of column '" + columnName + "' from " + currentColumnType + " to " + columnType +
+                        " is not supported for " + fixedColumnType + " columns");
+            }
         }
 
         if (currentColumnType == columnType) {
@@ -221,6 +235,7 @@ public class DataTableServiceImpl implements DataTableService {
 
         for (ColumnSpec columnSpec : columnSpecs) {
             validateColumnName(columnSpec.name());
+            validateColumnTypeAvailable(columnSpec);
         }
 
         DataTable dataTable = fetchDataTable(workspaceId, normalizedName)
@@ -265,6 +280,10 @@ public class DataTableServiceImpl implements DataTableService {
 
         dataTableLinkColumnRepository.deleteAll(
             dataTableLinkColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+        dataTableFileColumnRepository.deleteAll(
+            dataTableFileColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+
+        dataTableFileService.markTableDeleted(dataTableId, environmentId);
 
         if (!hasAnyPhysicalTable(dataTableId)) {
             dataTableRepository.deleteById(dataTableId);
@@ -307,7 +326,9 @@ public class DataTableServiceImpl implements DataTableService {
         }
 
         for (ColumnSpec columnSpec : columnSpecs) {
-            copiedColumnNames.add(columnSpec.name());
+            if (columnSpec.type() != ColumnType.FILE) {
+                copiedColumnNames.add(columnSpec.name());
+            }
         }
 
         if (!copiedColumnNames.isEmpty()) {
@@ -359,12 +380,16 @@ public class DataTableServiceImpl implements DataTableService {
             return List.of();
         }
 
-        Map<Long, List<DataTableLinkColumn>> linkColumnsMap = getLinkColumns(dataTableIds, environmentId).stream()
-            .collect(Collectors.groupingBy(DataTableLinkColumn::getDataTableId));
         Map<String, List<ColumnSpec>> columnSpecsMap = listTableColumns(
             dataTableIds.stream()
                 .map(dataTableId -> DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId))
                 .toList());
+        Map<Long, List<DataTableFileColumn>> fileColumnsMap =
+            dataTableFileColumnRepository.findAllByDataTableIdInAndEnvironmentId(dataTableIds, environmentId)
+                .stream()
+                .collect(Collectors.groupingBy(DataTableFileColumn::getDataTableId));
+        Map<Long, List<DataTableLinkColumn>> linkColumnsMap = getLinkColumns(dataTableIds, environmentId).stream()
+            .collect(Collectors.groupingBy(DataTableLinkColumn::getDataTableId));
 
         String sql = "SELECT id, name, workspace_id, description, last_modified_date FROM data_table WHERE id IN (" +
             getPlaceholders(dataTableIds) + ")";
@@ -380,6 +405,7 @@ public class DataTableServiceImpl implements DataTableService {
                     DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId));
 
                 if (columnSpecs != null) {
+                    List<DataTableFileColumn> fileColumns = fileColumnsMap.getOrDefault(dataTableId, List.of());
                     List<DataTableLinkColumn> linkColumns = linkColumnsMap.getOrDefault(dataTableId, List.of());
                     Timestamp lastModifiedDate = resultSet.getTimestamp("last_modified_date");
 
@@ -387,7 +413,8 @@ public class DataTableServiceImpl implements DataTableService {
                         new DataTableInfo(
                             dataTableId, resultSet.getString("name"), resultSet.getObject("workspace_id", Long.class),
                             resultSet.getString("description"),
-                            toUserColumns(overlayLinkColumns(columnSpecs, linkColumns)),
+                            toUserColumns(
+                                overlayFileColumns(overlayLinkColumns(columnSpecs, linkColumns), fileColumns)),
                             lastModifiedDate.toInstant()));
                 }
             },
@@ -480,6 +507,14 @@ public class DataTableServiceImpl implements DataTableService {
 
         jdbcTemplate.execute(sql);
 
+        Optional<DataTableFileColumn> fileColumnOptional = findFileColumn(dataTableId, environmentId, columnName);
+
+        if (fileColumnOptional.isPresent()) {
+            dataTableFileColumnRepository.delete(fileColumnOptional.get());
+
+            dataTableFileService.markColumnDeleted(dataTableId, environmentId, columnName);
+        }
+
         linkColumnOptional.ifPresent(dataTableLinkColumnRepository::delete);
 
         updateDisplayColumns(dataTableId, environmentId, columnName, null);
@@ -525,6 +560,19 @@ public class DataTableServiceImpl implements DataTableService {
             dataTableLinkColumnRepository.save(dataTableLinkColumn);
         }
 
+        Optional<DataTableFileColumn> fileColumnOptional = findFileColumn(
+            dataTableId, environmentId, fromColumnName);
+
+        if (fileColumnOptional.isPresent()) {
+            DataTableFileColumn dataTableFileColumn = fileColumnOptional.get();
+
+            dataTableFileColumn.setColumnName(toColumnName.toLowerCase(Locale.ROOT));
+
+            dataTableFileColumnRepository.save(dataTableFileColumn);
+
+            dataTableFileService.renameColumn(dataTableId, environmentId, fromColumnName, toColumnName);
+        }
+
         updateDisplayColumns(dataTableId, environmentId, fromColumnName, toColumnName.toLowerCase(Locale.ROOT));
     }
 
@@ -563,6 +611,11 @@ public class DataTableServiceImpl implements DataTableService {
             "Data table '" + name + "' already exists in this workspace", DataTableErrorType.DATA_TABLE_ALREADY_EXISTS);
     }
 
+    private Optional<DataTableFileColumn> findFileColumn(long dataTableId, long environmentId, String columnName) {
+        return dataTableFileColumnRepository.findByDataTableIdAndEnvironmentIdAndColumnName(
+            dataTableId, environmentId, columnName.toLowerCase(Locale.ROOT));
+    }
+
     private static String getCastExpression(ColumnType fromColumnType, ColumnType toColumnType, String column) {
         if (ColumnTypeConversion.of(fromColumnType, toColumnType) == ColumnTypeConversion.UNSUPPORTED) {
             throw new IllegalArgumentException(
@@ -592,7 +645,7 @@ public class DataTableServiceImpl implements DataTableService {
             case BOOLEAN -> "boolean";
             case DATE -> "date";
             case DATE_TIME -> "timestamp";
-            case LINK -> throw new IllegalArgumentException("A column cannot be cast to " + columnType);
+            case LINK, FILE -> throw new IllegalArgumentException("A column cannot be cast to " + columnType);
         };
     }
 
@@ -679,7 +732,36 @@ public class DataTableServiceImpl implements DataTableService {
                 addLinkConstraints(
                     physicalName, saveLinkColumn(dataTableId, environmentId, columnSpec.name(), linkSpec));
             }
+
+            if (columnSpec.type() == ColumnType.FILE) {
+                addFileIndex(physicalName, saveFileColumn(dataTableId, environmentId, columnSpec.name()));
+            }
         }
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private void addFileIndex(String physicalName, DataTableFileColumn dataTableFileColumn) {
+        String column = escapeIdentifier(dataTableFileColumn.getColumnName());
+
+        jdbcTemplate.execute(
+            "CREATE UNIQUE INDEX " + escapeIdentifier("uk_dt_file_" + dataTableFileColumn.getId()) + " ON " +
+                escapeIdentifier(physicalName) + " (" + column + ")" +
+                (isPartialIndexSupported() ? " WHERE " + column + " IS NOT NULL" : ""));
+    }
+
+    private boolean isPartialIndexSupported() {
+        String databaseProductName = jdbcTemplate.execute((ConnectionCallback<String>) connection -> {
+            DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+            return databaseMetaData.getDatabaseProductName();
+        });
+
+        return !"H2".equalsIgnoreCase(databaseProductName);
+    }
+
+    private DataTableFileColumn saveFileColumn(long dataTableId, long environmentId, String columnName) {
+        return dataTableFileColumnRepository.save(
+            new DataTableFileColumn(dataTableId, environmentId, columnName.toLowerCase(Locale.ROOT)));
     }
 
     private DataTableLinkColumn saveLinkColumn(
@@ -780,6 +862,13 @@ public class DataTableServiceImpl implements DataTableService {
                         "' is a link column and cannot be displayed",
                     DataTableErrorType.LINK_DISPLAY_COLUMN_INVALID);
             }
+
+            if (displayColumnSpec.type() == ColumnType.FILE) {
+                throw new DataTableException(
+                    "Display column '" + displayColumnName + "' on table '" + targetDataTable.getName() +
+                        "' is a file column and cannot be displayed",
+                    DataTableErrorType.LINK_DISPLAY_COLUMN_INVALID);
+            }
         }
     }
 
@@ -874,9 +963,37 @@ public class DataTableServiceImpl implements DataTableService {
         List<ColumnSpec> columnSpecs =
             listColumns(DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId));
 
-        return overlayLinkColumns(
+        List<ColumnSpec> overlaidColumnSpecs = overlayLinkColumns(
             columnSpecs,
             dataTableLinkColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+
+        return overlayFileColumns(
+            overlaidColumnSpecs,
+            dataTableFileColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+    }
+
+    private static List<ColumnSpec> overlayFileColumns(
+        List<ColumnSpec> columnSpecs, List<DataTableFileColumn> dataTableFileColumns) {
+
+        if (dataTableFileColumns.isEmpty()) {
+            return columnSpecs;
+        }
+
+        Set<String> fileColumnNames = dataTableFileColumns.stream()
+            .map(DataTableFileColumn::getColumnName)
+            .collect(Collectors.toSet());
+
+        List<ColumnSpec> overlaidColumnSpecs = new ArrayList<>();
+
+        for (ColumnSpec columnSpec : columnSpecs) {
+            if (fileColumnNames.contains(columnSpec.name()) && columnSpec.type() == ColumnType.INTEGER) {
+                overlaidColumnSpecs.add(new ColumnSpec(columnSpec.name(), ColumnType.FILE));
+            } else {
+                overlaidColumnSpecs.add(columnSpec);
+            }
+        }
+
+        return overlaidColumnSpecs;
     }
 
     private static List<ColumnSpec> overlayLinkColumns(
@@ -980,7 +1097,7 @@ public class DataTableServiceImpl implements DataTableService {
             case DATE -> "DATE";
             case DATE_TIME -> "TIMESTAMP";
             case BOOLEAN -> "BOOLEAN";
-            case LINK -> "BIGINT";
+            case LINK, FILE -> "BIGINT";
         };
     }
 
@@ -995,6 +1112,13 @@ public class DataTableServiceImpl implements DataTableService {
         if (ReservedColumns.isReserved(columnName)) {
             throw new DataTableException(
                 "Column name '" + columnName + "' is reserved", DataTableErrorType.COLUMN_NAME_INVALID);
+        }
+    }
+
+    private static void validateColumnTypeAvailable(ColumnSpec columnSpec) {
+        if (columnSpec.type() == ColumnType.FILE) {
+            throw new IllegalArgumentException(
+                "Column '" + columnSpec.name() + "': file columns are not available yet");
         }
     }
 }

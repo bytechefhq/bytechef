@@ -252,6 +252,19 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
+    void testFileColumnIsRefused() {
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(
+                Map.of(
+                    "mine",
+                    new TableNeed(
+                        "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
+                        Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()))),
+            "'photo'");
+        assertLinkInvalid(newLinkNeed("photo", ColumnType.FILE), "'photo'");
+    }
+
+    @Test
     void testSavedNeedsKeepLinksAndNormalizeTheirTableNames() {
         Map<String, TableNeed> normalizedNeeds = AppDataTableBindingRules.normalizeNeeds(
             Map.of(

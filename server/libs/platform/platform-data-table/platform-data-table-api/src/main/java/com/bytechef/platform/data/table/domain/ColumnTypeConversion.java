@@ -30,7 +30,7 @@ public enum ColumnTypeConversion {
             return LOSSLESS;
         }
 
-        if (fromColumnType == ColumnType.LINK) {
+        if (fromColumnType == ColumnType.LINK || fromColumnType == ColumnType.FILE) {
             return UNSUPPORTED;
         }
 
@@ -59,7 +59,7 @@ public enum ColumnTypeConversion {
                 case DATE -> LOSSLESS;
                 default -> UNSUPPORTED;
             };
-            case LINK -> UNSUPPORTED;
+            case LINK, FILE -> UNSUPPORTED;
         };
     }
 }
