@@ -69,6 +69,14 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
     @Query("SELECT id FROM data_table_file WHERE upload_id = :uploadId")
     long findIdByUploadId(@Param("uploadId") String uploadId);
 
+    @Query("""
+        SELECT id FROM data_table_file
+        WHERE state = :state AND uploaded_by = :uploadedBy AND app_instance_id = :appInstanceId
+        ORDER BY id
+        """)
+    List<Long> findIdsByUploadedByAndAppInstanceId(
+        @Param("uploadedBy") long uploadedBy, @Param("appInstanceId") long appInstanceId, @Param("state") int state);
+
     @Query(
         value = """
             SELECT storage_name, storage_url FROM data_table_file
@@ -115,6 +123,20 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
         SELECT CAST(COALESCE(SUM(data_table_file.size_bytes), 0) AS BIGINT)
         FROM data_table_file
         JOIN data_table ON data_table.id = data_table_file.data_table_id
+        JOIN data_table target_data_table ON target_data_table.id = :dataTableId
+        WHERE data_table_file.id IN (:ids)
+        AND data_table_file.environment_id = :environmentId
+        AND data_table_file.state = :state
+        AND data_table.workspace_id IS NOT DISTINCT FROM target_data_table.workspace_id
+        """)
+    long sumSizeBytesByIdsInWorkspaceOf(
+        @Param("dataTableId") long dataTableId, @Param("environmentId") long environmentId,
+        @Param("ids") Collection<Long> ids, @Param("state") int state);
+
+    @Query("""
+        SELECT CAST(COALESCE(SUM(data_table_file.size_bytes), 0) AS BIGINT)
+        FROM data_table_file
+        JOIN data_table ON data_table.id = data_table_file.data_table_id
         WHERE data_table.workspace_id = :workspaceId
         AND data_table_file.environment_id = :environmentId
         AND data_table_file.state IN (:states)
@@ -142,6 +164,14 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
         """)
     List<Long> lockUnlockedIdsByCreatedDateBefore(
         @Param("createdBefore") Instant createdBefore, @Param("state") int state);
+
+    @Query("""
+        SELECT id FROM data_table_file
+        WHERE id IN (:ids) AND state = :state
+        ORDER BY id
+        FOR UPDATE SKIP LOCKED
+        """)
+    List<Long> lockUnlockedIdsByIds(@Param("ids") Collection<Long> ids, @Param("state") int state);
 
     @Modifying
     @Query("""
