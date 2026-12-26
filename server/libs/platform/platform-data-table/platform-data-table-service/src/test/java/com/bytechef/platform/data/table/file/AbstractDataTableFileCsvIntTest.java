@@ -90,6 +90,7 @@ abstract class AbstractDataTableFileCsvIntTest {
         dataTableRowService.insertRow(productsId, Map.of("title", "Pear"), ENVIRONMENT_ID);
         insertRow("6\", red", "a, \"b\".jpg");
         insertRow("=1+1", "=1+1.jpg");
+        insertRow("Fig", "first\nsecond.jpg");
 
         assertThat(dataTableRowService.exportCsv(productsId, ENVIRONMENT_ID)).isEqualToNormalizingNewlines(
             """
@@ -98,12 +99,15 @@ abstract class AbstractDataTableFileCsvIntTest {
                 ,Pear,
                 ,"6"", red","a, ""b"".jpg"
                 ,=1+1,=1+1.jpg
+                ,Fig,"first
+                second.jpg"
                 """);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "title,photo\nFig,photo.jpg\n", "title,photo\nFig,\n", "title,PHOTO\n", "photo\nphoto.jpg\n"
+        "title,photo\nFig,photo.jpg\n", "title,photo\nFig,\n", "title,PHOTO\n", "photo\nphoto.jpg\n",
+        "title, photo \nFig,photo.jpg\n", "\"title\",\"photo\"\nFig,photo.jpg\n"
     })
     void testImportRefusesFileColumn(String csv) {
         insertRow("Plum", "photo.jpg");

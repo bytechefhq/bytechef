@@ -19,26 +19,38 @@ package com.bytechef.automation.data.table.configuration.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.data.table.config.AutomationDataTableIntTestConfiguration;
 import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOption;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
+import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.NewRow;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -70,6 +82,12 @@ class WorkspaceDataTableFacadeIntTest {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    @Autowired
+    private DataTableFileFacade dataTableFileFacade;
+
+    @Autowired
+    private DataTableFileStorage dataTableFileStorage;
 
     @Autowired
     private DataTableRowService dataTableRowService;
@@ -528,6 +546,49 @@ class WorkspaceDataTableFacadeIntTest {
         assertThatThrownBy(
             () -> workspaceDataTableFacade.getLinkOptions(dataTableId, "title", null, 20, DEV_ENVIRONMENT_ID))
                 .isInstanceOf(DataTableException.class);
+    }
+
+    @Test
+    void testFileCellTakesNoOtherFile() {
+        long dataTableId = workspaceDataTableFacade.createTable(
+            "products", null,
+            List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
+            WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        when(dataTableFileStorage.storeFile(anyString(), any())).thenReturn(new FileEntry("photo.jpg", "url"));
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(dataTableId, DEV_ENVIRONMENT_ID, "photo", "photo.jpg", "image/jpeg", true, 7, 9),
+            new byte[] {
+                1
+            });
+
+        DataTableRow dataTableRow = workspaceDataTableFacade.insertRow(
+            dataTableId,
+            Map.of("title", "Plum", "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
+            DEV_ENVIRONMENT_ID);
+
+        String message = "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
+
+        Map<?, ?> fileValue = (Map<?, ?>) dataTableRow.values()
+            .get("photo");
+
+        long otherFileId = (Long) fileValue.get("id") + 1;
+
+        assertThatThrownBy(
+            () -> workspaceDataTableFacade.updateRow(
+                dataTableId, dataTableRow.id(), Map.of("photo", otherFileId), DEV_ENVIRONMENT_ID))
+                    .isInstanceOf(DataTableColumnException.class)
+                    .hasMessage(message);
+        assertThatThrownBy(
+            () -> workspaceDataTableFacade.insertRows(
+                dataTableId, List.of(new NewRow(Map.of("title", "Fig", "photo", otherFileId), null)),
+                CreateStrategy.INSERT, DEV_ENVIRONMENT_ID))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Record 1: " + message + "; no record was inserted");
+
+        assertThat(workspaceDataTableFacade.listRows(dataTableId, 10, 0, DEV_ENVIRONMENT_ID))
+            .containsExactly(dataTableRow);
     }
 
     private void limitStorageToLiveBytesPlus(long headroomBytes) {
