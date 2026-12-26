@@ -690,7 +690,7 @@ deployment.
   `server-app`'s `application-bytechef.yml` does), `messageEventExecutor` (Spring-event→broker
   bridge, unbounded), `testRunExecutor` (one thread per streamed editor or Playground test run, waiting for the run to
   end; unbounded), `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
-  notification webhooks, Slack; unbounded) and `discordGatewayExecutor` (reading the bot list, connecting Discord bots
+  notification webhooks, Slack; and removing files of data tables; unbounded) and `discordGatewayExecutor` (reading the bot list, connecting Discord bots
   and starting runs from their messages; unbounded). The sync lane is a bulkhead, not extra capacity:
   without it a burst of scheduled runs saturates the worker lane and an interactive caller blocks on a permit while
   holding a request thread. The app lane is the same bulkhead one step further: apps are external, machine-driven
