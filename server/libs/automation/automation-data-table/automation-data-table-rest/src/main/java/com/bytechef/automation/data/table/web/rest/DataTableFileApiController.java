@@ -19,21 +19,26 @@ package com.bytechef.automation.data.table.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
-import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.domain.DataTableFileReader;
+import com.bytechef.platform.data.table.exception.DataTableFileReadLimitExceededException;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiter;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
+import com.bytechef.platform.data.table.file.util.DataTableFileHttpHeaders;
+import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.InvalidMediaTypeException;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,38 +53,54 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnCoordinator
 public class DataTableFileApiController {
 
-    private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
-    private static final String CROSS_ORIGIN_RESOURCE_POLICY = "Cross-Origin-Resource-Policy";
-    private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final Logger log = LoggerFactory.getLogger(DataTableFileApiController.class);
 
+    private final DataTableFileContentWriter dataTableFileContentWriter;
+    private final DataTableFileReadLimiter dataTableFileReadLimiter;
     private final WorkspaceDataTableFacade workspaceDataTableFacade;
 
     @SuppressFBWarnings("EI")
-    public DataTableFileApiController(WorkspaceDataTableFacade workspaceDataTableFacade) {
+    public DataTableFileApiController(
+        DataTableFileContentWriter dataTableFileContentWriter, DataTableFileReadLimiter dataTableFileReadLimiter,
+        WorkspaceDataTableFacade workspaceDataTableFacade) {
+
+        this.dataTableFileContentWriter = dataTableFileContentWriter;
+        this.dataTableFileReadLimiter = dataTableFileReadLimiter;
         this.workspaceDataTableFacade = workspaceDataTableFacade;
     }
 
     @GetMapping("/{id}/rows/{rowId}/files/{columnName}/content")
-    public ResponseEntity<byte[]> getFile(
+    public void getFile(
         @PathVariable long id, @PathVariable long rowId, @PathVariable String columnName,
-        @RequestParam long environmentId) {
+        @RequestParam long environmentId, HttpServletResponse httpServletResponse) throws IOException {
 
-        DataTableFileContent dataTableFileContent = getFileContent(id, rowId, columnName, environmentId);
+        DataTableFileReader dataTableFileReader = new DataTableFileReader(
+            TenantContext.getCurrentTenantId(), SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null),
+            null);
 
-        DataTableFileInfo dataTableFileInfo = dataTableFileContent.file();
+        try {
+            dataTableFileReadLimiter.read(
+                dataTableFileReader,
+                () -> {
+                    sendFile(getFileContent(id, rowId, columnName, environmentId), httpServletResponse);
 
-        ContentDisposition contentDisposition = ContentDisposition.attachment()
-            .filename(dataTableFileInfo.name(), StandardCharsets.UTF_8)
-            .build();
+                    return null;
+                });
+        } catch (DataTableFileReadLimitExceededException exception) {
+            throw toErrorResponseException(exception);
+        } catch (UncheckedIOException uncheckedIOException) {
+            throw uncheckedIOException.getCause();
+        }
+    }
 
-        return ResponseEntity.ok()
-            .cacheControl(CacheControl.noStore())
-            .contentType(toMediaType(dataTableFileInfo.mimeType()))
-            .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
-            .header(CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox")
-            .header(CROSS_ORIGIN_RESOURCE_POLICY, "same-origin")
-            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-            .body(dataTableFileContent.content());
+    @ExceptionHandler(IOException.class)
+    public void handleIOException(IOException ioException) throws IOException {
+        Class<?> exceptionClass = ioException.getClass();
+
+        log.debug("A file of a data table was not sent completely: {}", exceptionClass.getName());
+
+        throw ioException;
     }
 
     private DataTableFileContent getFileContent(long id, long rowId, String columnName, long environmentId) {
@@ -91,33 +112,42 @@ public class DataTableFileApiController {
             }
 
             throw new ErrorResponseException(
-                HttpStatus.INTERNAL_SERVER_ERROR, toProblemDetail(dataTableException), null);
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                toProblemDetail(HttpStatus.INTERNAL_SERVER_ERROR, dataTableException), null);
         }
     }
 
-    private static MediaType toMediaType(String mimeType) {
+    private void sendFile(DataTableFileContent dataTableFileContent, HttpServletResponse httpServletResponse) {
+        HttpHeaders httpHeaders = DataTableFileHttpHeaders.of(dataTableFileContent.file());
+
+        httpHeaders.forEach(
+            (name, values) -> values.forEach(value -> httpServletResponse.addHeader(name, value)));
+
         try {
-            MediaType mediaType = MediaType.parseMediaType(mimeType);
-
-            if (!mediaType.isConcrete()) {
-                return MediaType.APPLICATION_OCTET_STREAM;
-            }
-
-            Charset charset = mediaType.getCharset();
-
-            if (charset == null) {
-                return new MediaType(mediaType.getType(), mediaType.getSubtype());
-            }
-
-            return new MediaType(mediaType.getType(), mediaType.getSubtype(), charset);
-        } catch (InvalidMediaTypeException invalidMediaTypeException) {
-            return MediaType.APPLICATION_OCTET_STREAM;
+            dataTableFileContentWriter.write(
+                dataTableFileContent.content(), httpServletResponse.getOutputStream());
+        } catch (IOException ioException) {
+            throw new UncheckedIOException(ioException);
         }
     }
 
-    private static ProblemDetail toProblemDetail(DataTableException dataTableException) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.INTERNAL_SERVER_ERROR, dataTableException.getMessage());
+    private static ErrorResponseException toErrorResponseException(
+        DataTableFileReadLimitExceededException dataTableFileReadLimitExceededException) {
+
+        ErrorResponseException errorResponseException = new ErrorResponseException(
+            HttpStatus.TOO_MANY_REQUESTS,
+            toProblemDetail(HttpStatus.TOO_MANY_REQUESTS, dataTableFileReadLimitExceededException), null);
+
+        HttpHeaders httpHeaders = errorResponseException.getHeaders();
+
+        httpHeaders.set(
+            HttpHeaders.RETRY_AFTER, String.valueOf(dataTableFileReadLimitExceededException.getRetryAfterSeconds()));
+
+        return errorResponseException;
+    }
+
+    private static ProblemDetail toProblemDetail(HttpStatus httpStatus, DataTableException dataTableException) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(httpStatus, dataTableException.getMessage());
 
         Class<?> entityClass = dataTableException.getEntityClass();
 

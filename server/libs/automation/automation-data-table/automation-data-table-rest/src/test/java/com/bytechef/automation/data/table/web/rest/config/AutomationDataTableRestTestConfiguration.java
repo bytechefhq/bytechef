@@ -16,8 +16,11 @@
 
 package com.bytechef.automation.data.table.web.rest.config;
 
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiterImpl;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -28,6 +31,23 @@ import org.springframework.context.annotation.Import;
 @ComponentScan(basePackages = "com.bytechef.automation.data.table.web.rest")
 @Configuration
 @EnableAutoConfiguration
-@Import(GlobalResponseEntityExceptionHandler.class)
+@Import({
+    DataTableFileReadLimiterImpl.class, GlobalResponseEntityExceptionHandler.class
+})
 public class AutomationDataTableRestTestConfiguration {
+
+    @Bean
+    DataTableFileContentWriter dataTableFileContentWriter(TestClock testClock) {
+        return new DataTableFileContentWriter(testClock);
+    }
+
+    @Bean
+    ResponseStreamFilter responseStreamFilter() {
+        return new ResponseStreamFilter();
+    }
+
+    @Bean
+    TestClock testClock() {
+        return new TestClock();
+    }
 }

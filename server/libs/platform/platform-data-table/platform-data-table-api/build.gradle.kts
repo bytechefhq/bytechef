@@ -1,4 +1,5 @@
 dependencies {
+    api("org.springframework:spring-web")
     api("org.springframework.data:spring-data-commons")
     api(project(":server:libs:core:exception:exception-api"))
     api(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
