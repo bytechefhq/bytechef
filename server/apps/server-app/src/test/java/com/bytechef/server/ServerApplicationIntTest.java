@@ -19,6 +19,9 @@ package com.bytechef.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.ai.copilot.config.CopilotConfiguration;
 import com.bytechef.ai.copilot.config.CopilotPgVectorConfiguration;
@@ -36,6 +39,7 @@ import com.bytechef.automation.assetfile.web.rest.AssetFilePublicDownloadControl
 import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
+import com.bytechef.automation.data.table.web.rest.DataTableFileApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
 import com.bytechef.automation.task.domain.ApprovalTask;
@@ -78,6 +82,7 @@ import com.bytechef.platform.webhook.web.rest.WebhookTriggerController;
 import com.bytechef.platform.webhook.web.websocket.WebhookWebSocketConfiguration;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import jakarta.servlet.Filter;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -104,6 +109,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -112,6 +118,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerExecutionChain;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.springframework.web.util.ServletRequestPathUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -335,6 +348,30 @@ class ServerApplicationIntTest {
             assertThat(tableExists(databaseMetaData, "batch_job_execution")).isTrue();
             assertThat(tableExists(databaseMetaData, "batch_step_execution")).isTrue();
         }
+    }
+
+    @Test
+    void testFileOfADataTableRowNeedsASignedInPerson() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) applicationContext)
+            .addFilters(applicationContext.getBean("springSecurityFilterChain", Filter.class))
+            .build();
+
+        MockHttpServletRequest mockHttpServletRequest = new MockHttpServletRequest(
+            "GET", "/api/automation/internal/data-tables/1/rows/1/files/photo");
+
+        ServletRequestPathUtils.parseAndCache(mockHttpServletRequest);
+
+        HandlerExecutionChain handlerExecutionChain = applicationContext.getBean(
+            "requestMappingHandlerMapping", RequestMappingHandlerMapping.class)
+            .getHandler(mockHttpServletRequest);
+
+        assertThat(handlerExecutionChain).isNotNull();
+        assertThat(((HandlerMethod) handlerExecutionChain.getHandler()).getBeanType())
+            .isEqualTo(DataTableFileApiController.class);
+
+        mockMvc.perform(get("/api/automation/internal/data-tables/1/rows/1/files/photo?environmentId=0"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().string(""));
     }
 
     private static long createApprovalTask(ApprovalTaskService approvalTaskService, ApprovalTask.Status status) {
