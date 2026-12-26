@@ -199,6 +199,33 @@ public class AwsFileStorageServiceImpl implements AwsFileStorageService {
     }
 
     @Override
+    public boolean isStoredIn(String directory, FileEntry fileEntry) {
+        String urlPrefix = URL_PREFIX + bucketName + "/";
+        String url = fileEntry.getUrl();
+
+        if (!url.startsWith(urlPrefix) || url.contains("/../")) {
+            return false;
+        }
+
+        String key = url.substring(urlPrefix.length());
+        String directoryPrefix = StringUtils.stripEnd(combinePaths(directory, null), "/") + "/";
+
+        if (key.startsWith(directoryPrefix)) {
+            return true;
+        }
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        if (!currentTenantId.equals(TenantContext.DEFAULT_TENANT_ID)) {
+            return false;
+        }
+
+        String tenantRelativeKey = StringUtils.substringAfter(key, "/");
+
+        return tenantRelativeKey.startsWith(directoryPrefix.substring(currentTenantId.length() + 1));
+    }
+
+    @Override
     public FileEntry storeFileContent(String directory, String filename, byte[] data) throws FileStorageException {
         return doStoreFileContent(directory, filename, data, false);
     }

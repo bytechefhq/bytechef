@@ -367,6 +367,47 @@ class AwsFileStorageIntTest {
     }
 
     @Test
+    void isStoredInAcceptsAFileOfTheDirectoryOnly() {
+        FileEntry fileEntry = storageService.storeFileContent("StoredIn/temp", KEY, DATA, true);
+
+        assertThat(storageService.isStoredIn("StoredIn/temp", fileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("StoredIn", fileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("StoredIn/other", fileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("StoredIn/tem", fileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("temp", fileEntry)).isFalse();
+    }
+
+    @Test
+    void isStoredInRejectsAnotherBucketAndAParentDirectorySegment() {
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "s3://other/public/temp/" + KEY))).isFalse();
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "file:/temp/" + KEY))).isFalse();
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "s3://" + BUCKET_NAME + "/temp"))).isFalse();
+        assertThat(
+            storageService.isStoredIn(
+                "temp", new FileEntry(KEY, "s3://" + BUCKET_NAME + "/public/temp/../asset_files/" + KEY))).isFalse();
+    }
+
+    @Test
+    void isStoredInChecksTheTenantWhenOneIsSet() {
+        FileEntry tenantFileEntry = new FileEntry(KEY, "s3://" + BUCKET_NAME + "/tenant1/temp/" + KEY);
+
+        assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("asset_files", tenantFileEntry)).isFalse();
+
+        try {
+            TenantContext.setCurrentTenantId("tenant1");
+
+            assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isTrue();
+
+            TenantContext.setCurrentTenantId("tenant2");
+
+            assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isFalse();
+        } finally {
+            TenantContext.resetCurrentTenantId();
+        }
+    }
+
+    @Test
     void deletingPreviousVersionDoesNotDeleteReplacementWithGeneratedFilename() {
         FileEntry oldFileEntry = storageService.storeFileContent(DIR_PATH, KEY, DATA, true);
         FileEntry newFileEntry = storageService.storeFileContent(DIR_PATH, KEY, "Updated content", true);
