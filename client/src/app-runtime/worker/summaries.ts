@@ -24,6 +24,11 @@ interface SummaryAnswerI {
     timeZone: string;
 }
 
+export interface RememberedSummaryI {
+    isTruncated: boolean;
+    query: SummaryQueryI;
+}
+
 const FUNCTIONS: Record<string, SummaryFunctionType> = {
     average: 'AVERAGE',
     max: 'MAXIMUM',
@@ -38,6 +43,7 @@ const LIMIT_MESSAGE = 'limit must be a whole number from 1 to 500.';
 const MAXIMUM_GROUP_COLUMNS = 2;
 const MAXIMUM_LIMIT = 500;
 const MEASURE_FORMS = "'count' or {average | max | min | sum: column}";
+export const NOT_ALL_GROUPS_NOTE = 'Not all groups are shown';
 const SORT_MESSAGE = "sort takes {column, direction: 'asc' | 'desc'}, where column names a group column or a measure.";
 
 const UNITS: Record<string, SummaryUnitType> = {
@@ -50,6 +56,27 @@ const UNITS: Record<string, SummaryUnitType> = {
 
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const rowNotes = new WeakMap<object, string>();
+const summariesByGroups = new WeakMap<object, RememberedSummaryI>();
+
+export function findNote(rows: unknown[]): string | undefined {
+    const notes = new Set<string>();
+
+    for (const row of rows) {
+        const note = rowNotes.get(row as object);
+
+        if (note) {
+            notes.add(note);
+        }
+    }
+
+    return notes.size > 0 ? [...notes].join('. ') : undefined;
+}
+
+export function findSummary(groups: unknown[]): RememberedSummaryI | undefined {
+    return summariesByGroups.get(groups);
+}
+
 export async function loadSummary(key: string, options: SummaryOptionsI) {
     const query = toSummaryQuery(options, TIME_ZONE);
 
@@ -59,9 +86,13 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
         throw new Error(UNREADABLE_ANSWER_MESSAGE);
     }
 
-    const {groups, isTruncated, timeZone} = answer;
+    const {isTruncated, timeZone} = answer;
 
-    return {groups: groups.map(({keys, values}) => ({...keys, ...values})), isTruncated, timeZone};
+    const groups = answer.groups.map(({keys, values}) => ({...keys, ...values}));
+
+    rememberSummary(groups, query, isTruncated);
+
+    return {groups, isTruncated, timeZone};
 }
 
 export function refuseFunction(_: string, value: unknown) {
@@ -70,6 +101,22 @@ export function refuseFunction(_: string, value: unknown) {
     }
 
     return value;
+}
+
+export function rememberPartialRows(rows: unknown[], note: string) {
+    for (const row of rows) {
+        if (typeof row === 'object' && row !== null) {
+            rowNotes.set(row, note);
+        }
+    }
+}
+
+export function rememberSummary(groups: SummaryGroupType[], query: SummaryQueryI, isTruncated: boolean) {
+    summariesByGroups.set(groups, {isTruncated, query});
+
+    if (isTruncated) {
+        rememberPartialRows(groups, NOT_ALL_GROUPS_NOTE);
+    }
 }
 
 export function toSummaryQuery(

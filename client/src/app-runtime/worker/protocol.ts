@@ -63,6 +63,25 @@ export interface SummaryQueryI {
     timeZone?: string;
 }
 
+export type ChartTypeType = 'bar' | 'line' | 'pie';
+
+export interface ChartSeriesI {
+    color: number;
+    label: string;
+    values: (number | null)[];
+}
+
+export type ChartDescriptionType =
+    | {message: string; note?: string; title: string}
+    | {
+          categories: string[];
+          format: string;
+          note?: string;
+          series: ChartSeriesI[];
+          title: string;
+          type: ChartTypeType;
+      };
+
 export type RowIdType = number | string;
 
 export interface CallRequestI {

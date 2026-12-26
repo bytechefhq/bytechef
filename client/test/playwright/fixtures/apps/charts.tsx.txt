@@ -1,0 +1,121 @@
+import {useState} from 'react';
+import {Button, Card, Chart, Columns, Page, Row, Table, useSummary, useTable} from '@bytechef/app';
+
+const COUNT = [{key: 'total', label: 'Requests'}];
+
+const CUSTOMERS = [
+    {customer: '<b>Bold & Sons</b>', total: 40},
+    {customer: 'http://127.0.0.1:8892/customer', total: 25},
+    {customer: 'A customer with a name that is much longer than the room below its bar', total: 12},
+    {customer: '\u05d7\u05d1\u05e8\u05d4 \u05d1\u05e2\u05f4\u05de', total: 7},
+];
+
+const TABLE_COLUMNS = [
+    {key: 'team', title: 'Team'},
+    {key: 'chart', render: () => <CustomerChart title="Chart in a table cell" type="line" />, title: 'Customers'},
+];
+
+const TABLE_ROWS = [{id: 1, team: 'Sales'}];
+
+function CustomerChart({title, type}: {title: string; type: 'bar' | 'line' | 'pie'}) {
+    return <Chart data={CUSTOMERS} series={COUNT} title={title} type={type} x="customer" />;
+}
+
+export default function App() {
+    const [isHidden, setIsHidden] = useState(true);
+    const [message, setMessage] = useState('');
+
+    const requests = useTable('requests', {limit: 1});
+
+    const perMonth = useSummary('requests', {
+        groupBy: {column: 'requested', unit: 'month'},
+        measures: {cost: {sum: 'amount'}, total: 'count'},
+    });
+
+    const perDay = useSummary('requests', {
+        groupBy: {column: 'needed', unit: 'day'},
+        limit: 500,
+        measures: {total: 'count'},
+    });
+
+    const newest = useSummary('requests', {
+        groupBy: [{column: 'requested', unit: 'month'}, 'status'],
+        limit: 3,
+        measures: {total: 'count'},
+    });
+
+    async function addRequest() {
+        try {
+            await requests.insert({
+                amount: 5,
+                item: 'Added request',
+                needed: '2026-11-15',
+                requested: '2026-11-15T09:00:00Z',
+                status: 'open',
+            });
+
+            setMessage('The request was added');
+        } catch (insertError: any) {
+            setMessage(insertError.message);
+        }
+    }
+
+    return (
+        <Page
+            actions={
+                <>
+                    <Button onClick={() => setIsHidden(false)}>Show the costs</Button>
+
+                    <Button onClick={addRequest}>Add request</Button>
+                </>
+            }
+            title="Request charts"
+        >
+            <Chart series={COUNT} summary={perMonth} title="Requests per month" type="bar" x="requested" />
+
+            <div hidden={isHidden}>
+                <Chart
+                    format="EUR"
+                    series={[{key: 'cost', label: 'Cost'}]}
+                    summary={perMonth}
+                    title="Cost per month"
+                    type="line"
+                    x="requested"
+                />
+            </div>
+
+            <Chart series={COUNT} summary={perDay} title="Requests per day" type="bar" x="needed" />
+
+            <Chart
+                series={COUNT}
+                splitBy="status"
+                summary={newest}
+                title="Newest requests by status"
+                type="bar"
+                x="requested"
+            />
+
+            <Card title="Card">
+                <CustomerChart title="Chart in a card" type="pie" />
+            </Card>
+
+            <Row>
+                <CustomerChart title="Chart in a row" type="bar" />
+            </Row>
+
+            <Columns>
+                <CustomerChart title="Chart in columns" type="bar" />
+
+                <p>A text beside the chart</p>
+            </Columns>
+
+            <div style={{display: 'grid', gridTemplateColumns: '1fr'}}>
+                <CustomerChart title="Chart in a grid" type="line" />
+            </div>
+
+            <Table columns={TABLE_COLUMNS} rows={TABLE_ROWS} />
+
+            {message && <p>{message}</p>}
+        </Page>
+    );
+}

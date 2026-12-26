@@ -1,4 +1,4 @@
-const {apply, get, getOwnPropertyDescriptor} = Reflect;
+const {apply, construct, get, getOwnPropertyDescriptor} = Reflect;
 
 const FIELD_PROTOTYPES: Record<string, () => object> = {
     button: () => HTMLButtonElement.prototype,
@@ -10,6 +10,8 @@ const FIELD_PROTOTYPES: Record<string, () => object> = {
 const TEXT_FIELD_TAGS = ['input', 'textarea'];
 
 export function captureDomFunctions() {
+    const Observer = ResizeObserver;
+
     const fieldSelections = new Map(
         TEXT_FIELD_TAGS.map((tag) => {
             const prototype = FIELD_PROTOTYPES[tag]();
@@ -37,6 +39,11 @@ export function captureDomFunctions() {
         >(EventTarget.prototype, 'addEventListener'),
         checked: captureProperty<boolean>(HTMLInputElement.prototype, 'checked'),
         createElement: captureMethod<[tag: string], HTMLElement>(Document.prototype, 'createElement'),
+        createElementNS: captureMethod<[namespace: string, name: string], SVGElement>(
+            Document.prototype,
+            'createElementNS'
+        ),
+        createResizeObserver: (callback: () => void) => construct(Observer, [callback]) as ResizeObserver,
         createTextNode: captureMethod<[text: string], Text>(Document.prototype, 'createTextNode'),
         fieldSelections,
         fieldValues,
@@ -48,6 +55,7 @@ export function captureDomFunctions() {
         isConnected: captureProperty<boolean>(Node.prototype, 'isConnected'),
         matches: captureMethod<[selector: string], boolean>(Element.prototype, 'matches'),
         nextSibling: captureProperty<Node | null>(Node.prototype, 'nextSibling'),
+        observe: captureMethod<[target: Element]>(Observer.prototype, 'observe'),
         optionSelected: captureProperty<boolean>(HTMLOptionElement.prototype, 'selected'),
         optionValue: captureProperty<string>(HTMLOptionElement.prototype, 'value'),
         pageElement: document.documentElement,
@@ -62,6 +70,7 @@ export function captureDomFunctions() {
         setProperty: captureMethod<[name: string, value: string]>(CSSStyleDeclaration.prototype, 'setProperty'),
         style: captureProperty<CSSStyleDeclaration>(HTMLElement.prototype, 'style'),
         textData: captureProperty<string>(CharacterData.prototype, 'data'),
+        unobserve: captureMethod<[target: Element]>(Observer.prototype, 'unobserve'),
     };
 }
 

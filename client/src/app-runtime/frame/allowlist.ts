@@ -37,9 +37,9 @@ export const INPUT_TYPES = toSet(
 export const CLASS_TALLIES: ReadonlyMap<string, TallyType | undefined> = new Map<string, TallyType | undefined>([
     ...[
         ...toSet(
-            'app-active app-alert app-badge app-button app-card app-checkbox app-clickable app-columns app-danger ' +
-                'app-empty app-error app-field app-field-error app-ghost app-info app-link app-muted app-neutral app-page ' +
-                'app-primary app-row app-secondary app-stack app-stat app-success app-tabs app-warning'
+            'app-active app-alert app-badge app-button app-card app-chart app-checkbox app-clickable app-columns ' +
+                'app-danger app-empty app-error app-field app-field-error app-ghost app-info app-link app-muted ' +
+                'app-neutral app-page app-primary app-row app-secondary app-stack app-stat app-success app-tabs app-warning'
         ),
     ].map((className): [string, undefined] => [className, undefined]),
     ['app-backdrop', 'layers'],

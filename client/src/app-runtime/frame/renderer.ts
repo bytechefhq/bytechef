@@ -1,5 +1,5 @@
 import {WRONG_ADDRESS_MESSAGE, parseLinkAddress} from '../shared/linkAddress';
-import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
+import {type ChartDescriptionType, type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
 import {DATE_TYPES, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
 import {
     createAttributeCheck,
@@ -9,7 +9,10 @@ import {
     quoteName,
     translateAttributes,
 } from './attributes';
-import {type TallyType, createBudgets} from './budgets';
+import {type TallyType, createAllowance, createBudgets} from './budgets';
+import {getMarkCount, isDrawnChart} from './charts/chartLayout';
+import {type ChartI, createChart} from './charts/createChart';
+import {MAXIMUM_CHARACTERS, readChartDescription} from './charts/readChartDescription';
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
 import {getLayoutCost, getLayoutFactor} from './layoutCost';
@@ -35,21 +38,38 @@ const MAXIMUM_DEPTH = 64;
 const MAXIMUM_REPORT_LENGTH = 300;
 
 const CHARACTERS_PER_WORK = 10;
+const CHART_WORK = 500;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
 const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
 const FOCUS_GUARD_TIME = 500;
+const MARK_WORK = 10;
+const MARKS_PER_REDRAW = 50;
+const REDRAWN_MARKS = 20_000;
+const SENTENCE_WORK = 10;
+
+const CHART_TAG = 'chart';
+const PLAIN_TEXT_TAGS = ['select', 'option', 'textarea'];
+const TOO_MANY_CHARTS_MESSAGE = 'The app shows too many charts at once';
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
     const dom = captureDomFunctions();
 
-    const budgets = createBudgets((budget) => post({budget, kind: 'budgetExceeded', version: PROTOCOL_VERSION}));
+    const budgets = createBudgets((budget) => {
+        end();
+
+        post({budget, kind: 'budgetExceeded', version: PROTOCOL_VERSION});
+    });
     const fields = createFields(dom, (message) => report('attributes', message), budgets.work);
     const shouldReport = createReportFilter();
+    const takeRedrawnMarks = createAllowance(REDRAWN_MARKS, REDRAWN_MARKS);
 
+    const changedCharts = new Set<ElementNodeI>();
+    const charts = new Map<ChartI, ElementNodeI>();
     const domNodes = new WeakMap<Node, NodeType>();
     const nodes = new Map<number, NodeType>();
     const rootNode = createElementNode(0, root, 'div');
+    const waitingCharts = new Map<ElementNodeI, ChartDescriptionType>();
 
     const longTexts = createLongTexts(
         dom,
@@ -89,6 +109,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     let checkAttributes = createAttributeCheck(budgets.work);
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
+    let hasFreePlaces = false;
     let hasReported = false;
     let hasTextChanges = false;
     let scrolledNode: ElementNodeI | undefined;
@@ -136,6 +157,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (!budgets.isExceeded()) {
             showLongTexts();
             attempt('attributes', () => fields.write(acknowledgedSequence));
+            drawCharts();
             attempt('focus', moveFocus);
 
             dom.getBoundingClientRect(root);
@@ -182,10 +204,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         return true;
     }
 
-    function changeLayoutFactor(elementNode: ElementNodeI, layoutFactor: number) {
+    function changeOwnLayoutCost(
+        elementNode: ElementNodeI,
+        change: Partial<Pick<ElementNodeI, 'chartMarks' | 'layoutFactor'>>
+    ) {
         const previousCost = getLayoutCost(elementNode);
 
-        elementNode.layoutFactor = layoutFactor;
+        Object.assign(elementNode, change);
 
         const cost = getLayoutCost(elementNode);
 
@@ -228,6 +253,16 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
+    function createChartElement(nodeId: number) {
+        const elementNode = createElementNode(nodeId, dom.createElement(document, 'div'), CHART_TAG);
+
+        elementNode.chart = createChart(dom, elementNode.node, takesRedraw);
+
+        charts.set(elementNode.chart, elementNode);
+        nodes.set(nodeId, elementNode);
+        domNodes.set(elementNode.node, elementNode);
+    }
+
     function createElement(nodeId: unknown, tag: unknown) {
         checkNewId(nodeId);
 
@@ -236,6 +271,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (!budgets.work(CREATE_WORK) || !budgets.reserve('elements', 1)) {
+            return;
+        }
+
+        if (tag === CHART_TAG) {
+            createChartElement(nodeId);
+
             return;
         }
 
@@ -300,6 +341,44 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
+    function drawCharts() {
+        if (hasFreePlaces && budgets.work(waitingCharts.size)) {
+            for (const [elementNode, description] of waitingCharts) {
+                if (takeChartPlace(elementNode, description)) {
+                    showInChart(elementNode, description);
+                }
+            }
+
+            hasFreePlaces = false;
+        }
+
+        if ([...changedCharts].some((elementNode) => waitingCharts.has(elementNode))) {
+            report('attributes', `${TOO_MANY_CHARTS_MESSAGE}.`);
+        }
+
+        for (const elementNode of changedCharts) {
+            const {chart, chartMarks} = elementNode;
+
+            if (chart && budgets.work(chartMarks > 0 ? CHART_WORK + MARK_WORK * chartMarks : SENTENCE_WORK)) {
+                attempt('attributes', chart.draw);
+
+                takeTime();
+            }
+
+            if (budgets.isExceeded()) {
+                return;
+            }
+        }
+
+        changedCharts.clear();
+    }
+
+    function end() {
+        for (const chart of charts.keys()) {
+            chart.remove();
+        }
+    }
+
     function findElement(target: EventTarget | null) {
         let node = target instanceof Node ? target : null;
 
@@ -329,6 +408,14 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             releaseTallies(node);
 
             fields.forget(node);
+
+            if (node.chart) {
+                node.chart.remove();
+
+                changedCharts.delete(node);
+                charts.delete(node.chart);
+                waitingCharts.delete(node);
+            }
         } else {
             budgets.reserve('textNodes', -1);
         }
@@ -405,15 +492,24 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             throw new Error(`Elements can be at most ${MAXIMUM_DEPTH} deep.`);
         }
 
+        if (parent.chart) {
+            throw new Error('A chart cannot have children.');
+        }
+
         const option = findPart(parent, 'option');
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
+        const plainTextPart = PLAIN_TEXT_TAGS.find((tag) => findPart(parent, tag));
 
-        if (child.parent || listParts.length > 0) {
+        if (child.parent || plainTextPart) {
             const childNodes = listNodes(child);
 
             if (!budgets.work(childNodes.length)) {
                 return;
+            }
+
+            if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.chart)) {
+                throw new Error(`A chart cannot be inside the element '${plainTextPart}'.`);
             }
 
             for (const {tag} of listParts) {
@@ -486,6 +582,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         elementNode.tallies = [];
+
+        hasFreePlaces ||= elementNode.chart !== undefined;
     }
 
     function removeNode(node: NodeType) {
@@ -514,6 +612,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
     function setAttributes(elementNode: ElementNodeI, values: unknown) {
         if (!checkAttributes(values)) {
+            return;
+        }
+
+        if (elementNode.chart) {
+            setChart(elementNode, values);
+
             return;
         }
 
@@ -551,7 +655,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             (isDateField && !budgets.work(DATE_FIELD_WORK)) ||
             !changeTextLength(elementNode, textLength) ||
             !texts.every(budgets.rareCharacters) ||
-            !changeLayoutFactor(elementNode, layoutFactor)
+            !changeOwnLayoutCost(elementNode, {layoutFactor})
         ) {
             return;
         }
@@ -577,6 +681,50 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         fields.compareList(elementNode);
 
         elementNode.hasValues = true;
+    }
+
+    function setChart(elementNode: ElementNodeI, values: Record<string, unknown>) {
+        for (const name of Object.keys(values)) {
+            if (name !== 'chart' && values[name] !== null && values[name] !== undefined) {
+                report('attributes', `The attribute ${quoteName(name)} is not available in a chart.`);
+            }
+        }
+
+        const text = values.chart;
+
+        if (text !== undefined && text === elementNode.chartText) {
+            return;
+        }
+
+        const description = readChartDescription(text);
+
+        if (!description) {
+            report('attributes', 'The description of the chart is not valid.');
+
+            return;
+        }
+
+        const keptText = (text as string).length > MAXIMUM_CHARACTERS ? JSON.stringify(description) : (text as string);
+
+        if (
+            keptText === elementNode.chartText ||
+            !changeTextLength(elementNode, keptText.length) ||
+            !listChartTexts(description).every(budgets.rareCharacters)
+        ) {
+            return;
+        }
+
+        elementNode.chartText = keptText;
+
+        releaseTallies(elementNode);
+
+        if (takeChartPlace(elementNode, description)) {
+            showInChart(elementNode, description);
+        } else {
+            waitingCharts.set(elementNode, description);
+
+            showInChart(elementNode, {message: TOO_MANY_CHARTS_MESSAGE, title: description.title});
+        }
     }
 
     function setText(node: NodeType, text: unknown) {
@@ -617,12 +765,41 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         hasTextChanges = true;
     }
 
+    function showInChart(elementNode: ElementNodeI, description: ChartDescriptionType) {
+        if (changeOwnLayoutCost(elementNode, {chartMarks: getMarkCount(description)})) {
+            elementNode.chart?.show(description);
+
+            changedCharts.add(elementNode);
+        }
+    }
+
     function showLongTexts() {
         if (hasTextChanges && budgets.work(nodes.size)) {
             hasTextChanges = false;
 
             attempt('text', () => longTexts.show(budgets.getCount('text')));
         }
+    }
+
+    function takeChartPlace(elementNode: ElementNodeI, description: ChartDescriptionType) {
+        const places: [tally: TallyType, amount: number][] = [
+            ['charts', 1],
+            ['chartMarks', getMarkCount(description)],
+        ];
+
+        for (const [tally, amount] of places) {
+            if (!budgets.take(tally, amount)) {
+                releaseTallies(elementNode);
+
+                return false;
+            }
+
+            elementNode.tallies.push([tally, amount]);
+        }
+
+        waitingCharts.delete(elementNode);
+
+        return true;
     }
 
     function takesInsertion(elementNode: ElementNodeI, event: InputEvent) {
@@ -636,6 +813,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         return isTaken;
+    }
+
+    function takesRedraw(chart: ChartI) {
+        const elementNode = charts.get(chart);
+
+        return elementNode !== undefined && takeRedrawnMarks(MARKS_PER_REDRAW + elementNode.chartMarks);
     }
 
     function takeTime() {
@@ -698,7 +881,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
-    return {apply, findElement, markEvent, readTarget, takesInsertion, wasFocusedByApp};
+    return {apply, end, findElement, markEvent, readTarget, takesInsertion, wasFocusedByApp};
 }
 
 export type RendererType = ReturnType<typeof createRenderer>;
@@ -714,4 +897,12 @@ function getFieldType({attributes, tag}: ElementNodeI) {
         default:
             return tag === 'textarea' ? tag : '';
     }
+}
+
+function listChartTexts(description: ChartDescriptionType) {
+    const {note = '', title} = description;
+
+    return isDrawnChart(description)
+        ? [title, note, ...description.categories, ...description.series.map(({label}) => label)]
+        : [title, note, description.message];
 }

@@ -49,6 +49,22 @@ p {
     flex-direction: column;
     gap: 12px;
 }
+.app-chart {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+.app-page > .app-chart,
+.app-card > .app-chart,
+.app-stack > .app-chart,
+.app-dialog > .app-chart {
+    flex: none;
+}
+td .app-chart {
+    min-width: min(184px, 25vw - 56px);
+}
+td .app-columns .app-chart {
+    min-width: 0;
+}
 .app-stack {
     display: flex;
     flex-direction: column;
@@ -227,4 +243,159 @@ th {
 }
 .app-stat strong {
     font-size: 22px;
+}
+.chart {
+    contain: layout;
+    min-width: 0;
+}
+.chart-title,
+.chart-message,
+.chart-note {
+    overflow-wrap: anywhere;
+    text-align: left;
+    unicode-bidi: isolate;
+}
+.chart-title {
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+.chart-message {
+    padding: 16px 0;
+    color: #59636e;
+}
+.chart-plot {
+    position: relative;
+    height: 240px;
+    overflow: hidden;
+    outline-offset: -2px;
+}
+.chart-drawing,
+.chart-drawing svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+.chart-tick,
+.chart-label {
+    position: absolute;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    color: #59636e;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-tick {
+    left: 0;
+    margin-top: -8px;
+    text-align: right;
+}
+.chart-label {
+    top: 218px;
+    text-align: center;
+}
+.chart-values {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.chart-box-place {
+    position: absolute;
+    top: 0;
+    display: flex;
+    padding: 4px;
+    direction: ltr;
+    pointer-events: none;
+}
+.chart-box {
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid #c9ced6;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: normal;
+    background: #fff;
+    box-shadow: 0 2px 8px #0002;
+}
+.chart-box-title {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    unicode-bidi: isolate;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+}
+.chart-box-item {
+    display: flex;
+    gap: 0 6px;
+    margin-top: 2px;
+}
+.chart-box-title ~ .chart-box-item {
+    flex-wrap: wrap;
+}
+.chart-box-title:nth-last-child(n + 6) ~ .chart-box-item {
+    flex-wrap: nowrap;
+}
+.chart-box-title:nth-last-child(n + 6) ~ .chart-box-item .chart-box-label {
+    min-width: 0;
+}
+.chart-box-item .chart-swatch {
+    margin-top: 3px;
+}
+.chart-box-label {
+    flex: 1 1 40px;
+    min-width: 40px;
+    overflow: hidden;
+    color: #59636e;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-box-value {
+    flex: none;
+    margin-left: auto;
+    font-weight: 500;
+    unicode-bidi: isolate;
+}
+.chart-legend {
+    contain: inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+.chart-legend-centered {
+    justify-content: center;
+}
+.chart-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.chart-legend-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}
+.chart-swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+.chart-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #59636e;
 }

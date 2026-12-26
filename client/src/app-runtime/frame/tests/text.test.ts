@@ -308,7 +308,9 @@ describe('the text of a frame', () => {
             );
 
             expect(displays).toEqual(CLASS_DISPLAYS);
-            expect(stylesheet.match(/\bdisplay:/g)).toHaveLength(CLASS_DISPLAYS.length + 1);
+            expect(stylesheet.replace(/^\.chart[^{]*\{[^}]*\}/gm, '').match(/\bdisplay:/g)).toHaveLength(
+                CLASS_DISPLAYS.length + 1
+            );
         });
 
         it.each(['select', 'textarea'])('never puts the note in the value of an element %s', (tag) => {

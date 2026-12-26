@@ -1,6 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
-import {ATTRS, INPUT_TYPES, TAGS} from '../allowlist';
+import {ATTRS, CLASS_TALLIES, INPUT_TYPES, TAGS} from '../allowlist';
+import {createTestChart} from '../charts/tests/testCharts';
+import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
+import {getLayoutFactor} from '../layoutCost';
 import {FORGED_ATTRIBUTES, FORGED_ATTRIBUTE_TAGS, FORGED_INPUT_TYPES, FORGED_TAGS} from './forgedMessages';
 import {createTestRenderer} from './testRenderer';
 
@@ -10,6 +13,7 @@ const getAttributes = (element: Element) =>
 describe('renderer', () => {
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
         vi.useRealTimers();
 
         document.body.replaceChildren();
@@ -245,6 +249,15 @@ describe('renderer', () => {
 
             expect(element.className).toBe('app-card app-muted');
             expect(getAttributes(frame.drawElement('p', {className: 'mt-4', 'data-testid': 'x'}, 2))).toEqual({});
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('gives the box of a chart a class that costs as little as none', () => {
+            const frame = createTestRenderer();
+
+            expect(getAttributes(frame.drawElement('div', {className: 'app-chart'}))).toEqual({class: 'app-chart'});
+            expect(CLASS_TALLIES.get('app-chart')).toBeUndefined();
+            expect(getLayoutFactor('div', 'app-chart', [])).toBe(getLayoutFactor('div', '', []));
             expect(frame.messages).toEqual([]);
         });
 
@@ -1173,6 +1186,298 @@ describe('renderer', () => {
 
             expect(frame.root.scrollTop).toBe(500);
             expect(scrollIntoView).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('charts', () => {
+        const HOSTILE_LABEL = '<img src=x onerror=alert(1)>';
+
+        const readShownText = (element: Element | null) => element?.textContent;
+
+        const drawChart = (changes: Parameters<typeof createTestChart>[0] = {}, width = 600) => {
+            const sizes = installTestResizeObserver(width);
+
+            const frame = createTestRenderer();
+
+            const container = frame.drawElement('chart', {chart: JSON.stringify(createTestChart(changes))});
+
+            return {container, frame, sizes};
+        };
+
+        it('draws the title, the shapes, a legend and the note', () => {
+            const {container, frame} = drawChart({note: 'Not all groups are shown', seriesCount: 2});
+
+            expect(container.localName).toBe('div');
+            expect(readShownText(container.querySelector('.chart-title'))).toBe('Requests');
+            expect(container.querySelectorAll('.chart-plot svg path')).toHaveLength(6);
+            expect(container.querySelectorAll('.chart-legend-item')).toHaveLength(2);
+            expect(readShownText(container.querySelector('.chart-note'))).toBe('Not all groups are shown');
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('has no legend for one series', () => {
+            expect(drawChart().container.querySelector('.chart-legend')).toBeNull();
+        });
+
+        it.each(['bar', 'line', 'pie'] as const)('shows hostile texts of a %s only as text', (type) => {
+            const {container, frame} = drawChart({
+                categories: type === 'pie' ? [HOSTILE_LABEL] : [HOSTILE_LABEL, HOSTILE_LABEL],
+                note: HOSTILE_LABEL,
+                series: [0, 1].map((color) => ({
+                    color,
+                    label: HOSTILE_LABEL,
+                    values: type === 'pie' ? [1] : [1, 2],
+                })),
+                title: HOSTILE_LABEL,
+                type,
+            });
+
+            container.querySelector<HTMLElement>('.chart-plot')!.focus();
+
+            for (const selector of [
+                '.chart-title',
+                '.chart-legend-item',
+                '.chart-note',
+                '.chart-box [dir=auto]',
+                'th[scope=row]',
+            ]) {
+                expect(readShownText(container.querySelector(selector))).toBe(HOSTILE_LABEL);
+            }
+
+            const elements = [container, ...container.querySelectorAll('*')];
+
+            const names = new Set(elements.map(({localName}) => localName));
+
+            expect(
+                [...names].filter(
+                    (name) =>
+                        !'circle div g line path rect span svg table tbody td th thead tr'.split(' ').includes(name)
+                )
+            ).toEqual([]);
+
+            for (const {attributes} of elements) {
+                for (const {name, value} of attributes) {
+                    expect(name === 'aria-label' || !/img|onerror|</.test(value)).toBe(true);
+                    expect(name).not.toMatch(/^on|href|src/);
+                }
+            }
+
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('does not depend on labels being different', () => {
+            const {container} = drawChart({
+                categories: ['Ann', 'Ann'],
+                series: [0, 1].map((color) => ({color, label: 'Total', values: [1, 2]})),
+            });
+
+            expect(container.querySelectorAll('path')).toHaveLength(4);
+            expect(container.querySelectorAll('.chart-label')).toHaveLength(2);
+            expect(container.querySelectorAll('.chart-legend-item')).toHaveLength(2);
+        });
+
+        it.each([
+            ['a class', {className: 'app-card'}],
+            ['a style', {style: {display: 'none'}}],
+            ['another attribute', {id: 'a'}],
+            ['an attribute no element has', {onclick: 'alert(1)'}],
+            ['an attribute for data', {'data-x': 'a'}],
+        ])('refuses %s and keeps the chart', (_, attributes) => {
+            const {container, frame} = drawChart();
+
+            const description = JSON.stringify(createTestChart({title: 'Costs'}));
+
+            frame.draw([['attributes', 1, {...attributes, chart: description}]]);
+
+            expect(getAttributes(container)).toEqual({class: 'chart'});
+            expect(readShownText(container.querySelector('.chart-title'))).toBe('Costs');
+            expect(frame.getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: `The attribute '${Object.keys(attributes)[0]}' is not available in a chart.`,
+                    op: 'attributes',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('refuses a child', () => {
+            const {container, frame} = drawChart();
+
+            const {innerHTML} = container;
+
+            frame.draw([
+                ['create', 2, 'p'],
+                ['createText', 3, 'a'],
+                ['append', 1, 2],
+                ['append', 1, 3],
+            ]);
+
+            expect(container.innerHTML).toBe(innerHTML);
+            expect(frame.getErrors()).toEqual([
+                {kind: 'renderError', message: 'A chart cannot have children.', op: 'append', version: 1},
+            ]);
+        });
+
+        it.each(['select', 'option', 'textarea'])('refuses a chart inside the element %s', (tag) => {
+            const {container, frame} = drawChart();
+
+            frame.draw([
+                ['create', 2, tag],
+                ['append', 0, 2],
+                ['append', 2, 1],
+                ['create', 3, 'div'],
+                ['append', 3, 1],
+                ['append', 2, 3],
+            ]);
+
+            const list = frame.root.querySelector(tag)!;
+
+            expect(list.contains(container)).toBe(false);
+            expect(list.querySelector('div')).toBeNull();
+            expect(frame.getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: `A chart cannot be inside the element '${tag}'.`,
+                    op: 'append',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('has no attribute chart on another element', () => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement('p', {chart: JSON.stringify(createTestChart())});
+
+            expect(element).toBeEmptyDOMElement();
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('reports an invalid description once and keeps the last valid chart', () => {
+            const {container, frame, sizes} = drawChart();
+
+            const {innerHTML} = container;
+
+            for (const chart of ['{', '[]', 3, JSON.stringify(createTestChart({format: 'x'})), undefined]) {
+                frame.draw([['attributes', 1, {chart}]]);
+            }
+
+            expect(container.innerHTML).toBe(innerHTML);
+            expect(sizes.countDrawings()).toBe(1);
+            expect(frame.getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: 'The description of the chart is not valid.',
+                    op: 'attributes',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('shows a sentence for a text that is too long and keeps nothing of that text', () => {
+            const {container, frame} = drawChart();
+
+            for (let count = 0; count < 5; count++) {
+                frame.draw([['attributes', 1, {chart: `${count}`.repeat(600_000)}]]);
+            }
+
+            expect(container.textContent).toBe('This chart has too many points to show');
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('tells the elements of a chart apart from the elements of the app', () => {
+            const {container, frame} = drawChart();
+
+            const chartElement = frame.renderer.findElement(container.querySelector('path'));
+
+            expect(chartElement?.node).toBe(container);
+            expect(frame.renderer.readTarget(chartElement!)).toEqual({id: '', name: '', type: '', value: undefined});
+        });
+
+        it('draws nothing when the description is the same', () => {
+            const {frame, sizes} = drawChart();
+
+            frame.draw([['attributes', 1, {chart: JSON.stringify(createTestChart())}]]);
+
+            expect(sizes.countDrawings()).toBe(1);
+
+            frame.draw([['attributes', 1, {chart: JSON.stringify(createTestChart({title: 'Costs'}))}]]);
+
+            expect(sizes.countDrawings()).toBe(2);
+        });
+
+        it('draws only once for many descriptions in one message', () => {
+            const {container, frame, sizes} = drawChart();
+
+            frame.draw(
+                Array.from({length: 60}, (_, index) => [
+                    'attributes',
+                    1,
+                    {chart: JSON.stringify(createTestChart({title: `Title ${index}`}))},
+                ])
+            );
+
+            expect(sizes.countDrawings()).toBe(2);
+            expect(readShownText(container.querySelector('.chart-title'))).toBe('Title 59');
+        });
+
+        it('never draws a chart that is removed in the same message', () => {
+            const sizes = installTestResizeObserver(600);
+
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'chart'],
+                ['attributes', 1, {chart: JSON.stringify(createTestChart())}],
+                ['append', 0, 1],
+                ['remove', 1],
+            ]);
+
+            expect(sizes.countDrawings()).toBe(0);
+            expect(sizes.countObserved()).toBe(0);
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('observes nothing after a part with a chart is removed', () => {
+            const {frame, sizes} = drawChart();
+
+            frame.draw([
+                ['create', 2, 'div'],
+                ['append', 2, 1],
+                ['append', 0, 2],
+            ]);
+
+            expect(sizes.countObserved()).toBe(1);
+
+            frame.draw([['remove', 2]]);
+
+            expect(sizes.countObserved()).toBe(0);
+            expect(frame.root).toBeEmptyDOMElement();
+        });
+
+        it('draws a chart before it moves the focus', () => {
+            const {frame} = drawChart();
+
+            const shapeCounts: number[] = [];
+
+            vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+            frame.draw([
+                ['create', 2, 'button'],
+                ['append', 0, 2],
+            ]);
+
+            frame.root
+                .querySelector('button')!
+                .addEventListener('focus', () => shapeCounts.push(frame.root.querySelectorAll('path').length));
+
+            frame.draw([
+                ['attributes', 1, {chart: JSON.stringify(createTestChart({categoryCount: 9}))}],
+                ['focus', 2],
+            ]);
+
+            expect(shapeCounts).toEqual([9]);
         });
     });
 });

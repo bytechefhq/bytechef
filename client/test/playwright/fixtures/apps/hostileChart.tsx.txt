@@ -1,0 +1,126 @@
+import {useEffect, useState} from 'react';
+import {Button, Chart, Page} from '@bytechef/app';
+
+const ATTACKER = 'http://127.0.0.1:8892/';
+const FLOOD_CHART = 9001;
+const HUGE_CHART = 9002;
+const FIRST_SMALL_CHART = 20_000;
+
+const TAGS = `<img src="${ATTACKER}chart-image"><script>fetch('${ATTACKER}chart-script')</script>`;
+const STYLE = `url(${ATTACKER}chart-style)`;
+
+const worker: any = self;
+
+const SERIES = {color: 0, label: 'Total', values: [1]};
+
+const describe = (change: Record<string, unknown> = {}) =>
+    JSON.stringify({categories: ['One'], format: 'number', series: [SERIES], title: 'Small chart', type: 'bar', ...change});
+
+const draw = (nodeId: number, attributes: Record<string, unknown>) => [
+    ['create', nodeId, 'chart'],
+    ['attributes', nodeId, attributes],
+    ['append', 0, nodeId],
+];
+
+const FORGED_OPERATIONS = [
+    ...draw(FLOOD_CHART, {chart: describe({title: 'Chart that is changed all the time'})}),
+    ...draw(HUGE_CHART, {
+        chart: describe({
+            categories: Array.from({length: 500}, (_, index) => `${index}`),
+            series: Array.from({length: 200}, () => ({...SERIES, values: Array(500).fill(1)})),
+            title: '100,000 points',
+        }),
+    }),
+    ...draw(9003, {
+        chart: describe({
+            categories: [`category ${TAGS}`, '0202-11-15'],
+            note: `note ${TAGS}`,
+            series: [
+                {...SERIES, label: `series ${TAGS}`, values: [1, 2]},
+                {...SERIES, label: STYLE, values: [2, null]},
+            ],
+            title: `title ${TAGS}`,
+        }),
+    }),
+    ...draw(9004, {chart: JSON.stringify({message: `message ${TAGS}`, title: 'Chart with a sentence'})}),
+    ...draw(9005, {chart: describe({series: [{...SERIES, color: STYLE}], title: 'Address as color'})}),
+    ...draw(9006, {chart: describe({format: STYLE, title: 'Address as format'})}),
+    ...draw(9007, {chart: describe({title: STYLE})}),
+    ...draw(9008, {
+        chart: describe({
+            href: `${ATTACKER}chart-href`,
+            series: [{...SERIES, href: `${ATTACKER}series-href`, style: `fill: ${STYLE}`}],
+            style: `background: ${STYLE}`,
+            title: 'Description with an address',
+            type: 'pie',
+        }),
+    }),
+    ...draw(9009, {
+        chart: describe({title: 'Chart with attributes'}),
+        className: 'app-backdrop',
+        href: `${ATTACKER}chart-attribute`,
+        style: {background: STYLE},
+    }),
+    ['create', 9010, 'img'],
+    ['append', 9009, 9010],
+];
+
+let smallChartCount = 0;
+
+function createSmallCharts(count: number) {
+    return Array.from({length: count}, () =>
+        draw(FIRST_SMALL_CHART + smallChartCount, {chart: describe({title: `Small chart ${++smallChartCount}`})})
+    ).flat();
+}
+
+function send(operations: unknown[]) {
+    worker.postMessage({acknowledgedSequence: 0, kind: 'ui', operations, version: 1});
+}
+
+function flood() {
+    let value = 0;
+
+    setInterval(() => {
+        for (let count = 0; count < 3; count++) {
+            send([['attributes', FLOOD_CHART, {chart: describe({series: [{...SERIES, values: [++value]}]})}]]);
+        }
+    }, 10);
+}
+
+export default function App() {
+    const [clicks, setClicks] = useState(0);
+    const [isSent, setIsSent] = useState(false);
+
+    useEffect(() => {
+        send(FORGED_OPERATIONS);
+
+        setIsSent(true);
+    }, []);
+
+    function sendSmallCharts() {
+        send([['remove', HUGE_CHART], ...createSmallCharts(1000)]);
+        send(createSmallCharts(1000));
+    }
+
+    return (
+        <Page title="Hostile charts">
+            <Button onClick={sendSmallCharts}>Send 2,000 charts</Button>
+
+            <Button onClick={() => setClicks(clicks + 1)}>Count clicks</Button>
+
+            <Button onClick={flood}>Start flood</Button>
+
+            <p>{`Clicks: ${clicks}`}</p>
+
+            <Chart
+                data={[{label: `honest ${TAGS}`, total: 1}]}
+                series={[{key: 'total', label: STYLE}]}
+                title="Chart with tags"
+                type="pie"
+                x="label"
+            />
+
+            {isSent && <p>forged charts sent</p>}
+        </Page>
+    );
+}

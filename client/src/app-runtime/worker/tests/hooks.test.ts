@@ -11,6 +11,7 @@ describe('hooks', () => {
     let calls: CallMessageI[];
     let hooks: typeof import('../hooks');
     let settleRequest: (typeof import('../calls'))['settleRequest'];
+    let summaries: typeof import('../summaries');
 
     const getCalls = (method: string) => calls.filter((call) => call.method === method);
 
@@ -40,6 +41,8 @@ describe('hooks', () => {
         hooks = await import('../hooks');
 
         ({settleRequest} = await import('../calls'));
+
+        summaries = await import('../summaries');
     });
 
     afterEach(() => {
@@ -59,6 +62,35 @@ describe('hooks', () => {
             await answer(calls[0], PAGE);
 
             expect(result.current).toMatchObject({...PAGE, error: null, isLoading: false});
+        });
+
+        it('remembers that rows are one page of more', async () => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            await answer(calls[0], {
+                rows: [
+                    {id: 1, item: 'Chair'},
+                    {id: 2, item: 'Desk'},
+                ],
+                total: 3,
+            });
+
+            const {rows} = result.current;
+
+            expect(summaries.findNote(rows)).toBe('Not all rows are shown');
+            expect(summaries.findNote(rows.filter(({id}) => id === 2))).toBe('Not all rows are shown');
+            expect(summaries.findNote([...rows].reverse())).toBe('Not all rows are shown');
+            expect(summaries.findNote([{id: 3}, rows[1]])).toBe('Not all rows are shown');
+            expect(summaries.findNote(rows.map((row) => ({...row})))).toBeUndefined();
+            expect(summaries.findNote([])).toBeUndefined();
+        });
+
+        it('remembers nothing about rows that are all there', async () => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            await answer(calls[0], PAGE);
+
+            expect(summaries.findNote(result.current.rows)).toBeUndefined();
         });
 
         it('posts an insert, resolves with the result and loads the rows once', async () => {
@@ -1333,6 +1365,67 @@ describe('hooks', () => {
             await answer(calls[2], toAnswer(3));
 
             expect(result.current).toMatchObject({error: null, groups: toGroups(3), isLoading: false});
+        });
+
+        it('remembers the query that the groups on screen were asked with', async () => {
+            const {rerender, result} = renderHook(
+                ({groupBy}) => hooks.useSummary('requests', {groupBy, measures: MEASURES}),
+                {initialProps: {groupBy: 'status'}}
+            );
+
+            expect(summaries.findSummary(result.current.groups)).toBeUndefined();
+
+            await answer(calls[0], toAnswer(1));
+
+            const expected = {isTruncated: false, query: expect.objectContaining({groupBy: [{column: 'status'}]})};
+
+            expect(summaries.findSummary(result.current.groups)).toEqual(expected);
+
+            rerender({groupBy: 'priority'});
+
+            expect(result.current.isLoading).toBe(true);
+            expect(summaries.findSummary(result.current.groups)).toEqual(expected);
+
+            await answer(calls[1], {groups: [], isTruncated: false, timeZone: TIME_ZONE});
+
+            expect(result.current.groups).toEqual([]);
+            expect(summaries.findSummary(result.current.groups)!.query.groupBy).toEqual([{column: 'priority'}]);
+        });
+
+        it('never takes the empty list before the first answer for an answer', async () => {
+            const first = renderStatus();
+
+            await answer(calls[0], {groups: [], isTruncated: false, timeZone: TIME_ZONE});
+
+            const second = renderStatus();
+
+            expect(summaries.findSummary(first.result.current.groups)).toBeDefined();
+            expect(second.result.current.groups).toEqual([]);
+            expect(summaries.findSummary(second.result.current.groups)).toBeUndefined();
+        });
+
+        it.each([
+            [true, 'Not all groups are shown'],
+            [false, undefined],
+        ])('remembers for its rows whether groups were cut off: %s', async (isTruncated, note) => {
+            const {result} = renderStatus();
+
+            await answer(calls[0], {
+                groups: [
+                    {keys: {status: 'open'}, values: {total: 1}},
+                    {keys: {status: 'late'}, values: {total: 2}},
+                ],
+                isTruncated,
+                timeZone: TIME_ZONE,
+            });
+
+            const {groups} = result.current;
+
+            expect(summaries.findSummary(groups)!.isTruncated).toBe(isTruncated);
+            expect(summaries.findNote(groups.filter(({total}) => total === 2))).toBe(note);
+            expect(summaries.findNote([...groups].reverse())).toBe(note);
+            expect(summaries.findNote([groups[0]])).toBe(note);
+            expect(summaries.findNote(groups.map((group) => ({...group})))).toBeUndefined();
         });
 
         it('has its groups at once when the first filter comes back before the answer', async () => {
