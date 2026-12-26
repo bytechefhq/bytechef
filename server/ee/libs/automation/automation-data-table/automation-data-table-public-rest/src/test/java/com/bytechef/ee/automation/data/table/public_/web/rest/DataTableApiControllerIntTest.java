@@ -657,6 +657,24 @@ class DataTableApiControllerIntTest {
     }
 
     @Test
+    void testGetTableReportsFileColumn() throws Exception {
+        stubOrdersTable();
+
+        when(workspaceDataTableFacade.getTable(7L, PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(
+                new DataTableInfo(
+                    7L, "orders", WORKSPACE_ID, null, List.of(new ColumnSpec("photo", ColumnType.FILE)),
+                    Instant.EPOCH));
+        when(workspaceDataTableFacade.getTagsByTableId(eq(1L), anyLong())).thenReturn(Map.of());
+
+        mockMvc
+            .perform(get(DATA_TABLE_PATH, WORKSPACE_ID, "orders").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.columns[0].name").value("photo"))
+            .andExpect(jsonPath("$.columns[0].type").value("FILE"));
+    }
+
+    @Test
     void testDeleteMissingColumnIsNotFound() throws Exception {
         stubDataTable("orders", 7L);
 

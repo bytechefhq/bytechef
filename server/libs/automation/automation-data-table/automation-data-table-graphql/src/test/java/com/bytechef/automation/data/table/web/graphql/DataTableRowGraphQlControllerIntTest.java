@@ -23,11 +23,13 @@ import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOpti
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.web.graphql.config.AutomationDataTableGraphQlTestConfiguration;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -79,6 +81,58 @@ class DataTableRowGraphQlControllerIntTest {
         response.path("dataTableRows[0].values.customer.values.name")
             .entity(String.class)
             .isEqualTo("Ana");
+    }
+
+    @Test
+    void testDataTableRowsShowFiles() {
+        Map<String, Object> fileValue = Map.of(
+            "id", 5L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true);
+
+        when(workspaceDataTableFacade.listRows(5L, Integer.MAX_VALUE, 0, List.of(), 1L))
+            .thenReturn(List.of(new DataTableRow(1L, Map.of("photo", fileValue))));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                query {
+                    dataTableRows(environmentId: 1, tableId: 5) {
+                        id
+                        values
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("dataTableRows[0].values.photo")
+            .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+            .isEqualTo(
+                Map.of("id", 5, "name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true));
+    }
+
+    @Test
+    void testUpdateDataTableRowClearsAFile() {
+        Map<String, Object> values = new HashMap<>();
+
+        values.put("photo", null);
+
+        when(workspaceDataTableFacade.updateRow(5L, 3L, values, 1L)).thenReturn(new DataTableRow(3L, values));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                mutation {
+                    updateDataTableRow(
+                        input: {environmentId: 1, tableId: 5, id: 3, values: {photo: null}}) {
+                        id
+                        values
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("updateDataTableRow.id")
+            .entity(Long.class)
+            .isEqualTo(3L);
+
+        verify(workspaceDataTableFacade).updateRow(5L, 3L, values, 1L);
     }
 
     @Test
