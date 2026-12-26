@@ -35,7 +35,7 @@ public final class DataTableFileNames {
     private static final Pattern FORBIDDEN_CHARACTERS_PATTERN = Pattern.compile(
         "[/\\\\\"\\p{Cc}\\p{Cs}\\x{00AD}\\x{061C}\\x{200B}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2060}" +
             "\\x{2066}-\\x{2069}\\x{FEFF}]");
-    private static final Pattern LEADING_CHARACTERS_PATTERN = Pattern.compile("^[.\\p{Z}]+");
+    private static final Pattern LEADING_CHARACTERS_PATTERN = Pattern.compile("^[.\\p{Z}\\x{200C}\\x{200D}]+");
 
     private DataTableFileNames() {
     }

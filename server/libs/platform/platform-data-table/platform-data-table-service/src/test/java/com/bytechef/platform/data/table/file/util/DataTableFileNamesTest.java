@@ -70,6 +70,8 @@ class DataTableFileNamesTest {
             Arguments.of(".htaccess", "htaccess"),
             Arguments.of(" . ..\u00A0\u3000cat.png", "cat.png"),
             Arguments.of("\u202E.\r.cat.png", "cat.png"),
+            Arguments.of("\u200D.htaccess", "htaccess"),
+            Arguments.of(".\u200C .\u200Dcat.png", "cat.png"),
             Arguments.of("Z\u030Caba.png", "\u017Daba.png"),
             Arguments.of("Z\u202E\u030Caba.png", "\u017Daba.png"),
             Arguments.of("\uD83D\uDC08.png", "\uD83D\uDC08.png"),
