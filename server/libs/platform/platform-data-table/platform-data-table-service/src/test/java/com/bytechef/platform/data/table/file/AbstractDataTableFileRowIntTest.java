@@ -633,6 +633,29 @@ abstract class AbstractDataTableFileRowIntTest {
     }
 
     @Test
+    void testFileReplacedTwiceDuringAReadGivesNull(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        List<DataTableRow> dataTableRows = listRowsWhile(
+            () -> {
+                dataTableRowService.updateRow(
+                    productsId, rowId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID);
+
+                jdbcTemplate.update(
+                    "DELETE FROM data_table_file WHERE id = ?", getUploadedFileId(dataTableFileUpload));
+            },
+            Set.of(), 2);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
     void testFileThatStaysMissingIsReadTwiceAndReported(CapturedOutput capturedOutput) {
         long rowId = insertRow(productsId, "Plum", null);
         long fileId = attachPhoto(rowId);

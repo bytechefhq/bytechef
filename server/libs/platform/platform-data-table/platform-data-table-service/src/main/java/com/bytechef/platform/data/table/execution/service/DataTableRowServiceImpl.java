@@ -2029,23 +2029,22 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             Map<String, Object> values = new HashMap<>(dataTableRow.values());
 
             for (String fileColumnName : fileColumnNames) {
-                if (values.get(fileColumnName) instanceof Number number) {
-                    DataTableFileInfo dataTableFileInfo = dataTableFileInfos.get(number.longValue());
+                Long fileId = getFileId(dataTableRow, fileColumnName);
 
-                    if (dataTableFileInfo == null) {
-                        Long currentFileId = getFileId(currentDataTableRows.get(dataTableRow.id()), fileColumnName);
-
-                        if (currentFileId != null) {
-                            dataTableFileInfo = currentDataTableFileInfos.get(currentFileId);
-
-                            if (dataTableFileInfo == null && currentFileId == number.longValue()) {
-                                missingFileCounts.merge(fileColumnName, 1, Integer::sum);
-                            }
-                        }
-                    }
-
-                    values.put(fileColumnName, dataTableFileInfo == null ? null : toFileValue(dataTableFileInfo));
+                if (fileId == null) {
+                    continue;
                 }
+
+                Long currentFileId = getFileId(currentDataTableRows.get(dataTableRow.id()), fileColumnName);
+
+                DataTableFileInfo dataTableFileInfo = getFile(
+                    fileId, currentFileId, dataTableFileInfos, currentDataTableFileInfos);
+
+                if (dataTableFileInfo == null && fileId.equals(currentFileId)) {
+                    missingFileCounts.merge(fileColumnName, 1, Integer::sum);
+                }
+
+                values.put(fileColumnName, dataTableFileInfo == null ? null : toFileValue(dataTableFileInfo));
             }
 
             dataTableRowsWithFiles.add(new DataTableRow(dataTableRow.id(), dataTableRow.externalId(), values));
@@ -2247,6 +2246,19 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
             return Map.of();
         }
+    }
+
+    private static @Nullable DataTableFileInfo getFile(
+        Long fileId, @Nullable Long currentFileId, Map<Long, DataTableFileInfo> dataTableFileInfos,
+        Map<Long, DataTableFileInfo> currentDataTableFileInfos) {
+
+        DataTableFileInfo dataTableFileInfo = dataTableFileInfos.get(fileId);
+
+        if (dataTableFileInfo != null || currentFileId == null) {
+            return dataTableFileInfo;
+        }
+
+        return currentDataTableFileInfos.get(currentFileId);
     }
 
     private static @Nullable Long getFileId(@Nullable DataTableRow dataTableRow, String fileColumnName) {
