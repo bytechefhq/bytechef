@@ -1548,7 +1548,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return switch (type) {
             case STRING -> "varchar";
             case NUMBER -> "numeric";
-            case INTEGER, LINK -> "bigint";
+            case INTEGER, LINK, FILE -> "bigint";
             case DATE -> "date";
             case DATE_TIME -> "timestamp";
             case BOOLEAN -> "boolean";
@@ -1559,7 +1559,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return switch (type) {
             case STRING -> String.valueOf(value);
             case NUMBER -> toBigDecimal((Number) value);
-            case INTEGER, LINK -> ((Number) value).longValue();
+            case INTEGER, LINK, FILE -> ((Number) value).longValue();
             case DATE -> value instanceof java.sql.Date date ? date : new java.sql.Date(((Date) value).getTime());
             case DATE_TIME -> switch (value) {
                 case LocalDateTime localDateTime -> localDateTime.toString();
@@ -1707,6 +1707,13 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         ColumnType columnType = columnSpec.type();
+
+        if (columnType == ColumnType.FILE) {
+            throw new DataTableColumnException(
+                columnSpec.name(),
+                "Column '%s' accepts only an uploaded file, the file it already has, or nothing".formatted(
+                    columnSpec.name()));
+        }
 
         if (rawValue instanceof String string && string.isBlank()) {
             return columnType == ColumnType.STRING ? "" : null;
@@ -2471,7 +2478,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             int sqlType = switch (type) {
                 case STRING -> Types.VARCHAR;
                 case NUMBER -> Types.DECIMAL;
-                case INTEGER, LINK -> Types.BIGINT;
+                case INTEGER, LINK, FILE -> Types.BIGINT;
                 case DATE -> Types.DATE;
                 case DATE_TIME -> Types.TIMESTAMP;
                 case BOOLEAN -> Types.BOOLEAN;
@@ -2487,7 +2494,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             case NUMBER ->
                 preparedStatement.setBigDecimal(index,
                     (value instanceof BigDecimal bigDecimal) ? bigDecimal : toBigDecimal((Number) value));
-            case INTEGER, LINK -> {
+            case INTEGER, LINK, FILE -> {
                 switch (value) {
                     case Integer integer -> preparedStatement.setInt(index, integer);
                     case Long longValue -> preparedStatement.setLong(index, longValue);

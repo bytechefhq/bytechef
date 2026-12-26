@@ -147,8 +147,10 @@ class AppContentFilesTest {
         textBlock = """
             "total": "NUMBER"  | "total": null    | columns.total
             "total": "NUMBER"  | "total": "money" | columns.total
+            "total": "NUMBER"  | "total": "FILE"  | columns.total
             "name": "STRING"   | "name": null     | links.customer.columns.name
             "name": "STRING"   | "name": "money"  | links.customer.columns.name
+            "name": "STRING"   | "name": "FILE"   | links.customer.columns.name
             "customer": {"tableName": "customers", "columns": {"name": "STRING"}, "labelColumn": "name"} | "customer": null \
             | links.customer
             """)

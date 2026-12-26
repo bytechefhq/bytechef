@@ -78,6 +78,7 @@ public class DataTableServiceImpl implements DataTableService {
         Assert.notNull(columnSpec, "column must not be null");
 
         validateColumnName(columnSpec.name());
+        validateColumnTypeAvailable(columnSpec);
 
         DataTable dataTable = getDataTable(dataTableId);
 
@@ -142,10 +143,12 @@ public class DataTableServiceImpl implements DataTableService {
                 DataTableErrorType.COLUMN_NOT_FOUND);
         }
 
-        if (currentColumnType == ColumnType.LINK || columnType == ColumnType.LINK) {
-            throw new IllegalArgumentException(
-                "Changing the type of column '" + columnName + "' from " + currentColumnType + " to " + columnType +
-                    " is not supported for LINK columns");
+        for (ColumnType fixedColumnType : List.of(ColumnType.LINK, ColumnType.FILE)) {
+            if (currentColumnType == fixedColumnType || columnType == fixedColumnType) {
+                throw new IllegalArgumentException(
+                    "Changing the type of column '" + columnName + "' from " + currentColumnType + " to " + columnType +
+                        " is not supported for " + fixedColumnType + " columns");
+            }
         }
 
         if (currentColumnType == columnType) {
@@ -221,6 +224,7 @@ public class DataTableServiceImpl implements DataTableService {
 
         for (ColumnSpec columnSpec : columnSpecs) {
             validateColumnName(columnSpec.name());
+            validateColumnTypeAvailable(columnSpec);
         }
 
         DataTable dataTable = fetchDataTable(workspaceId, normalizedName)
@@ -592,7 +596,7 @@ public class DataTableServiceImpl implements DataTableService {
             case BOOLEAN -> "boolean";
             case DATE -> "date";
             case DATE_TIME -> "timestamp";
-            case LINK -> throw new IllegalArgumentException("A column cannot be cast to " + columnType);
+            case LINK, FILE -> throw new IllegalArgumentException("A column cannot be cast to " + columnType);
         };
     }
 
@@ -980,7 +984,7 @@ public class DataTableServiceImpl implements DataTableService {
             case DATE -> "DATE";
             case DATE_TIME -> "TIMESTAMP";
             case BOOLEAN -> "BOOLEAN";
-            case LINK -> "BIGINT";
+            case LINK, FILE -> "BIGINT";
         };
     }
 
@@ -995,6 +999,13 @@ public class DataTableServiceImpl implements DataTableService {
         if (ReservedColumns.isReserved(columnName)) {
             throw new DataTableException(
                 "Column name '" + columnName + "' is reserved", DataTableErrorType.COLUMN_NAME_INVALID);
+        }
+    }
+
+    private static void validateColumnTypeAvailable(ColumnSpec columnSpec) {
+        if (columnSpec.type() == ColumnType.FILE) {
+            throw new IllegalArgumentException(
+                "Column '" + columnSpec.name() + "': file columns are not available yet");
         }
     }
 }

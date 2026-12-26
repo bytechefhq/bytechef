@@ -60,7 +60,12 @@ public final class ByteChefAppToolArgumentChecks {
                         "newColumns",
                         list(
                             object(
-                                new Field("name", TEXT), new Field("type", oneOf(ColumnType.values())),
+                                new Field("name", TEXT),
+                                new Field(
+                                    "type",
+                                    oneOf(
+                                        ColumnType.availableTypes()
+                                            .toArray(ColumnType[]::new))),
                                 new Field(
                                     "linkTo",
                                     optional(

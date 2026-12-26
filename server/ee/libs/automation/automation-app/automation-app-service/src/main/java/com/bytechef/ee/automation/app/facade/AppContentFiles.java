@@ -318,7 +318,7 @@ final class AppContentFiles {
     }
 
     private static boolean isColumnType(Object value) {
-        for (ColumnType columnType : ColumnType.values()) {
+        for (ColumnType columnType : ColumnType.availableTypes()) {
             String columnTypeName = columnType.name();
 
             if (columnTypeName.equals(value)) {
