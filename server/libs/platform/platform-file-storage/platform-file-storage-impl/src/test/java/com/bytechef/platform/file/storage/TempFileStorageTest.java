@@ -16,16 +16,88 @@
 
 package com.bytechef.platform.file.storage;
 
-import org.junit.jupiter.api.Disabled;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
+import com.bytechef.file.storage.service.FileStorageService;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.List;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author Ivica Cardic
  */
-public class TempFileStorageTest {
+class TempFileStorageTest {
 
-    @Disabled
+    private static final String DIRECTORY = "temp";
+
+    private final FileStorageService fileStorageService = mock(FileStorageService.class);
+    private final TempFileStorage tempFileStorage = new TempFileStorageImpl(fileStorageService);
+
     @Test
-    public void test() {
+    void testReadsAFileOfItsDirectory() {
+        FileEntry fileEntry = new FileEntry("invoice.pdf", "s3://bucket/public/temp/invoice.pdf");
+        InputStream inputStream = new ByteArrayInputStream(new byte[] {
+            1
+        });
+
+        when(fileStorageService.isStoredIn(DIRECTORY, fileEntry)).thenReturn(true);
+        when(fileStorageService.getContentLength(DIRECTORY, fileEntry)).thenReturn(1L);
+        when(fileStorageService.getInputStream(DIRECTORY, fileEntry)).thenReturn(inputStream);
+        when(fileStorageService.readFileToString(DIRECTORY, fileEntry)).thenReturn("content");
+
+        assertThat(tempFileStorage.getContentLength(fileEntry)).isEqualTo(1L);
+        assertThat(tempFileStorage.getInputStream(fileEntry)).isSameAs(inputStream);
+        assertThat(tempFileStorage.readFileToString(fileEntry)).isEqualTo("content");
+    }
+
+    @Test
+    void testRefusesAFileOfAnotherDirectory() {
+        FileEntry fileEntry = new FileEntry("1.json", "s3://bucket/public/outputs/workflow_jobs/1.json");
+
+        when(fileStorageService.isStoredIn(DIRECTORY, fileEntry)).thenReturn(false);
+
+        List<ThrowingCallable> throwingCallables = List.of(
+            () -> tempFileStorage.getContentLength(fileEntry), () -> tempFileStorage.getInputStream(fileEntry),
+            () -> tempFileStorage.getOutputStream(fileEntry), () -> tempFileStorage.getOutputStream(fileEntry, true),
+            () -> tempFileStorage.readFileToString(fileEntry));
+
+        for (ThrowingCallable throwingCallable : throwingCallables) {
+            assertThatThrownBy(throwingCallable).isInstanceOf(FileStorageException.class);
+        }
+
+        verify(fileStorageService, never()).getContentLength(anyString(), any(FileEntry.class));
+        verify(fileStorageService, never()).getInputStream(anyString(), any(FileEntry.class));
+        verify(fileStorageService, never()).getOutputStream(anyString(), any(FileEntry.class));
+        verify(fileStorageService, never()).getOutputStream(anyString(), any(FileEntry.class), eq(true));
+        verify(fileStorageService, never()).readFileToString(anyString(), any(FileEntry.class));
+    }
+
+    @Test
+    void testStoresFilesUnderGeneratedNames() {
+        InputStream inputStream = new ByteArrayInputStream(new byte[] {
+            1
+        });
+
+        FileEntry textFileEntry = new FileEntry("note.txt", "s3://bucket/public/temp/a.txt");
+        FileEntry streamFileEntry = new FileEntry("invoice.pdf", "s3://bucket/public/temp/b.pdf");
+
+        when(fileStorageService.storeFileContent(DIRECTORY, "note.txt", "text", true)).thenReturn(textFileEntry);
+        when(fileStorageService.storeFileContent(DIRECTORY, "invoice.pdf", inputStream, true))
+            .thenReturn(streamFileEntry);
+
+        assertThat(tempFileStorage.storeFileContent("note.txt", "text")).isEqualTo(textFileEntry);
+        assertThat(tempFileStorage.storeFileContent("invoice.pdf", inputStream)).isEqualTo(streamFileEntry);
     }
 }

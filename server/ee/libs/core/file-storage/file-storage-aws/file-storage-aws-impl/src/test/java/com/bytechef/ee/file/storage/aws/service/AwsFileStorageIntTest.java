@@ -18,6 +18,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.tenant.TenantContext;
 import io.awspring.cloud.s3.S3Template;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -364,6 +365,85 @@ class AwsFileStorageIntTest {
         }
 
         assertThat(storageService.fileExists(DIR_PATH, KEY)).isTrue();
+    }
+
+    @Test
+    void isStoredInAcceptsAFileOfTheDirectoryOnly() {
+        FileEntry fileEntry = storageService.storeFileContent("StoredIn/temp", KEY, DATA, true);
+
+        assertThat(storageService.isStoredIn("StoredIn/temp", fileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("StoredIn", fileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("StoredIn/other", fileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("StoredIn/tem", fileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("temp", fileEntry)).isFalse();
+    }
+
+    @Test
+    void isStoredInRejectsAnotherBucketAndAParentDirectorySegment() {
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "s3://other/public/temp/" + KEY))).isFalse();
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "file:/temp/" + KEY))).isFalse();
+        assertThat(storageService.isStoredIn("temp", new FileEntry(KEY, "s3://" + BUCKET_NAME + "/temp"))).isFalse();
+        assertThat(
+            storageService.isStoredIn(
+                "temp", new FileEntry(KEY, "s3://" + BUCKET_NAME + "/public/temp/../asset_files/" + KEY))).isFalse();
+    }
+
+    @Test
+    void isStoredInChecksTheTenantWhenOneIsSet() {
+        FileEntry tenantFileEntry = new FileEntry(KEY, "s3://" + BUCKET_NAME + "/tenant1/temp/" + KEY);
+
+        assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("asset_files", tenantFileEntry)).isFalse();
+
+        try {
+            TenantContext.setCurrentTenantId("tenant1");
+
+            assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isTrue();
+
+            TenantContext.setCurrentTenantId("tenant2");
+
+            assertThat(storageService.isStoredIn("temp", tenantFileEntry)).isFalse();
+        } finally {
+            TenantContext.resetCurrentTenantId();
+        }
+    }
+
+    @Test
+    void isStoredInKeepsTheTemporaryDirectoriesApart() {
+        FileEntry temporaryFileEntry = storageService.storeFileContent("temp", KEY, DATA, true);
+        FileEntry editorTemporaryFileEntry = storageService.storeFileContent("editor/temp", KEY, DATA, true);
+        FileEntry tenantEditorTemporaryFileEntry = new FileEntry(
+            KEY, "s3://" + BUCKET_NAME + "/tenant1/editor/temp/" + KEY);
+
+        assertThat(storageService.isStoredIn("temp", temporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("editor/temp", temporaryFileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("editor/temp", editorTemporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("temp", editorTemporaryFileEntry)).isFalse();
+        assertThat(storageService.isStoredIn("editor/temp", tenantEditorTemporaryFileEntry)).isTrue();
+        assertThat(storageService.isStoredIn("temp", tenantEditorTemporaryFileEntry)).isFalse();
+    }
+
+    @Test
+    void streamsWithTheSameFilenameAreStoredUnderGeneratedNames() {
+        FileEntry fileEntry1 = storageService.storeFileContent(
+            "temp", "invoice.pdf", new ByteArrayInputStream("first".getBytes(StandardCharsets.UTF_8)), true);
+        FileEntry fileEntry2 = storageService.storeFileContent(
+            "temp", "invoice.pdf", new ByteArrayInputStream("second".getBytes(StandardCharsets.UTF_8)), true);
+
+        assertThat(fileEntry1.getName()).isEqualTo("invoice.pdf");
+        assertThat(fileEntry1.getUrl()).doesNotContain("invoice");
+        assertThat(fileEntry2.getUrl()).isNotEqualTo(fileEntry1.getUrl());
+        assertThat(storageService.readFileToString("temp", fileEntry1)).isEqualTo("first");
+        assertThat(storageService.readFileToString("temp", fileEntry2)).isEqualTo("second");
+    }
+
+    @Test
+    void generatedFilenameLeavesOutThePathOfTheFilename() {
+        FileEntry fileEntry = storageService.storeFileContent("temp", "a./../b", DATA, true);
+
+        assertThat(fileEntry.getUrl()).matches("s3://" + BUCKET_NAME + "/" + TENANT_ID + "/temp/[0-9a-f-]{36}");
+        assertThat(storageService.isStoredIn("temp", fileEntry)).isTrue();
+        assertThat(storageService.readFileToString("temp", fileEntry)).isEqualTo(DATA);
     }
 
     @Test
