@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -184,9 +185,13 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
     }
 
     private void logFailure(String format, long fileId, RuntimeException runtimeException) {
-        Class<?> exceptionClass = runtimeException.getClass();
+        String exceptionClassNames = ExceptionUtils.getThrowableList(runtimeException)
+            .stream()
+            .map(Throwable::getClass)
+            .map(Class::getName)
+            .collect(Collectors.joining(" <- "));
 
-        log.error(format, fileId, exceptionClass.getName());
+        log.error(format, fileId, exceptionClassNames);
     }
 
     private int removeDeletedFiles(List<DataTableFile> dataTableFiles) {
