@@ -27,7 +27,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("DataTable")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-14T20:58:12.896819+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T15:57:58.970624+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class DataTableModel {
 
   private Long id;

@@ -23,7 +23,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "ColumnLink", description = "A many-to-one link to the rows of another data table in the same workspace.")
 @JsonTypeName("ColumnLink")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-15T03:07:08.789973+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T15:57:58.970624+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ColumnLinkModel {
 
   private Long targetDataTableId;

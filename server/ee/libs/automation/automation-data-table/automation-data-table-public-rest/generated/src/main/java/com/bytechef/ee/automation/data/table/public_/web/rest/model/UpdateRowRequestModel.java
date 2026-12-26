@@ -26,7 +26,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("UpdateRowRequest")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-14T18:03:12.597132+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T15:57:58.970624+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class UpdateRowRequestModel {
 
   private Map<String, Object> values = new HashMap<>();

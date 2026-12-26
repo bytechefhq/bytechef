@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * The type of a column.
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-15T02:59:05.917592+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T15:57:58.970624+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum ColumnTypeModel {
   
   STRING("STRING"),
@@ -35,7 +35,9 @@ public enum ColumnTypeModel {
   
   BOOLEAN("BOOLEAN"),
   
-  LINK("LINK");
+  LINK("LINK"),
+  
+  FILE("FILE");
 
   private final String value;
 
