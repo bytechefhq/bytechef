@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 public final class ByteChefAppToolArgumentChecks {
 
     private static final String CALL_AGAIN = ". Call the tool again.";
+    private static final List<ColumnType> COLUMN_TYPES = ColumnType.availableTypes();
     private static final String HIDDEN_KEY = "__proto__";
     private static final Pattern ID_PATTERN = Pattern.compile("[0-9]{1,19}");
     private static final double MAX_SAFE_INTEGER = 9007199254740991d;
@@ -61,11 +62,7 @@ public final class ByteChefAppToolArgumentChecks {
                         list(
                             object(
                                 new Field("name", TEXT),
-                                new Field(
-                                    "type",
-                                    oneOf(
-                                        ColumnType.availableTypes()
-                                            .toArray(ColumnType[]::new))),
+                                new Field("type", oneOf(COLUMN_TYPES.toArray(ColumnType[]::new))),
                                 new Field(
                                     "linkTo",
                                     optional(
