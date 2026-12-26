@@ -32,6 +32,7 @@ import {
     createDateEditCellRenderer,
     createDateTimeCellRenderer,
     createDateTimeEditCellRenderer,
+    createFileCellRenderer,
     createLinkCellRenderer,
     createLinkEditCellRenderer,
     createNumberEditCellRenderer,
@@ -79,6 +80,7 @@ interface BuildUserColumnParamsI {
     isFirstNonFrozenColumn: boolean;
     onBooleanToggle: (rowId: string, columnName: string, value: boolean) => void;
     onDeleteColumn: (columnId: string, columnName: string) => void;
+    onFileRemove: (rowId: string, columnName: string) => void;
     onRenameColumn: (columnId: string, columnName: string) => void;
     readOnly: boolean;
     setLocalRows: Dispatch<SetStateAction<GridRowType[]>>;
@@ -101,6 +103,7 @@ interface BuildGridColumnsParamsI {
     isFetchingNextPage: boolean;
     localRowCount: number;
     onBooleanToggle: (rowId: string, columnName: string, value: boolean) => void;
+    onFileRemove: (rowId: string, columnName: string) => void;
     readOnly: boolean;
     selectedRows: ReadonlySet<string>;
     setAddColumnDialogOpen: (open: boolean) => void;
@@ -116,6 +119,7 @@ function buildUserColumn({
     isFirstNonFrozenColumn,
     onBooleanToggle,
     onDeleteColumn,
+    onFileRemove,
     onRenameColumn,
     readOnly,
     setLocalRows,
@@ -132,6 +136,7 @@ function buildUserColumn({
             <ColumnHeaderCell
                 columnId={column.id}
                 columnName={column.name}
+                isFileColumn={column.type === 'FILE'}
                 linkTargetTableName={column.link?.targetDataTableName}
                 onDelete={onDeleteColumn}
                 onRename={onRenameColumn}
@@ -203,6 +208,20 @@ function buildUserColumn({
         };
     }
 
+    if (column.type === 'FILE') {
+        columnDefinition = {
+            ...columnDefinition,
+            editable: false,
+            renderCell: createFileCellRenderer({
+                columnName: column.name,
+                dataTableId: tableId,
+                environmentId,
+                onRemove: onFileRemove,
+                readOnly,
+            }),
+        };
+    }
+
     if (column.type === 'LINK') {
         columnDefinition = {
             ...columnDefinition,
@@ -258,6 +277,7 @@ function buildGridColumns({
     isFetchingNextPage,
     localRowCount,
     onBooleanToggle,
+    onFileRemove,
     readOnly,
     selectedRows,
     setAddColumnDialogOpen,
@@ -311,6 +331,7 @@ function buildGridColumns({
             isFirstNonFrozenColumn: !isSummaryRowAssigned,
             onBooleanToggle,
             onDeleteColumn: setColumnToDelete,
+            onFileRemove,
             onRenameColumn: setColumnToRename,
             readOnly,
             setLocalRows,
@@ -370,6 +391,11 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
 
     const linkColumnNames = useMemo(
         () => (dataTable?.columns ?? []).filter((column) => column.type === 'LINK').map((column) => column.name),
+        [dataTable?.columns]
+    );
+    const fileColumnNames = useMemo(
+        () =>
+            new Set((dataTable?.columns ?? []).filter((column) => column.type === 'FILE').map((column) => column.name)),
         [dataTable?.columns]
     );
 
@@ -565,7 +591,7 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
                 const changedValues: Record<string, unknown> = {};
 
                 Object.keys(updatedRow).forEach((columnKey) => {
-                    if (columnKey === 'id') return;
+                    if (columnKey === 'id' || fileColumnNames.has(columnKey)) return;
 
                     if (updatedRow[columnKey] !== originalRow[columnKey]) {
                         changedValues[columnKey] = updatedRow[columnKey];
@@ -586,7 +612,7 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
                 setLocalRows(updatedRows.filter((row) => row.id !== ADD_ROW_ID && row.id !== DRAFT_ROW_ID));
             }
         },
-        [localRows, dataTable?.id, environmentId, handleDraftRowChange, updateRowMutation]
+        [localRows, dataTable?.id, environmentId, fileColumnNames, handleDraftRowChange, updateRowMutation]
     );
 
     const handleSelectedRowsChange = useCallback(
@@ -637,6 +663,22 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
             });
         },
         [dataTable?.id, environmentId, handleDraftRowChange, updateRowMutation]
+    );
+
+    const handleFileRemove = useCallback(
+        (rowId: string, columnName: string) => {
+            if (!dataTable?.id) return;
+
+            updateRowMutation.mutate({
+                input: {
+                    environmentId: String(environmentId),
+                    id: rowId,
+                    tableId: dataTable.id,
+                    values: {[columnName]: null},
+                },
+            });
+        },
+        [dataTable?.id, environmentId, updateRowMutation]
     );
 
     const handleAddRow = useCallback(() => {
@@ -694,6 +736,7 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
                 isFetchingNextPage,
                 localRowCount,
                 onBooleanToggle: handleBooleanToggle,
+                onFileRemove: handleFileRemove,
                 readOnly: !canEditDataTable,
                 selectedRows,
                 setAddColumnDialogOpen,
@@ -708,6 +751,7 @@ export const useDataTable = ({tableId}: UseDataTableParamsI) => {
             environmentId,
             handleAddRow,
             handleBooleanToggle,
+            handleFileRemove,
             handleSelectedRowsChange,
             handleToggleSelectAll,
             hoveredRowId,

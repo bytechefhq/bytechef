@@ -538,6 +538,37 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).toHaveBeenCalledTimes(3);
         });
 
+        it('leaves a failed app icon upload or removal to the form that shows it inline', () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'The icon is larger than 256 KB.', title: 'Bad Request'},
+                status: 400,
+                url: 'http://localhost/api/automation/internal/apps/5/icon',
+            });
+
+            expect(hoisted.registeredHandlers!.response(response)).toBe(response);
+            expect(response.clone).not.toHaveBeenCalled();
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
+        it.each([403, 404, 500])('leaves a data table file that cannot be saved (%i) to its cell', async (status) => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'The file does not exist', errorCode: 'ACCESS_DENIED', title: 'Error'},
+                status,
+                url: 'http://localhost/api/automation/internal/data-tables/7/rows/12/files/my%20photo/content?environmentId=2',
+            });
+
+            expect(hoisted.registeredHandlers!.response(response)).toBe(response);
+
+            await Promise.resolve();
+
+            expect(response.clone).not.toHaveBeenCalled();
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips toast for a failed AI Hub presence heartbeat', async () => {
             renderHook(() => useFetchInterceptor());
 

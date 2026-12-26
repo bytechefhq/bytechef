@@ -60,7 +60,8 @@ function handlesErrorInline(url: string): boolean {
         url.includes('/internal/ai/transcribe') ||
         url.includes('/internal/asset-files/upload') ||
         /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url) ||
-        /\/automation\/internal\/apps\/[^/]+\/icon(\?|$)/.test(url)
+        /\/automation\/internal\/apps\/[^/]+\/icon(\?|$)/.test(url) ||
+        /\/automation\/internal\/data-tables\/[^/]+\/rows\/[^/]+\/files\/[^/]+\/content(\?|$)/.test(url)
     );
 }
 

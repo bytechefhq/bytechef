@@ -11,6 +11,22 @@ export interface BooleanCellRendererProps {
     setLocalRows: Dispatch<SetStateAction<GridRowType[]>>;
 }
 
+export interface FileCellRendererProps {
+    columnName: string;
+    dataTableId: string;
+    environmentId: string;
+    onRemove: (rowId: string, columnName: string) => void;
+    readOnly?: boolean;
+}
+
+export interface FileValueI {
+    id: string;
+    isPicture: boolean;
+    name: string;
+    size: number;
+    type: string;
+}
+
 export interface LinkValueI {
     externalId?: string | null;
     id: string;

@@ -200,6 +200,45 @@ describe('useDataTable', () => {
         });
     });
 
+    describe('file columns', () => {
+        const fileValue = {id: 'f1', isPicture: false, name: 'plan.pdf', size: 10, type: 'application/pdf'};
+
+        beforeEach(() => {
+            hoisted.dataTable.columns = [
+                {id: 'column-1', name: 'title', type: 'STRING'},
+                {id: 'column-5', name: 'plan', type: 'FILE'},
+            ];
+        });
+
+        it('should not make a file column editable', () => {
+            const {result} = renderUseDataTable();
+
+            const fileColumn = result.current.gridColumns[2];
+
+            expect(fileColumn.key).toBe('plan');
+            expect(fileColumn.editable).toBe(false);
+            expect(fileColumn.renderEditCell).toBeUndefined();
+        });
+
+        it('should never send a file back with another edit, also when it changed meanwhile', () => {
+            const {result} = renderUseDataTable();
+
+            const [firstRow, ...otherRows] = result.current.gridRowsWithAdd;
+
+            act(() => {
+                result.current.handleRowsChange([{...firstRow, plan: fileValue, title: 'edited'}, ...otherRows], {
+                    column: result.current.gridColumns[1],
+                    indexes: [0],
+                } as RowsChangeData<GridRowType, SummaryRowType>);
+            });
+
+            expect(hoisted.updateRowMutate).toHaveBeenCalledTimes(1);
+            expect(hoisted.updateRowMutate).toHaveBeenCalledWith({
+                input: {environmentId: '0', id: 'row-1', tableId: 'table-1', values: {title: 'edited'}},
+            });
+        });
+    });
+
     describe('environment scope', () => {
         it('should never request rows of a table missing from the current environment', () => {
             useCurrentDataTableStore.setState({dataTable: {...hoisted.dataTable, id: 'table-other'}} as never);
