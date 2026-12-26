@@ -22,11 +22,19 @@ const APPS_DIRECTORY = join(__dirname, 'apps');
 const PHASE_0_ATTACKER_ORIGINS = ['127.0.0.1:8792', '127.0.0.1:8892'];
 
 export type ByteChefAppFileType =
-    'askWorkflow' | 'equipmentRequests' | 'evil7' | 'exfil' | 'floodcall' | 'floodui' | 'focus';
+    | 'askWorkflow'
+    | 'equipmentRequests'
+    | 'evil7'
+    | 'exfil'
+    | 'floodcall'
+    | 'floodui'
+    | 'focus'
+    | 'forgedRequests'
+    | 'linksAndDownloads';
 
 export type ByteChefAppFixturesType = {
     cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;
-    createByteChefApp: (source: string) => Promise<{instanceId: string}>;
+    createByteChefApp: (source: string) => Promise<{appId: string; instanceId: string}>;
     createProjectForApps: (name: string) => Promise<AppProjectI>;
 };
 
@@ -119,7 +127,7 @@ export const byteChefAppTest = base.extend<ByteChefAppFixturesType, ByteChefAppW
 
             await acceptAppDraft(adminApi, appId);
 
-            return {instanceId: await getAppPreviewInstanceId(adminApi, appId)};
+            return {appId, instanceId: await getAppPreviewInstanceId(adminApi, appId)};
         });
     },
     createProjectForApps: async ({adminApi, cleanUpAfterwards, workspaceId}, use) => {

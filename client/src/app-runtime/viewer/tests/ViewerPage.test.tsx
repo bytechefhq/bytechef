@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType} from '../../shared/download';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
@@ -287,6 +288,497 @@ describe('ViewerPage', () => {
         );
     });
 
+    describe('links', () => {
+        const openLink = (options: AppSessionOptionsI, address: string) => {
+            act(() => options.onOpenLink(address));
+            act(() => {
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersByTime(700);
+            });
+        };
+
+        const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
+
+        beforeEach(() => {
+            vi.useFakeTimers({toFake: ['cancelAnimationFrame', 'performance', 'requestAnimationFrame']});
+            vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => performance.now());
+
+            vi.stubGlobal('location', {...window.location, origin: 'http://localhost:3000'});
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        });
+
+        it.each(['https://example.com/a', 'mailto:ana@example.com'])(
+            'opens %s after the person agrees',
+            async (address) => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                openLink(options, address);
+
+                expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent(address);
+                expect(window.open).not.toHaveBeenCalled();
+
+                clickButton('Open');
+
+                expect(vi.mocked(window.open).mock.calls).toEqual([[address, '_blank', 'noopener,noreferrer']]);
+                expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            }
+        );
+
+        it('opens nothing when the person cancels, and never restarts the app', async () => {
+            renderPage();
+
+            const session = await waitForSession();
+
+            openLink(session.options, 'https://example.com/a');
+            clickButton('Cancel');
+
+            expect(window.open).not.toHaveBeenCalled();
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            openLink(session.options, 'https://example.com/b');
+            clickButton('Open');
+
+            expect(vi.mocked(window.open).mock.calls).toEqual([
+                ['https://example.com/b', '_blank', 'noopener,noreferrer'],
+            ]);
+            expect(startAppSession).toHaveBeenCalledTimes(1);
+            expect(session.isStopped).toBe(false);
+        });
+
+        it.each(['Cancel', 'Open'])('gives the focus back to the app after %s', async (name) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            openLink(options, 'https://example.com/a');
+
+            expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+
+            clickButton(name);
+
+            await waitFor(() => expect(frame).toHaveFocus());
+        });
+
+        it('leaves the focus on a second question that opens right after the first one', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            const focusFrame = vi.spyOn(frame, 'focus');
+
+            openLink(options, 'https://example.com/first');
+            clickButton('Cancel');
+            openLink(options, 'https://example.com/second');
+
+            await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+
+            expect(focusFrame).not.toHaveBeenCalled();
+            expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+
+            clickButton('Cancel');
+
+            await waitFor(() => expect(frame).toHaveFocus());
+        });
+
+        it('keeps the first address while the person decides', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            openLink(options, 'https://example.com/first');
+            openLink(options, 'https://example.com/second');
+
+            expect(screen.getByRole('region', {name: 'Address'})).toHaveTextContent('https://example.com/first');
+
+            clickButton('Open');
+
+            expect(vi.mocked(window.open).mock.calls).toEqual([
+                ['https://example.com/first', '_blank', 'noopener,noreferrer'],
+            ]);
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        });
+
+        it.each(['http://localhost:9555/x', 'https://bytechef.example.com/automation'])(
+            'refuses %s, an address of ByteChef, and reports it',
+            async (address) => {
+                vi.mocked(loadApp).mockResolvedValue({...APP, publicUrl: 'https://bytechef.example.com'});
+
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                openLink(options, address);
+
+                expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+                expect(
+                    screen.getByText(/A link to the address of ByteChef cannot be opened from an app\./)
+                ).toBeInTheDocument();
+            }
+        );
+
+        it('ignores an address that no link can have', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            openLink(options, 'javascript:alert(1)');
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            expect(screen.queryByText(/The app reported/)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            [
+                'the person stops the app',
+                () => fireEvent.click(screen.getByRole('button', {hidden: true, name: 'Stop'})),
+            ],
+            ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'overflow'}))],
+        ])('closes the question when %s', async (_, end) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            const focusFrame = vi.spyOn(frame, 'focus');
+
+            openLink(options, 'https://example.com/a');
+            end(options);
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            clickButton('Start again');
+
+            await waitForSession(2);
+
+            expect(focusFrame).not.toHaveBeenCalled();
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+            expect(window.open).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('downloads', () => {
+        const REQUESTS: DownloadContentType = {columns: ['Item'], fileName: 'requests', rows: [['Desk']]};
+        const NOTES: DownloadContentType = {fileName: 'notes', text: 'Remember the desk'};
+
+        let savedFiles: {blob: Blob; name: string}[];
+
+        const wait = (time: number) =>
+            act(() => {
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersByTime(time);
+            });
+
+        const prepareFile = ({onDownload}: AppSessionOptionsI, content: DownloadContentType = REQUESTS, time = 600) => {
+            act(() => onDownload(content));
+
+            wait(time);
+        };
+
+        const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
+
+        const expectNoBar = () => {
+            expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers({toFake: ['cancelAnimationFrame', 'performance', 'requestAnimationFrame']});
+            vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => performance.now());
+
+            let blob: Blob;
+
+            savedFiles = [];
+
+            const createObjectURL = (file: Blob) => {
+                blob = file;
+
+                return 'blob:file';
+            };
+
+            vi.stubGlobal('URL', Object.assign(class extends URL {}, {createObjectURL, revokeObjectURL: vi.fn()}));
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                savedFiles.push({blob, name: this.download});
+            });
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        });
+
+        it('shows the bar above the app, announces the file and saves nothing by itself', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const status = screen.getByRole('status');
+
+            expectNoBar();
+
+            prepareFile(options);
+
+            const saveButton = screen.getByRole('button', {name: 'Save requests.csv'});
+
+            expect(saveButton.compareDocumentPosition(options.container)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(options.container).toBeInTheDocument();
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('The app prepared a file: requests.csv');
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('saves the file and removes the bar', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toEqual([{blob: expect.any(Blob), name: 'requests.csv'}]);
+            expect(savedFiles[0].blob.type).toBe('text/csv;charset=utf-8');
+            expectNoBar();
+        });
+
+        it('only removes the bar when the person dismisses the file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            clickButton('Dismiss');
+
+            expect(savedFiles).toEqual([]);
+            expectNoBar();
+        });
+
+        it.each(['Save requests.csv', 'Dismiss'])('gives the focus to the app after %s', async (name) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const frame = options.container.appendChild(document.createElement('iframe'));
+
+            prepareFile(options);
+
+            act(() => screen.getByRole('button', {name}).focus());
+
+            clickButton(name);
+
+            expect(frame).toHaveFocus();
+        });
+
+        it('keeps the bar at its place when a report or the message of an ended session arrives', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response('', {status: 401}))
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+
+            const saveButton = screen.getByRole('button', {name: 'Save requests.csv'});
+
+            act(() => options.onReport({kind: 'error', message: 'Broken'}));
+
+            await act(async () => {
+                await options
+                    .sendCall({key: 'requests', method: 'list', query: {}}, new AbortController().signal)
+                    .catch(() => undefined);
+            });
+
+            const sessionMessage = screen.getByRole('alert');
+            const reports = screen.getByText('The app reported a problem');
+
+            expect(screen.getByRole('button', {name: 'Save requests.csv'})).toBe(saveButton);
+            expect(saveButton.compareDocumentPosition(sessionMessage)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(saveButton.compareDocumentPosition(reports)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+
+        it('announces a file also while the question of a link is open', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            act(() => options.onOpenLink('https://example.com/a'));
+
+            prepareFile(options);
+
+            expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+            expect(
+                screen.getByText('The app prepared a file: requests.csv', {selector: '[role="status"] span'})
+            ).toBeInTheDocument();
+        });
+
+        it.each(['Save requests.csv', 'Dismiss'])(
+            'gives the focus to the app when a new file replaces the bar with the focus on %s',
+            async (name) => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                prepareFile(options);
+
+                act(() => screen.getByRole('button', {name}).focus());
+
+                prepareFile(options, NOTES);
+
+                expect(frame).toHaveFocus();
+            }
+        );
+
+        it('leaves the focus outside the bar where it is when a file arrives', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.container.appendChild(document.createElement('iframe'));
+
+            const stopButton = screen.getByRole('button', {name: 'Stop'});
+
+            act(() => stopButton.focus());
+
+            prepareFile(options);
+            prepareFile(options, NOTES);
+
+            expect(stopButton).toHaveFocus();
+        });
+
+        it('replaces a file by the next one and starts its time anew', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            prepareFile(options, NOTES, 400);
+
+            expect(screen.queryByRole('button', {name: 'Save requests.csv'})).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+
+            clickButton('Save notes.txt');
+            clickButton('Dismiss');
+
+            expect(savedFiles).toEqual([]);
+
+            wait(500);
+            clickButton('Save notes.txt');
+
+            expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+            expectNoBar();
+        });
+
+        it('starts the time anew also for a file of the same name', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            prepareFile(options, REQUESTS, 400);
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('refuses the release of an unseen touch once for every file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const releaseTouch = (name: string) =>
+                fireEvent(
+                    screen.getByRole('button', {name}),
+                    new PointerEvent('click', {bubbles: true, cancelable: true, detail: 1, pointerType: 'touch'})
+                );
+
+            prepareFile(options);
+            wait(1000);
+            releaseTouch('Save requests.csv');
+            prepareFile(options, NOTES, 1000);
+            wait(1000);
+            releaseTouch('Save notes.txt');
+
+            expect(savedFiles).toEqual([]);
+
+            wait(500);
+            releaseTouch('Save notes.txt');
+
+            expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+        });
+
+        it('never restarts the app', async () => {
+            renderPage();
+
+            const session = await waitForSession();
+
+            prepareFile(session.options);
+            clickButton('Save requests.csv');
+            prepareFile(session.options, NOTES);
+            clickButton('Dismiss');
+
+            expect(startAppSession).toHaveBeenCalledTimes(1);
+            expect(session.isStopped).toBe(false);
+        });
+
+        it.each([
+            ['the person stops the app', () => clickButton('Stop')],
+            ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'overflow'}))],
+        ])('removes the bar when %s, also after a new start', async (_, end) => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options);
+            end(options);
+
+            expectNoBar();
+
+            clickButton('Start again');
+
+            await waitForSession(2);
+
+            expectNoBar();
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('leaves a file that is too large to the app and does not report it', async () => {
+            const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, {status: 204}));
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            expect(() => options.onDownload({fileName: 'a', text: '\u20ac'.repeat(2_000_000)})).toThrow(
+                DOWNLOAD_TOO_LARGE_MESSAGE
+            );
+
+            await act(async () => undefined);
+
+            expectNoBar();
+            expect(screen.queryByText(/reported/)).not.toBeInTheDocument();
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+    });
+
     describe('reports to the server', () => {
         let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -390,6 +882,30 @@ describe('ViewerPage', () => {
             });
 
             unmount();
+        });
+
+        it('reports a refused link of the preview', async () => {
+            vi.mocked(loadApp).mockResolvedValue({...APP, publicUrl: 'https://bytechef.example.com'});
+
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            await act(async () => options.onOpenLink('https://bytechef.example.com/automation'));
+
+            expect(getReports()).toEqual([
+                {
+                    errors: [
+                        {
+                            code: 'event',
+                            detail: 'A link to the address of ByteChef cannot be opened from an app.',
+                            place: 'RUNTIME',
+                        },
+                    ],
+                    sha256: APP.sha256,
+                    state: 'FAILED',
+                },
+            ]);
         });
 
         it('reports nothing when the person stops the preview', async () => {

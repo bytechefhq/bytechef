@@ -109,7 +109,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     classes = {
         AppIntTestConfiguration.class, ByteChefAppPublishFacadeIntTest.AssetFileConfiguration.class
     },
-    properties = "bytechef.asset-file.enabled=true")
+    properties = {
+        "bytechef.asset-file.enabled=true", "bytechef.public-url=https://bytechef.example.com"
+    })
 @ExtendWith(OutputCaptureExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
 class ByteChefAppPublishFacadeIntTest {
@@ -254,7 +256,9 @@ class ByteChefAppPublishFacadeIntTest {
         updateFile("changed");
 
         assertThat(getPublishedSource(appInstanceId)).isEqualTo(
-            new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, "Marko Horvat"));
+            new ByteChefAppSourceDTO(
+                SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, "Marko Horvat",
+                "https://bytechef.example.com"));
 
         accept(sha256("changed"));
 

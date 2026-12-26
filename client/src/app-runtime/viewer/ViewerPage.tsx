@@ -1,13 +1,18 @@
 import Button from '@/components/Button/Button';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
+import {LinkDialog} from './LinkDialog';
+import {SaveBar} from './SaveBar';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
+import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
+import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
 
 export interface ViewerPageProps {
@@ -15,6 +20,11 @@ export interface ViewerPageProps {
     instanceId: string;
     mode: ViewerModeType;
     runtimeScript: string;
+}
+
+interface PreparedFileI {
+    file: DownloadFileI;
+    id: number;
 }
 
 interface ReportsI {
@@ -38,11 +48,16 @@ const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
     const [isSessionEnded, setIsSessionEnded] = useState(false);
+    const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
+    const [preparedFile, setPreparedFile] = useState<PreparedFileI | undefined>(undefined);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
     const containerRef = useRef<HTMLDivElement>(null);
+    const fileCountRef = useRef(0);
+    const isAskingAboutLinkRef = useRef(false);
     const requestRef = useRef(0);
+    const saveBarRef = useRef<HTMLDivElement>(null);
     const sessionRef = useRef<AppSessionI | null>(null);
 
     const previewReports = useMemo(
@@ -154,6 +169,45 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         }
     }, [state]);
 
+    const closeLinkDialog = useCallback(() => setLinkAddress(undefined), []);
+
+    const focusApp = useCallback(() => {
+        if (isAskingAboutLinkRef.current) {
+            return;
+        }
+
+        const frame = containerRef.current?.querySelector('iframe');
+
+        frame?.focus();
+    }, []);
+
+    const openLink = useCallback(() => {
+        if (linkAddress) {
+            window.open(linkAddress.href, '_blank', 'noopener,noreferrer');
+        }
+    }, [linkAddress]);
+
+    const dismissFile = useCallback(() => {
+        setPreparedFile(undefined);
+
+        focusApp();
+    }, [focusApp]);
+
+    const savePreparedFile = useCallback(() => {
+        if (preparedFile) {
+            saveFile(preparedFile.file);
+
+            dismissFile();
+        }
+    }, [dismissFile, preparedFile]);
+
+    const isStopped = state.type === 'ended' || state.type === 'failed';
+    const shownFile = state.type === 'running' ? preparedFile : undefined;
+
+    useEffect(() => {
+        isAskingAboutLinkRef.current = linkAddress !== undefined;
+    }, [linkAddress]);
+
     useEffect(() => () => previewReports?.close(), [previewReports]);
 
     useEffect(() => {
@@ -179,10 +233,28 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
         const sendCall = createCallSender(instanceId);
 
+        const receiveReport = (report: AppReportI) => {
+            previewRun?.reportError(report);
+
+            setReports(({count, latest}) => ({
+                count: count + 1,
+                latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
+            }));
+        };
+
         const session = startAppSession({
             container: containerRef.current,
             frameDocument,
             onCallError: (error) => previewRun?.reportCallError(error),
+            onDownload: (content) => {
+                const file = toDownloadFile(content);
+
+                if (saveBarRef.current?.contains(document.activeElement)) {
+                    focusApp();
+                }
+
+                setPreparedFile({file, id: ++fileCountRef.current});
+            },
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
 
@@ -190,15 +262,21 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                 setState({app, end, type: 'ended'});
             },
-            onRendered: () => previewRun?.reportRendered(),
-            onReport: (report) => {
-                previewRun?.reportError(report);
+            onOpenLink: (address) => {
+                const openableAddress = toOpenableAddress(address, [window.location.origin, app.publicUrl]);
 
-                setReports(({count, latest}) => ({
-                    count: count + 1,
-                    latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
-                }));
+                if (openableAddress) {
+                    setLinkAddress((currentAddress) => currentAddress ?? openableAddress);
+                } else if (parseLinkAddress(address)) {
+                    receiveReport({
+                        kind: 'error',
+                        message: 'A link to the address of ByteChef cannot be opened from an app.',
+                        where: 'event',
+                    });
+                }
             },
+            onRendered: () => previewRun?.reportRendered(),
+            onReport: receiveReport,
             sendCall: async (call, signal) => {
                 try {
                     return await sendCall(call, signal);
@@ -221,11 +299,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
             sessionRef.current = null;
 
+            setLinkAddress(undefined);
+            setPreparedFile(undefined);
+
             run.finish('clean');
         };
-    }, [frameDocument, instanceId, state]);
-
-    const isStopped = state.type === 'ended' || state.type === 'failed';
+    }, [focusApp, frameDocument, instanceId, state]);
 
     return (
         <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
@@ -238,6 +317,20 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 onStop={stop}
                 ownerName={state.app?.ownerName}
             />
+
+            <p aria-live="polite" className="sr-only" role="status">
+                {shownFile && <span key={shownFile.id}>{`The app prepared a file: ${shownFile.file.name}`}</span>}
+            </p>
+
+            {shownFile && (
+                <SaveBar
+                    fileName={shownFile.file.name}
+                    key={shownFile.id}
+                    onDismiss={dismissFile}
+                    onSave={savePreparedFile}
+                    ref={saveBarRef}
+                />
+            )}
 
             {isSessionEnded && (
                 <p
@@ -273,6 +366,15 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                     {state.type === 'ended' && <EndMessage end={state.end} />}
                 </main>
+            )}
+
+            {state.type === 'running' && linkAddress && (
+                <LinkDialog
+                    address={linkAddress}
+                    onClose={closeLinkDialog}
+                    onCloseAutoFocus={focusApp}
+                    onOpen={openLink}
+                />
             )}
         </div>
     );

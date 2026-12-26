@@ -487,6 +487,30 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     @Test
+    void testListPagesByIdThroughOwnRows() {
+        insertRowOf(USER_A_ID, "a1");
+        insertRowOf(USER_B_ID, "b1");
+
+        long lastSeenRowId = insertRowOf(USER_A_ID, "a2");
+
+        insertRowOf(USER_B_ID, "b2");
+        insertRowOf(USER_A_ID, "a3");
+        insertRowOf(USER_B_ID, "b3");
+        insertRowOf(USER_A_ID, "a4");
+
+        for (Object value : List.of(lastSeenRowId, String.valueOf(lastSeenRowId))) {
+            ByteChefAppTablePageDTO page = byteChefAppTableExecutionFacade.list(
+                KEY,
+                new ByteChefAppTableQueryDTO(
+                    List.of(List.of(filter("id", Operation.GREATER, value))),
+                    List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 200, 0));
+
+            assertThat(page.total()).isEqualTo(2);
+            assertOnlyOwnTitles(page, "a3", "a4");
+        }
+    }
+
+    @Test
     void testListReturnsIdAndColumnsOnly() {
         dataTableRowService.insertRow(
             requestsTableId, Map.of("title", "Laptop", "requester", String.valueOf(USER_A_ID)), "external-1",

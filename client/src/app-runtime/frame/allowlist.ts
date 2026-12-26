@@ -38,7 +38,7 @@ export const CLASS_TALLIES: ReadonlyMap<string, TallyType | undefined> = new Map
     ...[
         ...toSet(
             'app-active app-alert app-badge app-button app-card app-checkbox app-clickable app-columns app-danger ' +
-                'app-empty app-error app-field app-field-error app-ghost app-info app-muted app-neutral app-page ' +
+                'app-empty app-error app-field app-field-error app-ghost app-info app-link app-muted app-neutral app-page ' +
                 'app-primary app-row app-secondary app-stack app-stat app-success app-tabs app-warning'
         ),
     ].map((className): [string, undefined] => [className, undefined]),
@@ -51,7 +51,7 @@ const TRUE_OR_FALSE = 'false true';
 
 const ROLES =
     'alert alertdialog article banner button cell checkbox columnheader combobox complementary contentinfo definition ' +
-    'dialog feed figure form grid gridcell group heading img list listbox listitem log main menu menubar menuitem ' +
+    'dialog feed figure form grid gridcell group heading img link list listbox listitem log main menu menubar menuitem ' +
     'menuitemcheckbox menuitemradio meter navigation none note option presentation progressbar radio radiogroup region ' +
     'row rowgroup rowheader search searchbox separator slider spinbutton status switch tab table tablist tabpanel term ' +
     'textbox timer toolbar tooltip tree treegrid treeitem';

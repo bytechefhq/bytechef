@@ -1,6 +1,9 @@
+import {fireEvent} from '@testing-library/dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type FrameMessageType} from '../frameProtocol';
+
+vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
 
 class TestWorker {
     isTerminated = false;
@@ -171,6 +174,45 @@ describe('main', () => {
         worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[1]], version: 1});
 
         expect(getRenderedCount()).toBe(1);
+    });
+
+    const drawLink = [
+        ['create', 1, 'a'],
+        ['attributes', 1, {linkAddress: 'https://example.com/a'}],
+        ['append', 0, 1],
+    ];
+
+    it('tells the viewer that a person opened a link, until the app has ended', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: drawLink, version: 1});
+
+        const link = document.querySelector('a')!;
+
+        messages = [];
+
+        fireEvent.click(link);
+
+        expect(messages).toEqual([{address: 'https://example.com/a', kind: 'openLink', version: 1}]);
+
+        worker.send({
+            acknowledgedSequence: 0,
+            kind: 'ui',
+            operations: Array(5001).fill(['createText', 2, 'x']),
+            version: 1,
+        });
+
+        messages = [];
+
+        fireEvent.click(link);
+
+        expect(messages).toEqual([]);
+    });
+
+    it('does not let the app open a link', () => {
+        startApp().send({address: 'https://example.com/a', kind: 'openLink', version: 1});
+
+        expect(messages.slice(1)).toEqual([]);
     });
 
     it('passes calls up and results down without changing them', () => {
@@ -390,6 +432,127 @@ describe('main', () => {
 
         expect(messages).toHaveLength(11);
         expect(worker.isTerminated).toBe(false);
+    });
+
+    const createDownload = (id: unknown, extra: object = {}) => ({
+        fileName: 'a.txt',
+        id,
+        kind: 'download',
+        text: 'Hello',
+        version: 1,
+        ...extra,
+    });
+
+    const createAnswer = (id: number, error: string) => ({error, id, kind: 'result', version: 1});
+
+    it('passes up a download with its known fields only', () => {
+        const worker = startApp();
+
+        const table = {columns: ['Item', 'Price'], fileName: 'a.csv', id: 1, kind: 'download', version: 1};
+        const row = Object.assign(['Desk', 12.5], {hidden: 'x'});
+
+        worker.send({...table, hidden: 'x', rows: [row]});
+        worker.send(createDownload(2, {hidden: 'x'}));
+
+        expect(messages.slice(1)).toStrictEqual([{...table, rows: [['Desk', 12.5]]}, createDownload(2)]);
+        expect((messages[1] as unknown as {rows: unknown[]}).rows[0]).not.toBe(row);
+        expect(worker.received).toEqual([]);
+    });
+
+    it.each([
+        ['is too large', {text: 'a'.repeat(5_242_881)}],
+        ['has too many rows', {columns: ['Item'], rows: Array(5001).fill(['Desk']), text: undefined}],
+        ['has no content', {text: undefined}],
+    ])('answers a download that %s itself and goes on', (name, extra) => {
+        const worker = startApp();
+
+        worker.send(createDownload(4, extra));
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toEqual([createAnswer(4, 'This file is too large to save')]);
+
+        worker.send(createDownload(5));
+
+        expect(messages.slice(1)).toEqual([createDownload(5)]);
+        expect(worker.isTerminated).toBe(false);
+    });
+
+    it('answers the sixth download within ten seconds without reading it', () => {
+        const worker = startApp();
+
+        for (let id = 1; id <= 5; id++) {
+            worker.send(createDownload(id));
+        }
+
+        vi.advanceTimersByTime(9999);
+
+        const readText = vi.fn(() => 'Hello');
+
+        worker.send(Object.defineProperty(createDownload(6), 'text', {get: readText}));
+
+        expect(readText).not.toHaveBeenCalled();
+        expect(messages).toHaveLength(6);
+        expect(worker.received).toEqual([createAnswer(6, 'The app prepares too many files at once. Wait a moment.')]);
+
+        vi.advanceTimersByTime(2);
+
+        worker.send(createDownload(7));
+
+        expect(messages.slice(6)).toEqual([createDownload(7)]);
+    });
+
+    it('counts refused downloads towards the five', () => {
+        const worker = startApp();
+
+        for (let id = 1; id <= 5; id++) {
+            worker.send(createDownload(id, {text: 5}));
+        }
+
+        worker.send(createDownload(6));
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received.at(-1)).toEqual(
+            createAnswer(6, 'The app prepares too many files at once. Wait a moment.')
+        );
+    });
+
+    it('does not count downloads as calls or as data of calls', () => {
+        const worker = startApp();
+
+        for (let id = 1; id <= 5; id++) {
+            worker.send(createDownload(id, {text: 'a'.repeat(5_000_000)}));
+        }
+
+        for (let id = 6; id <= 205; id++) {
+            worker.send({id, kind: 'call', method: 'list', version: 1});
+        }
+
+        expect(messages).toHaveLength(206);
+        expect(worker.isTerminated).toBe(false);
+    });
+
+    it('ends an app that sends far too many downloads', () => {
+        const worker = startApp();
+
+        for (let id = 1; id <= 400; id++) {
+            worker.send(createDownload(id));
+        }
+
+        expect(worker.isTerminated).toBe(false);
+
+        worker.send(createDownload(401));
+
+        expect(messages.at(-1)).toEqual({budget: 'messages', kind: 'budgetExceeded', version: 1});
+        expect(worker.isTerminated).toBe(true);
+    });
+
+    it.each(['1', 1.5, NaN, 2 ** 53, undefined])('ignores a download with the id %s', (id) => {
+        const worker = startApp();
+
+        worker.send(createDownload(id));
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toEqual([]);
     });
 
     it('passes up the known fields of errors, in limited length and number', () => {

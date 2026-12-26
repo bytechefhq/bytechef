@@ -15,11 +15,13 @@ export interface ElementNodeI extends NodeI {
     childTextLength: number;
     children: Set<NodeType>;
     childrenCost: number;
+    focusedAt?: number;
     hasValues: boolean;
     height: number;
     isReadOnly: boolean;
     lastSequence: number;
     layoutFactor: number;
+    linkAddress?: string;
     node: HTMLElement;
     style: string;
     styleDisplay?: string;

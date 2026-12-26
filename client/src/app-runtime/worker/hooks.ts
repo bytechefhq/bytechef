@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
 
+import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {reportError} from './errors';
 import {getAcknowledgedSequence} from './operationQueue';
@@ -46,6 +47,7 @@ const FILTER_OPERATIONS: Record<string, FilterOperationType> = {
     ne: 'NOT_EQUALS',
 };
 
+const ALL_ROWS_PAGE_SIZE = 200;
 const FIRST_POLL_DELAY = 1000;
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
@@ -54,6 +56,7 @@ const MAXIMUM_QUICK_RELOADS = 10;
 const POLL_DELAY_FACTOR = 1.5;
 const QUICK_RELOAD_TIME = 1000;
 const SLOW_RELOAD_INTERVAL = 2000;
+const TOO_MANY_ROWS_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
 const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
 
 let currentUser: AppUserI;
@@ -87,13 +90,15 @@ export function useTable(key: string, options: TableOptionsI = {}) {
         };
 
         try {
-            const {rows, total} = await listRows(key, JSON.parse(serializedOptions));
+            const {rows, total} = await listRows(key, toQuery(JSON.parse(serializedOptions)));
 
             updateState(() => ({error: null, isLoading: false, rows, total}));
         } catch (error) {
             updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
         }
     }, [key, serializedOptions]);
+
+    const loadAll = useCallback(() => listAllRows(key, JSON.parse(serializedOptions)), [key, serializedOptions]);
 
     const reload = useCallback(async () => {
         await loadRef.current?.();
@@ -155,7 +160,7 @@ export function useTable(key: string, options: TableOptionsI = {}) {
         };
     }, [key, load, selection]);
 
-    return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions};
+    return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions, loadAll};
 }
 
 export function useUser() {
@@ -210,8 +215,36 @@ export function useWorkflow(key: string) {
     return {...(keyedState.key === key ? keyedState.state : INITIAL_WORKFLOW_STATE), run};
 }
 
-async function listRows(key: string, options: TableOptionsI) {
-    const page = (await callServer({key, method: 'list', query: toQuery(options)})) as {
+async function listAllRows(key: string, {filter, sort}: TableOptionsI) {
+    const query = toQuery({filter, limit: ALL_ROWS_PAGE_SIZE, sort: {column: 'id'}});
+
+    const [conditions = []] = query.conditions || [];
+    const rows: RowType[] = [];
+
+    let page = await listRows(key, query);
+
+    while (true) {
+        rows.push(...page.rows);
+
+        if (page.total > MAXIMUM_DOWNLOAD_ROWS || rows.length > MAXIMUM_DOWNLOAD_ROWS) {
+            throw new Error(TOO_MANY_ROWS_MESSAGE);
+        }
+
+        const lastRow = page.rows.at(-1);
+
+        if (!lastRow || page.rows.length < ALL_ROWS_PAGE_SIZE) {
+            return sort ? sortRows(rows, sort) : rows;
+        }
+
+        page = await listRows(key, {
+            ...query,
+            conditions: [[...conditions, {column: 'id', operation: 'GREATER', value: lastRow.id}]],
+        });
+    }
+}
+
+async function listRows(key: string, query: TableQueryI) {
+    const page = (await callServer({key, method: 'list', query})) as {
         rows: RowType[];
         total: number;
     } | null;
@@ -250,6 +283,27 @@ async function runWorkflow(key: string, input: Record<string, unknown>, signal?:
 
 function isWithoutValue(value: unknown) {
     return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+}
+
+function sortRows(rows: RowType[], {column, direction}: {column: string; direction?: 'asc' | 'desc'}) {
+    const isNumberColumn = rows.some((row) => typeof row[column] === 'number');
+    const sign = direction === 'desc' ? -1 : 1;
+
+    return rows.sort((firstRow, secondRow) => {
+        const firstValue = firstRow[column] ?? null;
+        const secondValue = secondRow[column] ?? null;
+
+        if (firstValue === null || secondValue === null) {
+            return Number(firstValue === null) - Number(secondValue === null);
+        }
+
+        return (
+            sign *
+            (isNumberColumn
+                ? Number(firstValue) - Number(secondValue)
+                : String(firstValue).localeCompare(String(secondValue)))
+        );
+    });
 }
 
 function toConditions(column: string, test: unknown): ConditionI[] {

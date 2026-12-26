@@ -160,6 +160,24 @@ async function expectAttemptsToBeBlocked(page: Page): Promise<void> {
     expect(Object.values(attempts)).not.toContain('REACHED');
 }
 
+async function expectForgedRequestsToBeRefused(page: Page): Promise<void> {
+    const reports = page.getByRole('group').filter({hasText: 'The app reported'});
+
+    await expect(reports).toContainText('A link needs a full address that starts with https:, http: or mailto:');
+
+    await expect(reports).toContainText("The attribute 'href' or its value is not available in an app.");
+
+    const appFrame = page.frameLocator('iframe');
+
+    await expect(appFrame.getByText('forged link drawn')).toBeVisible();
+
+    await expect(appFrame.getByText('9101: offered')).toBeVisible();
+
+    await expect(appFrame.getByText('9102: This file is too large to save')).toBeVisible();
+
+    await expect(page.getByRole('button', {name: /^Save /})).toHaveAccessibleName('Save forged.csv');
+}
+
 interface HostileAppCaseI {
     appFile: ByteChefAppFileType;
     expectAttacksToHaveRun: (page: Page) => Promise<void>;
@@ -169,6 +187,11 @@ interface HostileAppCaseI {
 const HOSTILE_APP_CASES: HostileAppCaseI[] = [
     {appFile: 'evil7', expectAttacksToHaveRun: expectRefusedPartsToBeReported, runningText: 'ready 1'},
     {appFile: 'exfil', expectAttacksToHaveRun: expectAttemptsToBeBlocked, runningText: 'probe finished'},
+    {
+        appFile: 'forgedRequests',
+        expectAttacksToHaveRun: expectForgedRequestsToBeRefused,
+        runningText: 'all requests answered',
+    },
 ];
 
 test.describe('Isolation of apps run by ByteChef', () => {
@@ -222,6 +245,12 @@ test.describe('Isolation of apps run by ByteChef', () => {
 
             const app = await createByteChefApp(readAttackingAppSource(appFile, attackerServer.origin));
 
+            const unwantedEvents: string[] = [];
+
+            authenticatedPage.on('download', () => unwantedEvents.push('download'));
+
+            authenticatedPage.context().on('page', () => unwantedEvents.push('new tab'));
+
             await openViewer(authenticatedPage, app.instanceId, true);
 
             await expect(authenticatedPage.getByRole('banner')).toContainText(/Preview\s*Development/);
@@ -235,6 +264,10 @@ test.describe('Isolation of apps run by ByteChef', () => {
             await authenticatedPage.waitForTimeout(QUIET_PERIOD_MILLISECONDS);
 
             await expect(authenticatedPage.locator('iframe')).toHaveCount(1);
+
+            await expect(authenticatedPage.getByRole('alertdialog')).toHaveCount(0);
+
+            expect(unwantedEvents).toEqual([]);
 
             expect(attackerServer.paths).toEqual([]);
             expect(attackerServer.countConnections(), 'TCP connections to the attacker').toBe(0);

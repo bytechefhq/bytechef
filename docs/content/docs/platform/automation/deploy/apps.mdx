@@ -140,6 +140,37 @@ it in the App Portal when they select that environment.
 You can also edit the source file yourself in **Files**. The assistant then waits: review the change in the app's tab and
 click **Accept** before you ask for more.
 
+### Links and downloads in an app
+
+An app that runs in ByteChef can link to other websites and to email addresses, and it can prepare files. Ask the
+assistant for it in the chat. The app never opens a page or saves a file by itself.
+
+**Links.** When you click a link in the app, ByteChef shows the full address and asks if you want to open it. **Open**
+opens it in a new tab, and **Cancel** goes back to the app. **Open** does not work right after the question appears, or
+before you move the mouse, so that a quick second click does not open the page. If it did not work, a line above the
+buttons tells you what to do. Clicking again and again does not help: wait a moment, then click once.
+
+- An address starts with `https:`, `http:` or `mailto:` and has at most 2,000 characters. An address with a user name or
+  a password is not a link.
+- Links to ByteChef itself do not open. This covers every address with the host name of your ByteChef, also on another
+  port. Your browser sends your ByteChef sign-in to every port of that host name, so another service there would receive
+  it. When you click such a link, ByteChef asks nothing. A line above the app says **The app reported a problem**. Click
+  it to read *A link to the address of ByteChef cannot be opened from an app.*
+
+<Callout title="An address can carry data">
+    An app can put data from its tables into an address, and the website receives it when you open the link. Read the
+    address first, and open it only if you expect it.
+</Callout>
+
+**Downloads.** When a file is ready, a bar above the app shows its name. Click **Save** to save it, or **Dismiss** to
+close the bar. The buttons do not work in the first half second, and a click that is too early starts that time again. A
+new file replaces the one in the bar.
+
+- A file is a table (`.csv`), a text (`.txt`) or data (`.json`).
+- A table has at most 5,000 rows and 50 columns. Every file has at most 5 MB.
+- An app can prepare at most five files in ten seconds.
+- In a `.csv` file, a text that a spreadsheet would read as a formula gets a `'` in front.
+
 ## The app page
 
 Open the app from its project. The page has the **Draft**, **Needs**, **Preview**, **Versions** and **Activity** tabs.

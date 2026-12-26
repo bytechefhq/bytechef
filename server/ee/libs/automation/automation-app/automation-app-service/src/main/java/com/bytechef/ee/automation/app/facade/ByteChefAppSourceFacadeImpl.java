@@ -11,6 +11,7 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.domain.AssetFileVersion;
 import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
@@ -66,12 +67,14 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     private final ByteChefAppSourceAcceptor byteChefAppSourceAcceptor;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
+    private final @Nullable String publicUrl;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppSourceFacadeImpl(
         AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppInstanceService appInstanceService,
-        AppService appService, ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
+        AppService appService, ApplicationProperties applicationProperties,
+        ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
@@ -79,6 +82,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(appService, byteChefAppSourceFiles);
+        this.publicUrl = applicationProperties.getPublicUrl();
         this.userService = userService;
     }
 
@@ -134,7 +138,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readAcceptedContent(app);
 
-        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, userService);
+        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, publicUrl, userService);
     }
 
     @Override
