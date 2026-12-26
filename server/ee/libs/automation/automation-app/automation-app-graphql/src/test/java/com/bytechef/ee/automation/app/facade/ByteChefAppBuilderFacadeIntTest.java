@@ -155,6 +155,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -2946,6 +2947,52 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(readdedState.pendingWorkflowKeys()).containsExactly("approve", "reject");
         assertThat(getAppBuilderPlan(state.appId()).getKnownWorkflowUuids())
             .containsExactlyInAnyOrder(leftBehindUuid, approveUuid);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testUpdatePlanKeepsTheFileColumnOfTheApp(boolean writable) {
+        long dataTableId = createDataTable(
+            "requests", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("note", ColumnType.STRING),
+            new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("scan", ColumnType.FILE));
+        long appId = createByteChefApp("By hand");
+        List<String> writableColumns = writable ? List.of("item", "photo") : List.of("item");
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING, "photo", ColumnType.FILE), READ_AND_CREATE, null,
+            writableColumns, Map.of());
+
+        fillNeeds(
+            appId, new AppNeeds(Map.of(), Map.of("requests", tableNeed), Map.of(), Map.of()),
+            new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of()));
+        acceptDraft(appId);
+
+        ByteChefAppPlanDTO plan = byteChefAppBuilderFacade.getState(appId)
+            .plan();
+
+        PlannedTable table = new PlannedTable(
+            "requests", dataTableId, null, null, List.of("item", "note", "photo"), READ_AND_CREATE, null,
+            writableColumns, null);
+
+        updatePlan(appId, withTables(plan, List.of(table)));
+
+        TableNeed acceptedTableNeed = getAcceptedTableNeed(appId);
+
+        assertThat(acceptedTableNeed.columns()).isEqualTo(
+            Map.of("item", ColumnType.STRING, "note", ColumnType.STRING, "photo", ColumnType.FILE));
+        assertThat(acceptedTableNeed.writableColumns()).containsExactlyElementsOf(writableColumns);
+
+        PlannedTable tableWithANewFileColumn = new PlannedTable(
+            "requests", dataTableId, null, null, List.of("item", "photo", "scan"), READ_AND_CREATE, null,
+            writableColumns, null);
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, withTables(plan, List.of(tableWithANewFileColumn)));
+
+        assertThat(review.problems()).singleElement()
+            .asString()
+            .contains("Column 'scan' holds files");
     }
 
     @Test

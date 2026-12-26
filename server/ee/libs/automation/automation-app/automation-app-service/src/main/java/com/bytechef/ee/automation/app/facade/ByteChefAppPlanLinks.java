@@ -531,7 +531,8 @@ final class ByteChefAppPlanLinks {
 
         List<String> showableColumns = targetColumns.keySet()
             .stream()
-            .filter(column -> targetColumns.get(column) != ColumnType.LINK)
+            .filter(
+                column -> targetColumns.get(column) != ColumnType.FILE && targetColumns.get(column) != ColumnType.LINK)
             .toList();
         List<String> textColumns = showableColumns.stream()
             .filter(column -> targetColumns.get(column) == ColumnType.STRING)
