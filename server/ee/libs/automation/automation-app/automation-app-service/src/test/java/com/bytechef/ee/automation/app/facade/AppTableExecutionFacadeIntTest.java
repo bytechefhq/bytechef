@@ -1896,8 +1896,8 @@ class AppTableExecutionFacadeIntTest {
             () -> assertThat(appTableExecutionFacade.getTables()).hasSize(20)
                 .allMatch(AppTableDTO::available));
 
-        assertThat(statementsOfOneNeed).hasSize(13);
-        assertThat(statementsOfTwentyNeeds).hasSize(13);
+        assertThat(statementsOfOneNeed).hasSize(14);
+        assertThat(statementsOfTwentyNeeds).hasSize(14);
     }
 
     @Test
@@ -3668,7 +3668,7 @@ class AppTableExecutionFacadeIntTest {
 
         int statementCountWithoutLinks = countListStatements();
 
-        assertThat(statementCountWithoutLinks).isEqualTo(23);
+        assertThat(statementCountWithoutLinks).isEqualTo(24);
         assertThat(emptyPageStatementCount).isEqualTo(statementCountWithoutLinks);
         assertThat(unlinkedPageStatementCount).isGreaterThan(statementCountWithoutLinks)
             .isLessThan(linkedPageStatementCount);
