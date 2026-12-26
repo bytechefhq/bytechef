@@ -18,6 +18,7 @@ package com.bytechef.platform.data.table.file.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ContentDisposition;
@@ -32,14 +33,16 @@ class DataTableFileHttpHeadersTest {
     @Test
     void testFileIsAnAttachmentThatIsNeitherRunNorStored() {
         HttpHeaders httpHeaders = DataTableFileHttpHeaders.of(
-            new DataTableFileInfo(3, "a\"b\r\nX: y.html", "text/html", 12, false));
+            new DataTableFileContent(
+                new DataTableFileInfo(3, "a\"b\r\nX: y.html", "text/html", 12, false), new byte[5]));
 
         ContentDisposition contentDisposition = httpHeaders.getContentDisposition();
 
         assertThat(contentDisposition.isAttachment()).isTrue();
         assertThat(contentDisposition.getFilename()).isEqualTo("a\"b\r\nX: y.html");
         assertThat(httpHeaders.getFirst(HttpHeaders.CONTENT_DISPOSITION)).matches("[\\x20-\\x7e]+");
-        assertThat(httpHeaders.getContentLength()).isEqualTo(12);
+        assertThat(httpHeaders.getContentLength()).isEqualTo(5);
+        assertThat(httpHeaders.getETag()).isEqualTo("\"file-3\"");
         assertThat(httpHeaders.getContentType()).isEqualTo(MediaType.TEXT_HTML);
         assertThat(httpHeaders.getCacheControl()).isEqualTo("no-store");
         assertThat(httpHeaders.getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; sandbox");

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.data.table.file.util;
 
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +38,10 @@ public final class DataTableFileHttpHeaders {
     private DataTableFileHttpHeaders() {
     }
 
-    public static HttpHeaders of(DataTableFileInfo dataTableFileInfo) {
+    public static HttpHeaders of(DataTableFileContent dataTableFileContent) {
+        byte[] content = dataTableFileContent.content();
+        DataTableFileInfo dataTableFileInfo = dataTableFileContent.file();
+
         ContentDisposition contentDisposition = ContentDisposition.attachment()
             .filename(dataTableFileInfo.name(), StandardCharsets.UTF_8)
             .build();
@@ -46,8 +50,9 @@ public final class DataTableFileHttpHeaders {
 
         httpHeaders.setCacheControl(CacheControl.noStore());
         httpHeaders.setContentDisposition(contentDisposition);
-        httpHeaders.setContentLength(dataTableFileInfo.sizeBytes());
+        httpHeaders.setContentLength(content.length);
         httpHeaders.setContentType(toMediaType(dataTableFileInfo.mimeType()));
+        httpHeaders.setETag("\"file-" + dataTableFileInfo.id() + "\"");
         httpHeaders.set(CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox");
         httpHeaders.set(CROSS_ORIGIN_RESOURCE_POLICY, "same-origin");
         httpHeaders.set(X_CONTENT_TYPE_OPTIONS, "nosniff");

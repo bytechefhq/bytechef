@@ -46,7 +46,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @SpringBootTest(
     classes = AutomationDataTableRestTestConfiguration.class,
-    properties = "openapi.openAPIDefinition.base-path.automation=/api/automation",
+    properties = {
+        "openapi.openAPIDefinition.base-path.automation=/api/automation", "server.compression.enabled=true",
+        "server.compression.min-response-size=1024"
+    },
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DataTableFileApiControllerServerIntTest {
 
@@ -96,6 +99,32 @@ class DataTableFileApiControllerServerIntTest {
         assertThat(answer.head).startsWith("HTTP/1.1 200")
             .contains("Content-Length: 40000");
         assertThat(answer.body).isEqualTo(Arrays.copyOf(CONTENT, 16_384));
+    }
+
+    @Test
+    void testCompressionDoesNotTouchTheWholeFile() throws IOException {
+        Answer answer = getFile("Accept-Encoding: gzip\r\nConnection: close\r\n");
+
+        assertNotCompressed(answer);
+
+        assertThat(answer.body).isEqualTo(CONTENT);
+    }
+
+    @Test
+    void testCompressionDoesNotMakeACutOffFileLookComplete() throws IOException {
+        testClock.advanceWithEachReading(Duration.ofSeconds(50));
+
+        Answer answer = getFile("Accept-Encoding: gzip\r\n");
+
+        assertNotCompressed(answer);
+
+        assertThat(answer.body).isEqualTo(Arrays.copyOf(CONTENT, 16_384));
+    }
+
+    private static void assertNotCompressed(Answer answer) {
+        assertThat(answer.head).startsWith("HTTP/1.1 200")
+            .contains("Content-Length: 40000")
+            .doesNotContain("Transfer-Encoding", "Content-Encoding");
     }
 
     @SuppressFBWarnings({

@@ -23,8 +23,11 @@ import com.bytechef.commons.util.KeyedPlaces.Limit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -162,6 +165,76 @@ class KeyedPlacesTest {
         assertThat(keyedPlaces.keyCount()).isZero();
     }
 
+    @Test
+    void testManyCallsOfAKeyShareItsPlaces() throws InterruptedException {
+        KeyedPlaces<String> keyedPlaces = new KeyedPlaces<>(4, 100, LONG_WAIT);
+
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(4);
+        AtomicInteger maxRunningCount = new AtomicInteger();
+        AtomicInteger runningCount = new AtomicInteger();
+        List<Call> calls = new ArrayList<>();
+
+        for (int index = 0; index < 40; index++) {
+            calls.add(
+                startCall(
+                    keyedPlaces, "ana",
+                    () -> countRunning(runningCount, maxRunningCount, () -> await(cyclicBarrier))));
+        }
+
+        for (Call call : calls) {
+            call.thread.join();
+
+            assertThat(call.ran).isTrue();
+            assertThat(call.exceptionReference).hasValue(null);
+        }
+
+        assertThat(maxRunningCount).hasValue(4);
+        assertThat(keyedPlaces.keyCount()).isZero();
+    }
+
+    @Test
+    void testKeyThatIsForgottenAndUsedAgainKeepsItsLimit() throws InterruptedException {
+        KeyedPlaces<String> keyedPlaces = new KeyedPlaces<>(1, 100, LONG_WAIT);
+
+        AtomicInteger maxRunningCount = new AtomicInteger();
+        AtomicInteger runningCount = new AtomicInteger();
+        AtomicInteger ranCount = new AtomicInteger();
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Thread> callThreads = new ArrayList<>();
+
+        for (int index = 0; index < 8; index++) {
+            Thread thread = new Thread(() -> {
+                await(startLatch);
+
+                for (int callIndex = 0; callIndex < 2_000; callIndex++) {
+                    keyedPlaces.run(
+                        "ana",
+                        () -> {
+                            countRunning(runningCount, maxRunningCount, Thread::yield);
+
+                            return ranCount.incrementAndGet();
+                        },
+                        RefusedException::new);
+                }
+            });
+
+            callThreads.add(thread);
+            threads.add(thread);
+
+            thread.start();
+        }
+
+        startLatch.countDown();
+
+        for (Thread thread : callThreads) {
+            thread.join();
+        }
+
+        assertThat(ranCount).hasValue(16_000);
+        assertThat(maxRunningCount).hasValue(1);
+        assertThat(keyedPlaces.keyCount()).isZero();
+    }
+
     private static void assertRefused(KeyedPlaces<String> keyedPlaces, String key, Limit limit) {
         AtomicBoolean ran = new AtomicBoolean();
 
@@ -188,11 +261,29 @@ class KeyedPlacesTest {
         }
     }
 
+    private static void await(CyclicBarrier cyclicBarrier) {
+        try {
+            cyclicBarrier.await();
+        } catch (BrokenBarrierException | InterruptedException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
     private static void awaitWaiting(Thread thread) {
         while (thread.getState() != Thread.State.TIMED_WAITING) {
             assertThat(thread.getState()).isNotEqualTo(Thread.State.TERMINATED);
 
             Thread.onSpinWait();
+        }
+    }
+
+    private static void countRunning(AtomicInteger runningCount, AtomicInteger maxRunningCount, Runnable runnable) {
+        maxRunningCount.accumulateAndGet(runningCount.incrementAndGet(), Math::max);
+
+        try {
+            runnable.run();
+        } finally {
+            runningCount.decrementAndGet();
         }
     }
 

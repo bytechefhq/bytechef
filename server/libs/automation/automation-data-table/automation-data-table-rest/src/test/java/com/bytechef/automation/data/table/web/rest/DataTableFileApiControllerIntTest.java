@@ -212,6 +212,35 @@ class DataTableFileApiControllerIntTest {
     }
 
     @Test
+    void testGetFileSendsTheFileAlsoToAReaderWhoNamesItsTag() throws Exception {
+        stubFile("cat.png", "image/png");
+
+        mockMvc.perform(
+            get(URL)
+                .header("If-None-Match", "\"file-3\""))
+            .andExpect(status().isOk())
+            .andExpect(header().stringValues("ETag", "\"file-3\""))
+            .andExpect(content().bytes(CONTENT));
+    }
+
+    @Test
+    void testRefusalsStayTheSameForAReaderWhoNamesTheTag() throws Exception {
+        when(workspaceDataTableFacade.getFileContent(5, 8, "photo", 2))
+            .thenThrow(new AccessDeniedException("Access Denied"))
+            .thenThrow(new NotFoundException("The file does not exist", WorkspaceDataTableErrorType.FILE_NOT_FOUND));
+
+        for (int expectedStatus : new int[] {
+            403, 404
+        }) {
+            mockMvc.perform(
+                get(URL)
+                    .header("If-None-Match", "\"file-3\""))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(header().doesNotExist("ETag"));
+        }
+    }
+
+    @Test
     @Timeout(60)
     void testReadKeepsItsPlaceUntilTheBytesAreWritten() throws Exception {
         stubFile("cat.png", "image/png");
@@ -230,8 +259,11 @@ class DataTableFileApiControllerIntTest {
 
                 writingLatch.await();
 
-                mockMvc.perform(get(URL))
+                mockMvc.perform(
+                    get(URL)
+                        .header("If-None-Match", "\"file-3\""))
                     .andExpect(status().isTooManyRequests())
+                    .andExpect(header().doesNotExist("ETag"))
                     .andExpect(header().stringValues("Retry-After", "2"))
                     .andExpect(header().doesNotExist("Content-Disposition"))
                     .andExpect(jsonPath("$.detail").value("Too many files are being opened. Try again in a moment."))

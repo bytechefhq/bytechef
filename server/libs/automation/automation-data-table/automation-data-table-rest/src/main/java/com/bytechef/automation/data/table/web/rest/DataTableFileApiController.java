@@ -118,7 +118,7 @@ public class DataTableFileApiController {
     }
 
     private void sendFile(DataTableFileContent dataTableFileContent, HttpServletResponse httpServletResponse) {
-        HttpHeaders httpHeaders = DataTableFileHttpHeaders.of(dataTableFileContent.file());
+        HttpHeaders httpHeaders = DataTableFileHttpHeaders.of(dataTableFileContent);
 
         httpHeaders.forEach(
             (name, values) -> values.forEach(value -> httpServletResponse.addHeader(name, value)));
