@@ -126,11 +126,13 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         checkFileColumn(dataTableId, environmentId, normalizeColumnName(dataTableFileUploadRequest.columnName()));
         checkUploadsAllowed();
 
-        long replacedSizeBytes = getReplacedSizeBytes(
-            dataTableId, environmentId, dataTableFileUploadRequest.uploadedBy(),
-            dataTableFileUploadRequest.appInstanceId());
+        if (getMaxTotalSizeBytes() > 0) {
+            long replacedSizeBytes = getReplacedSizeBytes(
+                dataTableId, environmentId, dataTableFileUploadRequest.uploadedBy(),
+                dataTableFileUploadRequest.appInstanceId());
 
-        checkSpace(dataTableId, environmentId, 1 - replacedSizeBytes);
+            checkSpace(dataTableId, environmentId, 1 - replacedSizeBytes);
+        }
     }
 
     @Override
