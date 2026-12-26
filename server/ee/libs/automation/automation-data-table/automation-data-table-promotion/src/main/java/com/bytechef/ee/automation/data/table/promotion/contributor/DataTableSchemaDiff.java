@@ -71,7 +71,7 @@ public final class DataTableSchemaDiff {
                             tableName, sourceColumn.name(), Kind.CHANGE_LINK, typeName(targetColumn),
                             typeName(sourceColumn), retargetsLink(sourceColumn.link(), targetColumn.link())));
                 }
-            } else if (isLink(sourceColumn) || isLink(targetColumn)) {
+            } else if (isReplacedByOrReplacesLink(sourceColumn, targetColumn)) {
                 schemaChanges.add(dropColumn(tableName, targetColumn));
                 schemaChanges.add(addColumn(tableName, sourceColumn));
             } else if (sourceColumn.type() != targetColumn.type()) {
@@ -128,8 +128,16 @@ public final class DataTableSchemaDiff {
             sourceLink.targetDataTableId() != targetLink.targetDataTableId();
     }
 
+    private static boolean isFile(ColumnSpec columnSpec) {
+        return columnSpec.type() == ColumnType.FILE;
+    }
+
     private static boolean isLink(ColumnSpec columnSpec) {
         return columnSpec.type() == ColumnType.LINK;
+    }
+
+    private static boolean isReplacedByOrReplacesLink(ColumnSpec sourceColumn, ColumnSpec targetColumn) {
+        return isLink(sourceColumn) != isLink(targetColumn) && !isFile(sourceColumn) && !isFile(targetColumn);
     }
 
     private static boolean sameLink(@Nullable LinkSpec sourceLink, @Nullable LinkSpec targetLink) {
