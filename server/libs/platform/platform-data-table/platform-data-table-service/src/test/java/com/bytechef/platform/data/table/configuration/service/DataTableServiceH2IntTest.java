@@ -247,6 +247,33 @@ class DataTableServiceH2IntTest {
     }
 
     @Test
+    void testExistingColumnWithALongNameCanBeChanged() {
+        String longColumnName = "c".repeat(64);
+        String otherLongColumnName = "d".repeat(64);
+
+        long columnsId = createTable("columns");
+
+        for (String columnName : List.of(longColumnName, otherLongColumnName)) {
+            jdbcTemplate.execute(
+                "ALTER TABLE " + getQuotedPhysicalName(columnsId) + " ADD COLUMN \"" + columnName + "\" BIGINT");
+        }
+
+        dataTableService.changeColumnType(columnsId, longColumnName, ColumnType.STRING, DEV_ENVIRONMENT_ID);
+        dataTableService.renameColumn(columnsId, longColumnName, "summary", DEV_ENVIRONMENT_ID);
+        dataTableService.removeColumn(columnsId, otherLongColumnName, DEV_ENVIRONMENT_ID);
+
+        assertThat(getColumnSpecs(columnsId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("summary", ColumnType.STRING));
+        assertThatThrownBy(
+            () -> dataTableService.changeLinkColumn(
+                columnsId, longColumnName, new LinkSpec(columnsId, LinkDeleteRule.CLEAR, null), DEV_ENVIRONMENT_ID))
+                    .hasMessage("Link column '" + longColumnName + "' not found on table 'columns'");
+        assertThatThrownBy(
+            () -> dataTableService.renameColumn(columnsId, "summary", longColumnName, DEV_ENVIRONMENT_ID))
+                .hasMessage("Column name must be at most 63 characters");
+    }
+
+    @Test
     void testAddedStringColumnStoresTextLongerThan255Characters() {
         long tableId = dataTableService.createTable(
             WORKSPACE_ID, "notes", null, List.of(new ColumnSpec("title", ColumnType.STRING)), DEV_ENVIRONMENT_ID);
