@@ -723,6 +723,19 @@ class DataTableRowApiControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.content[0].values.photo.id").value(5))
             .andExpect(jsonPath("$.content[0].values.photo.name").value("photo.jpg"));
+
+        ArgumentCaptor<DataTableRowConditions> conditionsArgumentCaptor =
+            ArgumentCaptor.forClass(DataTableRowConditions.class);
+
+        verify(workspaceDataTableFacade).listRows(
+            eq(7L), conditionsArgumentCaptor.capture(), anyList(), eq(0), eq(50), anyList(),
+            eq(PRODUCTION_ENVIRONMENT_ID));
+
+        DataTableRowConditions dataTableRowConditions = conditionsArgumentCaptor.getValue();
+
+        assertEquals(
+            List.of(List.of(new DataTableRowFilter("photo", Operation.NOT_EMPTY, null))),
+            dataTableRowConditions.groups());
     }
 
     @Test
