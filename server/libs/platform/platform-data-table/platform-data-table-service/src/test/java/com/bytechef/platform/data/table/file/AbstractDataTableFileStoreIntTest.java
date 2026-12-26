@@ -239,6 +239,41 @@ abstract class AbstractDataTableFileStoreIntTest {
             .hasSize(10)
             .startsWith(uploadIds.get(1003))
             .endsWith(uploadIds.getLast(), dataTableStoredUpload.uploadId());
+
+        await().untilAsserted(() -> assertThat(dataTableFileRepository.count()).isEqualTo(913));
+    }
+
+    @Test
+    void testWaitingUploadsOfAllTablesAndEnvironmentsCountTogether() {
+        long otherDataTableId = createTable(WORKSPACE_ID, "orders", ENVIRONMENT_ID);
+
+        createTable(WORKSPACE_ID, "products", OTHER_ENVIRONMENT_ID);
+
+        DataTableStoredUpload uploadInAnotherTable = storeUpload(otherDataTableId, ENVIRONMENT_ID, "photo", CONTENT);
+        DataTableStoredUpload uploadInAnotherEnvironment = storeUpload(
+            dataTableId, OTHER_ENVIRONMENT_ID, "photo", CONTENT);
+
+        List<String> uploadIds = storeUploads(8);
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(10)
+            .startsWith(uploadInAnotherTable.uploadId(), uploadInAnotherEnvironment.uploadId());
+
+        uploadIds.addAll(storeUploads(1));
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(10)
+            .startsWith(uploadInAnotherEnvironment.uploadId())
+            .endsWith(uploadIds.getLast());
+
+        uploadIds.addAll(storeUploads(1));
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds);
+
+        await().untilAsserted(() -> {
+            assertThat(getFiles()).hasSize(10);
+            assertThat(getStoredNames()).hasSize(10);
+        });
     }
 
     @Test
