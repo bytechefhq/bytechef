@@ -7,11 +7,15 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -35,7 +39,12 @@ import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededE
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
@@ -47,6 +56,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -60,6 +70,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -72,15 +83,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @ConditionalOnEEVersion
-public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExecutionFacade {
+public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(ByteChefAppTableExecutionFacadeImpl.class);
+    private static final Logger log = LoggerFactory.getLogger(AppTableExecutionFacadeImpl.class);
 
+    private static final Duration DEFAULT_SUMMARY_TIMEOUT = Duration.ofSeconds(10);
     private static final int MAX_LIMIT = 200;
+    private static final String SUMMARIZE_OPERATION_NAME = "SUMMARIZE";
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     private final AppInstanceService appInstanceService;
+    private final ApplicationProperties applicationProperties;
     private final AppReachResolver appReachResolver;
     private final AppService appService;
+    private final AppTableSummaryPlaces appTableSummaryPlaces;
     private final ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider;
     private final ObjectProvider<DataTableRowService> dataTableRowServiceProvider;
     private final ObjectProvider<DataTableService> dataTableServiceProvider;
@@ -88,16 +104,19 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     private final TransactionTemplate transactionTemplate;
 
     @SuppressFBWarnings("EI")
-    public ByteChefAppTableExecutionFacadeImpl(
-        AppInstanceService appInstanceService, AppReachResolver appReachResolver, AppService appService,
+    public AppTableExecutionFacadeImpl(
+        AppInstanceService appInstanceService, ApplicationProperties applicationProperties,
+        AppReachResolver appReachResolver, AppService appService, AppTableSummaryPlaces appTableSummaryPlaces,
         ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
         ObjectProvider<DataTableRowService> dataTableRowServiceProvider,
         ObjectProvider<DataTableService> dataTableServiceProvider,
         ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager) {
 
         this.appInstanceService = appInstanceService;
+        this.applicationProperties = applicationProperties;
         this.appReachResolver = appReachResolver;
         this.appService = appService;
+        this.appTableSummaryPlaces = appTableSummaryPlaces;
         this.dataTableRowFacadeProvider = dataTableRowFacadeProvider;
         this.dataTableRowServiceProvider = dataTableRowServiceProvider;
         this.dataTableServiceProvider = dataTableServiceProvider;
@@ -153,7 +172,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     @Override
-    public ByteChefAppTablePageDTO list(String key, ByteChefAppTableQueryDTO query) {
+    public AppTablePageDTO list(String key, AppTableQueryDTO query) {
         return execute(key, AppDataTableOperation.READ, tableCall -> {
             if (query == null) {
                 throw newRequestInvalidException("The query is missing");
@@ -189,9 +208,43 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 rows.add(toRow(tableCall, dataTableRow));
             }
 
-            return new ByteChefAppTablePageDTO(
+            return new AppTablePageDTO(
                 rows,
                 dataTableRowService.countRows(tableCall.dataTableId(), conditions, tableCall.environmentId()));
+        });
+    }
+
+    @Override
+    public AppTableSummaryDTO summarize(String key, AppTableSummaryQueryDTO query) {
+        return execute(key, AppDataTableOperation.READ, SUMMARIZE_OPERATION_NAME, tableCall -> {
+            if (query == null) {
+                throw newRequestInvalidException("The query is missing");
+            }
+
+            checkDataTable(tableCall, Set.of());
+
+            DataTableRowConditions conditions = toConditions(
+                tableCall, toFilterGroups(getFilterableColumnNames(tableCall), query.conditions()));
+            DataTableRowSummary rowSummary = toRowSummary(tableCall, query);
+
+            DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
+
+            AppPrincipal principal = AppPrincipal.getCurrent();
+            Duration timeout = getSummaryTimeout();
+
+            try {
+                return appTableSummaryPlaces.runWithPlace(
+                    principal.tenantId(), principal.appInstanceId(),
+                    () -> summarizeRows(dataTableRowService, tableCall, conditions, rowSummary, timeout));
+            } catch (QueryTimeoutException queryTimeoutException) {
+                throw new ConfigurationException(
+                    "The summary took too long. Narrow the filter.", queryTimeoutException,
+                    AppErrorType.APP_DATA_TABLE_TIMEOUT);
+            } catch (IllegalArgumentException illegalArgumentException) {
+                checkDataTable(tableCall, Set.of());
+
+                throw illegalArgumentException;
+            }
         });
     }
 
@@ -271,6 +324,12 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     private <T> T execute(String sentKey, AppDataTableOperation operation, Function<TableCall, T> function) {
+        return execute(sentKey, operation, operation.name(), function);
+    }
+
+    private <T> T execute(
+        String sentKey, AppDataTableOperation operation, String operationName, Function<TableCall, T> function) {
+
         AppPrincipal principal = AppPrincipal.getCurrent();
         String key = AppInvocationTexts.toName(sentKey);
 
@@ -280,13 +339,15 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
 
         try {
             result = executeTranslated(getTableCall(principal, key, operation), function);
+        } catch (ByteChefAppCallLimitExceededException limitExceededException) {
+            throw limitExceededException;
         } catch (RuntimeException runtimeException) {
-            recordFailure(principal, key, operation, start, runtimeException);
+            recordFailure(principal, key, operationName, start, runtimeException);
 
             throw runtimeException;
         }
 
-        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operation, start)
+        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operationName, start)
             .status(ExternalInvocationStatus.SUCCESS);
 
         externalInvocationRecorder.record(builder.build());
@@ -312,7 +373,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     private static ExternalInvocationEvent.Builder eventBuilder(
-        AppPrincipal principal, String key, AppDataTableOperation operation, long start) {
+        AppPrincipal principal, String key, String operationName, long start) {
 
         Duration duration = Duration.ofNanos(System.nanoTime() - start);
         Environment environment = principal.environment();
@@ -326,7 +387,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
             .userId(principal.userId())
             .workspaceId(principal.workspaceId())
             .environment(environment.ordinal())
-            .operationName(operation.name())
+            .operationName(operationName)
             .durationMs(duration.toMillis());
     }
 
@@ -375,6 +436,25 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         return columns.keySet();
     }
 
+    private Duration getSummaryTimeout() {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.DataTable dataTable = app.getDataTable();
+
+        Duration summaryTimeout = dataTable.getSummaryTimeout();
+
+        if (summaryTimeout == null) {
+            return DEFAULT_SUMMARY_TIMEOUT;
+        }
+
+        if (!summaryTimeout.isPositive()) {
+            throw new IllegalStateException(
+                "bytechef.app.data-table.summary-timeout must be a positive duration, but was " + summaryTimeout);
+        }
+
+        return summaryTimeout;
+    }
+
     private TableCall getTableCall(AppPrincipal principal, String key, AppDataTableOperation operation) {
         AppUser user = AppInstanceAccessChecks.requireUser(principal);
 
@@ -402,6 +482,13 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 AppErrorType.APP_OPERATION_NOT_ALLOWED));
 
         return new TableCall(appInstance, tableReach, user.id());
+    }
+
+    private static boolean isSortName(String sortName, List<GroupColumn> groupColumns, List<Measure> measures) {
+        return groupColumns.stream()
+            .anyMatch(groupColumn -> sortName.equalsIgnoreCase(groupColumn.column())) ||
+            measures.stream()
+                .anyMatch(measure -> sortName.equalsIgnoreCase(measure.name()));
     }
 
     private static ConfigurationException newRequestInvalidException(String message) {
@@ -488,12 +575,11 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     private void recordFailure(
-        AppPrincipal principal, String key, AppDataTableOperation operation, long start,
-        RuntimeException runtimeException) {
+        AppPrincipal principal, String key, String operationName, long start, RuntimeException runtimeException) {
 
         Class<?> exceptionClass = runtimeException.getClass();
 
-        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operation, start)
+        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operationName, start)
             .status(ExternalInvocationStatus.ERROR)
             .errorType(exceptionClass.getName())
             .errorMessage(getLogMessage(runtimeException));
@@ -514,6 +600,30 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         }
 
         return resolvedColumnName;
+    }
+
+    private AppTableSummaryDTO summarizeRows(
+        DataTableRowService dataTableRowService, TableCall tableCall, DataTableRowConditions conditions,
+        DataTableRowSummary rowSummary, Duration timeout) {
+
+        ZoneId timeZone = rowSummary.timeZone();
+
+        DataTableRowGroups rowGroups;
+
+        try {
+            rowGroups = dataTableRowService.summarizeRows(
+                tableCall.dataTableId(), conditions, rowSummary, timeout, tableCall.environmentId());
+        } catch (DataTableUnknownTimeZoneException unknownTimeZoneException) {
+            timeZone = UTC;
+
+            DataTableRowSummary utcRowSummary = new DataTableRowSummary(
+                rowSummary.groupColumns(), rowSummary.measures(), rowSummary.sorts(), rowSummary.limit(), UTC);
+
+            rowGroups = dataTableRowService.summarizeRows(
+                tableCall.dataTableId(), conditions, utcRowSummary, timeout, tableCall.environmentId());
+        }
+
+        return new AppTableSummaryDTO(rowGroups.groups(), rowGroups.truncated(), timeZone.getId());
     }
 
     private static DataTableRowConditions toConditions(
@@ -603,6 +713,39 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 List.of(new DataTableRowFilter(ReservedColumns.ID, DataTableRowFilter.Operation.EQUALS, rowId))));
     }
 
+    private static DataTableRowSummary toRowSummary(TableCall tableCall, AppTableSummaryQueryDTO query) {
+        AppDataTableColumnNames columnNames = new AppDataTableColumnNames(getNamedColumnNames(tableCall));
+
+        List<GroupColumn> groupColumns = new ArrayList<>();
+
+        for (GroupColumn groupColumn : query.groupBy()) {
+            groupColumns.add(
+                new GroupColumn(resolveColumnName(columnNames, groupColumn.column()), groupColumn.unit()));
+        }
+
+        List<Measure> measures = new ArrayList<>();
+
+        for (Measure measure : query.measures()) {
+            String columnName = measure.column();
+
+            measures.add(
+                new Measure(
+                    measure.name(), measure.function(),
+                    columnName == null ? null : resolveColumnName(columnNames, columnName)));
+        }
+
+        for (DataTableRowSort sort : query.sorts()) {
+            if (!isSortName(sort.column(), groupColumns, measures)) {
+                throw newRequestInvalidException(
+                    "Sort '%s' names neither a group column nor a measure".formatted(
+                        AppInvocationTexts.toName(sort.column())));
+            }
+        }
+
+        return new DataTableRowSummary(
+            groupColumns, measures, query.sorts(), query.limit(), toTimeZone(query.timeZone()));
+    }
+
     private static List<DataTableRowSort> toSorts(
         AppDataTableColumnNames columnNames, @Nullable List<DataTableRowSort> sorts) {
 
@@ -620,6 +763,12 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         }
 
         return resolvedSorts;
+    }
+
+    private static ZoneId toTimeZone(@Nullable String timeZone) {
+        Set<String> availableZoneIds = ZoneId.getAvailableZoneIds();
+
+        return timeZone != null && availableZoneIds.contains(timeZone) ? ZoneId.of(timeZone) : UTC;
     }
 
     private static Map<String, Object> toWritableValues(TableCall tableCall, @Nullable Map<String, Object> values) {

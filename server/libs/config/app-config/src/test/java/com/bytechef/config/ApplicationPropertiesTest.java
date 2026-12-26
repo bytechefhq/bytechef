@@ -624,6 +624,31 @@ class ApplicationPropertiesTest {
     }
 
     @Test
+    void testAppDataTableBindsWithoutUnboundElements() {
+        ApplicationProperties applicationProperties = bind(
+            new MapPropertySource("test", Map.of("bytechef.app.data-table.summary-timeout", "3s")));
+
+        App app = applicationProperties.getApp();
+
+        App.DataTable dataTable = app.getDataTable();
+
+        assertThat(dataTable.getSummaryTimeout()).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void testShippedAppDataTableSummaryTimeout() {
+        YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
+
+        yamlPropertiesFactoryBean.setResources(
+            new FileSystemResource("../../../apps/server-app/src/main/resources/config/application-bytechef.yml"));
+
+        Properties properties = yamlPropertiesFactoryBean.getObject();
+
+        assertThat(properties).isNotNull();
+        assertThat(properties.getProperty("bytechef.app.data-table.summary-timeout")).isEqualTo("10s");
+    }
+
+    @Test
     void testAppDeploymentBindsWithoutUnboundElements() {
         ConfigurationPropertySource source = new MapConfigurationPropertySource(
             Map.of(

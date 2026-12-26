@@ -553,9 +553,10 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 187 | `APP_COMMIT_INVALID` | 400 |
 | 188 | `APP_FILE_INVALID` | 400 |
 | 189 | `APP_PREVIEW_NOT_SUPPORTED` | 400 |
+| 193 | `APP_DATA_TABLE_TIMEOUT` | 504 |
 
-Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 are listed in
-`AppErrorType`.
+Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
+listed in `AppErrorType`.
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
@@ -573,8 +574,8 @@ with `APP_USE` alone can't open it by its address. Only then is the body read. T
 facade call runs through `SecurityUtils.runAs` with an `AppPrincipal` in a new security context, because the session's
 own context object is shared by its parallel requests.
 
-- Methods: `runWorkflow`, `getRun`, `list`, `insert`, `update`, `delete`. The body is strict: an unknown, missing or
-  wrongly typed field is 400 `APP_CALL_INVALID`.
+- Methods: `runWorkflow`, `getRun`, `list`, `summarize`, `insert`, `update`, `delete`. The body is strict: an unknown,
+  missing or wrongly typed field is 400 `APP_CALL_INVALID`.
 - Reading stops at `bytechef.app.bytechef-hosting.max-request-bytes` counted bytes, whatever `Content-Length` says: 413
   `APP_CALL_TOO_LARGE`. A query takes at most 20 condition groups, 100 filters in all, 10 sorts and 500 values in one
   filter, else 400.
@@ -587,6 +588,66 @@ own context object is shared by its parallel requests.
   window on each node, failed calls included; 429 carries `Retry-After`.
 - A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
   rule applies also when the need does not name the owner column.
+
+### Summaries
+
+`{method: 'summarize', key, query}` counts and adds up rows in the database. The answer is `{groups: [{keys, values}],
+isTruncated, timeZone}`. It goes through `AppTableExecutionFacade.summarize` to `DataTableRowService.summarizeRows`,
+where `DataTableSummaryQuery` builds the SQL. In the app it is `useSummary`.
+
+- **Rights.** `SUMMARIZE` needs the operation `READ` of the table need. It is no operation of its own: `SUMMARIZE` is
+  only its name in the Activity tab. The own-rows rule and the filters are those of `list`. A group or a measure names
+  only columns of the need, not `id`.
+- **Limits of the query.** At most 2 group columns, 1 to 5 measures and 7 sorts. `limit` is 1 to 500, 100 by default.
+  The name of a measure has 1 to 100 characters. Filters have the limits of `list`.
+- **Measures.** `COUNT` counts rows, `SUM` and `AVERAGE` take numbers, `MINIMUM` and `MAXIMUM` numbers and dates. Over
+  nothing `COUNT` and `SUM` are 0, the others `null`. An average is rounded to 9 digits after the point and then to 15
+  significant digits, so it always reaches the app as a number. A sum is exact and can arrive as text.
+- **Groups.** A link column can't be grouped. An empty text and no value are one group, `null`. A date without a unit is
+  grouped by day, weeks start on Monday, and a key is the first day of the period. Periods without rows are missing.
+- **Order.** The sorts come first, then the group columns, without a value last. The order of text groups is the one of
+  the database, so it can differ between servers. When the first group column is a date and there is no sort, the newest
+  periods are kept and returned in ascending order.
+- **`isTruncated`** says that groups are missing. With two group columns, a value of the first one that the limit cuts
+  in half is left out, unless it is the only one or the first sort names something else.
+- **Places.** `AppTableSummaryPlaces` lets 4 summaries run at once per app instance and 10 per server. A call waits up
+  to 5 seconds for both together, without a database connection. Then it gets 429 with `Retry-After: 2`. That leaves an
+  INFO line in the log but no entry in the Activity tab, like a call over the rate limit.
+- **Time limit.** `bytechef.app.data-table.summary-timeout`, 10 seconds by default, stops the query: 504
+  `APP_DATA_TABLE_TIMEOUT`. A value of zero or less is a wrong server setting: every summary fails with a logged 500.
+- **In the browser** (`client/src/app-runtime`) the viewer sends the summaries of an app one after the other
+  (`callQueue.ts`). It repeats a 429 as long as the next wait ends within 60 seconds of the first try
+  (`callSender.ts`). The per-minute rate limit counts summaries too. It answers with the seconds left in its minute, and
+  the viewer waits and repeats the summary when that fits into the 60 seconds.
+- **`useSummary`** has one call open at a time. A new selection or reload meanwhile is only remembered, and the newest
+  one is sent after the answer. A write to the same table starts the summaries again but does not wait for them, unlike
+  `useTable`. Both hooks set `error` and send nothing when the name of the table is missing.
+- **After a changed filter, grouping or sort** `useSummary` keeps the old groups, sets `isLoading` and drops the old
+  error until the answer for the new options. Another `limit`, `reload()` and a write leave `isLoading` false. `useTable`
+  never sets `isLoading` again for the same table: an app that replaces the page while loading would take the focus from
+  a search field on every key.
+
+**The time zone.** A date and time column holds UTC and is grouped in the zone the browser names. A plain date is
+grouped as it is. The answer always names the zone it used.
+
+- The name must be one of `ZoneId.getAvailableZoneIds()`. A missing or unknown one, such as `UTC+5`, gives the totals in
+  UTC and no error, because a refusal would count as a failed call of an app that works.
+- PostgreSQL reads some names in another way than Java, so `PostgreSqlTimeZones` translates them. A zone with a fixed
+  offset, such as `Etc/GMT-2`, is sent as an offset with the sign turned, because PostgreSQL reads `+02:00` as west of
+  Greenwich. Older or ambiguous names (`CET`, `EST5EDT`, `Asia/Calcutta`) are sent under their current name from a
+  constant map. The six `SystemV/*` names with summer time are refused.
+- A refused zone, or one the database does not know, falls back to UTC, by asking once more. This happens for example
+  with `Europe/Kyiv` on a server whose time zone data is older than 2022b.
+- **H2 has its own date expression.** On PostgreSQL the local time is `("c" AT TIME ZONE 'UTC') AT TIME ZONE ?`. H2
+  refuses that form, and it turns a value with a zone into a date in the zone of the JVM, so 1 December can become 30
+  November. There the value becomes text with `+00`, is moved to the zone, and loses its offset before it is cut to the
+  period. H2 also starts `week` on Sunday, so the unit is `iso_week`.
+- The keys are made in a subquery, because PostgreSQL takes the same expression with a parameter in `SELECT` and in
+  `GROUP BY` for two expressions.
+- `DataTableRowSummaryCases` holds the expected answers for both databases, tested in a JVM whose zone is not UTC. A new
+  statement or unit needs a case there.
+
+`byteChefAppSummaries.spec.ts` shows the whole path in three browsers in the zone Pacific/Auckland.
 
 ## Needs and accepting a draft
 
@@ -824,7 +885,7 @@ Where each check lives:
   one it got, not by offset, so that rows added or deleted meanwhile don't make it skip or repeat others. The order of
   `sort` is made in the worker at the end. This rests on the server: `id` can be filtered and sorted without being a
   column of the need, also as text, and the own-rows rule applies to every page.
-  `ByteChefAppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
+  `AppTableExecutionFacadeIntTest.testListPagesByIdThroughOwnRows` tests that.
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
   cookies belong to a host name, not to a port.
@@ -2263,12 +2324,14 @@ third-party systems only through `@bytechef/app`.
 ## Configuration
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
-nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
+nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `DataTable{summaryTimeout}`,
+`Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
-server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute and 1048576 request bytes for apps run by ByteChef; execution concurrency limit 10 and timeout 60 s; proxy
-10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s, run retention
-90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
+server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute and 1048576
+request bytes for apps run by ByteChef; summaries of data tables 10 s; execution concurrency limit 10 and timeout
+60 s; proxy 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s,
+run retention 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout
 `30m` (`AppDeploymentStatusJob` falls back to 30 minutes when the timeout is unset or not positive).
 
@@ -2382,6 +2445,16 @@ Everything below is still true. Add a limit here, not in the section it came fro
   `JsonSchemaGeneratorUtils.generateInputSchema`; moving tools over is an open follow-up.
 - Push to the app's `url` when scheduled results are ready (spec Decision 5) is a later follow-up: today the app reads
   them by calling the read endpoint.
+
+### Summaries of data tables
+
+- The apps of one tenant can hold all 10 places of a server: three apps with four running summaries are enough. Those of
+  other tenants then wait and get 429 until a place is free.
+- A new selection waits behind a summary that is being retried, which can take more than a minute, and behind the
+  summaries queued before it. `useSummary` keeps the old groups with `isLoading` true until its answer.
+- A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The app also gets
+  the error about different options.
+- Data tables have no index on their columns except on links, so a summary usually reads the whole table.
 
 ### Execution and proxy
 

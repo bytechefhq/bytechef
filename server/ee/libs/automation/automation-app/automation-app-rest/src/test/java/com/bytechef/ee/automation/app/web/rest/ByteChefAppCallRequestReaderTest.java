@@ -11,12 +11,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -51,6 +63,60 @@ class ByteChefAppCallRequestReaderTest {
 
             assertThat(endlessInputStream.byteCount).isEqualTo(MAX_REQUEST_BYTES + 1);
         }
+    }
+
+    @Test
+    void testReadsEveryFieldOfASummary() {
+        ByteChefAppCallRequest byteChefAppCallRequest = read(
+            "{\"conditions\":[[{\"column\":\"status\",\"operation\":\"EQUALS\",\"value\":\"Waiting\"}]]," +
+                "\"groupBy\":[{\"column\":\"created\",\"unit\":\"MONTH\"},{\"column\":\"status\"}]," +
+                "\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}," +
+                "{\"name\":\"total\",\"function\":\"SUM\",\"column\":\"amount\"}]," +
+                "\"sorts\":[{\"column\":\"total\",\"direction\":\"DESC\"}],\"limit\":20," +
+                "\"timeZone\":\"Europe/Zagreb\"}");
+
+        assertThat(byteChefAppCallRequest).isEqualTo(
+            new ByteChefAppCallRequest.SummarizeRows(
+                "requests",
+                new AppTableSummaryQueryDTO(
+                    List.of(List.of(new DataTableRowFilter("status", DataTableRowFilter.Operation.EQUALS, "Waiting"))),
+                    List.of(new GroupColumn("created", Unit.MONTH), new GroupColumn("status", null)),
+                    List.of(
+                        new Measure("rows", Function.COUNT, null), new Measure("total", Function.SUM, "amount")),
+                    List.of(new DataTableRowSort("total", DataTableRowSort.Direction.DESC)), 20, "Europe/Zagreb")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'', 100", "'\"limit\":501,', 501"
+    })
+    void testReadsASummaryWithOnlyItsMeasures(String limit, int expectedLimit) {
+        ByteChefAppCallRequest byteChefAppCallRequest = read(
+            "{%s\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}".formatted(limit));
+
+        assertThat(byteChefAppCallRequest).isEqualTo(
+            new ByteChefAppCallRequest.SummarizeRows(
+                "requests",
+                new AppTableSummaryQueryDTO(
+                    List.of(), List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), expectedLimit,
+                    null)));
+    }
+
+    private static ByteChefAppCallRequest read(String query) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        bytechefHosting.setMaxRequestBytes(MAX_REQUEST_BYTES);
+
+        ByteChefAppCallRequestReader byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(
+            applicationProperties, JsonMapper.shared());
+
+        String body = "{\"method\":\"summarize\",\"key\":\"requests\",\"query\":" + query + "}";
+
+        return byteChefAppCallRequestReader.read(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static final class EndlessInputStream extends InputStream {

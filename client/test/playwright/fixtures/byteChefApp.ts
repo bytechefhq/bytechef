@@ -30,7 +30,8 @@ export type ByteChefAppFileType =
     | 'floodui'
     | 'focus'
     | 'forgedRequests'
-    | 'linksAndDownloads';
+    | 'linksAndDownloads'
+    | 'summaries';
 
 export type ByteChefAppFixturesType = {
     cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;

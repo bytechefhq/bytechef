@@ -80,7 +80,8 @@ public class ByteChefAppUiSourceTools {
 
     @Tool(
         description = "Get everything about the app whose screen you write: its planned screens, its tables with the " +
-            "columns the app may read and write and the parts of useTable it may use (operations), its workflows " +
+            "columns the app may read and write and the parts of useTable it may use (operations; useSummary needs " +
+            "rows, the operation READ), its workflows " +
             "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
             "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
             "now: neither can be called. While workflowsDeployed is false, a new workflow of the app is not deployed " +

@@ -113,6 +113,13 @@ class ByteChefAppUiSourceToolsTest {
     }
 
     @Test
+    void testGetAppContextSaysWhatSummariesNeed() {
+        ToolDefinition toolDefinition = getToolCallback("getAppContext").getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("useSummary needs rows, the operation READ");
+    }
+
+    @Test
     void testGetAppContextReturnsTheSourceAndItsHash() {
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 

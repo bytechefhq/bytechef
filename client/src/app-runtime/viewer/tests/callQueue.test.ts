@@ -6,6 +6,12 @@ import type {CallRequestI} from '../../worker/protocol';
 
 const createCall = (index: number): CallRequestI => ({key: `table${index}`, method: 'list'});
 
+const createSummary = (index: number): CallRequestI => ({
+    key: `table${index}`,
+    method: 'summarize',
+    query: {measures: [{function: 'COUNT', name: 'count'}]},
+});
+
 describe('createCallQueue', () => {
     let finishCalls: (() => void)[];
     let onOverflow: () => void;
@@ -16,6 +22,8 @@ describe('createCallQueue', () => {
 
         await vi.advanceTimersByTimeAsync(0);
     };
+
+    const getSentKeys = () => send.mock.calls.map(([call]) => call.key);
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -136,6 +144,91 @@ describe('createCallQueue', () => {
 
         expect(send).toHaveBeenCalledTimes(4);
         await expect(results[5]).rejects.toThrow('The app is stopped.');
+    });
+
+    it('runs one summary at a time and lets the other calls pass the waiting ones', async () => {
+        const queue = createCallQueue({onOverflow, send});
+
+        const summaries = Array.from({length: 4}, (_, index) => queue.enqueue(createSummary(index)));
+        const listed = queue.enqueue(createCall(4));
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(getSentKeys()).toEqual(['table0', 'table4']);
+
+        await finishNext();
+
+        expect(getSentKeys()).toEqual(['table0', 'table4', 'table1']);
+
+        await finishNext();
+
+        expect(await listed).toBe('table4');
+        expect(getSentKeys()).toEqual(['table0', 'table4', 'table1']);
+
+        await finishNext();
+        await finishNext();
+        await finishNext();
+
+        expect(await Promise.all(summaries)).toEqual(['table0', 'table1', 'table2', 'table3']);
+        expect(getSentKeys()).toEqual(['table0', 'table4', 'table1', 'table2', 'table3']);
+    });
+
+    it('keeps the order of the other calls while a summary waits', async () => {
+        const queue = createCallQueue({concurrency: 2, onOverflow, send});
+
+        [createSummary(0), createSummary(1), createCall(2), createCall(3), createCall(4)].forEach(
+            (call) => void queue.enqueue(call)
+        );
+
+        await finishNext();
+        await finishNext();
+        await finishNext();
+
+        expect(getSentKeys()).toEqual(['table0', 'table2', 'table1', 'table3', 'table4']);
+    });
+
+    it('starts the next summary when one fails', async () => {
+        send = vi.fn().mockRejectedValueOnce(new Error('Refused')).mockResolvedValue('done');
+
+        const queue = createCallQueue({onOverflow, send});
+
+        const failed = queue.enqueue(createSummary(0));
+        const done = queue.enqueue(createSummary(1));
+
+        await expect(failed).rejects.toThrow('Refused');
+        expect(await done).toBe('done');
+    });
+
+    it('starts no waiting summary after it is stopped', async () => {
+        const queue = createCallQueue({onOverflow, send});
+
+        void queue.enqueue(createSummary(0)).catch(() => undefined);
+
+        const waiting = queue.enqueue(createSummary(1));
+
+        waiting.catch(() => undefined);
+
+        queue.stop();
+
+        await finishNext();
+
+        expect(send).toHaveBeenCalledTimes(1);
+        await expect(waiting).rejects.toThrow('The app is stopped.');
+    });
+
+    it('counts the waiting summaries towards the calls that may wait', async () => {
+        const queue = createCallQueue({onOverflow, send});
+
+        for (let index = 0; index < 101; index++) {
+            void queue.enqueue(createSummary(index)).catch(() => undefined);
+        }
+
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(onOverflow).not.toHaveBeenCalled();
+
+        void queue.enqueue(createSummary(101)).catch(() => undefined);
+
+        expect(onOverflow).toHaveBeenCalledTimes(1);
     });
 
     it('tells the calls on their way that the app was stopped', () => {

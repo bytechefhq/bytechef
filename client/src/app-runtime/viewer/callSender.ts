@@ -12,7 +12,8 @@ const INSTANCE_ID_PATTERN = /^\d{1,19}$/;
 
 const MAXIMUM_BODY_BYTES = 1_048_576;
 const MAXIMUM_RETRIES = 3;
-const MAXIMUM_RETRY_SECONDS = 60;
+const MAXIMUM_RETRY_TIME = 60_000;
+const MAXIMUM_SUMMARY_WAIT_TIME = 60_000;
 
 const UNANSWERED_MESSAGE = 'The server could not answer the call.';
 
@@ -31,8 +32,7 @@ export class UnreachableError extends Error {}
 
 export function createCallSender(
     instanceId: string,
-    wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
-        new Promise((resolve) => setTimeout(resolve, milliseconds))
+    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void> = waitUnlessStopped
 ): (call: CallRequestI, signal?: AbortSignal) => Promise<unknown> {
     if (!isInstanceId(instanceId)) {
         throw new Error('The address of the app is not valid.');
@@ -47,14 +47,27 @@ export function createCallSender(
             throw new Error('A call can send at most 1 MB.');
         }
 
+        const firstTryTime = performance.now();
+
         for (let retryCount = 0; ; retryCount++) {
             const response = await postCall(url, body);
 
-            if (response.status !== 429 || retryCount === MAXIMUM_RETRIES) {
+            if (response.status !== 429) {
                 return await readAnswer(response);
             }
 
-            await wait(getRetrySeconds(response) * 1000);
+            const retryTime = getRetrySeconds(response) * 1000;
+
+            const isLastTry =
+                call.method === 'summarize'
+                    ? performance.now() - firstTryTime + retryTime > MAXIMUM_SUMMARY_WAIT_TIME
+                    : retryCount === MAXIMUM_RETRIES;
+
+            if (isLastTry) {
+                return await readAnswer(response);
+            }
+
+            await wait(Math.min(retryTime, MAXIMUM_RETRY_TIME), signal);
 
             if (signal?.aborted) {
                 throw new Error(STOPPED_MESSAGE);
@@ -83,7 +96,7 @@ export async function readProblem(response: Response): Promise<{detail?: string;
 function getRetrySeconds(response: Response) {
     const seconds = Number(response.headers.get('Retry-After') ?? '');
 
-    return Number.isSafeInteger(seconds) && seconds >= 1 ? Math.min(seconds, MAXIMUM_RETRY_SECONDS) : 1;
+    return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : 1;
 }
 
 async function postCall(url: string, body: string) {
@@ -115,4 +128,26 @@ async function readAnswer(response: Response) {
     } catch {
         throw new Error(UNANSWERED_MESSAGE);
     }
+}
+
+function waitUnlessStopped(milliseconds: number, signal?: AbortSignal) {
+    return new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+            resolve();
+
+            return;
+        }
+
+        const resume = () => {
+            clearTimeout(timeoutId);
+
+            signal?.removeEventListener('abort', resume);
+
+            resolve();
+        };
+
+        const timeoutId = setTimeout(resume, milliseconds);
+
+        signal?.addEventListener('abort', resume);
+    });
 }

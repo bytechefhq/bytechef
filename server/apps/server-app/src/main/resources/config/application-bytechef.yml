@@ -134,6 +134,9 @@ bytechef:
     bytechef-hosting:
       calls-per-minute: 600
       max-request-bytes: 1048576
+    data-table:
+      # Maximum time a summary of a data table requested by an app may run.
+      summary-timeout: 10s
     deployment:
       # Cron expression of the sweep that asks the hosting providers for the status of unfinished deployments.
       poll-cron: "*/30 * * * * *"
