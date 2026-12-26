@@ -70,6 +70,26 @@ class DataTableGraphQlControllerIntTest {
     private WorkspaceDataTableFacade workspaceDataTableFacade;
 
     @Test
+    void testAddDataTableColumnOfFileType() {
+        when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                mutation {
+                    addDataTableColumn(input: {environmentId: 1, tableId: 5, column: {name: "photo", type: FILE}})
+                }
+                """)
+            .execute();
+
+        response.path("addDataTableColumn")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(workspaceDataTableFacade).addColumn(
+            5L, new ColumnSpec("photo", ColumnType.FILE), Environment.DEVELOPMENT.ordinal());
+    }
+
+    @Test
     void testAddDataTableColumnWithLink() {
         when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
 
@@ -160,6 +180,35 @@ class DataTableGraphQlControllerIntTest {
             .satisfy(errors -> assertThat(errors).hasSize(1));
 
         verify(workspaceDataTableFacade, never()).addColumn(anyLong(), any(ColumnSpec.class), anyLong());
+    }
+
+    @Test
+    void testDataTablesExposeFileColumns() {
+        when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
+        when(workspaceDataTableFacade.listTables(3L, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(List.of(
+                new DataTableInfo(
+                    5L, "products", 3L, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), Instant.now())));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                query {
+                    dataTables(environmentId: 1, workspaceId: 3) {
+                        columns {
+                            name
+                            type
+                        }
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("dataTables[0].columns[0].name")
+            .entity(String.class)
+            .isEqualTo("photo");
+        response.path("dataTables[0].columns[0].type")
+            .entity(String.class)
+            .isEqualTo("FILE");
     }
 
     @Test
