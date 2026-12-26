@@ -53,3 +53,7 @@ dependencies {
 
     testRuntimeOnly("org.postgresql:postgresql")
 }
+
+tasks.named<Test>("testIntegration") {
+    maxHeapSize = "1g"
+}
