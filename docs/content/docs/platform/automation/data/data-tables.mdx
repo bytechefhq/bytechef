@@ -154,9 +154,9 @@ In a row, a File column is `null` or an object that describes the file. It doesn
 
 - **Create Record(s)** and **Update Records** have no field for a File column.
 - **Update Record** has a yes/no field for it, such as **Remove the file from photo**. Only `true` removes the file. Any empty value or `false` leaves it as it is.
-- In the public REST API, set the column to `null` when you update one row to remove its file.
+- In the public REST API, set the column to `null` when you update or upsert a row to remove its file. A batch of upserts removes the file of every existing row that sets the column to `null`.
 
-In conditions, a File column supports only the **Empty** and **Not Empty** operations. The filters of the public REST API can't use it. Rows can't be sorted or grouped by it.
+In conditions, a File column supports only the **Empty** and **Not Empty** operations. In the public REST API, use the filters `photo:EMPTY` and `photo:NOT_EMPTY`. Rows can't be sorted or grouped by it.
 
 ### Files in CSV and copies
 

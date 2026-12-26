@@ -762,17 +762,19 @@ A `FILE` column of a data table holds files that people upload. The code is in `
 modules; what stores, marks and removes files is in the packages `com.bytechef.platform.data.table.file.*`.
 
 **What works now.** People, the public API, the CLI and the tools of the assistant can create the column, with a new table
-or later. Nothing calls `DataTableFileFacade.storeUpload` yet, so no real file can exist; only tests store one.
+or later. Only `createAppDataTable` refuses it, until apps can use it. Nothing calls `DataTableFileFacade.storeUpload`
+yet, so no real file can exist; only tests store one.
 
 | Who | Can | Can't yet |
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
-| A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of one row | Add a file, read its content |
+| A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
 | An app | Nothing: a need or a plan with a `FILE` column is refused | |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
-- **Clearing is `null` in the API, GraphQL and the tools.** In the action **Update Record** only `true` in the field
-  "Remove the file from ..." clears it, because the editor stores `null` for a field that looks empty.
+- **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
+  the action **Update Record** only `true` in the field "Remove the file from ..." clears it, because the editor stores
+  `null` for a field that looks empty.
 - **Apps take their column types from `AppColumnTypes.TYPES`** (`automation-app-api`): all but `FILE`. Use it, not
   `ColumnType.values()`, wherever an app names a type. Data table code uses `ColumnType.values()`.
 
@@ -794,8 +796,9 @@ or later. Nothing calls `DataTableFileFacade.storeUpload` yet, so no real file c
 - Limits for reads, in one class for the apps and this address: how many at once per person and per node, and how many per
   minute. The whole file is in memory during a read.
 - Clean file names, without control characters and characters that turn the direction of the text.
-- `FILE` in `AppColumnTypes.TYPES`, together with the client (`appNeeds.ts`, `toolApprovalArguments.ts`) and the shared
-  examples in `toolApprovalArguments.json`.
+- `FILE` in `AppColumnTypes.TYPES`, which also opens `createAppDataTable` (its description names the types itself),
+  together with the client (`appNeeds.ts`, `toolApprovalArguments.ts`) and the shared examples in
+  `toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
