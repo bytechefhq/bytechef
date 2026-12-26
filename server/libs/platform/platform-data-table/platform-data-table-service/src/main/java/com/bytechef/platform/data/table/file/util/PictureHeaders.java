@@ -29,7 +29,7 @@ public final class PictureHeaders {
     private static final long MAX_PIXELS = 16_000_000;
     private static final int MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
-    private static final byte[] JPEG_SIGNATURE = {
+    private static final byte[] JPEG_FIRST_BYTES = {
         (byte) 0xFF, (byte) 0xD8
     };
     private static final int JPEG_ARITHMETIC_CONDITIONING_MARKER = 0xCC;
@@ -43,11 +43,11 @@ public final class PictureHeaders {
     private static final byte[] PNG_HEADER_CHUNK_TYPE = toBytes("IHDR");
     private static final int PNG_HEADER_CHUNK_SIZE = 13;
     private static final int PNG_HEADER_LENGTH = 33;
-    private static final byte[] PNG_SIGNATURE = {
+    private static final byte[] PNG_FIRST_BYTES = {
         (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'
     };
 
-    private static final byte[] RIFF_SIGNATURE = toBytes("RIFF");
+    private static final byte[] RIFF_FIRST_BYTES = toBytes("RIFF");
     private static final int WEBP_CHUNK_DATA_OFFSET = 20;
     private static final int WEBP_EXTENDED_SIZE = 10;
     private static final int WEBP_LOSSLESS_SIZE = 5;
@@ -58,7 +58,7 @@ public final class PictureHeaders {
         (byte) 0x9D, 0x01, 0x2A
     };
     private static final byte[] WEBP_LOSSY_TYPE = toBytes("VP8 ");
-    private static final byte[] WEBP_SIGNATURE = toBytes("WEBP");
+    private static final byte[] WEBP_FORMAT = toBytes("WEBP");
 
     private PictureHeaders() {
     }
@@ -83,12 +83,12 @@ public final class PictureHeaders {
     }
 
     private static boolean isJpeg(byte[] content) {
-        if (!hasBytes(content, 0, JPEG_SIGNATURE)) {
+        if (!hasBytes(content, 0, JPEG_FIRST_BYTES)) {
             return false;
         }
 
         ByteBuffer byteBuffer = ByteBuffer.wrap(content);
-        int offset = JPEG_SIGNATURE.length;
+        int offset = JPEG_FIRST_BYTES.length;
 
         while (offset + 4 <= content.length && Byte.toUnsignedInt(content[offset]) == JPEG_FILL_BYTE) {
             int marker = Byte.toUnsignedInt(content[offset + 1]);
@@ -124,7 +124,7 @@ public final class PictureHeaders {
     }
 
     private static boolean isPng(byte[] content) {
-        if (content.length < PNG_HEADER_LENGTH || !hasBytes(content, 0, PNG_SIGNATURE) ||
+        if (content.length < PNG_HEADER_LENGTH || !hasBytes(content, 0, PNG_FIRST_BYTES) ||
             !hasBytes(content, 12, PNG_HEADER_CHUNK_TYPE)) {
 
             return false;
@@ -137,8 +137,8 @@ public final class PictureHeaders {
     }
 
     private static boolean isWebp(byte[] content) {
-        if (content.length < WEBP_CHUNK_DATA_OFFSET || !hasBytes(content, 0, RIFF_SIGNATURE) ||
-            !hasBytes(content, 8, WEBP_SIGNATURE)) {
+        if (content.length < WEBP_CHUNK_DATA_OFFSET || !hasBytes(content, 0, RIFF_FIRST_BYTES) ||
+            !hasBytes(content, 8, WEBP_FORMAT)) {
 
             return false;
         }
