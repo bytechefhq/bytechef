@@ -574,7 +574,8 @@ paths:
   /workspaces/{workspaceId}/data-tables/{name}/rows/import:
     post:
       description: "Insert rows from CSV. The header names existing columns; an optional `external_id`\
-        \ column sets each row's external id. Empty fields are null."
+        \ column sets each row's external id. Empty fields are null. A File column is refused, also when its\
+        \ cells are empty: remove it from the CSV first."
       summary: "Import rows from CSV"
       tags:
         - "data-table-row"
@@ -606,7 +607,8 @@ paths:
           $ref: "#/components/responses/Error"
   /workspaces/{workspaceId}/data-tables/{name}/rows/export:
     get:
-      description: "Export every row as CSV. `external_id` is the first column; `id` is not included."
+      description: "Export every row as CSV. `external_id` is the first column; `id` is not included. A File column is\
+        \ exported as the file name, and an import refuses it."
       summary: "Export rows as CSV"
       tags:
         - "data-table-row"
