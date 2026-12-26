@@ -98,6 +98,20 @@ class DataTableFileColumnIntTest extends AbstractDataTableFileColumnIntTest {
     }
 
     @Test
+    void testFileIndexOfCopiedTableIsNoKeyOfItsRows() {
+        long copyDataTableId = dataTableService.duplicateTable(dataTableId, "products_copy", ENVIRONMENT_ID);
+
+        List<Boolean> partialIndexes = jdbcTemplate.queryForList(
+            "SELECT pg_index.indpred IS NOT NULL FROM pg_index "
+                + "JOIN pg_class ON pg_class.oid = pg_index.indexrelid "
+                + "JOIN pg_class table_class ON table_class.oid = pg_index.indrelid "
+                + "WHERE pg_index.indisunique AND pg_class.relname LIKE 'uk_dt_file_%' AND table_class.relname = ?",
+            Boolean.class, "dt_0_" + copyDataTableId);
+
+        assertThat(partialIndexes).containsExactly(true);
+    }
+
+    @Test
     void testRowSavedWhileColumnIsRemovedWaits() {
         DataTableStoredUpload dataTableStoredUpload = storeUpload(dataTableId, ENVIRONMENT_ID, "photo");
         AtomicReference<CompletableFuture<Void>> removalReference = new AtomicReference<>();

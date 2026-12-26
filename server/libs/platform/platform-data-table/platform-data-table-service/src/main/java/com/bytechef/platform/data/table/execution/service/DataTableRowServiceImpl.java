@@ -570,6 +570,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
+        if (hasLinkToLookUp(columnSpecs, values)) {
+            lockTable(physicalName);
+        }
+
         DataTableRow insertedDataTableRow = insertRowWithoutEvent(
             dataTableId, physicalName, columnSpecs, resolveLinkValues(columnSpecs, values, environmentId),
             externalId, ValuePolicy.SINGLE_INSERT, ignoredColumnNames, environmentId);
@@ -942,6 +946,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         List<String> allColumnNames = getColumnNames(columnSpecs);
 
         Set<String> ignoredColumnNames = new LinkedHashSet<>();
+
+        if (hasLinkToLookUp(columnSpecs, values)) {
+            lockTable(physicalName);
+        }
 
         Map<String, Object> resolvedValues = resolveLinkValues(columnSpecs, values, environmentId);
 
@@ -1548,12 +1556,25 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return dataTableRows.isEmpty() ? null : dataTableRows.getFirst();
     }
 
-    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private List<DataTableRow> selectRowsForUpdate(
         String tableName, List<String> columnNames, WhereClause whereClause) {
 
+        return selectLockedRows(tableName, columnNames, whereClause, "FOR UPDATE");
+    }
+
+    private List<DataTableRow> selectRowsForNoKeyUpdate(
+        String tableName, List<String> columnNames, WhereClause whereClause) {
+
+        return selectLockedRows(
+            tableName, columnNames, whereClause, isReturningSupported() ? "FOR NO KEY UPDATE" : "FOR UPDATE");
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<DataTableRow> selectLockedRows(
+        String tableName, List<String> columnNames, WhereClause whereClause, String lockClause) {
+
         String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + tableName + whereClause.sql() +
-            " ORDER BY \"id\" FOR UPDATE";
+            " ORDER BY \"id\" " + lockClause;
 
         return jdbcTemplate.query(
             sql, preparedStatement -> setFilterParameters(preparedStatement, 1, whereClause.filterParameters()),
@@ -1816,6 +1837,11 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         if (rawValue instanceof String string && string.isBlank()) {
             return columnType == ColumnType.STRING ? "" : null;
+        }
+
+        if (rawValue instanceof DataTableFileUpload) {
+            throw new DataTableColumnException(
+                columnSpec.name(), "Column '%s' does not accept a file".formatted(columnSpec.name()));
         }
 
         if (columnType == ColumnType.LINK) {
@@ -2081,7 +2107,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         String tableName = escapeIdentifier(physicalName);
 
-        List<DataTableRow> lockedDataTableRows = selectRowsForUpdate(
+        List<DataTableRow> lockedDataTableRows = selectRowsForNoKeyUpdate(
             tableName, List.copyOf(rowIdsByColumnName.keySet()), buildIdsWhereClause(rowIds));
 
         Set<Long> fileIds = new LinkedHashSet<>();
@@ -2209,6 +2235,17 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         return fileIds;
     }
 
+    private static boolean hasLinkToLookUp(List<ColumnSpec> columnSpecs, Map<String, Object> values) {
+        Set<Map.Entry<String, Object>> entries = values.entrySet();
+
+        return entries.stream()
+            .filter(entry -> entry.getValue() instanceof Map<?, ?>)
+            .anyMatch(entry -> columnSpecs.stream()
+                .anyMatch(columnSpec -> columnSpec.type() == ColumnType.LINK
+                    && columnSpec.name()
+                        .equalsIgnoreCase(entry.getKey())));
+    }
+
     private static boolean hasUpload(List<ColumnValue> columnValues) {
         return columnValues.stream()
             .anyMatch(columnValue -> columnValue.value() instanceof DataTableFileUpload);
@@ -2228,11 +2265,14 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return Map.of();
         }
 
-        DataTableRow dataTableRow = selectRowForUpdate(physicalName, fileColumnNames, id);
+        List<DataTableRow> dataTableRows = selectRowsForNoKeyUpdate(
+            escapeIdentifier(physicalName), fileColumnNames, buildIdsWhereClause(List.of(id)));
 
-        if (dataTableRow == null) {
+        if (dataTableRows.isEmpty()) {
             throw new IllegalArgumentException("Row not found: id=" + id);
         }
+
+        DataTableRow dataTableRow = dataTableRows.getFirst();
 
         return dataTableRow.values();
     }

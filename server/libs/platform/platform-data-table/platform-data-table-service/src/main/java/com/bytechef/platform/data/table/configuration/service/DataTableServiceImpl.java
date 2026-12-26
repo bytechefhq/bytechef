@@ -36,6 +36,7 @@ import com.bytechef.platform.data.table.domain.ReservedColumns;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.DatabaseMetaData;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -50,6 +51,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -739,9 +741,22 @@ public class DataTableServiceImpl implements DataTableService {
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private void addFileIndex(String physicalName, DataTableFileColumn dataTableFileColumn) {
+        String column = escapeIdentifier(dataTableFileColumn.getColumnName());
+
         jdbcTemplate.execute(
             "CREATE UNIQUE INDEX " + escapeIdentifier("uk_dt_file_" + dataTableFileColumn.getId()) + " ON " +
-                escapeIdentifier(physicalName) + " (" + escapeIdentifier(dataTableFileColumn.getColumnName()) + ")");
+                escapeIdentifier(physicalName) + " (" + column + ")" +
+                (isPartialIndexSupported() ? " WHERE " + column + " IS NOT NULL" : ""));
+    }
+
+    private boolean isPartialIndexSupported() {
+        String databaseProductName = jdbcTemplate.execute((ConnectionCallback<String>) connection -> {
+            DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+            return databaseMetaData.getDatabaseProductName();
+        });
+
+        return !"H2".equalsIgnoreCase(databaseProductName);
     }
 
     private DataTableFileColumn saveFileColumn(long dataTableId, long environmentId, String columnName) {

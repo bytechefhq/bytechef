@@ -18,7 +18,9 @@ package com.bytechef.platform.data.table.config;
 
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.DatabaseMetaData;
 import java.util.List;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -46,9 +48,17 @@ public final class DataTableIntTestUtils {
         String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
 
         jdbcTemplate.execute("ALTER TABLE \"" + physicalName + "\" ADD COLUMN \"" + columnName + "\" BIGINT");
+
+        String databaseProductName = jdbcTemplate.execute((ConnectionCallback<String>) connection -> {
+            DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+            return databaseMetaData.getDatabaseProductName();
+        });
+
         jdbcTemplate.execute(
             "CREATE UNIQUE INDEX \"uk_dt_file_" + dataTableFileColumnId + "\" ON \"" + physicalName + "\" (\""
-                + columnName + "\")");
+                + columnName + "\")"
+                + ("H2".equals(databaseProductName) ? "" : " WHERE \"" + columnName + "\" IS NOT NULL"));
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
