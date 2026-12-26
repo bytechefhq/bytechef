@@ -59,6 +59,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -395,6 +396,39 @@ class DataTableServiceIntTest {
                 registeredId, new ColumnSpec("external_id", ColumnType.STRING), DEV_ENVIRONMENT_ID));
 
         assertEquals(DataTableErrorType.COLUMN_NAME_INVALID, addColumnException.getErrorType());
+    }
+
+    @Test
+    void testColumnNamesAreAtMost63Characters() {
+        String longestColumnName = "c".repeat(63);
+        String tooLongColumnName = "c".repeat(64);
+
+        long tableId = createTable("products", null, DEV_ENVIRONMENT_ID);
+
+        assertColumnNameTooLong(
+            () -> dataTableService.createTable(
+                WORKSPACE_ID, "orders", null, List.of(new ColumnSpec(tooLongColumnName, ColumnType.STRING)),
+                DEV_ENVIRONMENT_ID));
+        assertColumnNameTooLong(
+            () -> dataTableService.addColumn(
+                tableId, new ColumnSpec(tooLongColumnName, ColumnType.FILE), DEV_ENVIRONMENT_ID));
+        assertColumnNameTooLong(
+            () -> dataTableService.renameColumn(tableId, "title", tooLongColumnName, DEV_ENVIRONMENT_ID));
+
+        assertThat(getColumnSpecs(tableId)).containsExactly(new ColumnSpec("title", ColumnType.STRING));
+
+        dataTableService.addColumn(
+            tableId, new ColumnSpec(longestColumnName, ColumnType.FILE), DEV_ENVIRONMENT_ID);
+
+        assertThat(getColumnSpecs(tableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec(longestColumnName, ColumnType.FILE));
+
+        String otherLongestColumnName = "d".repeat(63);
+
+        dataTableService.renameColumn(tableId, longestColumnName, otherLongestColumnName, DEV_ENVIRONMENT_ID);
+
+        assertThat(getColumnSpecs(tableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec(otherLongestColumnName, ColumnType.FILE));
     }
 
     @Test
@@ -839,6 +873,15 @@ class DataTableServiceIntTest {
                 DataTableErrorType.DATA_TABLE_ALREADY_EXISTS,
                 ((DataTableException) executionException.getCause()).getErrorType());
         }
+    }
+
+    private static void assertColumnNameTooLong(ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOfSatisfying(
+                DataTableException.class,
+                dataTableException -> assertEquals(
+                    DataTableErrorType.COLUMN_NAME_INVALID, dataTableException.getErrorType()))
+            .hasMessage("Column name must be at most 63 characters");
     }
 
     private void awaitABlockedInsert() {

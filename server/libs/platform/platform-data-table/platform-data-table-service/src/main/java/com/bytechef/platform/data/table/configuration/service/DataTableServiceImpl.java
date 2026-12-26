@@ -63,6 +63,8 @@ import org.springframework.util.Assert;
 @Service
 public class DataTableServiceImpl implements DataTableService {
 
+    private static final int MAX_COLUMN_NAME_LENGTH = 63;
+
     private final DataTableFileColumnRepository dataTableFileColumnRepository;
     private final DataTableFileService dataTableFileService;
     private final DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -1114,6 +1116,12 @@ public class DataTableServiceImpl implements DataTableService {
         if (ReservedColumns.isReserved(columnName)) {
             throw new DataTableException(
                 "Column name '" + columnName + "' is reserved", DataTableErrorType.COLUMN_NAME_INVALID);
+        }
+
+        if (columnName.length() > MAX_COLUMN_NAME_LENGTH) {
+            throw new DataTableException(
+                "Column name must be at most " + MAX_COLUMN_NAME_LENGTH + " characters",
+                DataTableErrorType.COLUMN_NAME_INVALID);
         }
     }
 }
