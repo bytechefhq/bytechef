@@ -105,6 +105,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableWebhookRepository;
@@ -122,6 +123,7 @@ import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
@@ -4115,6 +4117,11 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     static class DataTableConfiguration {
 
         @Bean
+        DataTableFileService dataTableFileService() {
+            return mock(DataTableFileService.class);
+        }
+
+        @Bean
         DataTableRowService dataTableRowService(
             ApplicationEventPublisher applicationEventPublisher,
             DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
@@ -4126,10 +4133,13 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         @Bean
         DataTableService dataTableService(
+            DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
             DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
             JdbcTemplate jdbcTemplate) {
 
-            return new DataTableServiceImpl(dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
+            return new DataTableServiceImpl(
+                dataTableFileColumnRepository, dataTableFileService, dataTableLinkColumnRepository, dataTableRepository,
+                jdbcTemplate);
         }
 
         @Bean
