@@ -253,6 +253,8 @@ class DataTableFileFacadeTest {
             Arguments.of("HTML named .png", "../a.png", html, "a.png", "text/html", false),
             Arguments.of("PDF without an ending", "report", pdf, "report", "application/pdf", false),
             Arguments.of("unknown bytes", "data", unknown, "data", "application/octet-stream", false),
+            Arguments.of("unknown bytes named .png", "x.png", unknown, "x.png", "image/png", false),
+            Arguments.of("unknown bytes named .html", "x.html", unknown, "x.html", "text/html", false),
             Arguments.of("GIF", "cat.png", PictureTestFiles.createGif(), "cat.png", "image/gif", false),
             Arguments.of("PNG", "cat", PictureTestFiles.createPng(3, 2), "cat", "image/png", true),
             Arguments.of("baseline JPEG", "cat", PictureTestFiles.createJpeg(3, 2), "cat", "image/jpeg", true),
@@ -262,6 +264,9 @@ class DataTableFileFacadeTest {
                 "JPEG with EXIF", "cat", PictureTestFiles.createJpegWithExif(3, 2), "cat", "image/jpeg", true),
             Arguments.of("VP8 ", "cat", PictureTestFiles.createWebpLossy(3, 2), "cat", "image/webp", true),
             Arguments.of("VP8L", "cat", PictureTestFiles.createWebpLossless(3, 2), "cat", "image/webp", true),
-            Arguments.of("VP8X", "cat", PictureTestFiles.createWebpExtended(3, 2), "cat", "image/webp", true));
+            Arguments.of("VP8X", "cat", PictureTestFiles.createWebpExtended(3, 2), "cat", "image/webp", true),
+            Arguments.of("VP8  of cwebp", "cat", PictureTestFiles.getWebpLossy(), "cat", "image/webp", true),
+            Arguments.of("VP8L of cwebp", "cat", PictureTestFiles.getWebpLossless(), "cat", "image/webp", true),
+            Arguments.of("VP8X of cwebp", "cat", PictureTestFiles.getWebpExtended(), "cat", "image/webp", true));
     }
 }

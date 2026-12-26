@@ -30,8 +30,11 @@ public final class DataTableFileNames {
     private static final String DEFAULT_NAME = "file";
     private static final int MAX_LENGTH = 255;
 
+    private static final Pattern EMPTY_LOOKING_NAME_PATTERN = Pattern.compile(
+        "[.\\p{Z}\\x{200C}\\x{200D}\\x{3164}]*");
     private static final Pattern FORBIDDEN_CHARACTERS_PATTERN = Pattern.compile(
-        "[/\\\\\"\\p{Cc}\\x{061C}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]");
+        "[/\\\\\"\\p{Cc}\\p{Cs}\\x{00AD}\\x{061C}\\x{200B}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2060}" +
+            "\\x{2066}-\\x{2069}\\x{FEFF}]");
     private static final Pattern LEADING_CHARACTERS_PATTERN = Pattern.compile("^[.\\p{Z}]+");
 
     private DataTableFileNames() {
@@ -46,7 +49,9 @@ public final class DataTableFileNames {
 
         String cleanName = leadingCharactersMatcher.replaceFirst("");
 
-        if (cleanName.isEmpty()) {
+        Matcher emptyLookingNameMatcher = EMPTY_LOOKING_NAME_PATTERN.matcher(cleanName);
+
+        if (emptyLookingNameMatcher.matches()) {
             return DEFAULT_NAME;
         }
 

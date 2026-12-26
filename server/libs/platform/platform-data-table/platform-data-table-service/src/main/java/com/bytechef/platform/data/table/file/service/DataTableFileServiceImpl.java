@@ -189,6 +189,7 @@ public class DataTableFileServiceImpl implements DataTableFileService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public long getMaxFileSizeBytes() {
         ApplicationProperties.DataTable.File fileProperties = getFileProperties();
 

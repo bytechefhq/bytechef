@@ -222,7 +222,10 @@ class PictureHeadersTest {
                 "JPEG with EXIF", jpegWithExif, getJpegHeaderLength(jpegWithExif, exifLength + 2, 0xC0)),
             Arguments.of("VP8 ", PictureTestFiles.createWebpLossy(3, 2), 30),
             Arguments.of("VP8L", PictureTestFiles.createWebpLossless(3, 2), 25),
-            Arguments.of("VP8X", PictureTestFiles.createWebpExtended(3, 2), 30));
+            Arguments.of("VP8X", PictureTestFiles.createWebpExtended(3, 2), 30),
+            Arguments.of("VP8  of cwebp", PictureTestFiles.getWebpLossy(), 30),
+            Arguments.of("VP8L of cwebp", PictureTestFiles.getWebpLossless(), 25),
+            Arguments.of("VP8X of cwebp", PictureTestFiles.getWebpExtended(), 30));
     }
 
     private static void setJpegSize(byte[] content, int width, int height) {

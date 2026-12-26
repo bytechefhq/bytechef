@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.data.table.file.util;
 
+import com.bytechef.commons.util.EncodingUtils;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -34,6 +35,14 @@ import javax.imageio.stream.ImageOutputStream;
  * @author Ivica Cardic
  */
 public final class PictureTestFiles {
+
+    private static final String WEBP_EXTENDED =
+        "UklGRlwAAABXRUJQVlA4WAoAAAAQAAAAAgAAAQAAQUxQSAcAAAAAPHi0PHi0AFZQOCAuAAAA0AEAnQEqAwACAALATCWIAnQBDrsF7wAA" +
+            "/sB58lZLinVlqIb9n+PKbSEW7AAAAA==";
+    private static final String WEBP_LOSSLESS =
+        "UklGRjQAAABXRUJQVlA4TCgAAAAvAkAAAC8gEEhxJIMtECBEiPBfI2fw5j9yIQZjQCBAGSsOOCWi/7G8";
+    private static final String WEBP_LOSSY =
+        "UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoDAAIAAsBMJYgCdAEOuwXvAAD+wHnyVkuKdjgtmK2zd6X0g5trNfAA";
 
     private PictureTestFiles() {
     }
@@ -101,6 +110,18 @@ public final class PictureTestFiles {
         byteBuffer.putShort((short) height);
 
         return byteBuffer.array();
+    }
+
+    public static byte[] getWebpExtended() {
+        return EncodingUtils.base64Decode(WEBP_EXTENDED);
+    }
+
+    public static byte[] getWebpLossless() {
+        return EncodingUtils.base64Decode(WEBP_LOSSLESS);
+    }
+
+    public static byte[] getWebpLossy() {
+        return EncodingUtils.base64Decode(WEBP_LOSSY);
     }
 
     private static BufferedImage createImage(int width, int height) {
