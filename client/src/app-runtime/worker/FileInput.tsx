@@ -43,13 +43,14 @@ export interface FileInputProps {
 
 interface UploadStateI {
     canRetry: boolean;
+    isStopped: boolean;
     message: string;
     name: string;
     state: FileFieldStateType;
 }
 
 const BREAKING_STYLE = {overflowWrap: 'anywhere'} as const;
-const FREE_STATE: UploadStateI = {canRetry: false, message: '', name: '', state: 'free'};
+const FREE_STATE: UploadStateI = {canRetry: false, isStopped: false, message: '', name: '', state: 'free'};
 const MAXIMUM_LABEL_LENGTH = 200;
 const NOT_SHOWN_MESSAGE = 'This picture is too large to be shown. It can only be saved as a file.';
 const SHOWN_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -87,7 +88,7 @@ const FileInputField = ({
 
     const id = useId();
 
-    const {canRetry, message, name, state} = upload;
+    const {canRetry, isStopped: wasStopped, message, name, state} = upload;
 
     const file = isFileValue(value) ? value : undefined;
     const isBusy = state === 'busy';
@@ -118,7 +119,7 @@ const FileInputField = ({
         onChange(nextValue);
     };
 
-    const changeUpload = (nextUpload: Omit<UploadStateI, 'name'> & {name?: string}) => {
+    const changeUpload = (nextUpload: Partial<UploadStateI> & Pick<UploadStateI, 'canRetry' | 'state'>) => {
         canRetryRef.current = nextUpload.canRetry;
         stateRef.current = nextUpload.state;
 
@@ -127,8 +128,8 @@ const FileInputField = ({
         setUpload((previousUpload) => ({...previousUpload, ...nextUpload}));
     };
 
-    const endUpload = () => {
-        changeUpload(FREE_STATE);
+    const endUpload = (isStopped = false) => {
+        changeUpload({canRetry: false, isStopped, message: '', state: 'free'});
         setCanceled(choiceRef.current);
     };
 
@@ -161,7 +162,7 @@ const FileInputField = ({
             choiceRef.current = detail.choice;
 
             changeUpload({...FREE_STATE, name: detail.name, state: 'busy'});
-        } else if (detail.state === 'canceled') {
+        } else if (stateRef.current !== 'free' && detail.state === 'canceled') {
             changeUpload(FREE_STATE);
         } else if (stateRef.current === 'busy' && detail.state === 'failed') {
             changeUpload({canRetry: detail.canRetry, message: detail.message, state: 'failed'});
@@ -219,7 +220,9 @@ const FileInputField = ({
         ownValueRef.current = undefined;
 
         if (stateRef.current !== 'free' && (ownValue === undefined || !isSameFile(value, ownValue))) {
-            endUpload();
+            endUpload(true);
+        } else if (wasStopped && stateRef.current === 'free') {
+            changeUpload(FREE_STATE);
         }
     });
 
@@ -256,6 +259,13 @@ const FileInputField = ({
                 {(isBusy || file) && <span dir="auto">{isBusy ? name : file?.name}</span>}
 
                 {!isBusy && file && `, ${formatFileSize(file.size)}`}
+
+                {wasStopped && (
+                    <span style={{display: 'block'}}>
+                        The upload of &quot;<span dir="auto">{name}</span>&quot; was stopped because the form changed.
+                        Choose the file again if you still need it.
+                    </span>
+                )}
             </small>
 
             {state === 'failed' && (

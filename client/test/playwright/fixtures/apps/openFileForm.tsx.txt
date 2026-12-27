@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Button, FileInput, Form, Page, useTable} from '@bytechef/app';
 
 const LABEL = 'Photo';
+const OTHER_FILE = {id: 999999, isPicture: false, name: 'other.pdf', size: 5, type: 'application/pdf'};
 
 export default function App() {
     const [isDisabled, setIsDisabled] = useState(false);
@@ -49,6 +50,7 @@ export default function App() {
             <Button onClick={() => run(() => update(rowId!, {photo: null}), 'Cleared')}>Clear the photo</Button>
             <Button onClick={() => setIsDisabled(true)}>Disable</Button>
             <Button onClick={() => setIsHidden(true)}>Hide</Button>
+            <Button onClick={() => setPhoto(OTHER_FILE)}>Show another row</Button>
         </Page>
     );
 }

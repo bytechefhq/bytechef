@@ -14,6 +14,9 @@ const FAILED_MESSAGE = 'The file for "Photo" was not uploaded. Try again, or cli
 const FINAL_MESSAGE = 'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.';
 const TOO_LARGE_TO_SHOW = 'This picture is too large to be shown. It can only be saved as a file.';
 
+const STOPPED_MESSAGE =
+    'The upload of "cat.jpg" was stopped because the form changed. Choose the file again if you still need it.';
+
 const ROW_FILE = {id: 9, isPicture: true, name: 'old.png', size: 2_621_440, type: 'image/png'};
 
 const PHOTO_FIELD = `<FileInput column="photo" label="Photo" onChange={changePhoto} tableKey="requests" value={photo} />`;
@@ -604,7 +607,12 @@ describe('FileInput', () => {
 
             await press('Other row');
 
-            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('other.png, 2.5 MB'));
+            await waitFor(() =>
+                expect(screen.getByRole('status')).toHaveTextContent(`other.png, 2.5 MB${STOPPED_MESSAGE}`)
+            );
+
+            expect(getInput()).toHaveAccessibleDescription(expect.stringContaining(STOPPED_MESSAGE));
+            expect(screen.queryByRole('alert')).toBeNull();
 
             expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull();
 
@@ -620,8 +628,46 @@ describe('FileInput', () => {
             await press('Insert', 'written');
 
             expect(getNote()).toBe('written');
+            expect(screen.getByRole('status')).toHaveTextContent(STOPPED_MESSAGE);
             expectNoErrors();
         });
+
+        it.each(['the next choice', 'Remove', 'Clear', 'Cancel'])(
+            'says that an upload was stopped until %s',
+            async (end) => {
+                const {choose, getInput, press, screen} = await startForm(PHOTO_FIELD, ROW_FILE);
+
+                const status = screen.getByRole('status');
+
+                await choose();
+                await press('Other row');
+
+                await waitFor(() => expect(status).toHaveTextContent(STOPPED_MESSAGE));
+
+                await press('Refresh');
+                await press('Update', 'written');
+
+                expect(status).toHaveTextContent(STOPPED_MESSAGE);
+
+                if (end === 'Remove' || end === 'Clear') {
+                    await press(end);
+
+                    await waitFor(() => expect(status).toBeEmptyDOMElement());
+
+                    return;
+                }
+
+                choice.choose(getInput(), new File(['bytes'], 'dog.jpg'));
+
+                await waitFor(() => expect(status).toHaveTextContent(/^Uploading dog\.jpg$/));
+
+                if (end === 'Cancel') {
+                    await press('Cancel');
+
+                    await waitFor(() => expect(status).toHaveTextContent(/^other\.png, 2\.5 MB$/));
+                }
+            }
+        );
 
         it('ends an upload when the app empties the field or fills an empty one', async () => {
             const {choose, fileMessages, press} = await startForm(PHOTO_FIELD, ROW_FILE);
