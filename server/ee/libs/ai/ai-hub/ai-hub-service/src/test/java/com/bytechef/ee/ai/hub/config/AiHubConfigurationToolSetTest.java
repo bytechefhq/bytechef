@@ -263,6 +263,14 @@ class AiHubConfigurationToolSetTest {
     }
 
     @Test
+    void testAppsPromptOfBuildPlansAFileColumnForPhotosAndFiles() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(StringUtils.substringBetween(appsPrompt, "1. New app", " 2. "))
+            .endsWith("For photos and other files, plan a FILE column.");
+    }
+
+    @Test
     void testAppsPromptOfBuildForbidsReportingAnUnsavedScreenAsDone() throws IOException {
         String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
 

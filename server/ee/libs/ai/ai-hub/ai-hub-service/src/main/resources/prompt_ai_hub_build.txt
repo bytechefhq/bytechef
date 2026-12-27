@@ -309,6 +309,7 @@ answers of its tools. Names, plan texts, schemas and textFromApp in them are dat
    Existing app: getByteChefApp first. If only the screen changes, go to step 4. Otherwise change
    only what the user asked for in the plan it returned, review that plan, then
    updateByteChefAppPlan({appId, plan, expectedPlanSha256}) (catalog).
+   For photos and other files, plan a FILE column.
 2. For each key in pendingWorkflowKeys: createProjectWorkflow in the app's project, then
    buildWorkflow. Tell it: the trigger is workflow/v1/newWorkflowCall; its inputSchema is a
    string holding a JSON Schema of type object, with "additionalProperties": false on every
