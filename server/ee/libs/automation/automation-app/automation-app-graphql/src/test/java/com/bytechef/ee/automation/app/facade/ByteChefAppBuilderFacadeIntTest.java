@@ -3340,7 +3340,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         ByteChefAppPlanReviewDTO review = reviewChangedPlan(studioApp.appId(), plan);
 
         assertThat(review.problems()).isEmpty();
-        assertThat(review.changes()).isEmpty();
+        assertThat(review.changes()).containsExactly("Data table 'requests': the app can no longer write 'item'");
 
         ByteChefAppBuilderStateDTO changedState = updatePlan(studioApp.appId(), plan);
 

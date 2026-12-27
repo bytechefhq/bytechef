@@ -203,6 +203,63 @@ class ByteChefAppPlanChangesTest {
     }
 
     @Test
+    void testColumnsTheAppLosesAreListed() {
+        for (ColumnType columnType : ColumnType.values()) {
+            TableNeed currentTableNeed = new TableNeed(
+                "requests", Map.of("item", ColumnType.STRING, "photo", columnType), READ, null, List.of(), Map.of());
+            TableNeed tableNeed = new TableNeed(
+                "requests", Map.of("Item", ColumnType.STRING), READ, null, List.of(), Map.of());
+
+            assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
+                .as(columnType.name())
+                .containsExactly("Data table 'requests': the app can no longer read 'photo'");
+        }
+    }
+
+    @Test
+    void testWriteAccessTheAppLosesIsListed() {
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.values());
+        Entry entry = newEntry("requests", 5L, operations, null, List.of("item", "approver"), 1);
+
+        assertThat(getChanges(entry, newEntry("requests", 5L, operations, null, List.of("Item"), 1)))
+            .containsExactly("Data table 'requests': the app can no longer write 'approver'");
+        assertThat(getChanges(entry, newEntry("requests", 5L, READ, null, List.of(), 1))).containsExactly(
+            "Data table 'requests': the app can no longer add rows",
+            "Data table 'requests': the app can no longer change rows",
+            "Data table 'requests': the app can no longer delete rows",
+            "Data table 'requests': the app can no longer write 'approver'",
+            "Data table 'requests': the app can no longer write 'item'");
+        assertThat(getChanges(entry, newEntry("requests", 5L, CREATE, null, List.of("item", "approver"), 1)))
+            .containsExactly(
+                "Data table 'requests': the app can no longer read rows",
+                "Data table 'requests': the app can no longer change rows",
+                "Data table 'requests': the app can no longer delete rows");
+    }
+
+    @Test
+    void testColumnNobodyCouldReadIsNoLoss() {
+        TableNeed currentTableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING, "note", ColumnType.STRING), CREATE, null, List.of("item"),
+            Map.of());
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING), CREATE, null, List.of("item"), Map.of());
+
+        assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
+            .isEmpty();
+    }
+
+    @Test
+    void testEntryUnderANewKeyLosesNothing() {
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.values());
+        Entry entry = newEntry("requests", 5L, operations, null, List.of("item"), 1);
+
+        assertThat(
+            getChanges(
+                newCurrentPlan(List.of(entry)), List.of(entry, newEntry("list", 5L, READ, null, List.of(), 1))))
+                    .isEmpty();
+    }
+
+    @Test
     void testKeyThatPointsToAnotherTableShowsTheLostOwnerLimit() {
         Entry entry = newEntry("requests", 5L, READ, "requester", List.of(), 1);
 

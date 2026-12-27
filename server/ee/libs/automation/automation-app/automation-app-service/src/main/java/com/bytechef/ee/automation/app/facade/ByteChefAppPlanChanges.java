@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -185,6 +187,43 @@ final class ByteChefAppPlanChanges {
         return !addedColumns.isEmpty();
     }
 
+    private static void addLostAccessDifferences(
+        TableNeed currentTableNeed, TableNeed tableNeed, List<String> differences) {
+
+        Set<AppDataTableOperation> currentOperations = currentTableNeed.operations();
+        Set<AppDataTableOperation> operations = tableNeed.operations();
+
+        for (AppDataTableOperation operation : AppDataTableOperation.values()) {
+            if (currentOperations.contains(operation) && !operations.contains(operation)) {
+                differences.add("the app can no longer %s rows".formatted(toVerb(operation)));
+            }
+        }
+
+        if (currentOperations.contains(AppDataTableOperation.READ)) {
+            Map<String, ColumnType> currentColumns = currentTableNeed.columns();
+            Map<String, ColumnType> columns = tableNeed.columns();
+
+            addLostColumnDifferences("read", currentColumns.keySet(), columns.keySet(), differences);
+        }
+
+        addLostColumnDifferences(
+            "write", currentTableNeed.writableColumns(), tableNeed.writableColumns(), differences);
+    }
+
+    private static void addLostColumnDifferences(
+        String verb, Collection<String> currentColumns, Collection<String> columns, List<String> differences) {
+
+        Set<String> columnKeys = columns.stream()
+            .map(AppDataTableBindingRules::toColumnKey)
+            .collect(Collectors.toSet());
+
+        for (String currentColumn : new TreeSet<>(currentColumns)) {
+            if (!columnKeys.contains(AppDataTableBindingRules.toColumnKey(currentColumn))) {
+                differences.add("the app can no longer %s '%s'".formatted(verb, currentColumn));
+            }
+        }
+    }
+
     private static void addOperationDifferences(
         TableNeed currentTableNeed, TableNeed tableNeed, List<String> differences) {
 
@@ -274,9 +313,12 @@ final class ByteChefAppPlanChanges {
         List<String> differences = new ArrayList<>();
 
         if (isSameTable(table, currentTable)) {
+            TableNeed currentTableNeed = currentTableNeeds.get(key);
+
             differences.addAll(getDifferences(
-                new CurrentTable(currentTableNeeds.get(key), currentPlan.getLinkedDataTableIds(key)), tableNeed,
-                links));
+                new CurrentTable(currentTableNeed, currentPlan.getLinkedDataTableIds(key)), tableNeed, links));
+
+            addLostAccessDifferences(currentTableNeed, tableNeed, differences);
         } else {
             if (currentTable != null && tableNeed.ownerColumn() == null) {
                 addOwnerColumnDifference(currentTableNeeds.get(key), tableNeed, differences);

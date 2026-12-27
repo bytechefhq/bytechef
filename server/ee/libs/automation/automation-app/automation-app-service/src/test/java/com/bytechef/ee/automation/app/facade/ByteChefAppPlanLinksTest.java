@@ -570,7 +570,8 @@ class ByteChefAppPlanLinksTest {
                 readTableNeed, CUSTOMERS,
                 currentTable -> new PlannedTable(
                     "orders", ORDERS, null, null, currentTable.columns(), create, null, List.of("item"), null,
-                    Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))).isEmpty();
+                    Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name")))))
+                        .containsExactly("Data table 'orders': the app can no longer read rows");
     }
 
     @Test
