@@ -32,6 +32,7 @@ describe('loadApp', () => {
     it('loads the published source with the app and the person', async () => {
         expect(await loadApp('7', 'published')).toEqual({
             ...APP,
+            hasIcon: false,
             maxFileSizeBytes: 0,
             sha256: SHA_256,
             source: SOURCE,
@@ -97,6 +98,26 @@ describe('loadApp', () => {
 
         expect((await loadApp('7', 'published')).maxFileSizeBytes).toBe(0);
     });
+
+    it.each([
+        ['published', 'published-source'],
+        ['preview', 'source'],
+    ] as const)('knows for %s that the app has an icon', async (mode, path) => {
+        answers[`/api/automation/internal/bytechef-app-instances/7/${path}`] = () =>
+            new Response(JSON.stringify({...APP, hasIcon: true, sha256: SHA_256, source: SOURCE}));
+
+        expect((await loadApp('7', mode)).hasIcon).toBe(true);
+    });
+
+    it.each([undefined, null, false, 0, 1, 'true', {}, [true]])(
+        'takes %j as an app without an icon',
+        async (hasIcon) => {
+            answers['/api/automation/internal/bytechef-app-instances/7/published-source'] = () =>
+                new Response(JSON.stringify({...APP, hasIcon, sha256: SHA_256, source: SOURCE}));
+
+            expect((await loadApp('7', 'published')).hasIcon).toBe(false);
+        }
+    );
 
     it('loads the draft in preview mode', async () => {
         answers['/api/automation/internal/bytechef-app-instances/7/source'] = () =>

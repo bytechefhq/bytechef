@@ -316,7 +316,7 @@ describe('main', () => {
             expect(messages).toEqual([]);
         });
 
-        it.each(['cancelFile', 'chooseFile', 'loadPicture', 'saveFile'])(
+        it.each(['cancelFile', 'chooseFile', 'loadIcon', 'loadPicture', 'saveFile'])(
             'cannot be asked for by the app: %s',
             (kind) => {
                 startApp().send({

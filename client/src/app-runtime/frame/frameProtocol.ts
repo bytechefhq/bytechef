@@ -68,6 +68,12 @@ export interface FileUploadedMessageI {
     version: number;
 }
 
+export interface LoadIconMessageI {
+    kind: 'loadIcon';
+    requestId: number;
+    version: number;
+}
+
 export interface LoadPictureMessageI {
     column: string;
     kind: 'loadPicture';
@@ -142,7 +148,8 @@ export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 export type FileAnswerType =
     FileFailedMessageI | FileProgressMessageI | FileReadyMessageI | FileUploadedMessageI | PictureLoadedMessageI;
 
-export type FileRequestType = CancelFileMessageI | ChooseFileMessageI | LoadPictureMessageI | SaveFileMessageI;
+export type FileRequestType =
+    CancelFileMessageI | ChooseFileMessageI | LoadIconMessageI | LoadPictureMessageI | SaveFileMessageI;
 
 export type WithoutRequestType<MessageType> = MessageType extends unknown
     ? Omit<MessageType, 'requestId' | 'version'>

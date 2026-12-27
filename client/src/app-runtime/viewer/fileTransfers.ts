@@ -4,7 +4,7 @@ import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} f
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
-import {type FilePlaceI, createFileReader} from './fileReader';
+import {type FilePlaceI, type LoadedPictureI, createFileReader} from './fileReader';
 import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 import {type UploadI, checkFile, createUploadSender} from './uploadSender';
@@ -43,7 +43,7 @@ const FIRST_BYTES_LENGTH = 1024;
 const MAXIMUM_WAITING_UPLOADS = 10;
 const PREPARATION_TIME = 60_000;
 const PROBLEM_CODES = ['APP_DATA_TABLE_NOT_FOUND', 'APP_DATA_TABLE_REQUEST_INVALID', 'APP_OPERATION_NOT_ALLOWED'];
-const REQUEST_KINDS = ['cancelFile', 'chooseFile', 'loadPicture', 'saveFile'];
+const REQUEST_KINDS = ['cancelFile', 'chooseFile', 'loadIcon', 'loadPicture', 'saveFile'];
 
 const FORMAT_MESSAGE = 'Please choose a JPEG or PNG picture';
 const HEIC_MESSAGE =
@@ -141,9 +141,9 @@ export function createFileTransfers({
         };
     };
 
-    const loadPicture = (place: FilePlaceI): ActionType => {
+    const sendPicture = (load: (signal: AbortSignal) => Promise<LoadedPictureI>): ActionType => {
         return async (signal) => {
-            const picture = await fileReader.loadPicture(place, signal);
+            const picture = await load(signal);
 
             return {answer: {...picture, kind: 'pictureLoaded'}, transfer: [picture.bytes]};
         };
@@ -206,13 +206,19 @@ export function createFileTransfers({
             return chosenFile && upload(chosenFile);
         }
 
+        if (message.kind === 'loadIcon') {
+            return sendPicture(fileReader.loadIcon);
+        }
+
         const place = toFilePlace(message);
 
         if (!place) {
             return undefined;
         }
 
-        return message.kind === 'loadPicture' ? loadPicture(place) : loadSavedFile(requestId, place);
+        return message.kind === 'loadPicture'
+            ? sendPicture((signal) => fileReader.loadPicture(place, signal))
+            : loadSavedFile(requestId, place);
     };
 
     const receive = (message: Record<string, unknown>) => {

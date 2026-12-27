@@ -20,19 +20,22 @@ export interface LoadedPictureI {
 }
 
 export interface FileReaderI {
+    loadIcon: (signal: AbortSignal) => Promise<LoadedPictureI>;
     loadPicture: (place: FilePlaceI, signal: AbortSignal) => Promise<LoadedPictureI>;
     loadSavedFile: (place: FilePlaceI, signal: AbortSignal) => Promise<DownloadFileI>;
     stop: () => void;
 }
+
+type SendType = (signal: AbortSignal) => Promise<Response>;
 
 interface PictureRequestI {
     abortController: AbortController;
     failureCount: number;
     pauseCount: number;
     pauseEndTime: number;
-    place: FilePlaceI;
     reject: (error: unknown) => void;
     resolve: (picture: LoadedPictureI) => void;
+    send: SendType;
 }
 
 const FIRST_PAUSE_TIME = 2000;
@@ -41,6 +44,7 @@ const MAXIMUM_OPEN_PICTURES = 500;
 const MAXIMUM_PAUSE_TIME = 60_000;
 const MAXIMUM_PICTURE_TIME = 120_000;
 const MAXIMUM_RUNNING_PICTURES = 3;
+const MAXIMUM_WAITING_ICONS = 500;
 const MAXIMUM_WAITING_SAVED_FILES = 10;
 const NOT_LOADED_MESSAGE = 'The picture could not be loaded';
 const PICTURES_PER_SECOND = 8;
@@ -51,18 +55,23 @@ const EXTENDED_NAME = /^UTF-8'[^']*'(.+)$/i;
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
 
 export function createFileReader(instanceId: string): FileReaderI {
-    const url = `${getInstanceUrl(instanceId)}/files`;
+    const instanceUrl = getInstanceUrl(instanceId);
 
+    const url = `${instanceUrl}/files`;
+
+    const iconAbortController = new AbortController();
     const pictureRequests = new Set<PictureRequestI>();
     const runningRequests = new Set<PictureRequestI>();
     const savedFileTurns = createTurns();
     const startWindow = createStartWindow(PICTURES_PER_SECOND);
 
     let failureCount = 0;
+    let icon: Promise<LoadedPictureI> | undefined;
     let isStopped = false;
     let pauseCount = 0;
     let pauseEndTime = 0;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let waitingIconCount = 0;
 
     const pauseAll = (request: PictureRequestI, retryTime = 0) => {
         if (request.pauseCount === pauseCount) {
@@ -117,7 +126,7 @@ export function createFileReader(instanceId: string): FileReaderI {
         request.pauseCount = pauseCount;
 
         try {
-            const response = await postJson(url, toBody(request.place, 'SHOW'), request.abortController.signal);
+            const response = await request.send(request.abortController.signal);
 
             if (response.ok) {
                 const picture = await readPicture(response);
@@ -180,7 +189,7 @@ export function createFileReader(instanceId: string): FileReaderI {
         startNext();
     };
 
-    const loadPicture = (place: FilePlaceI, signal: AbortSignal) =>
+    const requestPicture = (send: SendType, signal: AbortSignal) =>
         new Promise<LoadedPictureI>((resolve, reject) => {
             if (pictureRequests.size >= MAXIMUM_OPEN_PICTURES) {
                 reject(new FileError(NOT_LOADED_MESSAGE, true));
@@ -202,7 +211,6 @@ export function createFileReader(instanceId: string): FileReaderI {
                 failureCount: 0,
                 pauseCount: 0,
                 pauseEndTime: 0,
-                place,
                 reject: (error) => {
                     end();
 
@@ -213,6 +221,7 @@ export function createFileReader(instanceId: string): FileReaderI {
 
                     resolve(picture);
                 },
+                send,
             };
 
             const giveUp = (error: unknown) => {
@@ -236,6 +245,42 @@ export function createFileReader(instanceId: string): FileReaderI {
 
             startNext();
         });
+
+    const requestIcon = () => {
+        const requestedIcon = requestPicture(
+            (signal) => fetch(`${instanceUrl}/icon`, {credentials: 'same-origin', method: 'GET', signal}),
+            iconAbortController.signal
+        );
+
+        requestedIcon.catch((error: unknown) => {
+            if (!(error instanceof FileError) || error.canRetry) {
+                icon = undefined;
+            }
+        });
+
+        return requestedIcon;
+    };
+
+    const loadIcon = async (signal: AbortSignal) => {
+        if (waitingIconCount >= MAXIMUM_WAITING_ICONS) {
+            throw new FileError(NOT_LOADED_MESSAGE, true);
+        }
+
+        waitingIconCount++;
+
+        try {
+            icon ??= requestIcon();
+
+            const {bytes, ...header} = await waitUnlessAborted(icon, signal);
+
+            return {...header, bytes: bytes.slice(0)};
+        } finally {
+            waitingIconCount--;
+        }
+    };
+
+    const loadPicture = (place: FilePlaceI, signal: AbortSignal) =>
+        requestPicture((requestSignal) => postJson(url, toBody(place, 'SHOW'), requestSignal), signal);
 
     const receiveSavedFile = async (place: FilePlaceI, signal: AbortSignal) => {
         const body = toBody(place, 'SAVE');
@@ -279,10 +324,13 @@ export function createFileReader(instanceId: string): FileReaderI {
     window.addEventListener('online', resumeAll);
 
     return {
+        loadIcon,
         loadPicture,
         loadSavedFile,
         stop: () => {
             isStopped = true;
+
+            iconAbortController.abort();
 
             clearTimeout(timeoutId);
 
@@ -386,4 +434,14 @@ async function readPicture(response: Response): Promise<LoadedPictureI> {
 
 function toBody({column, rowId, tableKey}: FilePlaceI, purpose: 'SAVE' | 'SHOW') {
     return JSON.stringify({column, key: tableKey, purpose, rowId});
+}
+
+function waitUnlessAborted<ValueType>(value: Promise<ValueType>, signal: AbortSignal) {
+    return new Promise<ValueType>((resolve, reject) => {
+        const cancel = () => reject(signal.reason);
+
+        signal.addEventListener('abort', cancel, {once: true});
+
+        value.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    });
 }

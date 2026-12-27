@@ -6,6 +6,7 @@ import {FileError} from '../fileErrors';
 import {type FileReaderI, createFileReader} from '../fileReader';
 
 const MAXIMUM_BYTES = 5_242_880;
+const ICON_URL = '/api/automation/internal/bytechef-app-instances/7/icon';
 const NOT_LOADED = 'The picture could not be loaded';
 const PICTURE = createPng(40, 30);
 
@@ -50,6 +51,10 @@ describe('createFileReader', () => {
 
     const loadPicture = (index: number) => track(reader.loadPicture(createPlace(index), createSignal()));
 
+    const loadIcon = () => track(reader.loadIcon(createSignal()));
+
+    const getIconReads = () => sentReads.filter(({url}) => url === ICON_URL);
+
     const loadPictures = (count: number) => Array.from({length: count}, (_, index) => loadPicture(index));
 
     const saveFile = (index = 0) => track(reader.loadSavedFile(createPlace(index), createSignal()));
@@ -74,7 +79,7 @@ describe('createFileReader', () => {
 
                         sentReads.push({
                             answer: resolve,
-                            body: JSON.parse(init.body as string),
+                            body: JSON.parse((init.body as string | undefined) ?? '{}'),
                             breakOff: () => reject(new TypeError('Failed to fetch')),
                             init,
                             time: performance.now() - startTime,
@@ -680,5 +685,292 @@ describe('createFileReader', () => {
         await settle();
 
         expect(outcome.value?.name).toBe(name);
+    });
+
+    describe('the icon', () => {
+        it('comes from the app of the reader, in one request for all who ask', async () => {
+            const outcomes = [loadIcon(), loadIcon()];
+
+            expect(sentReads).toHaveLength(1);
+            expect(sentReads[0].url).toBe(ICON_URL);
+            expect(sentReads[0].init).toMatchObject({credentials: 'same-origin', method: 'GET'});
+            expect(sentReads[0].init.body).toBeUndefined();
+
+            sentReads[0].answer(new Response(PICTURE, {headers: {'Content-Type': 'text/html'}}));
+
+            await settle();
+
+            outcomes.push(loadIcon());
+
+            await settle();
+
+            expect(sentReads).toHaveLength(1);
+
+            for (const {value} of outcomes) {
+                expect(value).toMatchObject({height: 30, type: 'image/png', width: 40});
+                expect(new Uint8Array(value!.bytes)).toEqual(PICTURE);
+            }
+
+            expect(new Set(outcomes.map(({value}) => value!.bytes)).size).toBe(3);
+        });
+
+        it('is still whole after the bytes of an answer were handed over', async () => {
+            const outcome = loadIcon();
+
+            sentReads[0].answer(new Response(PICTURE));
+
+            await settle();
+
+            structuredClone(outcome.value!.bytes, {transfer: [outcome.value!.bytes]});
+
+            expect(outcome.value!.bytes.byteLength).toBe(0);
+
+            const nextOutcome = loadIcon();
+
+            await settle();
+
+            expect(new Uint8Array(nextOutcome.value!.bytes)).toEqual(PICTURE);
+        });
+
+        it('waits for a place among the three pictures and takes only one', async () => {
+            loadPictures(3);
+
+            Array.from({length: 50}, loadIcon);
+
+            loadPicture(3);
+
+            expect(sentReads).toHaveLength(3);
+
+            sentReads[0].answer(new Response(PICTURE));
+            sentReads[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(sentReads).toHaveLength(5);
+            expect(getIconReads()).toHaveLength(1);
+            expect(getPictureRows()).toEqual([0, 1, 2, 3]);
+        });
+
+        it('leaves the 500 places of pictures but one free', async () => {
+            const iconOutcomes = Array.from({length: 501}, loadIcon);
+
+            const outcomes = loadPictures(500);
+
+            await settle();
+
+            expect(iconOutcomes[499]).toEqual({});
+            expect(iconOutcomes[500].error).toEqual(new FileError(NOT_LOADED, true));
+            expect(outcomes[498]).toEqual({});
+            expect(outcomes[499].error).toEqual(new FileError(NOT_LOADED, true));
+
+            abortControllers[0].abort();
+
+            await settle();
+
+            const outcome = loadIcon();
+
+            await settle();
+
+            expect(outcome).toEqual({});
+        });
+
+        it.each([
+            [400, 'The address is wrong'],
+            [403, 'You may not use this app'],
+            [404, 'The app has no icon'],
+            [409, 'The app is switched off'],
+        ])('ends after a %d, also for those who ask later', async (status, detail) => {
+            const outcome = loadIcon();
+
+            sentReads[0].answer(toProblem(status, detail));
+
+            await settle();
+
+            const nextOutcome = loadIcon();
+
+            await vi.advanceTimersByTimeAsync(130_000);
+
+            expect(outcome.error).toMatchObject({canRetry: false, message: detail});
+            expect(nextOutcome.error).toMatchObject({canRetry: false, message: detail});
+            expect(sentReads).toHaveLength(1);
+        });
+
+        it('is asked for again after the session has ended', async () => {
+            const outcome = loadIcon();
+
+            sentReads[0].answer(new Response('', {status: 401}));
+
+            await settle();
+
+            expect(outcome.error).toBeInstanceOf(SessionEndedError);
+
+            const nextOutcome = loadIcon();
+
+            sentReads[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(nextOutcome.value).toMatchObject({height: 30, width: 40});
+        });
+
+        it('pauses with all pictures after a 429, then loads', async () => {
+            const outcomes = [loadIcon(), loadIcon()];
+
+            sentReads[0].answer(toProblem(429, 'Busy', {'Retry-After': '1'}));
+
+            await settle();
+
+            loadPicture(1);
+
+            await vi.advanceTimersByTimeAsync(1999);
+
+            expect(sentReads).toHaveLength(1);
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(getIconReads()).toHaveLength(2);
+            expect(getPictureRows()).toEqual([1]);
+
+            sentReads[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(outcomes.map(({value}) => value?.width)).toEqual([40, 40]);
+        });
+
+        it('pauses alone after a 5xx, then loads', async () => {
+            const outcome = loadIcon();
+
+            sentReads[0].answer(toProblem(500));
+
+            await settle();
+
+            loadPicture(1);
+
+            expect(getPictureRows()).toEqual([1]);
+
+            await vi.advanceTimersByTimeAsync(2000);
+
+            expect(getIconReads()).toHaveLength(2);
+
+            getIconReads()[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(outcome.value).toMatchObject({width: 40});
+        });
+
+        it('is given up after 2 minutes and can be asked for again', async () => {
+            const outcome = loadIcon();
+
+            await vi.advanceTimersByTimeAsync(120_000);
+
+            expect(outcome.error).toEqual(new FileError(NOT_LOADED, true));
+            expect(sentReads[0].init.signal?.aborted).toBe(true);
+
+            const nextOutcome = loadIcon();
+
+            sentReads[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(nextOutcome.value).toMatchObject({width: 40});
+        });
+
+        it.each([
+            ['more than 16,000,000 pixels', createPng(4001, 4000)],
+            ['a page', toBytes('<!doctype html><p>')],
+        ])('is refused once and for all when it is %s', async (_, bytes) => {
+            const outcome = loadIcon();
+
+            sentReads[0].answer(new Response(bytes));
+
+            await settle();
+
+            const nextOutcome = loadIcon();
+
+            await settle();
+
+            expect(bytes.length).toBeLessThan(262_144);
+            expect(outcome).toEqual({error: new FileError(NOT_LOADED, false)});
+            expect(nextOutcome).toEqual({error: new FileError(NOT_LOADED, false)});
+            expect(sentReads).toHaveLength(1);
+        });
+
+        it('goes on loading when those who asked cancel, and does not start again', async () => {
+            const outcomes = Array.from({length: 20}, () => {
+                const outcome = loadIcon();
+
+                abortControllers.at(-1)!.abort();
+
+                return outcome;
+            });
+
+            await settle();
+
+            expect(outcomes.map(({error}) => (error as Error).name)).toEqual(Array(20).fill('AbortError'));
+            expect(sentReads).toHaveLength(1);
+            expect(sentReads[0].init.signal?.aborted).toBe(false);
+
+            sentReads[0].answer(new Response(PICTURE));
+
+            await settle();
+
+            const outcome = loadIcon();
+
+            await settle();
+
+            expect(outcome.value).toMatchObject({width: 40});
+            expect(sentReads).toHaveLength(1);
+        });
+
+        it('ends when the reader stops, also in a pause', async () => {
+            const outcome = loadIcon();
+
+            reader.stop();
+
+            await settle();
+
+            expect(outcome.error).toMatchObject({name: 'AbortError'});
+            expect(sentReads[0].init.signal?.aborted).toBe(true);
+            expect(vi.getTimerCount()).toBe(0);
+
+            reader = createFileReader('7');
+
+            loadIcon();
+
+            sentReads[1].answer(toProblem(500));
+
+            await settle();
+
+            reader.stop();
+
+            await vi.advanceTimersByTimeAsync(130_000);
+
+            expect(sentReads).toHaveLength(2);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('is not kept for the reader of another app', async () => {
+            loadIcon();
+
+            sentReads[0].answer(new Response(PICTURE));
+
+            await settle();
+
+            reader.stop();
+
+            reader = createFileReader('8');
+
+            const outcome = loadIcon();
+
+            expect(sentReads[1].url).toBe('/api/automation/internal/bytechef-app-instances/8/icon');
+
+            sentReads[1].answer(new Response(createPng(5, 6)));
+
+            await settle();
+
+            expect(outcome.value).toMatchObject({height: 6, width: 5});
+        });
     });
 });
