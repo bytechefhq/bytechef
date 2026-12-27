@@ -744,6 +744,45 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     }
 
     @Test
+    void testAFileIsRefusedAsTheRowsAreWithoutAUsableOwnerColumn() {
+        long dataTableId = createOwnPhotosTable();
+
+        long rowId = insertOwnRowWithFile();
+
+        dataTableService.removeColumn(dataTableId, "requester", ENVIRONMENT_ID);
+
+        assertOwnFileUnavailable(rowId);
+
+        dataTableService.addColumn(dataTableId, new ColumnSpec("requester", ColumnType.BOOLEAN), ENVIRONMENT_ID);
+
+        assertOwnFileUnavailable(rowId);
+    }
+
+    @Test
+    void testAnOwnerColumnOfAnotherTypeStillDecidesWhoReadsAFile() {
+        long dataTableId = createOwnPhotosTable();
+
+        long rowId = insertOwnRowWithFile();
+
+        dataTableService.removeColumn(dataTableId, "requester", ENVIRONMENT_ID);
+        dataTableService.addColumn(dataTableId, new ColumnSpec("requester", ColumnType.STRING), ENVIRONMENT_ID);
+
+        assertFileNotFound(OWN_KEY, rowId);
+
+        dataTableRowService.updateRow(
+            dataTableId, rowId, Map.of("requester", String.valueOf(USER_B_ID)), ENVIRONMENT_ID);
+
+        assertFileNotFound(OWN_KEY, rowId);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        DataTableFileContent dataTableFileContent = appTableExecutionFacade.getFile(
+            OWN_KEY, null, rowId, "photo", null);
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+    }
+
+    @Test
     void testFileReplacedAfterItsRowWasHandedOverIsNotGiven() {
         long dataTableId = createOwnPhotosTable();
 
@@ -1022,6 +1061,15 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     private void assertFileRefused(String columnName, AppErrorType appErrorType, String message) {
         assertRefusedWithExactMessage(
             () -> appTableExecutionFacade.getFile(KEY, null, 1, columnName, null), appErrorType, message);
+    }
+
+    private void assertOwnFileUnavailable(long rowId) {
+        assertRefused(
+            () -> appTableExecutionFacade.getFile(OWN_KEY, null, rowId, "photo", null),
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        assertRefusedAlike(
+            () -> appTableExecutionFacade.getFile(OWN_KEY, null, rowId, "photo", null),
+            () -> appTableExecutionFacade.list(OWN_KEY, null, new AppTableQueryDTO(null, null, 100, 0)));
     }
 
     private static void assertRefusedAlike(ThrowingCallable fileCall, ThrowingCallable rowCall) {

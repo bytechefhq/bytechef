@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -1400,6 +1401,28 @@ class AppTableExecutionFacadeTest {
     }
 
     @Test
+    void testFileIsReadWithTheConditionsOfTheNeedThatAnswersList() {
+        reachPhotoUpload();
+
+        TableReach photoTableReach = newPhotoReach(1, DATA_TABLE_ID, List.of(), AppDataTableOperation.READ);
+        TableReach ownPhotoTableReach = new TableReach(
+            2L, "requests",
+            new TableNeed(
+                "requests", Map.of("photo", ColumnType.FILE), Set.of(AppDataTableOperation.READ), "secret", List.of(),
+                Map.of()),
+            DATA_TABLE_ID);
+
+        DataTableRowFilter rowFilter = new DataTableRowFilter("id", DataTableRowFilter.Operation.EQUALS, 8L);
+        DataTableRowFilter ownerFilter = new DataTableRowFilter(
+            "secret", DataTableRowFilter.Operation.EQUALS, USER_ID);
+
+        assertThat(getFileConditions(ownPhotoTableReach, photoTableReach)).isEqualTo(
+            DataTableRowConditions.of(List.of(rowFilter, ownerFilter)));
+        assertThat(getFileConditions(photoTableReach, ownPhotoTableReach)).isEqualTo(
+            DataTableRowConditions.of(List.of(rowFilter)));
+    }
+
+    @Test
     void testFileOfAStandaloneAppRecordsTheUse() {
         reachPhotoUpload();
 
@@ -1656,6 +1679,26 @@ class AppTableExecutionFacadeTest {
 
         when(dataTableService.getDataTableInfos(eq(Set.of(DATA_TABLE_ID)), anyLong())).thenReturn(
             List.of(dataTableInfo));
+    }
+
+    private DataTableRowConditions getFileConditions(TableReach... tableReaches) {
+        clearInvocations(dataTableRowService);
+        reach(tableReaches);
+
+        when(dataTableRowService.findRows(anyLong(), any(), any(), anyInt(), anyInt(), anyLong())).thenReturn(
+            List.of());
+
+        assertRefused(
+            () -> appTableExecutionFacade.getFile("requests", null, 8, "photo", null),
+            AppErrorType.APP_FILE_NOT_FOUND);
+
+        ArgumentCaptor<DataTableRowConditions> conditionsCaptor = ArgumentCaptor.forClass(
+            DataTableRowConditions.class);
+
+        verify(dataTableRowService).findRows(
+            eq(DATA_TABLE_ID), conditionsCaptor.capture(), any(), eq(1), eq(0), anyLong());
+
+        return conditionsCaptor.getValue();
     }
 
     private void reach(TableReach... tableReaches) {

@@ -33,7 +33,8 @@ public interface AppTableExecutionFacade {
     void delete(String key, @Nullable AppTableRows rows, long rowId);
 
     DataTableFileContent getFile(
-        String key, @Nullable AppTableRows rows, long rowId, String column, @Nullable AppFilePurpose purpose);
+        String key, @Nullable AppTableRows rows, long rowId, @Nullable String column,
+        @Nullable AppFilePurpose purpose);
 
     List<AppTableDTO> getTables();
 
@@ -49,6 +50,6 @@ public interface AppTableExecutionFacade {
     Map<String, Object> update(String key, @Nullable AppTableRows rows, long rowId, Map<String, Object> values);
 
     AppFileUploadDTO uploadFile(
-        String key, @Nullable AppTableRows rows, String column, String name, OptionalLong announcedLength,
-        InputStream inputStream);
+        String key, @Nullable AppTableRows rows, @Nullable String column, @Nullable String name,
+        OptionalLong announcedLength, InputStream inputStream);
 }

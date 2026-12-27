@@ -203,7 +203,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     @Override
     public DataTableFileContent getFile(
-        String key, @Nullable AppTableRows rows, long rowId, String column, @Nullable AppFilePurpose purpose) {
+        String key, @Nullable AppTableRows rows, long rowId, @Nullable String column,
+        @Nullable AppFilePurpose purpose) {
 
         return execute(
             key, rows, READ_FILE_OPERATION_NAME, principal -> {},
@@ -211,11 +212,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 AppInvocationTexts.toName(key), AppDataTableOperation.READ, tableReaches),
             tableCall -> {
                 checkDataTable(tableCall, Set.of());
-                checkFileColumn(tableCall, column);
+
+                String columnName = getFileColumnName(tableCall, column);
 
                 DataTableFileFacade dataTableFileFacade = getAvailable(dataTableFileFacadeProvider, key);
 
-                return fetchFile(tableCall, rowId, column)
+                return fetchFile(tableCall, rowId, columnName)
                     .flatMap(
                         dataTableFileInfo -> dataTableFileFacade.fetchFileContent(
                             tableCall.dataTableId(), tableCall.environmentId(), dataTableFileInfo))
@@ -436,8 +438,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     @Override
     public AppFileUploadDTO uploadFile(
-        String key, @Nullable AppTableRows rows, String column, String name, OptionalLong announcedLength,
-        InputStream inputStream) {
+        String key, @Nullable AppTableRows rows, @Nullable String column, @Nullable String name,
+        OptionalLong announcedLength, InputStream inputStream) {
 
         return execute(
             key, rows, UPLOAD_OPERATION_NAME, principal -> checkUploadingPerson(principal, key),
@@ -530,18 +532,6 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 throw new ConfigurationException(
                     DELETE_NOT_ALLOWED_MESSAGE, AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED);
             }
-        }
-    }
-
-    private static void checkFileColumn(TableCall tableCall, @Nullable String column) {
-        if (column == null) {
-            throw newRequestInvalidException("The column is missing");
-        }
-
-        String columnName = resolveColumnName(new AppDataTableColumnNames(getNamedColumnNames(tableCall)), column);
-
-        if (!tableCall.isFileColumn(columnName)) {
-            throw newNoFilesException(columnName);
         }
     }
 
@@ -754,7 +744,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .durationMs(duration.toMillis());
     }
 
-    private Optional<DataTableFileInfo> fetchFile(TableCall tableCall, long rowId, String column) {
+    private Optional<DataTableFileInfo> fetchFile(TableCall tableCall, long rowId, String columnName) {
         TableReach tableReach = tableCall.tableReach();
 
         DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, tableReach.key());
@@ -765,7 +755,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 tableCall.dataTableId(), toRowConditions(tableCall, rowId), List.of(), 1, 0,
                 tableCall.environmentId()));
 
-        String columnKey = AppDataTableBindingRules.toColumnKey(column);
+        String columnKey = AppDataTableBindingRules.toColumnKey(columnName);
 
         return dataTableRows.stream()
             .map(DataTableRow::values)
@@ -864,6 +854,20 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         return service;
+    }
+
+    private static String getFileColumnName(TableCall tableCall, @Nullable String column) {
+        if (column == null) {
+            throw newRequestInvalidException("The column is missing");
+        }
+
+        String columnName = resolveColumnName(new AppDataTableColumnNames(getNamedColumnNames(tableCall)), column);
+
+        if (!tableCall.isFileColumn(columnName)) {
+            throw newNoFilesException(columnName);
+        }
+
+        return columnName;
     }
 
     private static AppDataTableColumnNames getFilterableColumnNames(TableCall tableCall) {
