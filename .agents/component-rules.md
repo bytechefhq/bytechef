@@ -279,11 +279,11 @@ and GraphQL fields are optional. It only helps an admin choose which tools need 
 ## Worker-app and distributed deployments
 
 The enforcement side lives in `platform-component-rule-enforcer`: `ComponentRuleEnforcerImpl`,
-`JobPrincipalWorkspaceResolver` and its caches, and the enforcement audit mapper. The data side, the JDBC
+and the enforcement audit mapper. The data side, the JDBC
 `ComponentRuleServiceImpl`, `ComponentRuleSettingsServiceImpl`, the repository, the changelog and the facade, stays in
 `platform-component-rule-service`. The audit event names both sides record live in `platform-component-rule-api`.
-`JobPrincipalWorkspaceResolver` looks the workspace up through `ComponentRuleWorkspaceResolver`, which
-`automation-component-rule-workspace` implements on `ProjectService`; an app with the enforcer module needs that module
+`JobPrincipalWorkspaceResolver` and its caches live in `platform-job-workspace`. It looks the workspace up through `JobPrincipalWorkspaceAccessor`, which
+`automation-job-workspace` implements on `ProjectService`; an app with the enforcer module needs that module
 too, or it does not start. server-app takes all three modules; configuration-app takes only the data side, since it runs
 no agent tool calls; worker-app takes the enforcer and workspace modules plus `platform-component-rule-remote-client`.
 

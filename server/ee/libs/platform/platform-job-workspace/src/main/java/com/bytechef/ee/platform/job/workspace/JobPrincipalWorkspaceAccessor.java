@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.platform.component.rule.workspace;
+package com.bytechef.ee.platform.job.workspace;
 
 import org.jspecify.annotations.Nullable;
 
@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public interface ComponentRuleWorkspaceResolver {
+public interface JobPrincipalWorkspaceAccessor {
 
     @Nullable
     Long fetchJobPrincipalWorkspaceId(long jobPrincipalId);

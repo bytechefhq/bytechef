@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.platform.component.rule.workspace;
+package com.bytechef.ee.platform.job.workspace;
 
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
@@ -24,16 +24,16 @@ import org.springframework.stereotype.Component;
 public class JobPrincipalWorkspaceResolver {
 
     private static final String CACHE_NAME =
-        "com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver.workspaceId";
+        "com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver.workspaceId";
 
     private static final String WORKFLOW_CACHE_NAME =
-        "com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver.workflowWorkspaceId";
+        "com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver.workflowWorkspaceId";
 
-    private final ComponentRuleWorkspaceResolver componentRuleWorkspaceResolver;
+    private final JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor;
 
     @SuppressFBWarnings("EI2")
-    public JobPrincipalWorkspaceResolver(ComponentRuleWorkspaceResolver componentRuleWorkspaceResolver) {
-        this.componentRuleWorkspaceResolver = componentRuleWorkspaceResolver;
+    public JobPrincipalWorkspaceResolver(JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor) {
+        this.jobPrincipalWorkspaceAccessor = jobPrincipalWorkspaceAccessor;
     }
 
     @Cacheable(cacheNames = CACHE_NAME, unless = "#result == null")
@@ -42,7 +42,7 @@ public class JobPrincipalWorkspaceResolver {
             return null;
         }
 
-        return componentRuleWorkspaceResolver.fetchJobPrincipalWorkspaceId(jobPrincipalId);
+        return jobPrincipalWorkspaceAccessor.fetchJobPrincipalWorkspaceId(jobPrincipalId);
     }
 
     @Cacheable(cacheNames = WORKFLOW_CACHE_NAME, unless = "#result == null")
@@ -51,6 +51,6 @@ public class JobPrincipalWorkspaceResolver {
             return null;
         }
 
-        return componentRuleWorkspaceResolver.fetchWorkflowWorkspaceId(workflowId);
+        return jobPrincipalWorkspaceAccessor.fetchWorkflowWorkspaceId(workflowId);
     }
 }

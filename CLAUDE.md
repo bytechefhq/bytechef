@@ -160,8 +160,8 @@ dependency rules read what each `build.gradle.kts` declares directly and ignore 
 - Every source under `server/ee/`, tests included, follows the EE code conventions above.
 
 When a lower layer needs something from a higher one, declare an interface in the lower layer's `-api` module and
-implement it in the higher layer, as `ComponentRuleWorkspaceResolver` (`platform-component-rule-api`) and
-`ProjectComponentRuleWorkspaceResolver` (`automation-component-rule-workspace`) do.
+implement it in the higher layer, as `JobPrincipalWorkspaceAccessor` (`platform-job-workspace`) and
+`ProjectJobPrincipalWorkspaceAccessor` (`automation-job-workspace`) do.
 
 ### Class Rules
 The same module holds ArchUnit tests (`ClassPlacementTest`, `ClassNamingTest`, `ClassDependencyTest`, `AnnotationPlacementTest`) that read
